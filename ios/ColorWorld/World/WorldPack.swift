@@ -25,6 +25,9 @@ struct WorldPack: Decodable {
         let shape: String
         let color: String
         let size: String
+        /// 平时藏着的位置和挑战时摆出来的位置，RealityKit 坐标。
+        let position: [Float]?
+        let show: [Float]?
         var id: String { "gem:" + entity }
         /// 念出来的样子，例如 "big blue star"。
         var phrase: String { "\(size) \(color) \(shape)" }
@@ -79,6 +82,8 @@ struct WorldPack: Decodable {
         let anims: [String: [Int]]?
         /// 走路动作的播放倍速，让脚步和移动速度对上、不滑步。
         let moveRate: Float?
+        /// 同一个模型用在不同大小的角色上（例如大鸟、小鸟）。
+        let scale: Float?
 
         var spoken: String? { word ?? say }
     }

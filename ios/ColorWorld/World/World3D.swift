@@ -85,6 +85,7 @@ final class World3D {
                 holder.name = element.id
                 holder.addChild(model)
                 holder.position = element.home?.vec3 ?? .zero
+                if let s = element.scale, s != 1 { model.scale *= SIMD3(repeating: s) }
                 root.addChild(holder)
                 entity = holder
                 actors[element.id] = Actor(element: element, entity: holder, model: model)
@@ -175,7 +176,11 @@ final class World3D {
 
     /// 挑战开始时宝石出现，结束时藏起来。
     func showGems(_ visible: Bool) {
-        for e in gemEntities { e.isEnabled = visible }
+        for e in gemEntities {
+            e.isEnabled = visible
+            guard visible, let gem = gems[ObjectIdentifier(e)], let spot = gem.show, spot.count == 3 else { continue }
+            e.setPosition(spot.vec3, relativeTo: nil)
+        }
     }
 
     func cheerGem(_ id: String) {
@@ -196,7 +201,7 @@ final class World3D {
             bottom[r] = max(bottom[r] ?? y, y)
         }
         let height: (Int) -> Int = { bottom[$0, default: 0] - top[$0, default: 0] }
-        let stripes = sheet.inside.sorted { height($0) > height($1) }
+        let stripes = sheet.bands.isEmpty ? sheet.inside.sorted { height($0) > height($1) } : sheet.bands
         var fills: [String: String] = [:]
         for (stripe, color) in zip(stripes, colors.prefix(7)) { fills[String(stripe)] = color }
         let engine = PaperEngine(artID: "rainbow", sheet: sheet, fills: fills)

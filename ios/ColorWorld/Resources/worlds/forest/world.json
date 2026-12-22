@@ -1178,6 +1178,7 @@
     ]
    },
    "moveRate": 2.1,
+   "scale": 1.0,
    "paintCamera": {
     "position": [
      -1.092,
@@ -1234,6 +1235,7 @@
     ]
    },
    "moveRate": 2.0,
+   "scale": 1.0,
    "paintCamera": {
     "position": [
      -2.34841,
@@ -1290,6 +1292,7 @@
     ]
    },
    "moveRate": 1.6,
+   "scale": 1.0,
    "paintCamera": {
     "position": [
      -1.026356,
@@ -1346,6 +1349,7 @@
     ]
    },
    "moveRate": 1.0,
+   "scale": 1.0,
    "paintCamera": {
     "position": [
      -3.2514100000000004,
@@ -1402,6 +1406,7 @@
     ]
    },
    "moveRate": 1.0,
+   "scale": 1.0,
    "paintCamera": {
     "position": [
      0.6299359999999999,
@@ -1458,6 +1463,7 @@
     ]
    },
    "moveRate": 1.0,
+   "scale": 1.0,
    "paintCamera": {
     "position": [
      2.721642,
@@ -1514,6 +1520,7 @@
     ]
    },
    "moveRate": 1.0,
+   "scale": 1.0,
    "paintCamera": {
     "position": [
      3.77,
@@ -1570,6 +1577,7 @@
     ]
    },
    "moveRate": 1.0,
+   "scale": 1.0,
    "paintCamera": {
     "position": [
      -0.973083,
@@ -1589,5 +1597,6 @@
     "orthoHeight": 0.357373
    }
   }
- ]
+ ],
+ "gems": []
 }

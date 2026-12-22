@@ -34,8 +34,9 @@ class BuildError(Exception):
     pass
 
 
-def sheet(element: str, src: Path, dst: Path) -> int:
-    """regions.png（每块一种纯色，外面纯黑）→ labels.bin + sheet.json；lines.png 原样复制。返回色块数。"""
+def sheet(element: str, src: Path, dst: Path, bands: list[str] | None = None) -> int:
+    """regions.png（每块一种纯色，外面纯黑）→ labels.bin + sheet.json；lines.png 原样复制。返回色块数。
+    bands 是彩虹色带在 regions.png 里的颜色（从外到内），写进 sheet.json 的 bands（色块编号）。"""
     regions = np.array(Image.open(src / "regions.png").convert("RGB"), dtype=np.uint8)
     if regions.shape[:2] != (H, W):
         raise BuildError(f"{element}: regions.png 不是 {W}×{H}")
@@ -66,7 +67,11 @@ def sheet(element: str, src: Path, dst: Path) -> int:
     packer = zlib.compressobj(9, zlib.DEFLATED, -15)
     (dst / "labels.bin").write_bytes(packer.compress(labels.astype("<u2").tobytes()) + packer.flush())
     lines.save(dst / "lines.png", optimize=True)
-    (dst / "sheet.json").write_text(json.dumps({"inside": inside}), encoding="utf-8")
+    info = {"inside": inside}
+    if bands:
+        by_color = {int(c): i + 1 for i, c in enumerate(colors)}
+        info["bands"] = [by_color[int(h.lstrip("#"), 16)] for h in bands]
+    (dst / "sheet.json").write_text(json.dumps(info), encoding="utf-8")
     return len(inside)
 
 
@@ -90,6 +95,8 @@ def build(world_id: str) -> Path:
 
     elements = []
     missing_words = []
+    skipped = []
+    forest_export = ROOT / "content" / "worlds" / "forest" / "blender" / "export"
     for e in manifest["elements"]:
         eid = e["id"]
         info = src["elements"].get(eid)
@@ -97,7 +104,19 @@ def build(world_id: str) -> Path:
             missing_words.append(eid)
             info = {"name": eid}
         paint = export / "paint" / eid
-        count = sheet(eid, paint, out / "elements" / eid)
+        if e["kind"] == "actor":
+            # 别的世界借来的角色（例如彩虹王国里的兔子、大小鸟）：模型和涂色纸都从森林拿
+            stem = Path(e["file"]).stem
+            if not (export / e["file"]).exists() and (forest_export / e["file"]).exists():
+                (export / "actors").mkdir(exist_ok=True)
+                shutil.copy2(forest_export / e["file"], export / e["file"])
+            if not paint.exists() and (forest_export / "paint" / stem).exists():
+                paint = forest_export / "paint" / stem
+            if not (export / e["file"]).exists() or not paint.exists():
+                skipped.append(eid)
+                continue
+        bands = [b["region"] for b in e.get("bands", [])] or None
+        count = sheet(eid, paint, out / "elements" / eid, bands)
         cam = json.loads((paint / "camera.json").read_text(encoding="utf-8"))
         item = {"id": eid, "kind": e["kind"], "name": info["name"], "word": info.get("word"), "say": info.get("say"),
                 "sheet": f"elements/{eid}"}
@@ -108,7 +127,7 @@ def build(world_id: str) -> Path:
                        lookAt=[a + b for a, b in zip(cam["lookAt"], home)])
             shutil.copy2(export / e["file"], out / e["file"])
             item.update(file=e["file"], home=home, roam=e["roam"], behavior=e["behavior"], anims=e["anims"],
-                        moveRate=src.get("moveRate", {}).get(eid, 1.0))
+                        moveRate=src.get("moveRate", {}).get(eid, 1.0), scale=e.get("scale", 1.0))
         else:
             item.update(entity=e["entity"], motion=e.get("motion", "none"))
         item["paintCamera"] = cam
@@ -117,10 +136,12 @@ def build(world_id: str) -> Path:
 
     world = {"id": manifest["id"], "version": manifest["version"], "name": src["name"], "en": src["en"],
              "level": src["level"], "scene": "scene.usdz", "camera": manifest["camera"], "door": manifest.get("door"),
-             "elements": elements}
+             "elements": elements, "gems": manifest.get("gems", [])}
     (out / "world.json").write_text(json.dumps(world, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) / 1e6
     print(f"完成：{len(elements)} 个元素，内容包 {size:.1f} MB → {out}")
+    if skipped:
+        print("注意：这些角色的模型或涂色纸还没交付，这次先不打包：", ", ".join(skipped))
     if missing_words:
         print("注意：这些元素在 world.src.json 里没有名字和词：", ", ".join(missing_words))
     return out

@@ -1,0 +1,1254 @@
+{
+ "id": "rainbow",
+ "version": 1,
+ "name": "彩虹王国",
+ "en": "Rainbow Kingdom",
+ "level": 2,
+ "scene": "scene.usdz",
+ "camera": {
+  "target": [
+   0.0,
+   0.7,
+   0.08
+  ],
+  "distance": 18.0,
+  "pitch": -45,
+  "yaw": 0
+ },
+ "door": [
+  3.45,
+  0.2,
+  -1.05
+ ],
+ "elements": [
+  {
+   "id": "sky",
+   "kind": "scenery",
+   "name": "天空",
+   "word": null,
+   "say": "sky",
+   "sheet": "elements/sky",
+   "entity": "el_sky",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     0.0,
+     175.74333,
+     -0.0
+    ],
+    "lookAt": [
+     0.0,
+     -1.75,
+     -0.0
+    ],
+    "up": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "orthoHeight": 133.12
+   }
+  },
+  {
+   "id": "cloud_base",
+   "kind": "scenery",
+   "name": "云朵",
+   "word": "cloud",
+   "say": null,
+   "sheet": "elements/cloud_base",
+   "entity": "el_cloud_base",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     0.09906,
+     17.00905,
+     -0.05992
+    ],
+    "lookAt": [
+     0.09906,
+     -0.49206,
+     -0.05992
+    ],
+    "up": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "orthoHeight": 12.52921
+   }
+  },
+  {
+   "id": "grass1",
+   "kind": "scenery",
+   "name": "草地",
+   "word": "grass",
+   "say": null,
+   "sheet": "elements/grass1",
+   "entity": "el_grass1",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -2.71871,
+     13.40907,
+     -0.06661
+    ],
+    "lookAt": [
+     -2.71871,
+     0.15307,
+     -0.06661
+    ],
+    "up": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "orthoHeight": 9.7222
+   }
+  },
+  {
+   "id": "grass2",
+   "kind": "scenery",
+   "name": "草地",
+   "word": "grass",
+   "say": null,
+   "sheet": "elements/grass2",
+   "entity": "el_grass2",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     2.52594,
+     13.45142,
+     -0.06742
+    ],
+    "lookAt": [
+     2.52594,
+     0.15342,
+     -0.06742
+    ],
+    "up": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "orthoHeight": 9.75344
+   }
+  },
+  {
+   "id": "grass3",
+   "kind": "scenery",
+   "name": "草地",
+   "word": "grass",
+   "say": null,
+   "sheet": "elements/grass3",
+   "entity": "el_grass3",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -0.3,
+     7.52,
+     -2.4
+    ],
+    "lookAt": [
+     -0.3,
+     0.305,
+     -2.4
+    ],
+    "up": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "orthoHeight": 5.265
+   }
+  },
+  {
+   "id": "path",
+   "kind": "scenery",
+   "name": "小路",
+   "word": null,
+   "say": "path",
+   "sheet": "elements/path",
+   "entity": "el_path",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -0.3,
+     7.2157,
+     2.1395
+    ],
+    "lookAt": [
+     -0.3,
+     0.2025,
+     2.1395
+    ],
+    "up": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "orthoHeight": 5.22052
+   }
+  },
+  {
+   "id": "tower_tall",
+   "kind": "scenery",
+   "name": "高塔",
+   "word": "tower",
+   "say": null,
+   "sheet": "elements/tower_tall",
+   "entity": "el_tower_tall",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -2.45705,
+     5.04513,
+     3.3233
+    ],
+    "lookAt": [
+     -2.45705,
+     2.02926,
+     -1.87648
+    ],
+    "up": [
+     0.0,
+     0.86503119,
+     -0.50171809
+    ],
+    "orthoHeight": 3.61165
+   }
+  },
+  {
+   "id": "tower_short",
+   "kind": "scenery",
+   "name": "矮塔",
+   "word": "tower",
+   "say": null,
+   "sheet": "elements/tower_short",
+   "entity": "el_tower_short",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     1.9,
+     3.20222,
+     1.58304
+    ],
+    "lookAt": [
+     1.9,
+     1.16304,
+     -1.81559
+    ],
+    "up": [
+     0.0,
+     0.85749293,
+     -0.51449576
+    ],
+    "orthoHeight": 2.24313
+   }
+  },
+  {
+   "id": "castle_wall",
+   "kind": "scenery",
+   "name": "城墙",
+   "word": "castle",
+   "say": null,
+   "sheet": "elements/castle_wall",
+   "entity": "el_castle_wall",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -0.4,
+     2.23057,
+     2.2806
+    ],
+    "lookAt": [
+     -0.4,
+     1.02479,
+     -1.73869
+    ],
+    "up": [
+     0.0,
+     0.95782629,
+     -0.28734789
+    ],
+    "orthoHeight": 2.9097
+   }
+  },
+  {
+   "id": "gate",
+   "kind": "scenery",
+   "name": "城门",
+   "word": null,
+   "say": "gate",
+   "sheet": "elements/gate",
+   "entity": "el_gate",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -0.3,
+     2.57444,
+     2.25339
+    ],
+    "lookAt": [
+     -0.3,
+     1.54055,
+     -1.4391
+    ],
+    "up": [
+     0.0,
+     0.96296402,
+     -0.26962993
+    ],
+    "orthoHeight": 2.45472
+   }
+  },
+  {
+   "id": "castle_hall",
+   "kind": "scenery",
+   "name": "城堡",
+   "word": "castle",
+   "say": null,
+   "sheet": "elements/castle_hall",
+   "entity": "el_castle_hall",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -0.3,
+     4.54767,
+     2.17353
+    ],
+    "lookAt": [
+     -0.3,
+     1.722,
+     -2.69832
+    ],
+    "up": [
+     0.0,
+     0.86503119,
+     -0.50171809
+    ],
+    "orthoHeight": 3.29415
+   }
+  },
+  {
+   "id": "flag1",
+   "kind": "scenery",
+   "name": "旗子",
+   "word": "flag",
+   "say": null,
+   "sheet": "elements/flag1",
+   "entity": "el_flag1",
+   "motion": "sway",
+   "paintCamera": {
+    "position": [
+     -2.19701,
+     4.47882,
+     -0.25105
+    ],
+    "lookAt": [
+     -2.19701,
+     4.35647,
+     -1.78045
+    ],
+    "up": [
+     0.0,
+     0.99681528,
+     -0.07974522
+    ],
+    "orthoHeight": 1.09164
+   }
+  },
+  {
+   "id": "flag2",
+   "kind": "scenery",
+   "name": "旗子",
+   "word": "flag",
+   "say": null,
+   "sheet": "elements/flag2",
+   "entity": "el_flag2",
+   "motion": "sway",
+   "paintCamera": {
+    "position": [
+     2.15299,
+     2.87902,
+     -0.19857
+    ],
+    "lookAt": [
+     2.15299,
+     2.75657,
+     -1.72921
+    ],
+    "up": [
+     0.0,
+     0.99681528,
+     -0.07974522
+    ],
+    "orthoHeight": 1.09164
+   }
+  },
+  {
+   "id": "steps",
+   "kind": "scenery",
+   "name": "台阶",
+   "word": null,
+   "say": "steps",
+   "sheet": "elements/steps",
+   "entity": "el_steps",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -0.3,
+     1.64179,
+     1.53386
+    ],
+    "lookAt": [
+     -0.3,
+     0.30443,
+     -0.62317
+    ],
+    "up": [
+     0.0,
+     0.84990269,
+     -0.52693967
+    ],
+    "orthoHeight": 1.54275
+   }
+  },
+  {
+   "id": "fountain",
+   "kind": "scenery",
+   "name": "喷泉",
+   "word": null,
+   "say": "fountain",
+   "sheet": "elements/fountain",
+   "entity": "el_fountain",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -0.3,
+     2.50895,
+     3.9899
+    ],
+    "lookAt": [
+     -0.3,
+     0.50817,
+     1.63604
+    ],
+    "up": [
+     0.0,
+     0.76193932,
+     -0.64764842
+    ],
+    "orthoHeight": 1.74037
+   }
+  },
+  {
+   "id": "rainbow",
+   "kind": "scenery",
+   "name": "彩虹",
+   "word": "rainbow",
+   "say": null,
+   "sheet": "elements/rainbow",
+   "entity": "el_rainbow",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     0.0,
+     6.0954,
+     4.41051
+    ],
+    "lookAt": [
+     0.0,
+     1.75536,
+     -4.46684
+    ],
+    "up": [
+     0.0,
+     0.89838436,
+     -0.43921013
+    ],
+    "orthoHeight": 7.28831
+   }
+  },
+  {
+   "id": "cloud1",
+   "kind": "scenery",
+   "name": "云朵",
+   "word": "cloud",
+   "say": null,
+   "sheet": "elements/cloud1",
+   "entity": "el_cloud1",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -3.94427,
+     2.50027,
+     -0.88129
+    ],
+    "lookAt": [
+     -3.94427,
+     0.59827,
+     -3.41729
+    ],
+    "up": [
+     0.0,
+     0.8,
+     -0.6
+    ],
+    "orthoHeight": 1.95224
+   }
+  },
+  {
+   "id": "cloud2",
+   "kind": "scenery",
+   "name": "云朵",
+   "word": "cloud",
+   "say": null,
+   "sheet": "elements/cloud2",
+   "entity": "el_cloud2",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     3.93085,
+     2.52865,
+     -0.85679
+    ],
+    "lookAt": [
+     3.93085,
+     0.60703,
+     -3.41896
+    ],
+    "up": [
+     0.0,
+     0.8,
+     -0.6
+    ],
+    "orthoHeight": 1.97456
+   }
+  },
+  {
+   "id": "cloud3",
+   "kind": "scenery",
+   "name": "云朵",
+   "word": "cloud",
+   "say": null,
+   "sheet": "elements/cloud3",
+   "entity": "el_cloud3",
+   "motion": "drift",
+   "paintCamera": {
+    "position": [
+     6.28182,
+     4.64704,
+     -2.63526
+    ],
+    "lookAt": [
+     6.28182,
+     3.16768,
+     -4.60774
+    ],
+    "up": [
+     0.0,
+     0.8,
+     -0.6
+    ],
+    "orthoHeight": 1.53203
+   }
+  },
+  {
+   "id": "sun",
+   "kind": "scenery",
+   "name": "太阳",
+   "word": "sun",
+   "say": null,
+   "sheet": "elements/sun",
+   "entity": "el_sun",
+   "motion": "glow",
+   "paintCamera": {
+    "position": [
+     -6.25,
+     4.85154,
+     -2.46144
+    ],
+    "lookAt": [
+     -6.25,
+     2.85,
+     -4.55
+    ],
+    "up": [
+     0.0,
+     0.72198821,
+     -0.69190536
+    ],
+    "orthoHeight": 1.94459
+   }
+  },
+  {
+   "id": "balloon_big1",
+   "kind": "scenery",
+   "name": "大气球",
+   "word": "balloon",
+   "say": null,
+   "sheet": "elements/balloon_big1",
+   "entity": "el_balloon_big1",
+   "motion": "drift",
+   "paintCamera": {
+    "position": [
+     -5.7,
+     2.74931,
+     6.28327
+    ],
+    "lookAt": [
+     -5.7,
+     1.61062,
+     2.48762
+    ],
+    "up": [
+     0.0,
+     0.95782629,
+     -0.28734789
+    ],
+    "orthoHeight": 2.55979
+   }
+  },
+  {
+   "id": "balloon_small1",
+   "kind": "scenery",
+   "name": "小气球",
+   "word": "balloon",
+   "say": null,
+   "sheet": "elements/balloon_small1",
+   "entity": "el_balloon_small1",
+   "motion": "drift",
+   "paintCamera": {
+    "position": [
+     -4.35,
+     1.64944,
+     5.54735
+    ],
+    "lookAt": [
+     -4.35,
+     1.07854,
+     3.64434
+    ],
+    "up": [
+     0.0,
+     0.95782629,
+     -0.28734789
+    ],
+    "orthoHeight": 1.28396
+   }
+  },
+  {
+   "id": "balloon_big2",
+   "kind": "scenery",
+   "name": "大气球",
+   "word": "balloon",
+   "say": null,
+   "sheet": "elements/balloon_big2",
+   "entity": "el_balloon_big2",
+   "motion": "drift",
+   "paintCamera": {
+    "position": [
+     5.75,
+     2.84931,
+     6.08327
+    ],
+    "lookAt": [
+     5.75,
+     1.71062,
+     2.28762
+    ],
+    "up": [
+     0.0,
+     0.95782629,
+     -0.28734789
+    ],
+    "orthoHeight": 2.55979
+   }
+  },
+  {
+   "id": "balloon_small2",
+   "kind": "scenery",
+   "name": "小气球",
+   "word": "balloon",
+   "say": null,
+   "sheet": "elements/balloon_small2",
+   "entity": "el_balloon_small2",
+   "motion": "drift",
+   "paintCamera": {
+    "position": [
+     4.35,
+     1.64944,
+     5.44735
+    ],
+    "lookAt": [
+     4.35,
+     1.07854,
+     3.54434
+    ],
+    "up": [
+     0.0,
+     0.95782629,
+     -0.28734789
+    ],
+    "orthoHeight": 1.28396
+   }
+  },
+  {
+   "id": "kite_long",
+   "kind": "scenery",
+   "name": "长尾巴风筝",
+   "word": "kite",
+   "say": null,
+   "sheet": "elements/kite_long",
+   "entity": "el_kite_long",
+   "motion": "drift",
+   "paintCamera": {
+    "position": [
+     -6.52501,
+     5.44448,
+     2.30008
+    ],
+    "lookAt": [
+     -6.52501,
+     1.87677,
+     -1.42275
+    ],
+    "up": [
+     0.0,
+     0.72198821,
+     -0.69190536
+    ],
+    "orthoHeight": 3.80747
+   }
+  },
+  {
+   "id": "kite_short",
+   "kind": "scenery",
+   "name": "短尾巴风筝",
+   "word": "kite",
+   "say": null,
+   "sheet": "elements/kite_short",
+   "entity": "el_kite_short",
+   "motion": "drift",
+   "paintCamera": {
+    "position": [
+     6.55001,
+     4.2772,
+     0.57247
+    ],
+    "lookAt": [
+     6.55001,
+     2.38318,
+     -1.40389
+    ],
+    "up": [
+     0.0,
+     0.72198821,
+     -0.69190536
+    ],
+    "orthoHeight": 1.99325
+   }
+  },
+  {
+   "id": "tree_big",
+   "kind": "scenery",
+   "name": "大树",
+   "word": "tree",
+   "say": null,
+   "sheet": "elements/tree_big",
+   "entity": "el_tree_big",
+   "motion": "sway",
+   "paintCamera": {
+    "position": [
+     -4.15038,
+     3.0829,
+     4.04089
+    ],
+    "lookAt": [
+     -4.15038,
+     1.52457,
+     -0.82889
+    ],
+    "up": [
+     0.0,
+     0.95242415,
+     -0.30477573
+    ],
+    "orthoHeight": 3.12904
+   }
+  },
+  {
+   "id": "tree_small",
+   "kind": "scenery",
+   "name": "小树",
+   "word": "tree",
+   "say": null,
+   "sheet": "elements/tree_small",
+   "entity": "el_tree_small",
+   "motion": "sway",
+   "paintCamera": {
+    "position": [
+     -4.54999,
+     1.63311,
+     3.19831
+    ],
+    "lookAt": [
+     -4.54999,
+     0.85335,
+     0.76155
+    ],
+    "up": [
+     0.0,
+     0.95242415,
+     -0.30477573
+    ],
+    "orthoHeight": 1.56606
+   }
+  },
+  {
+   "id": "apple_tree",
+   "kind": "scenery",
+   "name": "苹果树",
+   "word": "apple",
+   "say": null,
+   "sheet": "elements/apple_tree",
+   "entity": "el_apple_tree",
+   "motion": "sway",
+   "paintCamera": {
+    "position": [
+     4.44942,
+     2.40112,
+     3.30492
+    ],
+    "lookAt": [
+     4.44942,
+     1.09818,
+     0.04757
+    ],
+    "up": [
+     0.0,
+     0.92847669,
+     -0.37139068
+    ],
+    "orthoHeight": 2.0995
+   }
+  },
+  {
+   "id": "garden1",
+   "kind": "scenery",
+   "name": "花",
+   "word": "flower",
+   "say": null,
+   "sheet": "elements/garden1",
+   "entity": "el_garden1",
+   "motion": "bloom",
+   "paintCamera": {
+    "position": [
+     -2.35,
+     1.86307,
+     4.78881
+    ],
+    "lookAt": [
+     -2.35,
+     0.37953,
+     3.17626
+    ],
+    "up": [
+     0.0,
+     0.73593101,
+     -0.67705653
+    ],
+    "orthoHeight": 1.27456
+   }
+  },
+  {
+   "id": "garden2",
+   "kind": "scenery",
+   "name": "花",
+   "word": "flower",
+   "say": null,
+   "sheet": "elements/garden2",
+   "entity": "el_garden2",
+   "motion": "bloom",
+   "paintCamera": {
+    "position": [
+     1.9,
+     1.82237,
+     4.78828
+    ],
+    "lookAt": [
+     1.9,
+     0.37767,
+     3.21796
+    ],
+    "up": [
+     0.0,
+     0.73593101,
+     -0.67705653
+    ],
+    "orthoHeight": 1.20944
+   }
+  },
+  {
+   "id": "garden3",
+   "kind": "scenery",
+   "name": "花",
+   "word": "flower",
+   "say": null,
+   "sheet": "elements/garden3",
+   "entity": "el_garden3",
+   "motion": "bloom",
+   "paintCamera": {
+    "position": [
+     4.2,
+     1.80633,
+     -0.64673
+    ],
+    "lookAt": [
+     4.2,
+     0.36222,
+     -2.21642
+    ],
+    "up": [
+     0.0,
+     0.73593101,
+     -0.67705653
+    ],
+    "orthoHeight": 1.23562
+   }
+  },
+  {
+   "id": "rabbit",
+   "kind": "actor",
+   "name": "兔子",
+   "word": "rabbit",
+   "say": null,
+   "sheet": "elements/rabbit",
+   "file": "actors/rabbit.usdz",
+   "home": [
+    -2.65,
+    0.2,
+    1.45
+   ],
+   "roam": {
+    "center": [
+     -2.65,
+     0.2,
+     1.45
+    ],
+    "radius": 0.72
+   },
+   "behavior": "walk",
+   "anims": {
+    "idle": [
+     1,
+     69
+    ],
+    "move": [
+     70,
+     99
+    ],
+    "happy": [
+     100,
+     130
+    ]
+   },
+   "moveRate": 2.1,
+   "scale": 1.0,
+   "paintCamera": {
+    "position": [
+     -2.662,
+     0.511,
+     3.45
+    ],
+    "lookAt": [
+     -2.662,
+     0.511,
+     1.45
+    ],
+    "up": [
+     0,
+     1,
+     0
+    ],
+    "orthoHeight": 0.7
+   }
+  },
+  {
+   "id": "bird_big",
+   "kind": "actor",
+   "name": "大鸟",
+   "word": "bird",
+   "say": null,
+   "sheet": "elements/bird_big",
+   "file": "actors/bird.usdz",
+   "home": [
+    -1.74,
+    1.65,
+    -1.72
+   ],
+   "roam": {
+    "center": [
+     -2.0,
+     1.65,
+     1.9
+    ],
+    "radius": 0.95
+   },
+   "behavior": "fly",
+   "anims": {
+    "idle": [
+     1,
+     69
+    ],
+    "move": [
+     70,
+     99
+    ],
+    "happy": [
+     100,
+     130
+    ]
+   },
+   "moveRate": 1.0,
+   "scale": 1.6,
+   "paintCamera": {
+    "position": [
+     -1.77141,
+     1.8606289999999999,
+     0.28
+    ],
+    "lookAt": [
+     -1.77141,
+     1.8606289999999999,
+     -1.72
+    ],
+    "up": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "orthoHeight": 0.502564
+   }
+  },
+  {
+   "id": "bird_small",
+   "kind": "actor",
+   "name": "小鸟",
+   "word": "bird",
+   "say": null,
+   "sheet": "elements/bird_small",
+   "file": "actors/bird.usdz",
+   "home": [
+    0.72,
+    1.65,
+    -1.72
+   ],
+   "roam": {
+    "center": [
+     1.75,
+     1.65,
+     1.9
+    ],
+    "radius": 0.95
+   },
+   "behavior": "fly",
+   "anims": {
+    "idle": [
+     1,
+     69
+    ],
+    "move": [
+     70,
+     99
+    ],
+    "happy": [
+     100,
+     130
+    ]
+   },
+   "moveRate": 1.0,
+   "scale": 0.8,
+   "paintCamera": {
+    "position": [
+     0.6885899999999999,
+     1.8606289999999999,
+     0.28
+    ],
+    "lookAt": [
+     0.6885899999999999,
+     1.8606289999999999,
+     -1.72
+    ],
+    "up": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "orthoHeight": 0.502564
+   }
+  }
+ ],
+ "gems": [
+  {
+   "entity": "gem_heart_red_big",
+   "shape": "heart",
+   "color": "red",
+   "size": "big",
+   "position": [
+    -1.1,
+    1.12,
+    -2.5
+   ],
+   "show": [
+    -3.75,
+    0.9,
+    1.35
+   ]
+  },
+  {
+   "entity": "gem_heart_red_small",
+   "shape": "heart",
+   "color": "red",
+   "size": "small",
+   "position": [
+    -0.7,
+    1.12,
+    -2.8
+   ],
+   "show": [
+    3.15,
+    0.9,
+    1.35
+   ]
+  },
+  {
+   "entity": "gem_heart_pink_small",
+   "shape": "heart",
+   "color": "pink",
+   "size": "small",
+   "position": [
+    -0.3,
+    1.12,
+    -2.5
+   ],
+   "show": [
+    -2.75,
+    0.9,
+    0.85
+   ]
+  },
+  {
+   "entity": "gem_star_blue_big",
+   "shape": "star",
+   "color": "blue",
+   "size": "big",
+   "position": [
+    0.1,
+    1.12,
+    -2.8
+   ],
+   "show": [
+    2.15,
+    0.9,
+    0.85
+   ]
+  },
+  {
+   "entity": "gem_star_blue_small",
+   "shape": "star",
+   "color": "blue",
+   "size": "small",
+   "position": [
+    0.5,
+    1.12,
+    -2.5
+   ],
+   "show": [
+    -2.05,
+    0.9,
+    1.8
+   ]
+  },
+  {
+   "entity": "gem_star_yellow_big",
+   "shape": "star",
+   "color": "yellow",
+   "size": "big",
+   "position": [
+    -1.1,
+    1.72,
+    -2.8
+   ],
+   "show": [
+    1.45,
+    0.9,
+    1.8
+   ]
+  },
+  {
+   "entity": "gem_circle_green_big",
+   "shape": "circle",
+   "color": "green",
+   "size": "big",
+   "position": [
+    -0.7,
+    1.72,
+    -2.5
+   ],
+   "show": [
+    -3.15,
+    0.9,
+    2.2
+   ]
+  },
+  {
+   "entity": "gem_circle_purple_small",
+   "shape": "circle",
+   "color": "purple",
+   "size": "small",
+   "position": [
+    -0.3,
+    1.72,
+    -2.8
+   ],
+   "show": [
+    2.55,
+    0.9,
+    2.2
+   ]
+  },
+  {
+   "entity": "gem_square_purple_big",
+   "shape": "square",
+   "color": "purple",
+   "size": "big",
+   "position": [
+    0.1,
+    1.72,
+    -2.5
+   ],
+   "show": [
+    -1.2,
+    0.9,
+    3.35
+   ]
+  },
+  {
+   "entity": "gem_triangle_yellow_small",
+   "shape": "triangle",
+   "color": "yellow",
+   "size": "small",
+   "position": [
+    0.5,
+    1.72,
+    -2.8
+   ],
+   "show": [
+    0.6,
+    0.9,
+    3.35
+   ]
+  }
+ ]
+}
