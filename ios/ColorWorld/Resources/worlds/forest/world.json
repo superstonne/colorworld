@@ -1,0 +1,1593 @@
+{
+ "id": "forest",
+ "version": 1,
+ "name": "生命森林",
+ "en": "Forest of Life",
+ "level": 1,
+ "scene": "scene.usdz",
+ "camera": {
+  "target": [
+   0.0,
+   0.4,
+   0.55
+  ],
+  "distance": 17.4,
+  "pitch": -45,
+  "yaw": 0
+ },
+ "door": [
+  -0.15,
+  0.2,
+  -1.42
+ ],
+ "elements": [
+  {
+   "id": "sky",
+   "kind": "scenery",
+   "name": "天空",
+   "word": null,
+   "say": "sky",
+   "sheet": "elements/sky",
+   "entity": "el_sky",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     0.0,
+     175.74333,
+     -0.0
+    ],
+    "lookAt": [
+     0.0,
+     -1.75,
+     -0.0
+    ],
+    "up": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "orthoHeight": 133.12
+   }
+  },
+  {
+   "id": "sand",
+   "kind": "scenery",
+   "name": "沙滩",
+   "word": null,
+   "say": "sand",
+   "sheet": "elements/sand",
+   "entity": "el_sand",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     0.02554,
+     16.12736,
+     0.06038
+    ],
+    "lookAt": [
+     0.02554,
+     -0.4771,
+     0.06038
+    ],
+    "up": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "orthoHeight": 12.00117
+   }
+  },
+  {
+   "id": "grass1",
+   "kind": "scenery",
+   "name": "草地",
+   "word": "grass",
+   "say": null,
+   "sheet": "elements/grass1",
+   "entity": "el_grass1",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -3.34208,
+     12.74425,
+     -0.06104
+    ],
+    "lookAt": [
+     -3.34208,
+     0.24909,
+     -0.06104
+    ],
+    "up": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "orthoHeight": 9.07955
+   }
+  },
+  {
+   "id": "grass2",
+   "kind": "scenery",
+   "name": "草地",
+   "word": "grass",
+   "say": null,
+   "sheet": "elements/grass2",
+   "entity": "el_grass2",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -0.7413,
+     12.90221,
+     -0.1613
+    ],
+    "lookAt": [
+     -0.7413,
+     0.15206,
+     -0.1613
+    ],
+    "up": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "orthoHeight": 9.34357
+   }
+  },
+  {
+   "id": "grass3",
+   "kind": "scenery",
+   "name": "草地",
+   "word": "grass",
+   "say": null,
+   "sheet": "elements/grass3",
+   "entity": "el_grass3",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     3.07231,
+     12.29668,
+     -0.23617
+    ],
+    "lookAt": [
+     3.07231,
+     0.19612,
+     -0.23617
+    ],
+    "up": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "orthoHeight": 8.82333
+   }
+  },
+  {
+   "id": "path",
+   "kind": "scenery",
+   "name": "小路",
+   "word": null,
+   "say": "path",
+   "sheet": "elements/path",
+   "entity": "el_path",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     0.44341,
+     7.94003,
+     1.56958
+    ],
+    "lookAt": [
+     0.44341,
+     0.2025,
+     1.56958
+    ],
+    "up": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "orthoHeight": 5.76377
+   }
+  },
+  {
+   "id": "river",
+   "kind": "scenery",
+   "name": "小河",
+   "word": "water",
+   "say": null,
+   "sheet": "elements/river",
+   "entity": "el_river",
+   "motion": "flow",
+   "paintCamera": {
+    "position": [
+     1.05231,
+     13.01883,
+     1.57787
+    ],
+    "lookAt": [
+     1.05231,
+     -0.485,
+     1.57787
+    ],
+    "up": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "orthoHeight": 9.69662
+   }
+  },
+  {
+   "id": "pond",
+   "kind": "scenery",
+   "name": "池塘",
+   "word": "water",
+   "say": null,
+   "sheet": "elements/pond",
+   "entity": "el_pond",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     3.16957,
+     3.34364,
+     1.96581
+    ],
+    "lookAt": [
+     3.16957,
+     0.2175,
+     1.96581
+    ],
+    "up": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "orthoHeight": 2.29398
+   }
+  },
+  {
+   "id": "lily",
+   "kind": "scenery",
+   "name": "荷叶",
+   "word": "leaf",
+   "say": null,
+   "sheet": "elements/lily",
+   "entity": "el_lily",
+   "motion": "flow",
+   "paintCamera": {
+    "position": [
+     3.55024,
+     2.64652,
+     3.43482
+    ],
+    "lookAt": [
+     3.55024,
+     0.28852,
+     1.97286
+    ],
+    "up": [
+     0.0,
+     0.52693967,
+     -0.84990269
+    ],
+    "orthoHeight": 1.71779
+   }
+  },
+  {
+   "id": "bridge",
+   "kind": "scenery",
+   "name": "木桥",
+   "word": null,
+   "say": "bridge",
+   "sheet": "elements/bridge",
+   "entity": "el_bridge",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     1.16412,
+     2.39188,
+     2.67258
+    ],
+    "lookAt": [
+     1.16412,
+     0.50243,
+     0.15332
+    ],
+    "up": [
+     0.0,
+     0.8,
+     -0.6
+    ],
+    "orthoHeight": 1.79804
+   }
+  },
+  {
+   "id": "star1",
+   "kind": "scenery",
+   "name": "星星",
+   "word": "star",
+   "say": null,
+   "sheet": "elements/star1",
+   "entity": "el_star1",
+   "motion": "twinkle",
+   "paintCamera": {
+    "position": [
+     -6.36435,
+     3.10349,
+     -2.83376
+    ],
+    "lookAt": [
+     -6.36435,
+     2.36,
+     -3.60958
+    ],
+    "up": [
+     0.0,
+     0.72198821,
+     -0.69190536
+    ],
+    "orthoHeight": 0.70242
+   }
+  },
+  {
+   "id": "star2",
+   "kind": "scenery",
+   "name": "星星",
+   "word": "star",
+   "say": null,
+   "sheet": "elements/star2",
+   "entity": "el_star2",
+   "motion": "twinkle",
+   "paintCamera": {
+    "position": [
+     -3.2852,
+     3.58145,
+     -4.95363
+    ],
+    "lookAt": [
+     -3.2852,
+     2.95626,
+     -5.606
+    ],
+    "up": [
+     0.0,
+     0.72198821,
+     -0.69190536
+    ],
+    "orthoHeight": 0.58768
+   }
+  },
+  {
+   "id": "star3",
+   "kind": "scenery",
+   "name": "星星",
+   "word": "star",
+   "say": null,
+   "sheet": "elements/star3",
+   "entity": "el_star3",
+   "motion": "twinkle",
+   "paintCamera": {
+    "position": [
+     0.54133,
+     3.76079,
+     -5.0342
+    ],
+    "lookAt": [
+     0.54133,
+     3.06293,
+     -5.76239
+    ],
+    "up": [
+     0.0,
+     0.72198821,
+     -0.69190536
+    ],
+    "orthoHeight": 0.65745
+   }
+  },
+  {
+   "id": "star4",
+   "kind": "scenery",
+   "name": "星星",
+   "word": "star",
+   "say": null,
+   "sheet": "elements/star4",
+   "entity": "el_star4",
+   "motion": "twinkle",
+   "paintCamera": {
+    "position": [
+     2.75879,
+     3.66009,
+     -4.88348
+    ],
+    "lookAt": [
+     2.75879,
+     3.06004,
+     -5.50962
+    ],
+    "up": [
+     0.0,
+     0.72198821,
+     -0.69190536
+    ],
+    "orthoHeight": 0.56268
+   }
+  },
+  {
+   "id": "star5",
+   "kind": "scenery",
+   "name": "星星",
+   "word": "star",
+   "say": null,
+   "sheet": "elements/star5",
+   "entity": "el_star5",
+   "motion": "twinkle",
+   "paintCamera": {
+    "position": [
+     6.36946,
+     3.30323,
+     -2.92655
+    ],
+    "lookAt": [
+     6.36946,
+     2.55626,
+     -3.706
+    ],
+    "up": [
+     0.0,
+     0.72198821,
+     -0.69190536
+    ],
+    "orthoHeight": 0.70619
+   }
+  },
+  {
+   "id": "sun",
+   "kind": "scenery",
+   "name": "太阳",
+   "word": "sun",
+   "say": null,
+   "sheet": "elements/sun",
+   "entity": "el_sun",
+   "motion": "glow",
+   "paintCamera": {
+    "position": [
+     -4.75,
+     4.75154,
+     -2.96144
+    ],
+    "lookAt": [
+     -4.75,
+     2.75,
+     -5.05
+    ],
+    "up": [
+     0.0,
+     0.72198821,
+     -0.69190536
+    ],
+    "orthoHeight": 1.94459
+   }
+  },
+  {
+   "id": "moon",
+   "kind": "scenery",
+   "name": "月亮",
+   "word": "moon",
+   "say": null,
+   "sheet": "elements/moon",
+   "entity": "el_moon",
+   "motion": "glow",
+   "paintCamera": {
+    "position": [
+     4.94966,
+     4.50589,
+     -3.53101
+    ],
+    "lookAt": [
+     4.94966,
+     3.05014,
+     -5.05005
+    ],
+    "up": [
+     0.0,
+     0.72198821,
+     -0.69190536
+    ],
+    "orthoHeight": 1.38652
+   }
+  },
+  {
+   "id": "cloud1",
+   "kind": "scenery",
+   "name": "云朵",
+   "word": "cloud",
+   "say": null,
+   "sheet": "elements/cloud1",
+   "entity": "el_cloud1",
+   "motion": "drift",
+   "paintCamera": {
+    "position": [
+     -5.96642,
+     3.68473,
+     -0.17241
+    ],
+    "lookAt": [
+     -5.96642,
+     2.27615,
+     -2.05051
+    ],
+    "up": [
+     0.0,
+     0.8,
+     -0.6
+    ],
+    "orthoHeight": 1.43385
+   }
+  },
+  {
+   "id": "cloud2",
+   "kind": "scenery",
+   "name": "云朵",
+   "word": "cloud",
+   "say": null,
+   "sheet": "elements/cloud2",
+   "entity": "el_cloud2",
+   "motion": "drift",
+   "paintCamera": {
+    "position": [
+     -1.47482,
+     4.50645,
+     -3.55967
+    ],
+    "lookAt": [
+     -1.47482,
+     3.04358,
+     -5.51017
+    ],
+    "up": [
+     0.0,
+     0.8,
+     -0.6
+    ],
+    "orthoHeight": 1.50054
+   }
+  },
+  {
+   "id": "cloud3",
+   "kind": "scenery",
+   "name": "云朵",
+   "word": "cloud",
+   "say": null,
+   "sheet": "elements/cloud3",
+   "entity": "el_cloud3",
+   "motion": "drift",
+   "paintCamera": {
+    "position": [
+     6.02771,
+     3.68134,
+     -0.2717
+    ],
+    "lookAt": [
+     6.02771,
+     2.34514,
+     -2.0533
+    ],
+    "up": [
+     0.0,
+     0.8,
+     -0.6
+    ],
+    "orthoHeight": 1.38364
+   }
+  },
+  {
+   "id": "mountain1",
+   "kind": "scenery",
+   "name": "山",
+   "word": null,
+   "say": "mountain",
+   "sheet": "elements/mountain1",
+   "entity": "el_mountain1",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -0.40203,
+     2.66919,
+     0.47998
+    ],
+    "lookAt": [
+     -0.40203,
+     0.78363,
+     -4.00945
+    ],
+    "up": [
+     0.0,
+     0.92198211,
+     -0.38723248
+    ],
+    "orthoHeight": 2.75297
+   }
+  },
+  {
+   "id": "mountain2",
+   "kind": "scenery",
+   "name": "山",
+   "word": null,
+   "say": "mountain",
+   "sheet": "elements/mountain2",
+   "entity": "el_mountain2",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     2.193,
+     2.17716,
+     -0.30076
+    ],
+    "lookAt": [
+     2.193,
+     0.64528,
+     -3.94809
+    ],
+    "up": [
+     0.0,
+     0.92198211,
+     -0.38723248
+    ],
+    "orthoHeight": 2.23189
+   }
+  },
+  {
+   "id": "stone",
+   "kind": "scenery",
+   "name": "石头",
+   "word": null,
+   "say": "stone",
+   "sheet": "elements/stone",
+   "entity": "el_stone",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -4.31757,
+     0.86448,
+     3.12104
+    ],
+    "lookAt": [
+     -4.31757,
+     0.34075,
+     1.95719
+    ],
+    "up": [
+     0.0,
+     0.91192151,
+     -0.41036468
+    ],
+    "orthoHeight": 0.73157
+   }
+  },
+  {
+   "id": "stone2",
+   "kind": "scenery",
+   "name": "石头",
+   "word": null,
+   "say": "stone",
+   "sheet": "elements/stone2",
+   "entity": "el_stone2",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     4.53384,
+     0.68872,
+     1.54779
+    ],
+    "lookAt": [
+     4.53384,
+     0.32243,
+     0.73383
+    ],
+    "up": [
+     0.0,
+     0.91192151,
+     -0.41036468
+    ],
+    "orthoHeight": 0.50325
+   }
+  },
+  {
+   "id": "stone3",
+   "kind": "scenery",
+   "name": "石头",
+   "word": null,
+   "say": "stone",
+   "sheet": "elements/stone3",
+   "entity": "el_stone3",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -0.04907,
+     0.69622,
+     -1.4531
+    ],
+    "lookAt": [
+     -0.04907,
+     0.31314,
+     -2.30439
+    ],
+    "up": [
+     0.0,
+     0.91192151,
+     -0.41036468
+    ],
+    "orthoHeight": 0.55159
+   }
+  },
+  {
+   "id": "tree1",
+   "kind": "scenery",
+   "name": "大树",
+   "word": "tree",
+   "say": null,
+   "sheet": "elements/tree1",
+   "entity": "el_tree1",
+   "motion": "sway",
+   "paintCamera": {
+    "position": [
+     -4.09611,
+     3.5236,
+     3.83853
+    ],
+    "lookAt": [
+     -4.09611,
+     1.54165,
+     -0.88039
+    ],
+    "up": [
+     0.0,
+     0.92198211,
+     -0.38723248
+    ],
+    "orthoHeight": 3.12664
+   }
+  },
+  {
+   "id": "tree2",
+   "kind": "scenery",
+   "name": "大树",
+   "word": "tree",
+   "say": null,
+   "sheet": "elements/tree2",
+   "entity": "el_tree2",
+   "motion": "sway",
+   "paintCamera": {
+    "position": [
+     3.67197,
+     3.12681,
+     2.15284
+    ],
+    "lookAt": [
+     3.67197,
+     1.66925,
+     -2.70569
+    ],
+    "up": [
+     0.0,
+     0.95782629,
+     -0.28734789
+    ],
+    "orthoHeight": 3.03299
+   }
+  },
+  {
+   "id": "tree3",
+   "kind": "scenery",
+   "name": "大树",
+   "word": "tree",
+   "say": null,
+   "sheet": "elements/tree3",
+   "entity": "el_tree3",
+   "motion": "sway",
+   "paintCamera": {
+    "position": [
+     -3.45556,
+     3.47127,
+     2.05805
+    ],
+    "lookAt": [
+     -3.45556,
+     1.88349,
+     -2.90376
+    ],
+    "up": [
+     0.0,
+     0.95242415,
+     -0.30477573
+    ],
+    "orthoHeight": 3.32742
+   }
+  },
+  {
+   "id": "apple",
+   "kind": "scenery",
+   "name": "苹果树",
+   "word": "apple",
+   "say": null,
+   "sheet": "elements/apple",
+   "entity": "el_apple",
+   "motion": "sway",
+   "paintCamera": {
+    "position": [
+     -4.05058,
+     2.40112,
+     4.40492
+    ],
+    "lookAt": [
+     -4.05058,
+     1.09818,
+     1.14757
+    ],
+    "up": [
+     0.0,
+     0.92847669,
+     -0.37139068
+    ],
+    "orthoHeight": 2.0995
+   }
+  },
+  {
+   "id": "orange",
+   "kind": "scenery",
+   "name": "橘子树",
+   "word": "orange",
+   "say": null,
+   "sheet": "elements/orange",
+   "entity": "el_orange",
+   "motion": "sway",
+   "paintCamera": {
+    "position": [
+     4.33947,
+     2.20507,
+     2.84817
+    ],
+    "lookAt": [
+     4.33947,
+     1.10528,
+     -0.38651
+    ],
+    "up": [
+     0.0,
+     0.94677274,
+     -0.32190273
+    ],
+    "orthoHeight": 2.03209
+   }
+  },
+  {
+   "id": "banana",
+   "kind": "scenery",
+   "name": "香蕉树",
+   "word": "banana",
+   "say": null,
+   "sheet": "elements/banana",
+   "entity": "el_banana",
+   "motion": "sway",
+   "paintCamera": {
+    "position": [
+     -3.62,
+     2.9424,
+     5.58762
+    ],
+    "lookAt": [
+     -3.62,
+     1.06787,
+     2.56417
+    ],
+    "up": [
+     0.0,
+     0.84990269,
+     -0.52693967
+    ],
+    "orthoHeight": 2.21476
+   }
+  },
+  {
+   "id": "cottage",
+   "kind": "scenery",
+   "name": "小屋",
+   "word": null,
+   "say": "house",
+   "sheet": "elements/cottage",
+   "entity": "el_cottage",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -1.28118,
+     1.70737,
+     2.37007
+    ],
+    "lookAt": [
+     -2.02028,
+     1.28174,
+     -1.82158
+    ],
+    "up": [
+     -0.01727864,
+     0.99503719,
+     -0.09799203
+    ],
+    "orthoHeight": 2.56431
+   }
+  },
+  {
+   "id": "flower1",
+   "kind": "scenery",
+   "name": "花",
+   "word": "flower",
+   "say": null,
+   "sheet": "elements/flower1",
+   "entity": "el_flower1",
+   "motion": "bloom",
+   "paintCamera": {
+    "position": [
+     -3.11004,
+     1.2858,
+     2.66699
+    ],
+    "lookAt": [
+     -3.11004,
+     0.5836,
+     1.39027
+    ],
+    "up": [
+     0.0,
+     0.87621591,
+     -0.48191875
+    ],
+    "orthoHeight": 0.89168
+   }
+  },
+  {
+   "id": "flower2",
+   "kind": "scenery",
+   "name": "花",
+   "word": "flower",
+   "say": null,
+   "sheet": "elements/flower2",
+   "entity": "el_flower2",
+   "motion": "bloom",
+   "paintCamera": {
+    "position": [
+     -0.98,
+     1.06113,
+     4.79283
+    ],
+    "lookAt": [
+     -0.98,
+     0.54162,
+     3.42569
+    ],
+    "up": [
+     0.0,
+     0.93478358,
+     -0.35521776
+    ],
+    "orthoHeight": 0.91949
+   }
+  },
+  {
+   "id": "flower3",
+   "kind": "scenery",
+   "name": "花",
+   "word": "flower",
+   "say": null,
+   "sheet": "elements/flower3",
+   "entity": "el_flower3",
+   "motion": "bloom",
+   "paintCamera": {
+    "position": [
+     2.72345,
+     1.08337,
+     0.61579
+    ],
+    "lookAt": [
+     2.72345,
+     0.34933,
+     -0.56815
+    ],
+    "up": [
+     0.0,
+     0.84990269,
+     -0.52693967
+    ],
+    "orthoHeight": 0.81956
+   }
+  },
+  {
+   "id": "tuft1",
+   "kind": "scenery",
+   "name": "草丛",
+   "word": "grass",
+   "say": null,
+   "sheet": "elements/tuft1",
+   "entity": "el_tuft1",
+   "motion": "sway",
+   "paintCamera": {
+    "position": [
+     2.455,
+     0.66302,
+     4.41766
+    ],
+    "lookAt": [
+     2.455,
+     0.44402,
+     3.42219
+    ],
+    "up": [
+     0.0,
+     0.97664447,
+     -0.21486178
+    ],
+    "orthoHeight": 0.67182
+   }
+  },
+  {
+   "id": "tuft2",
+   "kind": "scenery",
+   "name": "草丛",
+   "word": "grass",
+   "say": null,
+   "sheet": "elements/tuft2",
+   "entity": "el_tuft2",
+   "motion": "sway",
+   "paintCamera": {
+    "position": [
+     1.865,
+     0.99823,
+     4.366
+    ],
+    "lookAt": [
+     1.865,
+     0.64963,
+     2.78148
+    ],
+    "up": [
+     0.0,
+     0.97664447,
+     -0.21486178
+    ],
+    "orthoHeight": 1.09155
+   }
+  },
+  {
+   "id": "leaves",
+   "kind": "scenery",
+   "name": "落叶",
+   "word": "leaf",
+   "say": null,
+   "sheet": "elements/leaves",
+   "entity": "el_leaves",
+   "motion": "sway",
+   "paintCamera": {
+    "position": [
+     -2.94902,
+     1.68757,
+     0.60138
+    ],
+    "lookAt": [
+     -2.94902,
+     0.20603,
+     -0.06531
+    ],
+    "up": [
+     0.0,
+     0.41036468,
+     -0.91192151
+    ],
+    "orthoHeight": 1.00448
+   }
+  },
+  {
+   "id": "mushrooms",
+   "kind": "scenery",
+   "name": "蘑菇",
+   "word": null,
+   "say": "mushroom",
+   "sheet": "elements/mushrooms",
+   "entity": "el_mushrooms",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     -2.84697,
+     0.98129,
+     4.46042
+    ],
+    "lookAt": [
+     -2.84697,
+     0.41314,
+     3.42741
+    ],
+    "up": [
+     0.0,
+     0.87621591,
+     -0.48191875
+    ],
+    "orthoHeight": 0.70956
+   }
+  },
+  {
+   "id": "fence",
+   "kind": "scenery",
+   "name": "篱笆",
+   "word": null,
+   "say": "fence",
+   "sheet": "elements/fence",
+   "entity": "el_fence",
+   "motion": "none",
+   "paintCamera": {
+    "position": [
+     2.75015,
+     1.03764,
+     0.60899
+    ],
+    "lookAt": [
+     2.75015,
+     0.43334,
+     -1.40535
+    ],
+    "up": [
+     0.0,
+     0.95782629,
+     -0.28734789
+    ],
+    "orthoHeight": 1.39917
+   }
+  },
+  {
+   "id": "rabbit",
+   "kind": "actor",
+   "name": "兔子",
+   "word": "rabbit",
+   "say": null,
+   "sheet": "elements/rabbit",
+   "file": "actors/rabbit.usdz",
+   "home": [
+    -1.08,
+    0.2,
+    1.92
+   ],
+   "roam": {
+    "center": [
+     -1.08,
+     0.2,
+     1.92
+    ],
+    "radius": 0.7
+   },
+   "behavior": "walk",
+   "anims": {
+    "idle": [
+     1,
+     69
+    ],
+    "move": [
+     70,
+     99
+    ],
+    "happy": [
+     100,
+     130
+    ]
+   },
+   "moveRate": 2.1,
+   "paintCamera": {
+    "position": [
+     -1.092,
+     0.511,
+     3.92
+    ],
+    "lookAt": [
+     -1.092,
+     0.511,
+     1.92
+    ],
+    "up": [
+     0,
+     1,
+     0
+    ],
+    "orthoHeight": 0.7
+   }
+  },
+  {
+   "id": "cat",
+   "kind": "actor",
+   "name": "小猫",
+   "word": "cat",
+   "say": null,
+   "sheet": "elements/cat",
+   "file": "actors/cat.usdz",
+   "home": [
+    -2.3,
+    0.23,
+    1.62
+   ],
+   "roam": {
+    "center": [
+     -2.3,
+     0.23,
+     1.62
+    ],
+    "radius": 0.36
+   },
+   "behavior": "walk",
+   "anims": {
+    "idle": [
+     1,
+     69
+    ],
+    "move": [
+     70,
+     99
+    ],
+    "happy": [
+     100,
+     130
+    ]
+   },
+   "moveRate": 2.0,
+   "paintCamera": {
+    "position": [
+     -2.34841,
+     0.503246,
+     3.62
+    ],
+    "lookAt": [
+     -2.34841,
+     0.503246,
+     1.62
+    ],
+    "up": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "orthoHeight": 0.645463
+   }
+  },
+  {
+   "id": "dog",
+   "kind": "actor",
+   "name": "小狗",
+   "word": "dog",
+   "say": null,
+   "sheet": "elements/dog",
+   "file": "actors/dog.usdz",
+   "home": [
+    -1.02,
+    0.2,
+    -0.42
+   ],
+   "roam": {
+    "center": [
+     -1.02,
+     0.2,
+     -0.42
+    ],
+    "radius": 0.55
+   },
+   "behavior": "walk",
+   "anims": {
+    "idle": [
+     1,
+     69
+    ],
+    "move": [
+     70,
+     99
+    ],
+    "happy": [
+     100,
+     130
+    ]
+   },
+   "moveRate": 1.6,
+   "paintCamera": {
+    "position": [
+     -1.026356,
+     0.477119,
+     1.58
+    ],
+    "lookAt": [
+     -1.026356,
+     0.477119,
+     -0.42
+    ],
+    "up": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "orthoHeight": 0.661019
+   }
+  },
+  {
+   "id": "bird",
+   "kind": "actor",
+   "name": "小鸟",
+   "word": "bird",
+   "say": null,
+   "sheet": "elements/bird",
+   "file": "actors/bird.usdz",
+   "home": [
+    -3.22,
+    1.44215,
+    -0.33
+   ],
+   "roam": {
+    "center": [
+     -0.7,
+     1.44215,
+     0.9
+    ],
+    "radius": 1.6
+   },
+   "behavior": "fly",
+   "anims": {
+    "idle": [
+     1,
+     69
+    ],
+    "move": [
+     70,
+     99
+    ],
+    "happy": [
+     100,
+     130
+    ]
+   },
+   "moveRate": 1.0,
+   "paintCamera": {
+    "position": [
+     -3.2514100000000004,
+     1.652779,
+     1.67
+    ],
+    "lookAt": [
+     -3.2514100000000004,
+     1.652779,
+     -0.33
+    ],
+    "up": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "orthoHeight": 0.502564
+   }
+  },
+  {
+   "id": "fish",
+   "kind": "actor",
+   "name": "小鱼",
+   "word": "fish",
+   "say": null,
+   "sheet": "elements/fish",
+   "file": "actors/fish.usdz",
+   "home": [
+    0.65745,
+    -0.01,
+    2.55
+   ],
+   "roam": {
+    "center": [
+     0.65745,
+     -0.01,
+     2.55
+    ],
+    "radius": 0.55
+   },
+   "behavior": "swim",
+   "anims": {
+    "idle": [
+     1,
+     69
+    ],
+    "move": [
+     70,
+     99
+    ],
+    "happy": [
+     100,
+     130
+    ]
+   },
+   "moveRate": 1.0,
+   "paintCamera": {
+    "position": [
+     0.6299359999999999,
+     0.11416000000000001,
+     4.55
+    ],
+    "lookAt": [
+     0.6299359999999999,
+     0.11416000000000001,
+     2.55
+    ],
+    "up": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "orthoHeight": 0.322311
+   }
+  },
+  {
+   "id": "duck",
+   "kind": "actor",
+   "name": "小鸭子",
+   "word": "duck",
+   "say": null,
+   "sheet": "elements/duck",
+   "file": "actors/duck.usdz",
+   "home": [
+    2.73,
+    0.165,
+    1.73
+   ],
+   "roam": {
+    "center": [
+     2.73,
+     0.165,
+     1.73
+    ],
+    "radius": 0.34
+   },
+   "behavior": "float",
+   "anims": {
+    "idle": [
+     1,
+     69
+    ],
+    "move": [
+     70,
+     99
+    ],
+    "happy": [
+     100,
+     130
+    ]
+   },
+   "moveRate": 1.0,
+   "paintCamera": {
+    "position": [
+     2.721642,
+     0.350557,
+     3.73
+    ],
+    "lookAt": [
+     2.721642,
+     0.350557,
+     1.73
+    ],
+    "up": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "orthoHeight": 0.451354
+   }
+  },
+  {
+   "id": "frog",
+   "kind": "actor",
+   "name": "青蛙",
+   "word": "frog",
+   "say": null,
+   "sheet": "elements/frog",
+   "file": "actors/frog.usdz",
+   "home": [
+    3.77,
+    0.279,
+    2.15
+   ],
+   "roam": {
+    "center": [
+     3.77,
+     0.279,
+     2.15
+    ],
+    "radius": 0.16
+   },
+   "behavior": "hop",
+   "anims": {
+    "idle": [
+     1,
+     69
+    ],
+    "move": [
+     70,
+     99
+    ],
+    "happy": [
+     100,
+     130
+    ]
+   },
+   "moveRate": 1.0,
+   "paintCamera": {
+    "position": [
+     3.77,
+     0.428107,
+     4.15
+    ],
+    "lookAt": [
+     3.77,
+     0.428107,
+     2.15
+    ],
+    "up": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "orthoHeight": 0.379649
+   }
+  },
+  {
+   "id": "butterfly",
+   "kind": "actor",
+   "name": "蝴蝶",
+   "word": "butterfly",
+   "say": null,
+   "sheet": "elements/butterfly",
+   "file": "actors/butterfly.usdz",
+   "home": [
+    -0.98,
+    1.2,
+    3.42
+   ],
+   "roam": {
+    "center": [
+     -0.98,
+     1.2,
+     3.42
+    ],
+    "radius": 0.75
+   },
+   "behavior": "fly",
+   "anims": {
+    "idle": [
+     1,
+     69
+    ],
+    "move": [
+     70,
+     99
+    ],
+    "happy": [
+     100,
+     130
+    ]
+   },
+   "moveRate": 1.0,
+   "paintCamera": {
+    "position": [
+     -0.973083,
+     3.2,
+     3.42
+    ],
+    "lookAt": [
+     -0.973083,
+     1.2,
+     3.42
+    ],
+    "up": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "orthoHeight": 0.357373
+   }
+  }
+ ]
+}

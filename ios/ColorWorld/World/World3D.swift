@@ -32,6 +32,18 @@ final class World3D {
         yaw = pack.camera.yaw * .pi / 180
         camera.camera.fieldOfViewInDegrees = 40
         root.addChild(camera)
+        // 灯光：暖色主光带柔影 + 冷色补光，和美术渲染的 A 画风一致
+        let key = DirectionalLight()
+        key.light.color = UIColor(hex: "#fff2df")
+        key.light.intensity = 3200
+        key.shadow = DirectionalLightComponent.Shadow(maximumDistance: 30, depthBias: 2)
+        key.look(at: .zero, from: [-6, 12, 8], relativeTo: nil)
+        root.addChild(key)
+        let fill = DirectionalLight()
+        fill.light.color = UIColor(hex: "#d6e8ff")
+        fill.light.intensity = 1400
+        fill.look(at: .zero, from: [7, 6, -6], relativeTo: nil)
+        root.addChild(fill)
         placeCamera()
     }
 
@@ -236,6 +248,8 @@ final class World3D {
                 t.rotation = rest.rotation * simd_quatf(angle: sin(time * 1.6) * 0.035, axis: [0, 0, 1])
             case "drift":
                 t.translation = rest.translation + SIMD3(sin(time * 0.25) * 0.6, 0, 0)
+            case "bloom":
+                t.scale = rest.scale * (1 + sin(time * 1.3 + rest.translation.z) * 0.035)
             case "glow":
                 t.scale = rest.scale * (1 + sin(time * 2.2) * 0.03)
             case "twinkle":
@@ -306,7 +320,7 @@ final class Actor {
             try? await Task.sleep(nanoseconds: UInt64(clip.definition.duration * 1_000_000_000))
             guard let self, self.playing == "happy" else { return }
             self.playing = nil
-            self.play(self.goal == nil ? "idle" : "move")
+            if self.goal == nil { self.play("idle") } else { self.play("move", speed: self.element.moveRate ?? 1) }
         }
     }
 
@@ -339,7 +353,7 @@ final class Actor {
             entity.position += SIMD3(to.x, 0, to.z) / d * step
             // 模型面朝 +X：转到前进方向
             entity.orientation = simd_quatf(angle: atan2(-to.z, to.x), axis: [0, 1, 0])
-            play("move")
+            play("move", speed: element.moveRate ?? 1)
         } else {
             rest -= dt
             guard rest <= 0, let roam = element.roam else { return }

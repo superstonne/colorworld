@@ -235,6 +235,37 @@ final class LanguageTests: XCTestCase {
     }
 }
 
+/// App 自带的 3D 世界内容包。
+@MainActor
+final class PackTests: XCTestCase {
+    func testForestPackLoadsAndEveryElementHasASheet() throws {
+        let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" }, "生命森林内容包读不出来")
+        XCTAssertNoThrow(try pack.validate())
+        XCTAssertEqual(pack.elements.count, 48)
+        for e in pack.elements {
+            let s = try XCTUnwrap(pack.sheet(for: e), "\(e.id) 的涂色纸读不出来")
+            XCTAssertFalse(s.inside.isEmpty, "\(e.id) 没有可涂的块")
+        }
+        let actors = pack.elements.filter { $0.kind == .actor }
+        XCTAssertEqual(Set(actors.map(\.id)), ["rabbit", "cat", "dog", "bird", "fish", "duck", "frog", "butterfly"])
+        for a in actors {
+            XCTAssertEqual(a.anims?["idle"], [1, 69])
+            XCTAssertEqual(a.anims?["move"], [70, 99])
+            XCTAssertEqual(a.anims?["happy"], [100, 130])
+        }
+        XCTAssertEqual(pack.element("rabbit")?.behavior, "walk", "拟人角色双脚走路")
+        XCTAssertTrue(pack.coreWords.contains("rabbit"))
+    }
+
+    func testWorldLoadsInRealityKit() async throws {
+        let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" })
+        let store = ArtStore(root: FileManager.default.temporaryDirectory.appendingPathComponent("pack-\(UUID().uuidString)"))
+        let world = World3D(pack: pack, store: store)
+        try await world.load()
+        XCTAssertEqual(world.entities.count, pack.elements.count, "每个元素都要在场景里找到实体")
+    }
+}
+
 /// 读像素用：RGBA 预乘，原点在左上。
 struct RGBA {
     let data: [UInt8]

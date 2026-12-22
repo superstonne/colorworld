@@ -64,6 +64,8 @@ struct WorldPack: Decodable {
         let behavior: String?
         /// 动作在时间轴上的帧段，24 fps：idle、move、happy。
         let anims: [String: [Int]]?
+        /// 走路动作的播放倍速，让脚步和移动速度对上、不滑步。
+        let moveRate: Float?
 
         var spoken: String? { word ?? say }
     }
