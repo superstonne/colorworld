@@ -60,6 +60,7 @@ struct RootView: View {
             .environment(\.unit, u)
             .task {
                 guard !Demo.isTesting else { return }
+                Demo.beforeWorld(model)
                 if model.world == nil, let first = model.packs.first { await model.enter(first) }
                 Demo.afterLaunch(model)
             }
@@ -151,17 +152,21 @@ enum Demo {
 
     /// 按演示要求摆好画面。
     @MainActor
-    static func afterLaunch(_ model: AppModel) {
-        // 这两个画面不依赖 3D 世界，直接打开
-        if screen == "universe" {
+    /// 不依赖 3D 世界的画面，在加载世界之前就打开。
+    @MainActor
+    static func beforeWorld(_ model: AppModel) {
+        switch screen {
+        case "universe":
             model.unlockAll()
             model.showUniverse = true
-            return
-        }
-        if screen == "parent" {
+        case "parent":
             model.showParent = true
-            return
+        default:
+            break
         }
+    }
+
+    static func afterLaunch(_ model: AppModel) {
         guard let screen, let pack = model.pack,
               let rabbit = pack.elements.first(where: { $0.kind == .actor }) ?? pack.elements.first else { return }
         switch screen {
