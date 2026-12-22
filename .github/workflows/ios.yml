@@ -103,9 +103,10 @@ jobs:
           xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/ColorWorld.app
           for screen in $SCREENS; do
             xcrun simctl launch --terminate-running-process "$UDID" $APP -demo "$screen"
-            sleep 6
+            # 3D 世界加载 + 第一次编译卡通着色器在模拟器上要十几秒
+            sleep 20
             xcrun simctl io "$UDID" screenshot "shots/$screen-1.png"
-            sleep 1.5
+            sleep 10
             xcrun simctl io "$UDID" screenshot "shots/$screen-2.png"
           done
 
