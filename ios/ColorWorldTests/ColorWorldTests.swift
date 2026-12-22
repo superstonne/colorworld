@@ -1,3 +1,4 @@
+import Metal
 import XCTest
 @testable import ColorWorld
 
@@ -258,6 +259,7 @@ final class PackTests: XCTestCase {
     }
 
     func testWorldLoadsInRealityKit() async throws {
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil, "这台云端 Mac 没有 GPU，跳过 3D 加载")
         let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" })
         let store = ArtStore(root: FileManager.default.temporaryDirectory.appendingPathComponent("pack-\(UUID().uuidString)"))
         let world = World3D(pack: pack, store: store)

@@ -58,6 +58,7 @@ struct RootView: View {
             }
             .environment(\.unit, u)
             .task {
+                guard !Demo.isTesting else { return }
                 if model.world == nil, let first = model.packs.first { await model.enter(first) }
                 Demo.afterLaunch(model)
             }
@@ -136,7 +137,9 @@ struct QuestOverlay: View {
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
-    static var isOn: Bool { screen != nil || NSClassFromString("XCTestCase") != nil }
+    static var isOn: Bool { screen != nil || isTesting }
+    /// 单元测试时 App 只当宿主，不自动打开 3D 世界（云端的模拟器可能没有 GPU）。
+    static var isTesting: Bool { NSClassFromString("XCTestCase") != nil }
 
     @MainActor
     static func makeModel() -> AppModel {

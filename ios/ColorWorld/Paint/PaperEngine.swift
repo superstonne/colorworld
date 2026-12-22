@@ -18,7 +18,7 @@ enum Tool: String, CaseIterable, Identifiable {
 /// 改自小画家的 PaperEngine：只用图片线稿；笔迹永远裁在元素轮廓以内；去掉了贴纸、对称画和描线。
 @MainActor
 final class PaperEngine {
-    static let scale: CGFloat = 2
+    nonisolated static let scale: CGFloat = 2
 
     let artID: String
     let sheet: Sheet
