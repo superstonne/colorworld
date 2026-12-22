@@ -12,16 +12,16 @@ enum Toon {
     }()
 
     /// 用这张贴图和底色做一个卡通材质。
-    private static func make(texture: MaterialParameters.Texture?, tint: UIColor) -> (any Material)? {
+    private static func make(texture: TextureResource?, tint: UIColor) -> (any Material)? {
         guard let shader,
               var m = try? CustomMaterial(surfaceShader: shader, geometryModifier: nil, lightingModel: .unlit) else { return nil }
-        m.baseColor = CustomMaterial.BaseColor(tint: tint, texture: texture)
+        m.baseColor = CustomMaterial.BaseColor(tint: tint, texture: texture.map { CustomMaterial.Texture($0) })
         return m
     }
 
     /// 把 old（模型自带的材质）换成用这张贴图的卡通材质。
     static func material(replacing old: any Material, texture: TextureResource) -> any Material {
-        if let m = make(texture: MaterialParameters.Texture(texture), tint: .white) { return m }
+        if let m = make(texture: texture, tint: .white) { return m }
         var m = old as? PhysicallyBasedMaterial ?? PhysicallyBasedMaterial()
         m.baseColor = PhysicallyBasedMaterial.BaseColor(tint: .white, texture: MaterialParameters.Texture(texture))
         m.roughness = 0.85
@@ -32,10 +32,10 @@ enum Toon {
     static func convert(_ old: any Material) -> any Material {
         if old is CustomMaterial { return old }
         if let pbr = old as? PhysicallyBasedMaterial {
-            return make(texture: pbr.baseColor.texture, tint: pbr.baseColor.tint) ?? old
+            return make(texture: pbr.baseColor.texture?.resource, tint: pbr.baseColor.tint) ?? old
         }
         if let simple = old as? SimpleMaterial {
-            return make(texture: simple.color.texture, tint: simple.color.tint) ?? old
+            return make(texture: simple.color.texture?.resource, tint: simple.color.tint) ?? old
         }
         return old
     }
@@ -52,7 +52,7 @@ enum Toon {
     /// 只换贴图，材质已经是卡通材质时用。
     static func retexture(_ old: any Material, texture: TextureResource) -> any Material {
         if var m = old as? CustomMaterial {
-            m.baseColor = CustomMaterial.BaseColor(tint: .white, texture: MaterialParameters.Texture(texture))
+            m.baseColor = CustomMaterial.BaseColor(tint: .white, texture: CustomMaterial.Texture(texture))
             return m
         }
         return material(replacing: old, texture: texture)
