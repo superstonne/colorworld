@@ -11,3 +11,5 @@ ios/shots/
 __pycache__/
 # 私人资料不进仓库
 docs/source/
+# Blender 工作目录：审过之后再决定哪些入库
+content/worlds/*/blender/
