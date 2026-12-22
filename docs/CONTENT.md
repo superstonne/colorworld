@@ -1,0 +1,69 @@
+# 世界内容包怎么做
+
+一个世界的美术和配置放在 `content/worlds/<id>/source/`，运行 `python ios/tools/build-world.py <id>` 生成 App 用的内容包 `ios/ColorWorld/Resources/worlds/<id>/`。App 代码里不写死任何世界。
+
+## 美术要求
+
+所有线稿都是**白底黑线**，线条闭合，不要阴影、灰色、渐变：
+
+| 文件 | 内容 | 要求 |
+|---|---|---|
+| `map.png` | 整张世界：天空、远山、地面、河流、树、花、桥… | 宽高能被 4 整除（例如 3072×2304）；环境元素都从这里切 |
+| `actors/<名字>.png` | 每个会走动的角色一张 | 侧面、朝右；部件之间要有分界线（耳朵和头、尾巴和身体分开） |
+
+比手指还小的碎块孩子点不中，工具会把小于 80 像素的碎块并进旁边。
+
+## world.src.json
+
+```json
+{
+ "id": "forest", "version": 1, "name": "生命森林", "en": "Forest of Life", "level": 1,
+ "paper": "#f7f1e3", "map": "map.png", "start": {"x": 1300, "y": 1300, "zoom": 0.55},
+ "elements": [ ... ]
+}
+```
+
+坐标都是美术图上的像素，原点在左上角。
+
+### 环境元素（不离开原位）
+
+```json
+{"id": "river", "kind": "scenery", "name": "小河", "word": "water",
+ "seeds": [[1838, 1100], [2051, 2100]], "motion": "flow", "z": 1}
+```
+
+- `seeds`：在元素的每一块里点一个点。一条河被桥分成两段，就点两个点。两个元素不能点到同一块。
+- `word`：考核用的英语词；`say`：只念不考的词（如 sky、bridge）。
+- `motion`：`flow` 水流、`sway` 摇摆、`drift` 飘、`glow` 发光、`twinkle` 闪、`none`。
+- `z`：叠放次序，越大越靠前。
+
+### 角色（会走动）
+
+```json
+{"id": "rabbit", "kind": "actor", "name": "兔子", "word": "rabbit", "image": "actors/rabbit.png",
+ "x": 900, "y": 1600, "height": 170, "foot": [440, 650], "behavior": "hop",
+ "roam": [250, 1350, 1400, 450],
+ "parts": [
+  {"id": "body", "seeds": [[450, 470]], "pivot": [450, 560]},
+  {"id": "ear-front", "parent": "head", "seeds": [[690, 110]], "pivot": [685, 250], "role": "ear"}
+ ]}
+```
+
+- `x, y`：在世界里站的位置；`height`：在世界里多高；`foot`：角色图上脚踩地的点。
+- `behavior`：`hop` 跳、`walk` 走、`fly` 飞、`swim` 游、`float` 漂。
+- `roam`：能走动的范围 `[x, y, 宽, 高]`，世界坐标。
+- `parts`：部件。`seeds` 是角色图上属于这个部件的块（每块点一个点）；`pivot` 是转动支点；`parent` 是挂在哪个部件上，只有一个部件没有 parent（根部件）；没指定的块都并给根部件。
+- `role`：部件怎么动：`ear` 抖、`tail` 摇、`head` 点头、`wing` 扇、`fin` 摆、`none`。
+
+## 生成的内容包
+
+| 文件 | 内容 |
+|---|---|
+| `world.json` | App 读的配置（种子点已经换成色块编号、纸面坐标） |
+| `map/tile_*.png` | 世界线稿分块，透明底 |
+| `map/hit.bin` | 点击查找表，每 4×4 像素一格 |
+| `sheets/<元素>/labels.bin` | 色块编号，1600×1200 个 UInt16，raw deflate 压缩 |
+| `sheets/<元素>/lines.png` | 线条 |
+| `sheets/<元素>/sheet.json` | 哪些块属于这个元素 |
+
+每个元素一张 800×600 的涂色纸（位图 1600×1200）。环境元素的纸在世界里对应 `rect`，角色的纸按 `scale` 缩放后站在 `x, y`。

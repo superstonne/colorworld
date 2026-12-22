@@ -1,0 +1,106 @@
+# 在 GitHub 的云端 Mac 上编译、测试、截图，并产出未签名的安装包（用 Sideloadly 装到 iPad）。
+# 私有仓库的免费 Mac 分钟和小画家共用，所以只手动运行，里程碑结束时编一次：
+#   gh workflow run ios.yml                              打包和测试
+#   gh workflow run ios.yml -f pack_only=true            只打包
+#   gh workflow run ios.yml -f screens="world board awake"   改了界面时，指定拍哪几张
+name: iPad App
+
+on:
+  workflow_dispatch:
+    inputs:
+      pack_only:
+        description: 只打包不测试，约 3 分钟
+        type: boolean
+        default: false
+      screens:
+        description: 要拍的画面，例如 world board awake（见 App.swift 的 Demo），留空不拍
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 生成工程
+        run: |
+          xcodebuild -version
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen
+
+      - name: 打未签名的安装包
+        run: |
+          set -o pipefail
+          xcodebuild build -project ColorWorld.xcodeproj -scheme ColorWorld -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath build-device CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee device.log | grep -E "error:|warning: .*swift|\*\* " || { tail -80 device.log; exit 1; }
+          mkdir -p Payload
+          cp -R build-device/Build/Products/Release-iphoneos/ColorWorld.app Payload/
+          zip -qry ColorWorld-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ColorWorld-ipa
+          path: ios/ColorWorld-unsigned.ipa
+          retention-days: 14
+
+      - name: 选一台 iPad 模拟器
+        if: ${{ !inputs.pack_only }}
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          found = [(runtime, d["name"], d["udid"])
+                   for runtime, devices in json.load(sys.stdin)["devices"].items() if ".iOS-" in runtime
+                   for d in devices if d["name"].startswith("iPad")]
+          if not found:
+              sys.exit("没有可用的 iPad 模拟器")
+          basic = [f for f in found if f[1].startswith("iPad (")] or found
+          print(basic[-1][2])
+          print(basic[-1][:2], file=sys.stderr)')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+
+      - name: 编译并测试
+        if: ${{ !inputs.pack_only }}
+        run: |
+          set -o pipefail
+          xcodebuild test -project ColorWorld.xcodeproj -scheme ColorWorld \
+            -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
+            2>&1 | tee build.log | grep -E "error:|warning: .*swift|Test Case|\*\* |Executed" || { tail -80 build.log; exit 1; }
+
+      - name: 截图
+        if: ${{ !inputs.pack_only && inputs.screens != '' }}
+        env:
+          SCREENS: ${{ inputs.screens }}
+        run: |
+          mkdir -p shots
+          APP=com.colorworld.app
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/ColorWorld.app
+          for screen in $SCREENS; do
+            xcrun simctl launch --terminate-running-process "$UDID" $APP -demo "$screen"
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "shots/$screen-1.png"
+            sleep 1.5
+            xcrun simctl io "$UDID" screenshot "shots/$screen-2.png"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && !inputs.pack_only }}
+        with:
+          name: ColorWorld
+          path: |
+            ios/shots
+            ios/build.log
+            ios/device.log
+          retention-days: 14

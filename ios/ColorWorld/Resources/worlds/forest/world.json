@@ -1,0 +1,447 @@
+{
+ "id": "forest",
+ "version": 1,
+ "name": "生命森林",
+ "en": "Forest of Life",
+ "level": 1,
+ "size": [
+  3072,
+  2304
+ ],
+ "paper": "#f7f1e3",
+ "map": {
+  "tiles": [
+   {
+    "file": "map/tile_0_0.png",
+    "x": 0,
+    "y": 0,
+    "w": 1024,
+    "h": 1024
+   },
+   {
+    "file": "map/tile_1_0.png",
+    "x": 1024,
+    "y": 0,
+    "w": 1024,
+    "h": 1024
+   },
+   {
+    "file": "map/tile_2_0.png",
+    "x": 2048,
+    "y": 0,
+    "w": 1024,
+    "h": 1024
+   },
+   {
+    "file": "map/tile_0_1.png",
+    "x": 0,
+    "y": 1024,
+    "w": 1024,
+    "h": 1024
+   },
+   {
+    "file": "map/tile_1_1.png",
+    "x": 1024,
+    "y": 1024,
+    "w": 1024,
+    "h": 1024
+   },
+   {
+    "file": "map/tile_2_1.png",
+    "x": 2048,
+    "y": 1024,
+    "w": 1024,
+    "h": 1024
+   },
+   {
+    "file": "map/tile_0_2.png",
+    "x": 0,
+    "y": 2048,
+    "w": 1024,
+    "h": 256
+   },
+   {
+    "file": "map/tile_1_2.png",
+    "x": 1024,
+    "y": 2048,
+    "w": 1024,
+    "h": 256
+   },
+   {
+    "file": "map/tile_2_2.png",
+    "x": 2048,
+    "y": 2048,
+    "w": 1024,
+    "h": 256
+   }
+  ],
+  "hit": "map/hit.bin",
+  "hitScale": 4
+ },
+ "start": {
+  "x": 1300,
+  "y": 1300,
+  "zoom": 0.55
+ },
+ "elements": [
+  {
+   "id": "sky",
+   "kind": "scenery",
+   "name": "天空",
+   "word": null,
+   "say": "sky",
+   "z": 0,
+   "sheet": "sheets/sky",
+   "rect": [
+    -126.88,
+    -811.16,
+    3325.76,
+    2494.32
+   ],
+   "motion": "none"
+  },
+  {
+   "id": "sun",
+   "kind": "scenery",
+   "name": "太阳",
+   "word": "sun",
+   "say": null,
+   "z": 2,
+   "sheet": "sheets/sun",
+   "rect": [
+    205.43,
+    169.32,
+    431.15,
+    323.36
+   ],
+   "motion": "glow"
+  },
+  {
+   "id": "cloud1",
+   "kind": "scenery",
+   "name": "云朵",
+   "word": "cloud",
+   "say": null,
+   "z": 2,
+   "sheet": "sheets/cloud1",
+   "rect": [
+    913.72,
+    123.04,
+    474.56,
+    355.92
+   ],
+   "motion": "drift"
+  },
+  {
+   "id": "cloud2",
+   "kind": "scenery",
+   "name": "云朵",
+   "word": "cloud",
+   "say": null,
+   "z": 2,
+   "sheet": "sheets/cloud2",
+   "rect": [
+    1770.52,
+    20.64,
+    560.96,
+    420.72
+   ],
+   "motion": "drift"
+  },
+  {
+   "id": "cloud3",
+   "kind": "scenery",
+   "name": "云朵",
+   "word": "cloud",
+   "say": null,
+   "z": 2,
+   "sheet": "sheets/cloud3",
+   "rect": [
+    2496.12,
+    267.34,
+    409.76,
+    307.32
+   ],
+   "motion": "drift"
+  },
+  {
+   "id": "grass-left",
+   "kind": "scenery",
+   "name": "草地",
+   "word": "grass",
+   "say": null,
+   "z": 1,
+   "sheet": "sheets/grass-left",
+   "rect": [
+    -133.27,
+    633.92,
+    2317.55,
+    1738.16
+   ],
+   "motion": "none"
+  },
+  {
+   "id": "grass-right",
+   "kind": "scenery",
+   "name": "草地",
+   "word": "grass",
+   "say": null,
+   "z": 1,
+   "sheet": "sheets/grass-right",
+   "rect": [
+    1350.99,
+    668.24,
+    2270.03,
+    1702.52
+   ],
+   "motion": "none"
+  },
+  {
+   "id": "river",
+   "kind": "scenery",
+   "name": "小河",
+   "word": "water",
+   "say": null,
+   "z": 1,
+   "sheet": "sheets/river",
+   "rect": [
+    946.55,
+    744.16,
+    2164.91,
+    1623.68
+   ],
+   "motion": "flow"
+  },
+  {
+   "id": "bridge",
+   "kind": "scenery",
+   "name": "木桥",
+   "word": null,
+   "say": "bridge",
+   "z": 3,
+   "sheet": "sheets/bridge",
+   "rect": [
+    1591.4,
+    1349.67,
+    402.2,
+    301.65
+   ],
+   "motion": "none"
+  },
+  {
+   "id": "pond",
+   "kind": "scenery",
+   "name": "池塘",
+   "word": "water",
+   "say": null,
+   "z": 2,
+   "sheet": "sheets/pond",
+   "rect": [
+    305.72,
+    1592.04,
+    690.56,
+    517.92
+   ],
+   "motion": "flow"
+  },
+  {
+   "id": "tree1",
+   "kind": "scenery",
+   "name": "大树",
+   "word": "tree",
+   "say": null,
+   "z": 3,
+   "sheet": "sheets/tree1",
+   "rect": [
+    -5.53,
+    1033.6,
+    853.07,
+    639.8
+   ],
+   "motion": "sway"
+  },
+  {
+   "id": "tree2",
+   "kind": "scenery",
+   "name": "大树",
+   "word": "tree",
+   "say": null,
+   "z": 3,
+   "sheet": "sheets/tree2",
+   "rect": [
+    763.99,
+    903.24,
+    974.03,
+    730.52
+   ],
+   "motion": "sway"
+  },
+  {
+   "id": "tree3",
+   "kind": "scenery",
+   "name": "大树",
+   "word": "tree",
+   "say": null,
+   "z": 3,
+   "sheet": "sheets/tree3",
+   "rect": [
+    2234.15,
+    1013.36,
+    933.71,
+    700.28
+   ],
+   "motion": "sway"
+  },
+  {
+   "id": "flower1",
+   "kind": "scenery",
+   "name": "花",
+   "word": "flower",
+   "say": null,
+   "z": 4,
+   "sheet": "sheets/flower1",
+   "rect": [
+    872.05,
+    1650.16,
+    256.91,
+    192.68
+   ],
+   "motion": "sway"
+  },
+  {
+   "id": "flower2",
+   "kind": "scenery",
+   "name": "花",
+   "word": "flower",
+   "say": null,
+   "z": 4,
+   "sheet": "sheets/flower2",
+   "rect": [
+    1322.77,
+    1850.2,
+    255.47,
+    191.6
+   ],
+   "motion": "sway"
+  },
+  {
+   "id": "flower3",
+   "kind": "scenery",
+   "name": "花",
+   "word": "flower",
+   "say": null,
+   "z": 4,
+   "sheet": "sheets/flower3",
+   "rect": [
+    2522.77,
+    1700.2,
+    255.47,
+    191.6
+   ],
+   "motion": "sway"
+  },
+  {
+   "id": "flower4",
+   "kind": "scenery",
+   "name": "花",
+   "word": "flower",
+   "say": null,
+   "z": 4,
+   "sheet": "sheets/flower4",
+   "rect": [
+    772.77,
+    1380.2,
+    255.47,
+    191.6
+   ],
+   "motion": "sway"
+  },
+  {
+   "id": "rabbit",
+   "kind": "actor",
+   "name": "兔子",
+   "word": "rabbit",
+   "say": null,
+   "z": 0,
+   "sheet": "sheets/rabbit",
+   "x": 900,
+   "y": 1600,
+   "scale": 0.3829,
+   "foot": [
+    357.55,
+    494.58
+   ],
+   "parts": [
+    {
+     "id": "body",
+     "parent": null,
+     "regions": [
+      5,
+      7,
+      8
+     ],
+     "pivot": [
+      364.62,
+      430.9
+     ],
+     "role": "none"
+    },
+    {
+     "id": "tail",
+     "parent": "body",
+     "regions": [
+      6
+     ],
+     "pivot": [
+      247.88,
+      353.07
+     ],
+     "role": "tail"
+    },
+    {
+     "id": "head",
+     "parent": "body",
+     "regions": [
+      4
+     ],
+     "pivot": [
+      463.68,
+      317.69
+     ],
+     "role": "head"
+    },
+    {
+     "id": "ear-back",
+     "parent": "head",
+     "regions": [
+      3
+     ],
+     "pivot": [
+      474.29,
+      215.09
+     ],
+     "role": "ear"
+    },
+    {
+     "id": "ear-front",
+     "parent": "head",
+     "regions": [
+      2
+     ],
+     "pivot": [
+      530.9,
+      211.56
+     ],
+     "role": "ear"
+    }
+   ],
+   "behavior": "hop",
+   "roam": [
+    250,
+    1350,
+    1400,
+    450
+   ]
+  }
+ ]
+}

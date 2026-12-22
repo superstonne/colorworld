@@ -1,0 +1,472 @@
+{
+ "id": "forest",
+ "version": 1,
+ "name": "生命森林",
+ "en": "Forest of Life",
+ "level": 1,
+ "paper": "#f7f1e3",
+ "map": "map.png",
+ "start": {
+  "x": 1300,
+  "y": 1300,
+  "zoom": 0.55
+ },
+ "elements": [
+  {
+   "id": "sky",
+   "kind": "scenery",
+   "name": "天空",
+   "word": null,
+   "say": "sky",
+   "seeds": [
+    [
+     900,
+     120
+    ]
+   ],
+   "motion": "none",
+   "z": 0
+  },
+  {
+   "id": "sun",
+   "kind": "scenery",
+   "name": "太阳",
+   "word": "sun",
+   "say": null,
+   "seeds": [
+    [
+     420,
+     330
+    ]
+   ],
+   "motion": "glow",
+   "z": 2
+  },
+  {
+   "id": "cloud1",
+   "kind": "scenery",
+   "name": "云朵",
+   "word": "cloud",
+   "say": null,
+   "seeds": [
+    [
+     1150,
+     300
+    ]
+   ],
+   "motion": "drift",
+   "z": 2
+  },
+  {
+   "id": "cloud2",
+   "kind": "scenery",
+   "name": "云朵",
+   "word": "cloud",
+   "say": null,
+   "seeds": [
+    [
+     2050,
+     230
+    ]
+   ],
+   "motion": "drift",
+   "z": 2
+  },
+  {
+   "id": "cloud3",
+   "kind": "scenery",
+   "name": "云朵",
+   "word": "cloud",
+   "say": null,
+   "seeds": [
+    [
+     2700,
+     420
+    ]
+   ],
+   "motion": "drift",
+   "z": 2
+  },
+  {
+   "id": "grass-left",
+   "kind": "scenery",
+   "name": "草地",
+   "word": "grass",
+   "say": null,
+   "seeds": [
+    [
+     300,
+     2200
+    ]
+   ],
+   "motion": "none",
+   "z": 1
+  },
+  {
+   "id": "grass-right",
+   "kind": "scenery",
+   "name": "草地",
+   "word": "grass",
+   "say": null,
+   "seeds": [
+    [
+     2900,
+     2200
+    ]
+   ],
+   "motion": "none",
+   "z": 1
+  },
+  {
+   "id": "river",
+   "kind": "scenery",
+   "name": "小河",
+   "word": "water",
+   "say": null,
+   "seeds": [
+    [
+     1838,
+     1100
+    ],
+    [
+     2051,
+     2100
+    ]
+   ],
+   "motion": "flow",
+   "z": 1
+  },
+  {
+   "id": "bridge",
+   "kind": "scenery",
+   "name": "木桥",
+   "word": null,
+   "say": "bridge",
+   "seeds": [
+    [
+     1792,
+     1500
+    ]
+   ],
+   "motion": "none",
+   "z": 3
+  },
+  {
+   "id": "pond",
+   "kind": "scenery",
+   "name": "池塘",
+   "word": "water",
+   "say": null,
+   "seeds": [
+    [
+     650,
+     1850
+    ]
+   ],
+   "motion": "flow",
+   "z": 2
+  },
+  {
+   "id": "tree1",
+   "kind": "scenery",
+   "name": "大树",
+   "word": "tree",
+   "say": null,
+   "seeds": [
+    [
+     420,
+     1250
+    ],
+    [
+     420,
+     1565
+    ]
+   ],
+   "motion": "sway",
+   "z": 3
+  },
+  {
+   "id": "tree2",
+   "kind": "scenery",
+   "name": "大树",
+   "word": "tree",
+   "say": null,
+   "seeds": [
+    [
+     1250,
+     1150
+    ],
+    [
+     1250,
+     1510
+    ]
+   ],
+   "motion": "sway",
+   "z": 3
+  },
+  {
+   "id": "tree3",
+   "kind": "scenery",
+   "name": "大树",
+   "word": "tree",
+   "say": null,
+   "seeds": [
+    [
+     2700,
+     1250
+    ],
+    [
+     2700,
+     1595
+    ]
+   ],
+   "motion": "sway",
+   "z": 3
+  },
+  {
+   "id": "flower1",
+   "kind": "scenery",
+   "name": "花",
+   "word": "flower",
+   "say": null,
+   "seeds": [
+    [
+     1000,
+     1750
+    ],
+    [
+     1000,
+     1688
+    ],
+    [
+     1059,
+     1731
+    ],
+    [
+     1036,
+     1800
+    ],
+    [
+     964,
+     1800
+    ],
+    [
+     941,
+     1731
+    ]
+   ],
+   "motion": "sway",
+   "z": 4
+  },
+  {
+   "id": "flower2",
+   "kind": "scenery",
+   "name": "花",
+   "word": "flower",
+   "say": null,
+   "seeds": [
+    [
+     1450,
+     1950
+    ],
+    [
+     1450,
+     1888
+    ],
+    [
+     1509,
+     1931
+    ],
+    [
+     1486,
+     2000
+    ],
+    [
+     1414,
+     2000
+    ],
+    [
+     1391,
+     1931
+    ]
+   ],
+   "motion": "sway",
+   "z": 4
+  },
+  {
+   "id": "flower3",
+   "kind": "scenery",
+   "name": "花",
+   "word": "flower",
+   "say": null,
+   "seeds": [
+    [
+     2650,
+     1800
+    ],
+    [
+     2650,
+     1738
+    ],
+    [
+     2709,
+     1781
+    ],
+    [
+     2686,
+     1850
+    ],
+    [
+     2614,
+     1850
+    ],
+    [
+     2591,
+     1781
+    ]
+   ],
+   "motion": "sway",
+   "z": 4
+  },
+  {
+   "id": "flower4",
+   "kind": "scenery",
+   "name": "花",
+   "word": "flower",
+   "say": null,
+   "seeds": [
+    [
+     900,
+     1480
+    ],
+    [
+     900,
+     1418
+    ],
+    [
+     959,
+     1461
+    ],
+    [
+     936,
+     1530
+    ],
+    [
+     864,
+     1530
+    ],
+    [
+     841,
+     1461
+    ]
+   ],
+   "motion": "sway",
+   "z": 4
+  },
+  {
+   "id": "rabbit",
+   "kind": "actor",
+   "name": "兔子",
+   "word": "rabbit",
+   "image": "actors/rabbit.png",
+   "x": 900,
+   "y": 1600,
+   "height": 170,
+   "foot": [
+    440,
+    650
+   ],
+   "behavior": "hop",
+   "z": 0,
+   "roam": [
+    250,
+    1350,
+    1400,
+    450
+   ],
+   "parts": [
+    {
+     "id": "body",
+     "seeds": [
+      [
+       450,
+       470
+      ],
+      [
+       330,
+       620
+      ],
+      [
+       560,
+       625
+      ]
+     ],
+     "pivot": [
+      450,
+      560
+     ]
+    },
+    {
+     "id": "tail",
+     "parent": "body",
+     "seeds": [
+      [
+       230,
+       440
+      ]
+     ],
+     "pivot": [
+      285,
+      450
+     ],
+     "role": "tail"
+    },
+    {
+     "id": "head",
+     "parent": "body",
+     "seeds": [
+      [
+       640,
+       340
+      ]
+     ],
+     "pivot": [
+      590,
+      400
+     ],
+     "role": "head"
+    },
+    {
+     "id": "ear-back",
+     "parent": "head",
+     "seeds": [
+      [
+       600,
+       120
+      ]
+     ],
+     "pivot": [
+      605,
+      255
+     ],
+     "role": "ear"
+    },
+    {
+     "id": "ear-front",
+     "parent": "head",
+     "seeds": [
+      [
+       690,
+       110
+      ]
+     ],
+     "pivot": [
+      685,
+      250
+     ],
+     "role": "ear"
+    }
+   ]
+  }
+ ]
+}

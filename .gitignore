@@ -1,0 +1,13 @@
+# 由 xcodegen 生成
+ios/*.xcodeproj
+ios/Info.plist
+# 编译产物
+ios/build*/
+ios/Payload/
+ios/shots/
+*.ipa
+*.log
+.DS_Store
+__pycache__/
+# 私人资料不进仓库
+docs/source/
