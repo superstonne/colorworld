@@ -16,13 +16,15 @@ struct PaintPreview: View {
         RealityView { content in
             content.camera = .virtual
             let holder = Entity()
+            let fit = Entity()
             let copy = model.clone(recursive: true)
-            // 放大到差不多一米高，摆在原点，镜头对准它
-            let bounds = copy.visualBounds(relativeTo: nil)
+            // 先把模型的中心挪到原点，再整体缩放到约一米大，镜头对准原点
+            fit.addChild(copy)
+            let bounds = copy.visualBounds(relativeTo: fit)
             let size = max(bounds.extents.x, bounds.extents.y, bounds.extents.z, 0.01)
-            copy.scale *= SIMD3(repeating: 1 / size)
-            copy.position -= bounds.center / size
-            holder.addChild(copy)
+            copy.position -= bounds.center
+            fit.scale = SIMD3(repeating: 1 / size)
+            holder.addChild(fit)
             content.add(holder)
             let camera = PerspectiveCamera()
             camera.camera.fieldOfViewInDegrees = 35
