@@ -77,7 +77,7 @@ final class AppModel: ObservableObject {
 
     /// 进一个世界。
     func enter(_ pack: WorldPack) async {
-        guard MTLCreateSystemDefaultDevice() != nil else {
+        guard MTLCreateSystemDefaultDevice() != nil, !World3D.unsupportedSimulator else {
             loadError = "这台设备不能显示 3D 世界"
             return
         }

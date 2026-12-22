@@ -271,7 +271,7 @@ final class PackTests: XCTestCase {
     }
 
     func testWorldLoadsInRealityKit() async throws {
-        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil, "这台云端 Mac 没有 GPU，跳过 3D 加载")
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil || World3D.unsupportedSimulator, "这台云端 Mac 的模拟器不能跑 RealityKit，跳过 3D 加载")
         let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" })
         let store = ArtStore(root: FileManager.default.temporaryDirectory.appendingPathComponent("pack-\(UUID().uuidString)"))
         let world = World3D(pack: pack, store: store)

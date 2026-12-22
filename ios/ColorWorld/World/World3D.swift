@@ -28,6 +28,15 @@ final class World3D {
     private(set) var yaw: Float
     let distanceRange: ClosedRange<Float> = 2...26
 
+    /// Intel 云端 Mac 的模拟器没有真 GPU，RealityKit 一加载模型就崩。
+    static var unsupportedSimulator: Bool {
+        #if targetEnvironment(simulator) && arch(x86_64)
+        return true
+        #else
+        return false
+        #endif
+    }
+
     init(pack: WorldPack, store: ArtStore) {
         self.pack = pack
         self.store = store
