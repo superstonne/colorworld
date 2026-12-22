@@ -25,13 +25,19 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15 # macos-26 机器常排不上队；macos-15 上也装了 Xcode 26
     timeout-minutes: 30
     defaults:
       run:
         working-directory: ios
     steps:
       - uses: actions/checkout@v4
+
+      - name: 选 Xcode 26
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "用 $XCODE"
+          sudo xcode-select -s "$XCODE"
 
       - name: 生成工程
         run: |
