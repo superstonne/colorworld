@@ -301,7 +301,7 @@ final class AppModel: ObservableObject {
     func refreshDoor() {
         guard let world else { return }
         let ready = book.shareIndependent(world.pack.coreWords) >= 0.8 || progress.progress.guarded.contains(world.pack.id)
-        world.showDoor(ready || Demo.screen == "door")
+        world.showDoor(ready || Demo.screen == "door" || Demo.screen == "tour")
     }
 
     func startChallenge() {

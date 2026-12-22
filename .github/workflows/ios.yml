@@ -3,6 +3,7 @@
 #   gh workflow run ios.yml                              打包和测试
 #   gh workflow run ios.yml -f pack_only=true            只打包
 #   gh workflow run ios.yml -f screens="world board awake"   改了界面时，指定拍哪几张
+#   gh workflow run ios.yml -f video=true -f runner=macos-latest   录一段完整流程的演示视频（要 Apple 芯片的机器）
 name: iPad App
 
 on:
@@ -20,6 +21,10 @@ on:
       screens:
         description: 要拍的画面，例如 world board awake（见 App.swift 的 Demo），留空不拍
         default: ""
+      video:
+        description: 录一段完整流程的演示视频（约 3 分钟）
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -109,6 +114,22 @@ jobs:
             sleep 10
             xcrun simctl io "$UDID" screenshot "shots/$screen-2.png"
           done
+
+      - name: 录演示视频
+        if: ${{ !inputs.pack_only && inputs.video }}
+        run: |
+          mkdir -p shots
+          APP=com.colorworld.app
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/ColorWorld.app
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force shots/tour.mp4 &
+          REC=$!
+          sleep 2
+          xcrun simctl launch --terminate-running-process "$UDID" $APP -demo tour
+          # 开场 + 两个世界的完整流程，约 3 分钟
+          sleep 200
+          kill -INT $REC
+          wait $REC || true
+          ls -la shots
 
       - name: 截图转成横屏、去掉黑边
         if: ${{ !inputs.pack_only && inputs.screens != '' }}

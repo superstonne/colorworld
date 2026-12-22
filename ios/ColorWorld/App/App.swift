@@ -63,6 +63,7 @@ struct RootView: View {
                 Demo.beforeWorld(model)
                 if model.world == nil, let first = model.packs.first { await model.enter(first) }
                 Demo.afterLaunch(model)
+                if Demo.screen == "tour" { await Demo.tour(model) }
             }
         }
         .ignoresSafeArea()
@@ -135,7 +136,7 @@ struct QuestOverlay: View {
     }
 }
 
-/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door。
+/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|tour（录像）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -160,6 +161,8 @@ enum Demo {
             model.showUniverse = true
         case "parent":
             model.showParent = true
+        case "tour":
+            model.playingIntro = true
         default:
             break
         }
@@ -182,6 +185,74 @@ enum Demo {
         default:
             break
         }
+    }
+
+    /// 录像用：从星空开场一路走完首期流程，每一步停一会儿，看得清。
+    @MainActor
+    static func tour(_ model: AppModel) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        func color(_ id: String) async {
+            guard let element = model.pack?.element(id) else { return }
+            model.open(element)
+            await wait(2.5)
+            if let engine = model.board?.engine { await paintSlowly(engine) }
+            await wait(2)
+            model.finishBoard()
+        }
+        while model.playingIntro { await wait(0.5) }
+        await wait(5)                       // 黑白的生命森林
+        await color("rabbit")
+        await wait(10)                      // 兔子带着画回到草地上走
+        await color("tree1")
+        await wait(5)
+        model.refreshDoor()                 // 守护者之门
+        await wait(5)
+        model.startChallenge()
+        await wait(7)
+        model.leaveQuest()
+        await wait(2)
+        model.unlockAll()
+        withAnimation { model.showUniverse = true }
+        await wait(5)
+        guard let rainbow = model.packs.first(where: { $0.id == "rainbow" }) else { return }
+        model.travel(to: rainbow)
+        while model.world?.pack.id != "rainbow" { await wait(0.5) }
+        await wait(6)                       // 黑白的彩虹王国
+        await color("unicorn")
+        await wait(10)                      // 独角兽活了，彩虹按用过的颜色亮起
+        model.startChallenge()              // 魔法宝石挑战
+        await wait(8)
+        model.leaveQuest()
+        await wait(2)
+        model.showParent = true
+        await wait(5)
+        model.showParent = false
+    }
+
+    /// 像孩子一样一块一块地涂，再慢慢画一笔波浪线。
+    @MainActor
+    static func paintSlowly(_ engine: PaperEngine) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        let colors = ["#ff8fa3", "#5ac8fa", "#ffd60a", "#a259e6", "#34c759", "#ff9f0a"]
+        for (i, region) in engine.sheet.inside.sorted().prefix(8).enumerated() {
+            guard let p = engine.sheet.point(in: region) else { continue }
+            engine.color = colors[i % colors.count]
+            engine.tool = .fill
+            _ = engine.fill(at: p)
+            await wait(0.9)
+        }
+        let f = engine.sheet.frame
+        engine.tool = .pen
+        engine.color = "#ff3b30"
+        engine.size = 12
+        engine.stayInside = false
+        engine.begin(at: CGPoint(x: f.minX + f.width * 0.2, y: f.midY))
+        for k in 1...40 {
+            let t = CGFloat(k) / 40
+            engine.move(to: CGPoint(x: f.minX + f.width * (0.2 + 0.6 * t), y: f.midY + sin(t * 12) * f.height * 0.08))
+            await wait(0.05)
+        }
+        engine.end()
     }
 
     /// 给一张纸涂上几种颜色，再画一笔，像孩子画的。
