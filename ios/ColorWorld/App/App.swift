@@ -151,7 +151,6 @@ enum Demo {
     }
 
     /// 按演示要求摆好画面。
-    @MainActor
     /// 不依赖 3D 世界的画面，在加载世界之前就打开。
     @MainActor
     static func beforeWorld(_ model: AppModel) {
@@ -166,6 +165,7 @@ enum Demo {
         }
     }
 
+    @MainActor
     static func afterLaunch(_ model: AppModel) {
         guard let screen, let pack = model.pack,
               let rabbit = pack.elements.first(where: { $0.kind == .actor }) ?? pack.elements.first else { return }
