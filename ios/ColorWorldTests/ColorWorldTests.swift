@@ -241,14 +241,15 @@ struct RGBA {
     let width, height: Int
 
     init?(_ image: CGImage) {
-        width = image.width
-        height = image.height
-        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let w = image.width, h = image.height
+        width = w
+        height = h
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
         let ok = bytes.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
-                                          bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            guard let context = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                          bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
             return true
         }
         guard ok else { return nil }
