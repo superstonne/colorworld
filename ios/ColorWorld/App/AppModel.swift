@@ -34,8 +34,13 @@ final class AppModel: ObservableObject {
     /// 一次游玩里显性任务不超过 3 个（SPEC 5.5）。
     static let tasksPerSession = 3
 
-    init(store: ArtStore = ArtStore(), book: LanguageBook = LanguageBook(file: LanguageBook.defaultFile),
-         packs: [WorldPack] = WorldPack.bundled(), progressFile: URL? = ProgressStore.defaultFile) {
+    /// 孩子真正用的：作品、词汇和进度都存在 Documents 里。
+    convenience init() {
+        self.init(store: ArtStore(), book: LanguageBook(file: LanguageBook.defaultFile),
+                  packs: WorldPack.bundled(), progressFile: ProgressStore.defaultFile)
+    }
+
+    init(store: ArtStore, book: LanguageBook, packs: [WorldPack], progressFile: URL?) {
         self.store = store
         self.book = book
         self.packs = packs

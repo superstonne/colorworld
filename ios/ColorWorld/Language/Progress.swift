@@ -28,7 +28,7 @@ final class ProgressStore: ObservableObject {
         save()
     }
 
-    static var defaultFile: URL {
+    nonisolated static var defaultFile: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("progress.json")
     }
 

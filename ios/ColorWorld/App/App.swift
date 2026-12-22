@@ -102,7 +102,7 @@ enum Demo {
     static func makeModel() -> AppModel {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("demo-worlds", isDirectory: true)
         try? FileManager.default.removeItem(at: root)
-        return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), progressFile: nil)
+        return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(), progressFile: nil)
     }
 
     /// 按演示要求摆好画面。

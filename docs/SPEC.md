@@ -267,5 +267,6 @@ Blender 交付物的格式和检查标准见 `docs/ASSET-CONTRACT.md`。
 | 配音 | 首期用 iOS 系统朗读（`AVSpeechSynthesizer`，en-US）；语音播放做成可替换的接口，正式版换成预录音频 |
 | 仓库与编译 | 私有仓库 `superstonne/colorworld`；云端编译只在里程碑结束时手动触发 |
 | 世界形式 | **真 3D**：Blender 建模和动画，RealityKit 实时渲染，视角投影贴图（3.2） |
-| 美术制作 | Blender，由 Codex 通过 blender-mcp 操作；先出画风样张给你选，再批量做 |
+| 美术制作 | Blender，由 Codex 通过 blender-mcp 操作 |
+| 画风 | **A 黏土玩具**（2026-12-22 选定）：哑光黏土、粗糙度约 0.65、柔和暖主光 + 冷轮廓光、天蓝底；样张在本机 `content/worlds/forest/blender/samples/A/` |
 | 没教过的颜色 | 暂定：念小画家里的中文颜色名；教过的颜色念英文 |
