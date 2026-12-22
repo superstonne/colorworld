@@ -44,6 +44,9 @@ jobs:
           echo "用 $XCODE"
           sudo xcode-select -s "$XCODE"
 
+      - name: 下载 Metal 工具链 # 卡通着色器 Toon.metal 要用，Xcode 26 默认不带
+        run: xcodebuild -downloadComponent MetalToolchain || xcodebuild -downloadComponent metalToolchain
+
       - name: 生成工程
         run: |
           xcodebuild -version
