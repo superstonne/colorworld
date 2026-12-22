@@ -82,6 +82,11 @@ def build(world_id: str) -> Path:
         shutil.rmtree(out)
     (out / "actors").mkdir(parents=True)
     shutil.copy2(export / "scene.usdz", out / "scene.usdz")
+    # 守护者之门：两个世界共用一个模型，放在森林的 export/props 里
+    for door in (export / "props" / "door.usdz", ROOT / "content" / "worlds" / "forest" / "blender" / "export" / "props" / "door.usdz"):
+        if door.exists():
+            shutil.copy2(door, out / "door.usdz")
+            break
 
     elements = []
     missing_words = []

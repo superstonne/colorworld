@@ -13,6 +13,8 @@ final class World3D {
     private(set) var entities: [String: Entity] = [:]
     private var actors: [String: Actor] = [:]
     private var door: Entity?
+    /// 内容包里的门模型（door.usdz）；没有就用简单的发光拱门。
+    private var doorModel: Entity?
     /// 魔法宝石：实体 → 宝石。
     private var gems: [ObjectIdentifier: WorldPack.Gem] = [:]
     private var gemEntities: [Entity] = []
@@ -53,6 +55,10 @@ final class World3D {
     // MARK: 加载
 
     func load() async throws {
+        if FileManager.default.fileExists(atPath: pack.url("door.usdz").path) {
+            doorModel = try? await Entity(contentsOf: pack.url("door.usdz"))
+            if let doorModel { Toon.apply(to: doorModel) }
+        }
         let island = try await Entity(contentsOf: pack.url(pack.scene))
         Toon.apply(to: island)
         root.addChild(island)
@@ -273,10 +279,14 @@ final class World3D {
             return
         }
         let arch = Entity()
-        let glow = UnlitMaterial(color: UIColor(hex: "#fff3a3"))
-        let frame = ModelEntity(mesh: .generateBox(width: 0.9, height: 1.4, depth: 0.12, cornerRadius: 0.4), materials: [glow])
-        frame.position.y = 0.7
-        arch.addChild(frame)
+        if let doorModel {
+            arch.addChild(doorModel.clone(recursive: true))
+        } else {
+            let glow = UnlitMaterial(color: UIColor(hex: "#fff3a3"))
+            let frame = ModelEntity(mesh: .generateBox(width: 0.9, height: 1.4, depth: 0.12, cornerRadius: 0.4), materials: [glow])
+            frame.position.y = 0.7
+            arch.addChild(frame)
+        }
         arch.position = spot.vec3
         arch.generateCollisionShapes(recursive: true)
         arch.components.set(InputTargetComponent())
@@ -311,6 +321,9 @@ final class World3D {
             entity.transform = t
         }
         for actor in actors.values { actor.update(dt: dt) }
+        if let glow = door?.findEntity(named: "glow") {
+            glow.scale = SIMD3(repeating: 1 + sin(time * 2.4) * 0.04)
+        }
     }
 
     /// 挑战里找到的动物跟着回到门边。
