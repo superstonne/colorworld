@@ -64,10 +64,12 @@ final class PaperView: UIView {
 
     private func showBrush() {
         withoutAnimation { brushLayer.contents = engine.brushImage() }
+        NotificationCenter.default.post(name: .paintChanged, object: engine)
     }
 
     /// 新颜色从手指处晕开。上一次还没晕完就先落定。
     private func showFill(from point: CGPoint?) {
+        NotificationCenter.default.post(name: .paintChanged, object: engine)
         let image = engine.fillImage()
         revealCount += 1
         let token = revealCount

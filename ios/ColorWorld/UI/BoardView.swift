@@ -77,6 +77,12 @@ struct BoardView: View {
     private var palette: some View {
         let colors = ColorBox.all[box].colors
         return VStack(spacing: 10 * u) {
+            if let model = model.world?.entities[board.element.id] {
+                PaintPreview(model: model, engine: engine)
+                    .frame(width: 150 * u, height: 150 * u)
+                    .background(Circle().fill(Color.white.opacity(0.35)))
+                    .clipShape(Circle())
+            }
             LazyVGrid(columns: [GridItem(.fixed(64 * u), spacing: 10 * u), GridItem(.fixed(64 * u))], spacing: 10 * u) {
                 ForEach(colors) { c in
                     PressButton(name: c.name, isSelected: c.hex == color, action: {
