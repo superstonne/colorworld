@@ -40,7 +40,12 @@ targets:
   ColorWorldTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [ColorWorldTests]
+    sources:
+      - path: ColorWorldTests
+        excludes: ["Fixtures"]
+      - path: ColorWorldTests/Fixtures
+        type: folder
+        buildPhase: resources
     dependencies: [{target: ColorWorld}]
     settings:
       base:

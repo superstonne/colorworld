@@ -1,0 +1,66 @@
+{
+ "parts": [
+  {
+   "id": "body",
+   "parent": null,
+   "regions": [
+    5,
+    7,
+    8
+   ],
+   "pivot": [
+    364.62,
+    430.9
+   ],
+   "role": "none"
+  },
+  {
+   "id": "tail",
+   "parent": "body",
+   "regions": [
+    6
+   ],
+   "pivot": [
+    247.88,
+    353.07
+   ],
+   "role": "tail"
+  },
+  {
+   "id": "head",
+   "parent": "body",
+   "regions": [
+    4
+   ],
+   "pivot": [
+    463.68,
+    317.69
+   ],
+   "role": "head"
+  },
+  {
+   "id": "ear-back",
+   "parent": "head",
+   "regions": [
+    3
+   ],
+   "pivot": [
+    474.29,
+    215.09
+   ],
+   "role": "ear"
+  },
+  {
+   "id": "ear-front",
+   "parent": "head",
+   "regions": [
+    2
+   ],
+   "pivot": [
+    530.9,
+    211.56
+   ],
+   "role": "ear"
+  }
+ ]
+}

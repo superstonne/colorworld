@@ -1,149 +1,108 @@
 import XCTest
 @testable import ColorWorld
 
+/// 涂色、存档、贴图。用 Fixtures/rabbit 这张固定的兔子涂色纸，不依赖世界内容包。
 @MainActor
-final class ColorWorldTests: XCTestCase {
-    private var pack: WorldPack!
+final class PaintTests: XCTestCase {
     private var store: ArtStore!
 
     override func setUp() async throws {
-        let packs = WorldPack.bundled()
-        pack = try XCTUnwrap(packs.first { $0.id == "forest" }, "自带的生命森林读不出来")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("test-\(UUID().uuidString)")
-        store = ArtStore(root: root)
+        store = ArtStore(root: FileManager.default.temporaryDirectory.appendingPathComponent("test-\(UUID().uuidString)"))
     }
 
-    private var rabbit: WorldPack.Element { pack.element("rabbit")! }
-
-    private func sheet(_ id: String) throws -> Sheet {
-        try XCTUnwrap(pack.sheet(for: pack.element(id)!), "\(id) 的涂色纸读不出来")
+    private func sheet() throws -> Sheet {
+        let folder = try XCTUnwrap(Bundle(for: PaintTests.self).url(forResource: "rabbit", withExtension: nil, subdirectory: "Fixtures"))
+        return try XCTUnwrap(Sheet.load(id: "rabbit", folder: folder), "测试用的兔子涂色纸读不出来")
     }
 
-    // MARK: 内容包
-
-    func testPackIsValidAndEveryElementHasASheet() throws {
-        XCTAssertNoThrow(try pack.validate())
-        for e in pack.elements {
-            let s = try sheet(e.id)
-            XCTAssertFalse(s.inside.isEmpty, "\(e.id) 没有可涂的块")
-            XCTAssertGreaterThan(s.frame.width, 10, "\(e.id) 在纸上太小")
-        }
+    func testSheetKnowsWhatBelongsToTheElement() throws {
+        let s = try sheet()
+        XCTAssertFalse(s.inside.isEmpty)
+        XCTAssertNil(s.region(at: CGPoint(x: 5, y: 5)), "纸角是元素外面")
+        XCTAssertGreaterThan(s.frame.width, 100)
     }
-
-    func testBrokenPackIsRefused() throws {
-        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("broken-\(UUID().uuidString)")
-        try FileManager.default.copyItem(at: pack.folder, to: copy)
-        try FileManager.default.removeItem(at: copy.appendingPathComponent("sheets/rabbit/labels.bin"))
-        XCTAssertThrowsError(try WorldPack.load(folder: copy))
-    }
-
-    func testTappingSceneryFindsIt() throws {
-        let table = try XCTUnwrap(pack.hitTable())
-        let r = try XCTUnwrap(pack.element("sun")?.rect)
-        let center = CGPoint(x: r[0] + r[2] / 2, y: r[1] + r[3] / 2)
-        let index = try XCTUnwrap(table.element(at: center))
-        XCTAssertEqual(pack.elements[index].id, "sun")
-    }
-
-    // MARK: 涂色
 
     func testFillOnlyInsideTheElement() throws {
-        let engine = PaperEngine(artID: "t", sheet: try sheet("rabbit"))
+        let engine = PaperEngine(artID: "t", sheet: try sheet())
         XCTAssertFalse(engine.fill(at: CGPoint(x: 5, y: 5)), "纸角是元素外面，不能填")
         let region = try XCTUnwrap(engine.sheet.inside.first)
-        let p = try XCTUnwrap(engine.sheet.point(in: region))
-        XCTAssertTrue(engine.fill(at: p))
+        XCTAssertTrue(engine.fill(at: try XCTUnwrap(engine.sheet.point(in: region))))
         XCTAssertEqual(engine.fills[String(region)], engine.color)
         XCTAssertTrue(engine.undo())
         XCTAssertTrue(engine.fills.isEmpty)
     }
 
     func testBrushNeverLeavesTheElement() throws {
-        let engine = PaperEngine(artID: "t", sheet: try sheet("rabbit"))
+        let engine = PaperEngine(artID: "t", sheet: try sheet())
         engine.tool = .pen
         engine.size = 46
         engine.stayInside = false
         engine.begin(at: CGPoint(x: 10, y: 300))
         engine.move(to: CGPoint(x: 790, y: 300))
         engine.end()
-        let image = try XCTUnwrap(engine.brushImage())
-        let pixels = try XCTUnwrap(RGBA(image))
-        // 纸的最左边（元素外面）没有笔迹，兔子身体中间有
-        XCTAssertEqual(pixels.alpha(x: 20, y: 600), 0)
-        XCTAssertGreaterThan(pixels.alpha(x: Int(engine.sheet.frame.midX * 2), y: 600), 0, "从元素外面下笔，画进元素的部分要留下")
+        let pixels = try XCTUnwrap(RGBA(try XCTUnwrap(engine.brushImage())))
+        XCTAssertEqual(pixels.alpha(x: 20, y: 600), 0, "元素外面不能有笔迹")
+        XCTAssertGreaterThan(pixels.alpha(x: Int(engine.sheet.frame.midX * 2), y: 600), 0, "画进元素的部分要留下")
+    }
+
+    func testStayInsideKeepsAStrokeInOneRegion() throws {
+        let engine = PaperEngine(artID: "t", sheet: try sheet())
+        let regions = engine.sheet.inside.sorted()
+        let a = try XCTUnwrap(engine.sheet.point(in: regions[0]))
+        engine.tool = .pen
+        engine.size = 46
+        engine.begin(at: a)
+        engine.move(to: CGPoint(x: a.x + 300, y: a.y))
+        engine.end()
+        let pixels = try XCTUnwrap(RGBA(try XCTUnwrap(engine.brushImage())))
+        let labels = engine.sheet.art.labels
+        for y in stride(from: 0, to: 1200, by: 3) {
+            for x in stride(from: 0, to: 1600, by: 3) where pixels.alpha(x: x, y: y) > 0 {
+                XCTAssertEqual(Int(labels[y * 1600 + x]), regions[0], "不出线时笔迹跑到了别的块")
+                return
+            }
+        }
     }
 
     func testMainColorIsWhatSheUsedMost() throws {
-        let engine = PaperEngine(artID: "t", sheet: try sheet("rabbit"))
-        let body = try XCTUnwrap(rabbit.parts?.first { $0.id == "body" }?.regions)
+        let engine = PaperEngine(artID: "t", sheet: try sheet())
         engine.color = "#ff8fa3"
-        for r in body { engine.fill(at: try XCTUnwrap(engine.sheet.point(in: r))) }
+        for r in engine.sheet.inside { engine.fill(at: try XCTUnwrap(engine.sheet.point(in: r))) }
         XCTAssertEqual(engine.mainColor(), "#ff8fa3")
         XCTAssertEqual(Voice.describe(word: "rabbit", color: "#ff8fa3"), "A pink rabbit!")
         XCTAssertEqual(Voice.describe(word: "apple", color: "#ff9f0a"), "An orange apple!")
         XCTAssertEqual(Voice.describe(word: "rabbit", color: "#ffd9b8"), "Rabbit!", "没教过的颜色只念名字")
     }
 
-    // MARK: M1 验收：每一笔都在活过来的角色身上
+    // MARK: M1 验收：贴图就是她画的那张，一笔不少
 
-    /// 把切开的部件按原位（静止姿态）拼回去，要和她画的整张图一模一样。
-    func testEveryStrokeSurvivesTheCut() throws {
-        let engine = PaperEngine(artID: "t", sheet: try sheet("rabbit"))
+    /// 贴到模型上的图，和画板上看到的画（白纸 + 填色 + 笔迹 + 线条）逐像素一样。
+    func testTextureIsExactlyHerPainting() throws {
+        let engine = PaperEngine(artID: "t", sheet: try sheet())
         Demo.paint(engine)
-        let parts = Cutout.parts(of: engine, parts: rabbit.parts!, outputScale: PaperEngine.scale)
-        XCTAssertEqual(Set(parts.map(\.id)), Set(rabbit.parts!.map(\.id)), "每个部件都要切出来")
-
-        let original = try XCTUnwrap(RGBA(try XCTUnwrap(engine.composed())))
-        // 父部件先画，子部件盖在上面，和 ActorNode 的叠放一致
-        let order = depthOrder(rabbit.parts!)
-        let canvas = try XCTUnwrap(Paper.makeContext(scale: PaperEngine.scale))
-        for id in order {
-            let part = try XCTUnwrap(parts.first { $0.id == id })
-            let f = part.frame
-            canvas.draw(part.image, in: CGRect(x: f.minX * 2, y: (Paper.size.height - f.maxY) * 2, width: f.width * 2, height: f.height * 2))
+        let texture = try XCTUnwrap(RGBA(try XCTUnwrap(engine.textureImage())))
+        let board = try XCTUnwrap(Paper.makeContext(scale: PaperEngine.scale))
+        board.setFillColor(UIColor.white.cgColor)
+        board.fill(Paper.bounds(board))
+        for image in [engine.fillImage(), engine.brushImage(), engine.lineImage()].compactMap({ $0 }) {
+            board.draw(image, in: Paper.bounds(board))
         }
-        let rebuilt = try XCTUnwrap(RGBA(try XCTUnwrap(canvas.makeImage())))
-        var differing = 0, painted = 0
-        for y in stride(from: 0, to: 1200, by: 2) {
-            for x in stride(from: 0, to: 1600, by: 2) where original.alpha(x: x, y: y) > 0 {
-                painted += 1
-                if original.distance(rebuilt, x: x, y: y) > 24 { differing += 1 }
-            }
+        let expected = try XCTUnwrap(RGBA(try XCTUnwrap(board.makeImage())))
+        XCTAssertEqual(texture.width, 1600)
+        XCTAssertEqual(texture.data, expected.data)
+        // 她画的那一笔红色波浪线确实在贴图里
+        var red = 0
+        for i in stride(from: 0, to: texture.data.count, by: 4) where texture.data[i] > 240 && texture.data[i + 1] < 90 && texture.data[i + 2] < 80 {
+            red += 1
         }
-        XCTAssertGreaterThan(painted, 1000)
-        // 部件边缘的抗锯齿允许极少数像素有差别
-        XCTAssertLessThan(Double(differing) / Double(painted), 0.003, "拼回去和原画不一样：\(differing)/\(painted)")
+        XCTAssertGreaterThan(red, 500, "笔迹没进贴图")
     }
-
-    /// 耳朵转开以后，原来盖住的地方是头的颜色，不是空洞。
-    func testNoHoleWhenAnEarTurns() throws {
-        let engine = PaperEngine(artID: "t", sheet: try sheet("rabbit"))
-        Demo.paint(engine)
-        let parts = Cutout.parts(of: engine, parts: rabbit.parts!, outputScale: PaperEngine.scale)
-        let head = try XCTUnwrap(parts.first { $0.id == "head" })
-        let ear = try XCTUnwrap(rabbit.parts!.first { $0.id == "ear-front" })
-        // 从耳根往上找到耳朵的第一个像素，再往里走几个像素：那里属于耳朵，
-        // 但头的图里也要有颜色，耳朵转开时才不会露出空洞
-        let labels = engine.sheet.art.labels, w = TracedArt.width
-        let x = Int(ear.pivot[0] * 2)
-        var y = Int(ear.pivot[1] * 2)
-        while y > 0, !ear.regions.contains(Int(labels[y * w + x])) { y -= 1 }
-        y -= 4
-        XCTAssertTrue(ear.regions.contains(Int(labels[y * w + x])), "测试点要落在耳朵上")
-        let pixels = try XCTUnwrap(RGBA(head.image))
-        let hx = x - Int(head.frame.minX * 2), hy = y - Int(head.frame.minY * 2)
-        XCTAssertTrue(hy >= 0 && hy < pixels.height, "头的图要往耳朵里多铺一圈")
-        XCTAssertGreaterThan(pixels.alpha(x: hx, y: max(0, hy)), 200, "耳根后面露出了空洞")
-    }
-
-    // MARK: 存取
 
     func testPaintingSurvivesRelaunch() throws {
-        let s = try sheet("rabbit")
+        let s = try sheet()
         let engine = store.open(world: "forest", element: "rabbit", sheet: s)
         Demo.paint(engine)
-        let parts = Cutout.parts(of: engine, parts: rabbit.parts!, outputScale: 1)
-        store.save(world: "forest", element: "rabbit", engine: engine, awake: true, parts: parts)
+        store.save(world: "forest", element: "rabbit", engine: engine, awake: true, texture: engine.textureImage())
         store.flush()
 
         let again = ArtStore(root: store.root)
@@ -151,40 +110,132 @@ final class ColorWorldTests: XCTestCase {
         XCTAssertTrue(art.isAwake)
         XCTAssertEqual(art.fills, engine.fills)
         XCTAssertNotNil(art.mainColor)
+        XCTAssertNotNil(again.texture(world: "forest", element: "rabbit"))
         let reopened = again.open(world: "forest", element: "rabbit", sheet: s)
         XCTAssertNotNil(reopened.brushImage(), "笔迹要能读回来")
         XCTAssertEqual(reopened.log.count, engine.log.count, "回放记录要能读回来")
-        XCTAssertEqual(Set(again.parts(world: "forest", element: "rabbit").map(\.id)), Set(parts.map(\.id)))
     }
 
-    func testSceneBuildsWithAwakeRabbit() throws {
-        let engine = store.open(world: "forest", element: "rabbit", sheet: try sheet("rabbit"))
+    func testReplayDrawsTheSamePicture() throws {
+        let engine = PaperEngine(artID: "t", sheet: try sheet())
         Demo.paint(engine)
-        let parts = Cutout.parts(of: engine, parts: rabbit.parts!, outputScale: 1)
-        store.save(world: "forest", element: "rabbit", engine: engine, awake: true, parts: parts)
-        store.flush()
-        let scene = WorldScene(pack: pack, store: store, viewSize: CGSize(width: 1194, height: 834))
-        let actor = try XCTUnwrap(scene.actors["rabbit"])
-        XCTAssertTrue(actor.isAwake)
-        XCTAssertEqual(actor.partNodes.count, rabbit.parts!.count)
-    }
-
-    // MARK: 工具
-
-    private func depthOrder(_ parts: [WorldPack.Part]) -> [String] {
-        var out: [String] = []
-        func visit(_ parent: String?) {
-            for p in parts where p.parent == parent {
-                out.append(p.id)
-                visit(p.id)
-            }
-        }
-        visit(nil)
-        return out
+        let replay = try XCTUnwrap(Replay(engine))
+        while replay.advance(1) {}
+        XCTAssertEqual(replay.engine.fills, engine.fills)
+        XCTAssertTrue(replay.engine.hasBrush)
     }
 }
 
-/// 读像素用：BGRA 预乘，原点在左上。
+/// 语言引擎：掌握度、任务、挑战、解锁（SPEC 5.5、5.6、6.1）。
+@MainActor
+final class LanguageTests: XCTestCase {
+    private var book: LanguageBook!
+    private var day = 100
+
+    override func setUp() async throws {
+        book = LanguageBook(file: nil)
+        day = 100
+        book.today = { [unowned self] in self.day }
+    }
+
+    func testHearingRaisesToFamiliarOnlyAcrossContexts() {
+        book.heard("rabbit", in: "tap")
+        XCTAssertEqual(book.level("rabbit"), .m1)
+        book.heard("rabbit", in: "tap")
+        book.heard("rabbit", in: "tap")
+        XCTAssertEqual(book.level("rabbit"), .m1, "同一种情境听再多也只是听过")
+        book.heard("rabbit", in: "paint")
+        XCTAssertEqual(book.level("rabbit"), .m2)
+    }
+
+    func testPaintingAloneNeverMeansMastered() {
+        for _ in 0..<20 { book.heard("rabbit", in: "paint") }
+        XCTAssertLessThan(book.level("rabbit"), .m3)
+    }
+
+    func testIndependentNeedsAnotherDay() {
+        book.heard("rabbit", in: "tap")
+        book.answered("rabbit", correct: true, firstTry: true, hinted: false, picked: nil, inChallenge: false)
+        XCTAssertEqual(book.level("rabbit"), .m3, "第一次接触当天点对，不算独立理解")
+        day += 1
+        book.answered("rabbit", correct: true, firstTry: true, hinted: false, picked: nil, inChallenge: false)
+        XCTAssertEqual(book.level("rabbit"), .m4)
+        day += 3
+        book.answered("rabbit", correct: true, firstTry: true, hinted: false, picked: nil, inChallenge: false)
+        XCTAssertEqual(book.level("rabbit"), .m5, "两个不同日子独立点对就是稳定理解")
+    }
+
+    func testHintedAnswerIsOnlyM3() {
+        book.heard("bird", in: "tap")
+        day += 2
+        book.answered("bird", correct: true, firstTry: true, hinted: true, picked: nil, inChallenge: false)
+        XCTAssertEqual(book.level("bird"), .m3)
+    }
+
+    func testTwoMissesInARowDropOneLevelButNotBelowFamiliar() {
+        book.heard("fish", in: "tap")
+        day += 1
+        book.answered("fish", correct: true, firstTry: true, hinted: false, picked: nil, inChallenge: false)
+        XCTAssertEqual(book.level("fish"), .m4)
+        book.answered("fish", correct: false, firstTry: true, hinted: false, picked: "duck", inChallenge: false)
+        XCTAssertEqual(book.level("fish"), .m4, "错一次不降级")
+        book.answered("fish", correct: false, firstTry: true, hinted: false, picked: "duck", inChallenge: false)
+        XCTAssertEqual(book.level("fish"), .m3)
+        for _ in 0..<10 { book.answered("fish", correct: false, firstTry: true, hinted: false, picked: "duck", inChallenge: false) }
+        XCTAssertEqual(book.level("fish"), .m2)
+        XCTAssertEqual(book.words["fish"]?.trials.last?.picked, "duck", "记下她点的是什么，给家长看")
+    }
+
+    func testMostDueComesFirst() {
+        for w in ["rabbit", "bird"] { book.heard(w, in: "tap") }
+        book.answered("rabbit", correct: true, firstTry: true, hinted: false, picked: nil, inChallenge: false)
+        day += 1
+        XCTAssertEqual(book.mostDue(among: ["rabbit", "bird", "never"]).first, "bird")
+        XCTAssertFalse(book.mostDue(among: ["never"]).contains("never"), "没听过的词不出题")
+    }
+
+    private func quest(_ words: [String]) -> Quest {
+        let qs = words.map { Quest.Question(word: $0, prompt: Quest.prompt(for: $0, variant: 0), targets: [$0 + "1", $0 + "2"]) }
+        return Quest(kind: .challenge, world: "forest", questions: qs, book: book)
+    }
+
+    func testWrongTapSaysWhatSheTappedAndHints() {
+        let q = quest(["rabbit"])
+        XCTAssertEqual(q.answer(element: "duck1", word: "duck"), .other(word: "duck"))
+        XCTAssertTrue(q.hinted)
+        XCTAssertEqual(q.answer(element: "rabbit2", word: "rabbit"), .correct(word: "rabbit"), "同一个词的任何一个都算对")
+        XCTAssertTrue(q.isOver)
+        XCTAssertEqual(q.firstTry, [false], "只看第一下")
+    }
+
+    func testChallengePassesAtEightyPercent() {
+        let words = (1...10).map { "w\($0)" }
+        let pass = quest(words)
+        for (i, w) in words.enumerated() {
+            if i < 2 { _ = pass.answer(element: "x", word: "x") }
+            _ = pass.answer(element: w + "1", word: w)
+        }
+        XCTAssertTrue(pass.passed)
+        let fail = quest(words)
+        for (i, w) in words.enumerated() {
+            if i < 3 { _ = fail.answer(element: "x", word: "x") }
+            _ = fail.answer(element: w + "1", word: w)
+        }
+        XCTAssertFalse(fail.passed)
+    }
+
+    func testUnlockedWorldsNeverRelock() {
+        let p = ProgressStore(file: nil, first: "forest")
+        p.unlock("rainbow")
+        p.passed("forest")
+        XCTAssertTrue(p.isUnlocked("rainbow"))
+        let book = LanguageBook(file: nil)
+        book.reset()
+        XCTAssertTrue(p.isUnlocked("rainbow"), "语言退步也不收回世界")
+    }
+}
+
+/// 读像素用：RGBA 预乘，原点在左上。
 struct RGBA {
     let data: [UInt8]
     let width, height: Int
@@ -205,9 +256,4 @@ struct RGBA {
     }
 
     func alpha(x: Int, y: Int) -> Int { Int(data[(y * width + x) * 4 + 3]) }
-
-    func distance(_ other: RGBA, x: Int, y: Int) -> Int {
-        let i = (y * width + x) * 4
-        return (0..<4).map { abs(Int(data[i + $0]) - Int(other.data[i + $0])) }.max() ?? 0
-    }
 }

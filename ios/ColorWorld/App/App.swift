@@ -23,10 +23,17 @@ struct RootView: View {
         GeometryReader { geo in
             let u = min(geo.size.width / 1194, geo.size.height / 834)
             ZStack {
-                if let scene = model.scene {
-                    WorldView(scene: scene).ignoresSafeArea()
+                Color.hex("#f7f1e3").ignoresSafeArea()
+                if let world = model.world {
+                    WorldView(world: world) { model.tapped($0) }
+                        .ignoresSafeArea()
+                } else if let error = model.loadError {
+                    Text(error).font(.title3).foregroundStyle(.secondary)
                 } else {
-                    Color.hex("#f7f1e3").ignoresSafeArea()
+                    ProgressView().controlSize(.large)
+                }
+                if let quest = model.quest {
+                    QuestOverlay(quest: quest)
                 }
                 if let board = model.board {
                     BoardView(board: board)
@@ -35,8 +42,8 @@ struct RootView: View {
                 }
             }
             .environment(\.unit, u)
-            .onAppear {
-                if model.scene == nil, let first = model.packs.first { model.enter(first, viewSize: geo.size) }
+            .task {
+                if model.world == nil, let first = model.packs.first { await model.enter(first) }
                 Demo.afterLaunch(model)
             }
         }
@@ -44,7 +51,48 @@ struct RootView: View {
     }
 }
 
-/// 截图和测试用的演示模式：启动参数 -demo world|board|awake。
+/// 任务和挑战时浮在世界上的东西：再听一遍、挑战进度（只显示走到哪，不显示对错）、离开。
+struct QuestOverlay: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.unit) private var u
+    @ObservedObject var quest: Quest
+
+    var body: some View {
+        VStack {
+            HStack {
+                if quest.kind == .challenge {
+                    RoundButton(name: "回到世界", symbol: "chevron.backward", action: model.leaveQuest)
+                }
+                Spacer()
+                if quest.kind == .challenge {
+                    HStack(spacing: 8 * u) {
+                        ForEach(0..<quest.questions.count, id: \.self) { i in
+                            Circle()
+                                .fill(i < quest.index ? Style.accent : Color.white.opacity(0.6))
+                                .frame(width: 16 * u, height: 16 * u)
+                        }
+                    }
+                    .padding(14 * u)
+                    .glass(Capsule())
+                }
+                Spacer()
+                Color.clear.frame(width: Style.secondary * u, height: 1)
+            }
+            Spacer()
+            PressButton(name: "再听一遍", action: model.ask) {
+                Image(systemName: "ear.fill")
+                    .font(.system(size: 30 * u, weight: .bold))
+                    .foregroundStyle(Style.ink)
+                    .frame(width: Style.primary * u, height: Style.primary * u)
+                    .glass(Circle())
+            }
+        }
+        .padding(Style.margin * u)
+        .transition(.opacity)
+    }
+}
+
+/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -54,13 +102,14 @@ enum Demo {
     static func makeModel() -> AppModel {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("demo-worlds", isDirectory: true)
         try? FileManager.default.removeItem(at: root)
-        return AppModel(store: ArtStore(root: root))
+        return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), progressFile: nil)
     }
 
     /// 按演示要求摆好画面。
     @MainActor
     static func afterLaunch(_ model: AppModel) {
-        guard let screen, let pack = model.pack, let rabbit = pack.elements.first(where: { $0.kind == .actor }) else { return }
+        guard let screen, let pack = model.pack,
+              let rabbit = pack.elements.first(where: { $0.kind == .actor }) ?? pack.elements.first else { return }
         switch screen {
         case "board":
             model.open(rabbit)
@@ -69,6 +118,8 @@ enum Demo {
             model.open(rabbit)
             if let engine = model.board?.engine { paint(engine) }
             model.finishBoard()
+        case "door":
+            model.refreshDoor()
         default:
             break
         }

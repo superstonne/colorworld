@@ -1,7 +1,8 @@
-import UIKit
+import Foundation
+import simd
 
-/// 一个世界的内容包，由 tools/build-world.py 生成，放在 Resources/worlds/<id>/。
-/// App 里不写死任何世界：加世界只需要加内容包。
+/// 一个世界的内容包，由 tools/build-world.py 从 Blender 交付物生成，放在 Resources/worlds/<id>/。
+/// App 里不写死任何世界：加世界只需要加内容包。格式见 docs/ASSET-CONTRACT.md。
 struct WorldPack: Decodable {
     let id: String
     let version: Int
@@ -9,79 +10,67 @@ struct WorldPack: Decodable {
     let en: String
     /// 语言阶梯，1 起。
     let level: Int
-    /// 世界大小，世界坐标（点），原点在左上角、y 向下，和美术图一致。
-    let size: [Double]
-    /// 未涂色时纸的颜色。
-    let paper: String
-    let map: Map
-    let start: Camera
+    /// 整座岛：环境元素（实体名 el_<id>）+ 布景 + 灯光。
+    let scene: String
+    let camera: CameraRig
+    /// 守护者挑战的门 [x, y, z]，RealityKit 坐标。
+    let door: [Float]?
     let elements: [Element]
-    /// 守护者挑战的门在世界里的位置 [x, y]。
-    let door: [Double]?
 
-    struct Map: Decodable {
-        let tiles: [Tile]
-        /// 点到环境元素用的查找表：每格一个字节，0 是空地，n 是 elements[n-1]。
-        let hit: String
-        let hitScale: Int
+    struct CameraRig: Decodable {
+        let target: [Float]
+        let distance: Float
+        /// 俯仰角（度），负数是往下看。
+        let pitch: Float
+        /// 水平转角（度）。
+        let yaw: Float
     }
 
-    struct Tile: Decodable {
-        let file: String
-        let x, y, w, h: Double
+    /// 涂色相机：画板上的线稿就是从这里看到的样子。
+    struct PaintCamera: Decodable {
+        let position: [Float]
+        let lookAt: [Float]
+        let up: [Float]
+        let orthoHeight: Float
     }
 
-    struct Camera: Decodable {
-        let x, y, zoom: Double
+    struct Roam: Decodable {
+        let center: [Float]
+        let radius: Float
     }
 
     struct Element: Decodable, Identifiable {
         enum Kind: String, Decodable { case actor, scenery }
         let id: String
         let kind: Kind
-        /// 这个元素承载的英语词（考核用）。没有的元素只念不考。
+        let name: String
+        /// 这个元素承载的英语词（考核用）。
         let word: String?
         /// 只念、不考的词，例如 sky、bridge。
         let say: String?
-        let name: String
+        /// 涂色纸文件夹：labels.bin、lines.png、sheet.json。
         let sheet: String
-        let z: Double
-        // 角色
-        let x, y: Double?
-        /// 世界里每个纸面单位多少点。
-        let scale: Double?
-        /// 角色站在地上的那个点，纸面坐标。
-        let foot: [Double]?
-        let parts: [Part]?
-        let behavior: String?
-        /// 角色能走动的范围 [x, y, w, h]，世界坐标。
-        let roam: [Double]?
+        let paintCamera: PaintCamera
         // 环境
-        /// 整张纸（800×600）在世界里对应的矩形 [x, y, w, h]。
-        let rect: [Double]?
+        /// scene.usdz 里的实体名。
+        let entity: String?
         /// 原地怎么动：flow、sway、drift、glow、twinkle、none。
         let motion: String?
+        // 角色
+        let file: String?
+        let home: [Float]?
+        let roam: Roam?
+        /// hop、walk、fly、swim、float。
+        let behavior: String?
+        /// 动作在时间轴上的帧段，24 fps：idle、move、happy。
+        let anims: [String: [Int]]?
 
         var spoken: String? { word ?? say }
     }
 
-    /// 角色的一个部件：几个色块 + 一个转动支点（纸面坐标）。
-    struct Part: Decodable {
-        let id: String
-        let parent: String?
-        let regions: [Int]
-        let pivot: [Double]
-        /// 动作里怎么动：ear、tail、leg、wing、head、none。
-        let role: String?
-    }
-
-    var worldSize: CGSize { CGSize(width: size[0], height: size[1]) }
-
-    // MARK: 读取与检查
-
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, size, paper, map, start, elements, door }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -90,12 +79,10 @@ struct WorldPack: Decodable {
         name = try c.decode(String.self, forKey: .name)
         en = try c.decode(String.self, forKey: .en)
         level = try c.decode(Int.self, forKey: .level)
-        size = try c.decode([Double].self, forKey: .size)
-        paper = try c.decode(String.self, forKey: .paper)
-        map = try c.decode(Map.self, forKey: .map)
-        start = try c.decode(Camera.self, forKey: .start)
+        scene = try c.decode(String.self, forKey: .scene)
+        camera = try c.decode(CameraRig.self, forKey: .camera)
+        door = try c.decodeIfPresent([Float].self, forKey: .door)
         elements = try c.decode([Element].self, forKey: .elements)
-        door = try c.decodeIfPresent([Double].self, forKey: .door)
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 
@@ -112,32 +99,21 @@ struct WorldPack: Decodable {
     /// 有一处不对就整份不用。
     func validate() throws {
         func fail(_ s: String) throws -> Never { throw Invalid(description: "\(id): \(s)") }
-        guard size.count == 2, size[0] > 0, size[1] > 0 else { try fail("size") }
-        guard !elements.isEmpty, elements.count < 255 else { try fail("elements 数量") }
-        guard Set(elements.map(\.id)).count == elements.count else { try fail("元素 id 重复") }
         let fm = FileManager.default
-        for tile in map.tiles where !fm.fileExists(atPath: folder.appendingPathComponent(tile.file).path) {
-            try fail("缺少 \(tile.file)")
-        }
-        guard fm.fileExists(atPath: folder.appendingPathComponent(map.hit).path) else { try fail("缺少 \(map.hit)") }
+        func exists(_ path: String) -> Bool { fm.fileExists(atPath: folder.appendingPathComponent(path).path) }
+        guard exists(scene) else { try fail("缺少 \(scene)") }
+        guard !elements.isEmpty else { try fail("没有元素") }
+        guard Set(elements.map(\.id)).count == elements.count else { try fail("元素 id 重复") }
+        guard camera.target.count == 3 else { try fail("camera.target") }
         for e in elements {
-            let sheet = folder.appendingPathComponent(e.sheet)
-            for file in ["labels.bin", "lines.png"] where !fm.fileExists(atPath: sheet.appendingPathComponent(file).path) {
-                try fail("\(e.id) 缺少 \(file)")
-            }
+            for file in ["labels.bin", "lines.png"] where !exists("\(e.sheet)/\(file)") { try fail("\(e.id) 缺少 \(file)") }
+            guard e.paintCamera.position.count == 3, e.paintCamera.lookAt.count == 3 else { try fail("\(e.id) 涂色相机") }
             switch e.kind {
-            case .actor:
-                guard e.x != nil, e.y != nil, (e.scale ?? 0) > 0, e.foot?.count == 2,
-                      let parts = e.parts, !parts.isEmpty, e.roam?.count == 4 else { try fail("\(e.id) 角色缺字段") }
-                let ids = Set(parts.map(\.id))
-                guard ids.count == parts.count else { try fail("\(e.id) 部件 id 重复") }
-                guard parts.filter({ $0.parent == nil }).count == 1 else { try fail("\(e.id) 要有且只有一个根部件") }
-                for p in parts {
-                    guard p.pivot.count == 2, !p.regions.isEmpty else { try fail("\(e.id).\(p.id) 部件缺字段") }
-                    if let parent = p.parent, !ids.contains(parent) { try fail("\(e.id).\(p.id) 父部件不存在") }
-                }
             case .scenery:
-                guard e.rect?.count == 4 else { try fail("\(e.id) 环境元素缺 rect") }
+                guard e.entity != nil else { try fail("\(e.id) 缺少 entity") }
+            case .actor:
+                guard let file = e.file, exists(file) else { try fail("\(e.id) 缺少模型文件") }
+                guard e.home?.count == 3, let anims = e.anims, anims["idle"]?.count == 2 else { try fail("\(e.id) 角色缺字段") }
             }
         }
     }
@@ -160,28 +136,13 @@ struct WorldPack: Decodable {
         Sheet.load(id: element.id, folder: folder.appendingPathComponent(element.sheet, isDirectory: true))
     }
 
-    /// 世界坐标上的环境元素。
-    func hitTable() -> HitTable? {
-        guard let data = try? Data(contentsOf: folder.appendingPathComponent(map.hit)) else { return nil }
-        let w = Int(size[0]) / map.hitScale, h = Int(size[1]) / map.hitScale
-        guard data.count == w * h else { return nil }
-        return HitTable(cells: [UInt8](data), width: w, height: h, scale: map.hitScale)
-    }
-}
-
-struct HitTable {
-    let cells: [UInt8]
-    let width, height, scale: Int
-
-    /// 世界坐标（y 向下）上是哪个环境元素，返回 elements 的下标。
-    func element(at p: CGPoint) -> Int? {
-        let x = Int(p.x) / scale, y = Int(p.y) / scale
-        guard x >= 0, y >= 0, x < width, y < height else { return nil }
-        let v = Int(cells[y * width + x])
-        return v == 0 ? nil : v - 1
-    }
+    func url(_ path: String) -> URL { folder.appendingPathComponent(path) }
 }
 
 extension CodingUserInfoKey {
     static let packFolder = CodingUserInfoKey(rawValue: "packFolder")!
+}
+
+extension Array where Element == Float {
+    var vec3: SIMD3<Float> { count >= 3 ? SIMD3(self[0], self[1], self[2]) : .zero }
 }

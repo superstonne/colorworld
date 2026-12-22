@@ -94,6 +94,17 @@ final class PaperEngine {
         return context.makeImage()
     }
 
+    /// 模型贴图：白纸 + 填色 + 笔迹 + 线条，不透明。孩子的画按涂色视角直接贴在 3D 模型上。
+    func textureImage(scale: CGFloat = PaperEngine.scale) -> CGImage? {
+        guard let context = Paper.makeContext(scale: scale) else { return nil }
+        context.interpolationQuality = .high
+        let all = Paper.bounds(context)
+        context.setFillColor(UIColor.white.cgColor)
+        context.fill(all)
+        for image in [fillImage(), brushImage(), lineImage()].compactMap({ $0 }) { context.draw(image, in: all) }
+        return context.makeImage()
+    }
+
     // MARK: 填色
 
     /// 返回是否真的改变了颜色。点在元素外面什么也不做。
