@@ -16,6 +16,19 @@ struct WorldPack: Decodable {
     /// 守护者挑战的门 [x, y, z]，RealityKit 坐标。
     let door: [Float]?
     let elements: [Element]
+    /// 挑战用的魔法宝石（第 2 阶梯起）：颜色固定、不能涂，平时藏着。
+    let gems: [Gem]
+
+    struct Gem: Decodable {
+        /// scene.usdz 里的实体名。
+        let entity: String
+        let shape: String
+        let color: String
+        let size: String
+        var id: String { "gem:" + entity }
+        /// 念出来的样子，例如 "big blue star"。
+        var phrase: String { "\(size) \(color) \(shape)" }
+    }
 
     struct CameraRig: Decodable {
         let target: [Float]
@@ -72,7 +85,7 @@ struct WorldPack: Decodable {
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -85,6 +98,7 @@ struct WorldPack: Decodable {
         camera = try c.decode(CameraRig.self, forKey: .camera)
         door = try c.decodeIfPresent([Float].self, forKey: .door)
         elements = try c.decode([Element].self, forKey: .elements)
+        gems = try c.decodeIfPresent([Gem].self, forKey: .gems) ?? []
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 

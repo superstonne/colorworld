@@ -83,6 +83,15 @@ final class Quest: ObservableObject {
 
     /// 守护者挑战：count 道题，掌握得最差的词先出，词不够就再轮一遍。
     static func challenge(world: WorldPack, book: LanguageBook, count: Int = 10) -> Quest {
+        // 第 2 阶梯起：找魔法宝石，同时听懂大小、颜色、形状
+        if !world.gems.isEmpty {
+            let gems = world.gems.shuffled()
+            let questions = (0..<min(count, gems.count * 2)).map { k -> Question in
+                let gem = gems[k % gems.count]
+                return Question(word: gem.phrase, prompt: "Find the \(gem.phrase).", targets: [gem.id])
+            }
+            return Quest(kind: .challenge, world: world.id, questions: questions, book: book)
+        }
         let core = world.coreWords
         let order = core.sorted { book.level($0) < book.level($1) }
         var questions: [Question] = []

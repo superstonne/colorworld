@@ -13,6 +13,9 @@ final class World3D {
     private(set) var entities: [String: Entity] = [:]
     private var actors: [String: Actor] = [:]
     private var door: Entity?
+    /// 魔法宝石：实体 → 宝石。
+    private var gems: [ObjectIdentifier: WorldPack.Gem] = [:]
+    private var gemEntities: [Entity] = []
     private var motions: [(Entity, String, Transform)] = []
     private var time: Float = 0
 
@@ -53,6 +56,14 @@ final class World3D {
         let island = try await Entity(contentsOf: pack.url(pack.scene))
         Toon.apply(to: island)
         root.addChild(island)
+        for gem in pack.gems {
+            guard let e = island.findEntity(named: gem.entity) else { continue }
+            e.generateCollisionShapes(recursive: true)
+            e.components.set(InputTargetComponent())
+            e.isEnabled = false
+            gems[ObjectIdentifier(e)] = gem
+            gemEntities.append(e)
+        }
         for element in pack.elements {
             let entity: Entity
             switch element.kind {
@@ -144,6 +155,46 @@ final class World3D {
             e = current.parent
         }
         return nil
+    }
+
+    /// 点到的是不是魔法宝石。
+    func gem(for hit: Entity) -> WorldPack.Gem? {
+        var e: Entity? = hit
+        while let current = e {
+            if let gem = gems[ObjectIdentifier(current)] { return gem }
+            e = current.parent
+        }
+        return nil
+    }
+
+    /// 挑战开始时宝石出现，结束时藏起来。
+    func showGems(_ visible: Bool) {
+        for e in gemEntities { e.isEnabled = visible }
+    }
+
+    func cheerGem(_ id: String) {
+        guard let e = gemEntities.first(where: { gems[ObjectIdentifier($0)]?.id == id }) else { return }
+        bloom(e)
+    }
+
+    /// 彩虹：孩子在这个世界里每用一种新颜色，彩虹就多亮一道（最多七道）。她自己画过彩虹就用她的画。
+    func refreshRainbow(colors: [String]) {
+        guard let element = pack.element("rainbow"), store.art(world: pack.id, element: "rainbow")?.isAwake != true,
+              let sheet = pack.sheet(for: element) else { return }
+        // 色带从外到内：块越高越靠外
+        let w = TracedArt.width
+        var top = [Int: Int](), bottom = [Int: Int]()
+        for (i, label) in sheet.art.labels.enumerated() where sheet.inside.contains(Int(label)) {
+            let r = Int(label), y = i / w
+            top[r] = min(top[r] ?? y, y)
+            bottom[r] = max(bottom[r] ?? y, y)
+        }
+        let height: (Int) -> Int = { bottom[$0, default: 0] - top[$0, default: 0] }
+        let stripes = sheet.inside.sorted { height($0) > height($1) }
+        var fills: [String: String] = [:]
+        for (stripe, color) in zip(stripes, colors.prefix(7)) { fills[String(stripe)] = color }
+        let engine = PaperEngine(artID: "rainbow", sheet: sheet, fills: fills)
+        if let image = engine.textureImage() { paint("rainbow", with: image) }
     }
 
     func isDoor(_ hit: Entity) -> Bool {

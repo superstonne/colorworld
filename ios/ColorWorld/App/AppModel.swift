@@ -89,6 +89,7 @@ final class AppModel: ObservableObject {
             return
         }
         self.world = world
+        world.refreshRainbow(colors: colorsUsed(in: pack))
         progress.entered(pack.id)
         refreshDoor()
         scheduleTask()
@@ -100,6 +101,10 @@ final class AppModel: ObservableObject {
         guard board == nil, let world else { return }
         if world.isDoor(entity) {
             startChallenge()
+            return
+        }
+        if let gem = world.gem(for: entity), let q = quest {
+            answer(id: gem.id, word: gem.phrase, in: q)
             return
         }
         guard let element = world.element(for: entity) else { return }
@@ -174,7 +179,20 @@ final class AppModel: ObservableObject {
             self.voice.say(Voice.describe(word: word, color: engine.mainColor()))
             if element.word != nil { self.book.heard(word, in: "wake") }
             self.refreshDoor()
+            world.refreshRainbow(colors: self.colorsUsed(in: world.pack))
         }
+    }
+
+    /// 孩子在这个世界里用过的颜色，按第一次用的先后（填色 + 每笔的颜色），白色和橡皮不算。
+    func colorsUsed(in pack: WorldPack) -> [String] {
+        var seen = Set<String>(), order: [String] = []
+        let arts = pack.elements.compactMap { store.art(world: pack.id, element: $0.id) }.sorted { $0.updated < $1.updated }
+        for art in arts {
+            for step in art.log where step.tool != Tool.eraser.rawValue && step.color != Paper.white {
+                if seen.insert(step.color).inserted { order.append(step.color) }
+            }
+        }
+        return order
     }
 
     // MARK: 语言任务（SPEC 5.5）
@@ -220,12 +238,18 @@ final class AppModel: ObservableObject {
     }
 
     private func answer(_ element: WorldPack.Element) {
-        guard let q = quest, let world else { return }
-        switch q.answer(element: element.id, word: element.spoken) {
+        guard let q = quest else { return }
+        answer(id: element.id, word: element.spoken, in: q)
+    }
+
+    private func answer(id: String, word tapped: String?, in q: Quest) {
+        guard let world else { return }
+        switch q.answer(element: id, word: tapped) {
         case .correct(let word):
             sound.right()
-            world.greet(element.id)
-            if q.kind == .challenge { world.bringHome(element.id) }
+            world.greet(id)
+            world.cheerGem(id)
+            if q.kind == .challenge { world.bringHome(id) }
             voice.say("Yes! The \(word)!")
             if q.isOver { finish(q) } else {
                 Task { [weak self] in
@@ -240,7 +264,7 @@ final class AppModel: ObservableObject {
                 try? await Task.sleep(nanoseconds: 1_300_000_000)
                 guard let self, let current = q.current else { return }
                 self.voice.say(current.prompt)
-                for id in current.targets { world.greet(id) }
+                for id in current.targets { world.greet(id); world.cheerGem(id) }
             }
         case .finished:
             finish(q)
@@ -248,6 +272,7 @@ final class AppModel: ObservableObject {
     }
 
     private func finish(_ q: Quest) {
+        if q.kind == .challenge { world?.showGems(false) }
         guard q.kind == .challenge else {
             withAnimation { quest = nil }
             return
@@ -282,10 +307,12 @@ final class AppModel: ObservableObject {
     func startChallenge() {
         guard quest == nil, let pack else { return }
         progress.attempted(pack.id)
+        world?.showGems(true)
         start(Quest.challenge(world: pack, book: book))
     }
 
     func leaveQuest() {
+        world?.showGems(false)
         withAnimation { quest = nil }
     }
 
