@@ -151,6 +151,16 @@ enum Demo {
     /// 按演示要求摆好画面。
     @MainActor
     static func afterLaunch(_ model: AppModel) {
+        // 这两个画面不依赖 3D 世界，直接打开
+        if screen == "universe" {
+            model.unlockAll()
+            model.showUniverse = true
+            return
+        }
+        if screen == "parent" {
+            model.showParent = true
+            return
+        }
         guard let screen, let pack = model.pack,
               let rabbit = pack.elements.first(where: { $0.kind == .actor }) ?? pack.elements.first else { return }
         switch screen {
@@ -163,11 +173,6 @@ enum Demo {
             model.finishBoard()
         case "door":
             model.refreshDoor()
-        case "universe":
-            model.unlockAll()
-            model.showUniverse = true
-        case "parent":
-            model.showParent = true
         default:
             break
         }
