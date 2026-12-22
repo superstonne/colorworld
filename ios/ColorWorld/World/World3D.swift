@@ -65,8 +65,8 @@ final class World3D {
 
     func load() async throws {
         if FileManager.default.fileExists(atPath: pack.url("door.usdz").path) {
+            // 门保留原来的发光材质，不转卡通着色，门里的光才是亮的
             doorModel = try? await Entity(contentsOf: pack.url("door.usdz"))
-            if let doorModel { Toon.apply(to: doorModel) }
         }
         let island = try await Entity(contentsOf: pack.url(pack.scene))
         Toon.apply(to: island)
@@ -262,13 +262,14 @@ final class World3D {
         let from = element.paintCamera.position.vec3
         let direction = simd_normalize(from - look)
         let span = max(element.paintCamera.orthoHeight, 0.4)
-        let d = close ? span * 1.6 : max(span * 3, 4)
+        let d = close ? span * 1.6 : max(span * 4, 5)
         target = look
         distance = d
-        pitch = -asin(max(-1, min(1, direction.y)))
         yaw = atan2(direction.x, direction.z)
-        let transform = Transform(scale: .one, rotation: lookRotation(from: look + direction * d, to: look),
-                                  translation: look + direction * d)
+        // 进画板时对准涂色视角；平时从斜上方看，地面不会挡住镜头
+        pitch = close ? -asin(max(-1, min(1, direction.y))) : min(-asin(max(-1, min(1, direction.y))), -0.6)
+        let offset = SIMD3<Float>(cos(pitch) * sin(yaw), -sin(pitch), cos(pitch) * cos(yaw)) * d
+        let transform = Transform(scale: .one, rotation: lookRotation(from: look + offset, to: look), translation: look + offset)
         if UIAccessibility.isReduceMotionEnabled {
             camera.transform = transform
         } else {

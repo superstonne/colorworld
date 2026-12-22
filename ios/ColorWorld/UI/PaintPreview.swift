@@ -40,7 +40,10 @@ struct PaintPreview: View {
             }
             updates = content.subscribe(to: SceneEvents.Update.self) { event in
                 MainActor.assumeIsolated {
-                    holder.orientation *= simd_quatf(angle: Float(event.deltaTime) * 0.6, axis: [0, 1, 0])
+                    // 每帧按累计角度直接算朝向，不连乘四元数，误差不会越积越大
+                    let a = (holder.components[SpinAngle.self]?.value ?? 0) + Float(event.deltaTime) * 0.6
+                    holder.components.set(SpinAngle(value: a.truncatingRemainder(dividingBy: 2 * .pi)))
+                    holder.orientation = simd_quatf(angle: a, axis: [0, 1, 0])
                 }
             }
         }
@@ -75,6 +78,11 @@ struct PaintPreview: View {
         }
         for child in entity.children { apply(texture, to: child) }
     }
+}
+
+/// 预览模型转到了多少度。
+struct SpinAngle: Component {
+    var value: Float
 }
 
 extension Notification.Name {
