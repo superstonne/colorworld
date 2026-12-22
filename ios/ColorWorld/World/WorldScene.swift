@@ -14,6 +14,9 @@ final class WorldScene: SKScene {
     private var scenery: [String: SKSpriteNode] = [:]
     /// 点到一个元素。
     var onTap: ((WorldPack.Element) -> Void)?
+    /// 点到守护者之门。
+    var onDoor: (() -> Void)?
+    private var door: SKNode?
 
     private var worldSize: CGSize { pack.worldSize }
     var zoomRange: ClosedRange<CGFloat> = 0.3...2.2
@@ -198,6 +201,10 @@ final class WorldScene: SKScene {
 
     func tap(at viewPoint: CGPoint) {
         let p = convertPoint(fromView: viewPoint)
+        if let door, door.calculateAccumulatedFrame().insetBy(dx: -20, dy: -20).contains(p) {
+            onDoor?()
+            return
+        }
         // 角色在上面，先看角色；叠在一起时选最上面的
         let hitActors = actors.values.filter { $0.hitFrame.contains(p) }.sorted { $0.zPosition > $1.zPosition }
         if let actor = hitActors.first {
@@ -211,6 +218,51 @@ final class WorldScene: SKScene {
             onTap?(element)
         }
     }
+
+    // MARK: 语言任务
+
+    /// 提示：对的东西轻轻发光、跳一下。
+    func hint(_ ids: Set<String>) {
+        for id in ids {
+            guard let element = pack.element(id) else { continue }
+            if let actor = actors[id] { actor.greet() }
+            if let node = scenery[id] { Motion.nudge(node) }
+            Motion.halo(at: elementCenter(element), in: world)
+        }
+    }
+
+    /// 答对了：它开心地跳一下，冒出光点。
+    func cheer(_ id: String) {
+        guard let element = pack.element(id) else { return }
+        actors[id]?.greet()
+        Motion.sparkle(at: elementCenter(element), in: world)
+    }
+
+    /// 挑战里找到的动物跟着回到门边。
+    func bringHome(_ id: String) {
+        guard let actor = actors[id], let door else { return }
+        let home = CGPoint(x: door.position.x + .random(in: -160...160), y: door.position.y - .random(in: 40...120))
+        actor.go(to: home)
+    }
+
+    /// 门：核心词大多独立理解以后出现，不弹窗、不催。
+    func showDoor(_ visible: Bool) {
+        guard visible != (door != nil), let spot = pack.door, spot.count == 2 else { return }
+        if !visible {
+            door?.run(.sequence([.fadeOut(withDuration: 0.4), .removeFromParent()]))
+            door = nil
+            return
+        }
+        let node = Motion.portal()
+        node.position = sk(CGPoint(x: spot[0], y: spot[1]))
+        node.zPosition = 90
+        node.alpha = 0
+        world.addChild(node)
+        node.run(.fadeIn(withDuration: 1.2))
+        door = node
+    }
+
+    var doorCenter: CGPoint? { door.map { art($0.position) } }
 
     override func didChangeSize(_ oldSize: CGSize) {
         super.didChangeSize(oldSize)

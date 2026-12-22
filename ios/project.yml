@@ -2,7 +2,7 @@
 name: ColorWorld
 options:
   bundleIdPrefix: com.colorworld
-  deploymentTarget: {iOS: "17.0"} # 孩子的 iPad 6 最高 iPadOS 17
+  deploymentTarget: {iOS: "26.0"} # 目标设备是最新款 iPad Air，用原生 Liquid Glass
   developmentLanguage: zh-Hans
 settings:
   base:

@@ -130,7 +130,7 @@ def main():
     elements.append(rabbit())
     config = {
         "id": "forest", "version": 1, "name": "生命森林", "en": "Forest of Life", "level": 1,
-        "paper": "#f7f1e3", "map": "map.png", "start": {"x": 1300, "y": 1300, "zoom": 0.55},
+        "paper": "#f7f1e3", "map": "map.png", "start": {"x": 1300, "y": 1300, "zoom": 0.55}, "door": [2350, 1450],
         "elements": elements,
     }
     (OUT / "world.src.json").write_text(json.dumps(config, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

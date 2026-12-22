@@ -16,6 +16,8 @@ struct WorldPack: Decodable {
     let map: Map
     let start: Camera
     let elements: [Element]
+    /// 守护者挑战的门在世界里的位置 [x, y]。
+    let door: [Double]?
 
     struct Map: Decodable {
         let tiles: [Tile]
@@ -79,7 +81,7 @@ struct WorldPack: Decodable {
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, size, paper, map, start, elements }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, size, paper, map, start, elements, door }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -93,6 +95,7 @@ struct WorldPack: Decodable {
         map = try c.decode(Map.self, forKey: .map)
         start = try c.decode(Camera.self, forKey: .start)
         elements = try c.decode([Element].self, forKey: .elements)
+        door = try c.decodeIfPresent([Double].self, forKey: .door)
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 

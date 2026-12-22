@@ -248,7 +248,7 @@ def build(world_id: str) -> Path:
         "id": config["id"], "version": config["version"], "name": config["name"], "en": config["en"],
         "level": config["level"], "size": [W, H], "paper": config.get("paper", "#f7f1e3"),
         "map": {"tiles": tiles, "hit": "map/hit.bin", "hitScale": HIT_SCALE},
-        "start": config["start"], "elements": elements,
+        "start": config["start"], "elements": elements, "door": config.get("door"),
     }
     (out / "world.json").write_text(json.dumps(world, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     unassigned = [r for r in range(1, count + 1) if not owner[r]]
