@@ -71,11 +71,11 @@ struct UniverseView: View {
     private func planet(_ p: (level: Int, color: String, symbol: String), in size: CGSize) -> some View {
         let pack = model.packs.first { $0.level == p.level }
         let open = pack.map { progress.isUnlocked($0.id) } ?? false
-        // 八颗星球沿一条弯弯的路排开，像一串等待点亮的宝石
-        let t = CGFloat(p.level - 1) / 7
-        let x = size.width * (0.1 + 0.8 * t)
-        let y = size.height * (0.55 + 0.22 * sin(t * .pi * 2.2))
-        let d = (open ? 170 : 120) * u
+        // 八颗星球一上一下错开，沿着屏幕排成一条之字形的路，互不重叠
+        let i = CGFloat(p.level - 1)
+        let x = size.width * (0.09 + 0.82 * i / 7)
+        let y = size.height * (p.level % 2 == 1 ? 0.40 : 0.66)
+        let d = (open ? 150 : 104) * u
         PressButton(name: open ? (pack?.name ?? "") : "还没打开的世界", action: {
             if let pack, open { model.travel(to: pack) }
         }) {

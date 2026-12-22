@@ -55,6 +55,7 @@ struct RootView: View {
             }
             .sheet(isPresented: $model.showParent) {
                 ParentView(book: model.book, progress: model.progress)
+                    .presentationSizing(.page)
             }
             .environment(\.unit, u)
             .task {
