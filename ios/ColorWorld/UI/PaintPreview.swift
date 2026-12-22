@@ -70,11 +70,7 @@ struct PaintPreview: View {
 
     private func apply(_ texture: TextureResource, to entity: Entity) {
         if var component = entity.components[ModelComponent.self] {
-            component.materials = component.materials.map { old in
-                var material = old as? PhysicallyBasedMaterial ?? PhysicallyBasedMaterial()
-                material.baseColor = .init(tint: .white, texture: .init(texture))
-                return material
-            }
+            component.materials = component.materials.map { Toon.retexture($0, texture: texture) }
             entity.components.set(component)
         }
         for child in entity.children { apply(texture, to: child) }

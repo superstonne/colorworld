@@ -1,0 +1,129 @@
+import SwiftUI
+
+/// 家长中心（SPEC 第 7 节）：Apple 原生的列表风格，中文。所有数字都从存档里的真实记录算，不编数据。
+struct ParentView: View {
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject var book: LanguageBook
+    @ObservedObject var progress: ProgressStore
+    @State private var confirmReset = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("成长报告") {
+                    row("已经唤醒的东西", "\(awakeCount) 个")
+                    row("已解锁的世界", "\(progress.progress.unlocked.count) / \(model.packs.count)")
+                    row("听过的英语词", "\(count(.m1)) 个")
+                    row("独立理解的词", "\(count(.m4)) 个")
+                    row("稳定理解的词", "\(count(.m5)) 个")
+                    row("这周新认识的词", "\(newThisWeek.count) 个")
+                    if !nextFocus.isEmpty { row("接下来多练", nextFocus.joined(separator: "、")) }
+                }
+                Section {
+                    NavigationLink("每个词的情况") { WordList(book: book, words: allWords) }
+                } footer: {
+                    Text("「独立理解」是没有提示、第一下就点对，而且不是第一次听到的那天；「稳定理解」是在两个不同的日子都做到，或在守护者挑战里做到。")
+                }
+                Section("设置") {
+                    Toggle("音效", isOn: $model.soundOn)
+                    Toggle("朗读", isOn: $model.voiceOn)
+                    Toggle("涂色不出线", isOn: $model.stayInside)
+                    Picker("休息提醒", selection: $model.restMinutes) {
+                        Text("关").tag(0)
+                        Text("10 分钟").tag(10)
+                        Text("20 分钟").tag(20)
+                        Text("30 分钟").tag(30)
+                    }
+                }
+                Section("测试和重置") {
+                    Button("解锁所有世界") { model.unlockAll() }
+                    Button("清空全部作品和学习记录", role: .destructive) { confirmReset = true }
+                }
+                Section {
+                    Text("作品和学习记录只存在这台 iPad 里，不上传。语音朗读用的是系统声音。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("家长中心")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { model.showParent = false }
+                }
+            }
+            .confirmationDialog("清空后，孩子画的所有东西和英语记录都会消失，不能恢复。", isPresented: $confirmReset,
+                                titleVisibility: .visible) {
+                Button("清空", role: .destructive) {
+                    model.resetEverything()
+                    model.showParent = false
+                }
+            }
+        }
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        LabeledContent(title, value: value)
+    }
+
+    private var allWords: [String] {
+        var seen = Set<String>()
+        return model.packs.flatMap(\.coreWords).filter { seen.insert($0).inserted }
+    }
+
+    private func count(_ atLeast: Mastery) -> Int { allWords.filter { book.level($0) >= atLeast }.count }
+
+    private var newThisWeek: [String] {
+        let today = book.today()
+        return allWords.filter { (book.words[$0]?.firstDay).map { today - $0 < 7 } ?? false }
+    }
+
+    /// 听过但还没独立理解、最近错得多的词。
+    private var nextFocus: [String] {
+        Array(allWords.filter { (.m1 ..< .m4).contains(book.level($0)) }
+            .sorted { (book.words[$0]?.trials.filter { !$0.correct }.count ?? 0) > (book.words[$1]?.trials.filter { !$0.correct }.count ?? 0) }
+            .prefix(4))
+    }
+
+    private var awakeCount: Int {
+        model.packs.reduce(0) { sum, pack in
+            sum + pack.elements.filter { model.store.art(world: pack.id, element: $0.id)?.isAwake == true }.count
+        }
+    }
+}
+
+/// 每个词：掌握到哪一级、最近几次怎么答的。
+private struct WordList: View {
+    @ObservedObject var book: LanguageBook
+    let words: [String]
+
+    var body: some View {
+        List(words, id: \.self) { word in
+            let r = book.words[word]
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(word).font(.headline)
+                    Spacer()
+                    Text(book.level(word).title).foregroundStyle(color(book.level(word)))
+                }
+                if let r, !r.trials.isEmpty {
+                    Text(r.trials.suffix(6).map { t in
+                        t.correct ? (t.hinted ? "提示后对" : "对") : "点了 \(t.picked ?? "别的")"
+                    }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+                } else if let r {
+                    Text("听过 \(r.heard) 次").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle("每个词的情况")
+    }
+
+    private func color(_ m: Mastery) -> Color {
+        switch m {
+        case .m0: return .secondary
+        case .m1, .m2: return .orange
+        case .m3: return .yellow
+        case .m4: return .green
+        case .m5: return .blue
+        }
+    }
+}

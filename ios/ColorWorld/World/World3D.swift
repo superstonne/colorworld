@@ -51,6 +51,7 @@ final class World3D {
 
     func load() async throws {
         let island = try await Entity(contentsOf: pack.url(pack.scene))
+        Toon.apply(to: island)
         root.addChild(island)
         for element in pack.elements {
             let entity: Entity
@@ -62,6 +63,7 @@ final class World3D {
             case .actor:
                 guard let file = element.file else { continue }
                 let model = try await Entity(contentsOf: pack.url(file))
+                Toon.apply(to: model)
                 let holder = Entity()
                 holder.name = element.id
                 holder.addChild(model)
@@ -96,11 +98,7 @@ final class World3D {
               let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return }
         Self.visitModels(entity) { model in
             guard var component = model.components[ModelComponent.self] else { return }
-            component.materials = component.materials.map { old in
-                var material = old as? PhysicallyBasedMaterial ?? PhysicallyBasedMaterial()
-                material.baseColor = .init(tint: .white, texture: .init(texture))
-                return material
-            }
+            component.materials = component.materials.map { Toon.retexture($0, texture: texture) }
             model.components.set(component)
         }
     }

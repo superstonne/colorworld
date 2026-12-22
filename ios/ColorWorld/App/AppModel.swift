@@ -17,7 +17,28 @@ final class AppModel: ObservableObject {
     @Published private(set) var board: Board?
     /// 正在进行的语言任务或守护者挑战。
     @Published private(set) var quest: Quest?
-    @Published var stayInside = true
+    // 家长区的设置，存在 UserDefaults
+    @Published var stayInside = UserDefaults.standard.object(forKey: "stayInside") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(stayInside, forKey: "stayInside") }
+    }
+    @Published var soundOn = UserDefaults.standard.object(forKey: "soundOn") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(soundOn, forKey: "soundOn"); sound.enabled = soundOn }
+    }
+    @Published var voiceOn = UserDefaults.standard.object(forKey: "voiceOn") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(voiceOn, forKey: "voiceOn"); voice.enabled = voiceOn }
+    }
+    /// 休息提醒：0 是关，否则是分钟。
+    @Published var restMinutes = UserDefaults.standard.integer(forKey: "restMinutes") {
+        didSet { UserDefaults.standard.set(restMinutes, forKey: "restMinutes"); playedSeconds = 0 }
+    }
+    /// 到时间了，画面被盖住，等家长长按小锁。
+    @Published private(set) var resting = false
+    @Published var showParent = false
+    @Published var showUniverse = false
+    /// 第一次打开的星空进场正在放。
+    @Published var playingIntro = false
+    private var playedSeconds = 0
+    private var restTimer: Task<Void, Never>?
 
     struct Board: Identifiable {
         let element: WorldPack.Element
@@ -45,6 +66,10 @@ final class AppModel: ObservableObject {
         self.book = book
         self.packs = packs
         progress = ProgressStore(file: progressFile, first: packs.first?.id)
+        sound.enabled = soundOn
+        voice.enabled = voiceOn
+        playingIntro = !progress.progress.sawIntro && !Demo.isOn
+        startRestTimer()
     }
 
     var pack: WorldPack? { world?.pack }
@@ -232,6 +257,8 @@ final class AppModel: ObservableObject {
                 if let next = self.nextWorld(after: q.world) { self.progress.unlock(next.id) }
                 self.sound.fanfare()
                 self.voice.say("You did it! A new world is waiting!")
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                withAnimation { self.showUniverse = true }
             } else {
                 // 不说失败：门还在，世界照常玩，没答好的词这几天会多出现
                 self.voice.say("Let's play more, and try again later!")
@@ -255,6 +282,63 @@ final class AppModel: ObservableObject {
 
     func leaveQuest() {
         withAnimation { quest = nil }
+    }
+
+    // MARK: 休息提醒（只算在前台玩的时间）
+
+    private func startRestTimer() {
+        restTimer?.cancel()
+        restTimer = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard let self else { return }
+                guard self.restMinutes > 0, !self.resting, !self.showParent,
+                      UIApplication.shared.applicationState == .active else { continue }
+                self.playedSeconds += 1
+                if self.playedSeconds >= self.restMinutes * 60 {
+                    self.voice.stop()
+                    withAnimation { self.resting = true }
+                }
+            }
+        }
+    }
+
+    /// 家长长按小锁 2 秒，继续玩，计时归零。
+    func endRest() {
+        playedSeconds = 0
+        withAnimation { resting = false }
+    }
+
+    // MARK: 世界之间
+
+    func introFinished() {
+        progress.sawIntro()
+        withAnimation(.easeInOut(duration: 0.8)) { playingIntro = false }
+    }
+
+    /// 从「我的宇宙」进一个已解锁的世界。
+    func travel(to pack: WorldPack) {
+        guard progress.isUnlocked(pack.id) else { return }
+        withAnimation { showUniverse = false }
+        guard pack.id != self.pack?.id else { return }
+        quest = nil
+        board = nil
+        world = nil
+        Task { await enter(pack) }
+    }
+
+    /// 家长区：重置全部进度和作品（第一个世界保留解锁）。
+    func resetEverything() {
+        store.clearAll()
+        book.reset()
+        progress.reset(first: packs.first?.id)
+        world = nil
+        if let first = packs.first { Task { await enter(first) } }
+    }
+
+    /// 家长区：直接解锁所有世界（测试用）。
+    func unlockAll() {
+        for p in packs { progress.unlock(p.id) }
     }
 
     func nextWorld(after id: String) -> WorldPack? {

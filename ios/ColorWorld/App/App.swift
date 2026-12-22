@@ -32,6 +32,9 @@ struct RootView: View {
                 } else {
                     ProgressView().controlSize(.large)
                 }
+                if model.world != nil, model.quest == nil, model.board == nil {
+                    WorldControls()
+                }
                 if let quest = model.quest {
                     QuestOverlay(quest: quest)
                 }
@@ -40,6 +43,18 @@ struct RootView: View {
                         .id(board.id)
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
+                if model.showUniverse {
+                    UniverseView(progress: model.progress).transition(.opacity)
+                }
+                if model.playingIntro {
+                    IntroView().transition(.opacity)
+                }
+                if model.resting {
+                    RestOverlay().transition(.opacity)
+                }
+            }
+            .sheet(isPresented: $model.showParent) {
+                ParentView(book: model.book, progress: model.progress)
             }
             .environment(\.unit, u)
             .task {
@@ -48,6 +63,31 @@ struct RootView: View {
             }
         }
         .ignoresSafeArea()
+    }
+}
+
+/// 世界上的两个按钮：左上「我的宇宙」，右上家长区（长按 2 秒）。不操作时很淡，不抢画面。
+struct WorldControls: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.unit) private var u
+
+    var body: some View {
+        VStack {
+            HStack {
+                RoundButton(name: "我的宇宙", symbol: "sparkles") { withAnimation { model.showUniverse = true } }
+                Spacer()
+                HoldButton(name: "家长区，长按两秒", action: { model.showParent = true }) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 20 * u, weight: .bold))
+                        .foregroundStyle(Style.ink.opacity(0.7))
+                        .frame(width: Style.secondary * u, height: Style.secondary * u)
+                        .glass(Circle())
+                }
+            }
+            Spacer()
+        }
+        .padding(Style.margin * u)
+        .opacity(0.85)
     }
 }
 
@@ -120,6 +160,11 @@ enum Demo {
             model.finishBoard()
         case "door":
             model.refreshDoor()
+        case "universe":
+            model.unlockAll()
+            model.showUniverse = true
+        case "parent":
+            model.showParent = true
         default:
             break
         }
