@@ -918,6 +918,63 @@
    }
   },
   {
+   "id": "unicorn",
+   "kind": "actor",
+   "name": "独角兽",
+   "word": "unicorn",
+   "say": null,
+   "sheet": "elements/unicorn",
+   "file": "actors/unicorn.usdz",
+   "home": [
+    2.55,
+    0.2,
+    1.25
+   ],
+   "roam": {
+    "center": [
+     2.55,
+     0.2,
+     1.25
+    ],
+    "radius": 0.85
+   },
+   "behavior": "walk",
+   "anims": {
+    "idle": [
+     1,
+     69
+    ],
+    "move": [
+     70,
+     99
+    ],
+    "happy": [
+     100,
+     130
+    ]
+   },
+   "moveRate": 1.84,
+   "scale": 1.0,
+   "paintCamera": {
+    "position": [
+     2.491905,
+     0.5230060000000001,
+     3.25
+    ],
+    "lookAt": [
+     2.491905,
+     0.5230060000000001,
+     1.25
+    ],
+    "up": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "orthoHeight": 0.743611
+   }
+  },
+  {
    "id": "rabbit",
    "kind": "actor",
    "name": "兔子",
