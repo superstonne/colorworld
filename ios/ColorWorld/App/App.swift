@@ -73,6 +73,7 @@ struct RootView: View {
                 if model.world == nil, let first = model.packs.first { await model.enter(first) }
                 Demo.afterLaunch(model)
                 if Demo.screen == "tour" { await Demo.tour(model) }
+                if Demo.screen == "alive" { await Demo.alive(model) }
             }
         }
         .ignoresSafeArea()
@@ -149,7 +150,7 @@ struct QuestOverlay: View {
     }
 }
 
-/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|tour（录像）。
+/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|tour|alive（后两个录像用）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -243,6 +244,53 @@ enum Demo {
         model.showParent = false
     }
 
+    /// 录像用：整个世界一下子全涂上颜色、全活过来，镜头慢慢绕岛转，看「涂完以后」的整体样子。
+    @MainActor
+    static func alive(_ model: AppModel) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        paintAll(model)
+        await orbit(model, seconds: 60)
+        guard let rainbow = model.packs.first(where: { $0.id == "rainbow" }) else { return }
+        model.unlockAll()
+        model.travel(to: rainbow)
+        while model.world?.pack.id != "rainbow" { await wait(0.5) }
+        paintAll(model)
+        await orbit(model, seconds: 40)
+    }
+
+    /// 每个元素都涂上随机的鲜艳颜色、画一笔，直接活过来。
+    @MainActor
+    static func paintAll(_ model: AppModel) {
+        guard let world = model.world else { return }
+        let pack = world.pack
+        let palette = ["#ff8fa3", "#5ac8fa", "#ffd60a", "#a259e6", "#34c759", "#ff9f0a", "#ff3b30", "#007aff", "#ffb3c7", "#8e5a3c"]
+        for element in pack.elements {
+            guard let sheet = pack.sheet(for: element) else { continue }
+            let engine = model.store.open(world: pack.id, element: element.id, sheet: sheet)
+            paint(engine, colors: palette.shuffled())
+            guard let image = engine.textureImage() else { continue }
+            model.store.save(world: pack.id, element: element.id, engine: engine, awake: true, texture: image)
+            world.wakeNow(element.id, image: image)
+        }
+        model.updateCreated()
+    }
+
+    /// 镜头绕岛转：先在平常的高度转大半圈，再压低、靠近动物慢慢转一段。
+    @MainActor
+    static func orbit(_ model: AppModel, seconds: Double) async {
+        guard let world = model.world else { return }
+        let pitch = world.pitch, distance = world.distance, start = world.yaw
+        let steps = Int(seconds * 30)
+        for k in 0..<steps {
+            let t = Float(k) / Float(steps)
+            let high = t < 0.6
+            let p: Float = high ? pitch : -0.32
+            let d: Float = high ? distance * 1.15 : distance * 0.7
+            world.setCamera(yaw: start + t * 2 * .pi * 1.2, pitch: p, distance: d)
+            try? await Task.sleep(nanoseconds: 33_000_000)
+        }
+    }
+
     /// 像孩子一样一块一块地涂，再慢慢画一笔波浪线。
     @MainActor
     static func paintSlowly(_ engine: PaperEngine) async {
@@ -271,10 +319,10 @@ enum Demo {
 
     /// 给一张纸涂上几种颜色，再画一笔，像孩子画的。
     @MainActor
-    static func paint(_ engine: PaperEngine) {
-        let colors = ["#ff8fa3", "#5ac8fa", "#ffd60a", "#a259e6", "#34c759", "#ff9f0a"]
+    static func paint(_ engine: PaperEngine, colors: [String] = ["#ff8fa3", "#5ac8fa", "#ffd60a", "#a259e6", "#34c759", "#ff9f0a"]) {
+        let points = engine.sheet.points()
         for (i, region) in engine.sheet.inside.sorted().enumerated() {
-            guard let p = engine.sheet.point(in: region) else { continue }
+            guard let p = points[region] else { continue }
             engine.color = colors[i % colors.count]
             engine.tool = .fill
             engine.fill(at: p)
@@ -294,6 +342,27 @@ enum Demo {
 }
 
 extension Sheet {
+    /// 每一块里的一个点（纸面坐标），一次扫完整张图；重心落在块外面时用块里扫到的中间那个点。
+    func points() -> [Int: CGPoint] {
+        let w = TracedArt.width
+        var sum: [Int: (x: Int, y: Int, n: Int)] = [:]
+        for (i, label) in art.labels.enumerated() where label != 0 {
+            let s = sum[Int(label)] ?? (0, 0, 0)
+            sum[Int(label)] = (s.x + i % w, s.y + i / w, s.n + 1)
+        }
+        let k = Paper.size.width / CGFloat(w)
+        var result: [Int: CGPoint] = [:]
+        for (region, s) in sum {
+            let cx = s.x / s.n, cy = s.y / s.n
+            if Int(art.labels[cy * w + cx]) == region {
+                result[region] = CGPoint(x: CGFloat(cx) * k, y: CGFloat(cy) * k)
+            } else if let p = point(in: region) {
+                result[region] = p
+            }
+        }
+        return result
+    }
+
     /// 一块里面的某个点（纸面坐标），演示和测试用来点它。
     func point(in region: Int) -> CGPoint? {
         let w = TracedArt.width

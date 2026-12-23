@@ -226,7 +226,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 进度环：这个世界里活过来的东西占多少。
-    private func updateCreated() {
+    func updateCreated() {
         guard let pack, !pack.elements.isEmpty else { return }
         let awake = pack.elements.filter { store.art(world: pack.id, element: $0.id)?.isAwake == true }.count
         withAnimation(.easeOut(duration: 0.8)) { created = Double(awake) / Double(pack.elements.count) }

@@ -204,6 +204,14 @@ final class World3D {
 
     var isAwakening: Bool { ceremony != nil }
 
+    /// 不放仪式，直接活过来（演示录像一次唤醒全部时用）。
+    func wakeNow(_ id: String, image: CGImage) {
+        endHint(id)
+        awakeIDs.insert(id)
+        paint(id, with: image)
+        actors[id]?.wake(true)
+    }
+
     /// 颜色从第一笔的地方一圈圈晕开：旧贴图上叠一个越来越大的圆，圆里是新画。
     private func reveal(_ id: String, from old: CGImage?, to new: CGImage, center point: CGPoint?) async {
         guard let old, old.width == new.width, old.height == new.height else {
@@ -353,6 +361,15 @@ final class World3D {
         target += right * (-dx * k) + forward * (dy * k)
         target.x = min(max(target.x, -9), 9)
         target.z = min(max(target.z, -9), 9)
+        placeCamera()
+    }
+
+    /// 直接设镜头（演示录像绕岛转时用）。
+    func setCamera(yaw: Float, pitch: Float, distance: Float, target: SIMD3<Float>? = nil) {
+        self.yaw = yaw
+        self.pitch = pitch
+        self.distance = distance
+        if let target { self.target = target }
         placeCamera()
     }
 
