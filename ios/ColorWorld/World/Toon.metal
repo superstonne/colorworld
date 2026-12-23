@@ -22,6 +22,8 @@ void toonSurface(realitykit::surface_parameters params)
     float3 shade = mix(float3(0.76, 0.78, 0.86), float3(1.0), smoothstep(0.10, 0.80, h));
     shade *= 1.0 - 0.13 * pow(1.0 - saturate(dot(n, v)), 2.2);
     half3 color = base * half3(shade);
+    // RealityView 的曝光会把发光色整体压暗（实测白纸只剩 sRGB 214/255，约线性 0.67），这里补回来，白纸才是白的
+    color *= half(1.49);
 
     params.surface().set_base_color(half3(0.0));
     params.surface().set_emissive_color(color);

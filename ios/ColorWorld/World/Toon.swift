@@ -37,7 +37,8 @@ enum Toon {
         func dark(_ color: UIColor) -> Bool {
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
             color.getRed(&r, green: &g, blue: &b, alpha: &a)
-            return max(r, g, b) < 0.1
+            // 0.0115（线性）的墨色读出来约 0.1（sRGB），留足余量；可涂的材质都带贴图，不会误判
+            return max(r, g, b) < 0.3
         }
         if let pbr = old as? PhysicallyBasedMaterial { return pbr.baseColor.texture == nil && dark(pbr.baseColor.tint) }
         if let simple = old as? SimpleMaterial { return simple.color.texture == nil && dark(simple.color.tint) }
