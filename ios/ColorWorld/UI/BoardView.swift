@@ -19,7 +19,7 @@ struct BoardView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let paperW = min(geo.size.width - 260 * u, (geo.size.height - 230 * u) * 4 / 3)
+            let paperW = min(geo.size.width - (2 * Style.margin + 260) * u, (geo.size.height - 264 * u) * 4 / 3)
             ZStack {
                 Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
                 VStack(spacing: 16 * u) {

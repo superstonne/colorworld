@@ -34,7 +34,7 @@ struct WorldControls: View {
             Spacer()
             HStack(alignment: .bottom, spacing: 14 * u) {
                 GuideAvatar(size: 104)
-                if let line = model.speech {
+                if let line = model.speech ?? (model.created == 0 && model.board == nil ? "Find something to give it color." : nil) {
                     SpeechBubble(text: line, keywords: model.keywords)
                         .transition(.scale(scale: 0.85, anchor: .leading).combined(with: .opacity))
                         .padding(.bottom, 18 * u)
@@ -111,16 +111,24 @@ struct BrushButton: View {
             Image(systemName: "paintbrush.pointed.fill")
                 .font(.system(size: 36 * u, weight: .bold))
                 .foregroundStyle(LinearGradient(colors: [Color.hex("#a98bff"), Style.violet], startPoint: .top, endPoint: .bottom))
-                .frame(width: 92 * u, height: 92 * u)
-                .glass(Circle())
-                .background(Circle().fill(Color.hex("#fff3b0").opacity(0.55)).blur(radius: 14 * u).scaleEffect(pulse ? 1.25 : 1.05))
-                .overlay(alignment: .bottomTrailing) {
+                .frame(width: 96 * u, height: 96 * u)
+                .background(Circle().fill(Color.white))
+                .overlay(Circle().stroke(LinearGradient(colors: [Color.hex("#ffe27a"), Color.hex("#ffb020")], startPoint: .top, endPoint: .bottom), lineWidth: 4 * u))
+                .shadow(color: Color.hex("#ffd36b").opacity(0.9), radius: pulse ? 22 * u : 12 * u)
+                .overlay(alignment: .topLeading) {
+                    Image(systemName: "sparkle")
+                        .font(.system(size: 18 * u, weight: .bold))
+                        .foregroundStyle(Color.hex("#ffc83d"))
+                        .offset(x: -10 * u, y: -8 * u)
+                        .opacity(pulse ? 1 : 0.4)
+                }
+                .overlay(alignment: .bottomLeading) {
                     if showHint {
                         Image(systemName: "hand.point.up.left.fill")
-                            .font(.system(size: 34 * u))
+                            .font(.system(size: 36 * u))
                             .foregroundStyle(Color.hex("#ffe0c2"))
-                            .shadow(color: .black.opacity(0.2), radius: 3 * u)
-                            .offset(x: 18 * u, y: (pulse ? 14 : 24) * u)
+                            .shadow(color: .black.opacity(0.25), radius: 3 * u)
+                            .offset(x: -26 * u, y: (pulse ? 2 : 12) * u)
                             .transition(.opacity)
                     }
                 }

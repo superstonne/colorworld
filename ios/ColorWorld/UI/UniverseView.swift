@@ -55,7 +55,7 @@ struct UniverseView: View {
         Planet(level: 4, art: "island-park", name: "Wonder Park", spot: CGPoint(x: 0.26, y: 0.74)),
         Planet(level: 5, art: "island-seaside", name: "Seaside Town", spot: CGPoint(x: 0.56, y: 0.80)),
         Planet(level: 6, art: "island-ocean", name: "Ocean Mystery", spot: CGPoint(x: 0.76, y: 0.58)),
-        Planet(level: 7, art: "island-castle", name: "Dream Castle", spot: CGPoint(x: 0.51, y: 0.17)),
+        Planet(level: 7, art: "island-castle", name: "Dream Castle", spot: CGPoint(x: 0.51, y: 0.21)),
         Planet(level: 8, art: "island-stars", name: "Star Adventure", spot: CGPoint(x: 0.75, y: 0.28)),
     ]
 
@@ -123,7 +123,7 @@ struct UniverseView: View {
             guard let pack, open else { return }
             model.travel(to: pack)
         }) {
-            VStack(spacing: -16 * u) {
+            VStack(spacing: (isCurrent ? -70 : -34) * u) {
                 Group {
                     if let image = Art.image(p.art) {
                         Image(uiImage: image).resizable().scaledToFit()
@@ -132,8 +132,7 @@ struct UniverseView: View {
                     }
                 }
                 .frame(width: width, height: width * 0.92)
-                .saturation(open ? 1 : 0.45)
-                .brightness(open ? 0 : -0.08)
+                .saturation(open ? 1 : 0.85)
                 .shadow(color: isCurrent ? Color.hex("#fff3b0").opacity(0.9) : .clear, radius: 30 * u)
                 label(p, pack: pack, open: open, isCurrent: isCurrent)
             }
@@ -148,14 +147,6 @@ struct UniverseView: View {
     /// 小岛下面的名字牌：英文名 + Lv。当前世界是金色牌子，其他是紫色；没解锁的上面挂一把小锁。
     private func label(_ p: Planet, pack: WorldPack?, open: Bool, isCurrent: Bool) -> some View {
         VStack(spacing: 2 * u) {
-            if !open {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 13 * u, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 28 * u, height: 28 * u)
-                    .background(Circle().fill(Color.hex("#3b2f7a").opacity(0.85)))
-                    .offset(y: -6 * u)
-            }
             Text(pack?.en ?? p.name)
                 .font(.system(size: (isCurrent ? 26 : 16) * u, weight: .bold, design: .rounded))
             Text("Lv.\(p.level)")
@@ -163,6 +154,7 @@ struct UniverseView: View {
                 .opacity(0.85)
         }
         .foregroundStyle(isCurrent ? Color.hex("#5a3a12") : .white)
+        .padding(.top, open ? 0 : 6 * u)
         .padding(.horizontal, (isCurrent ? 30 : 16) * u)
         .padding(.vertical, (isCurrent ? 10 : 6) * u)
         .background {
@@ -171,8 +163,19 @@ struct UniverseView: View {
                     .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 2 * u))
                     .shadow(color: Color.hex("#ffd36b").opacity(0.7), radius: 12 * u)
             } else {
-                Capsule().fill(Color.hex("#5b4bb0").opacity(open ? 0.75 : 0.55))
+                Capsule().fill(Color.hex("#5b4bb0").opacity(0.78))
                     .overlay(Capsule().stroke(Color.white.opacity(0.45), lineWidth: 1.5 * u))
+            }
+        }
+        .overlay(alignment: .top) {
+            if !open {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 12 * u, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 26 * u, height: 26 * u)
+                    .background(Circle().fill(Color.hex("#3b2f7a")))
+                    .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1.5 * u))
+                    .offset(y: -15 * u)
             }
         }
     }

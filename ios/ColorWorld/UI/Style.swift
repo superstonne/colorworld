@@ -110,6 +110,7 @@ struct GlassSurface<S: Shape>: ViewModifier {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             content.glassEffect(.regular.interactive(), in: shape)
+                .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
         } else {
             fallback(content)
         }
