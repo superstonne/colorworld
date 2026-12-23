@@ -56,6 +56,9 @@ struct RootView: View {
                 if model.showUniverse {
                     UniverseView(progress: model.progress).transition(.opacity)
                 }
+                if model.showCreations {
+                    CreationsView()
+                }
                 if model.playingIntro {
                     IntroView().transition(.opacity)
                 }
@@ -84,78 +87,6 @@ struct RootView: View {
             }
         }
         .ignoresSafeArea()
-    }
-}
-
-/// 世界上的按钮：左上「我的宇宙」，右上家长区（长按 2 秒），左下世界创造进度环。不操作时很淡，不抢画面。
-struct WorldControls: View {
-    @EnvironmentObject private var model: AppModel
-    @Environment(\.unit) private var u
-
-    var body: some View {
-        VStack {
-            HStack {
-                RoundButton(name: "我的宇宙", symbol: "sparkles") { withAnimation { model.showUniverse = true } }
-                Spacer()
-                HoldButton(name: "家长区，长按两秒", action: { model.showParent = true }) {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 20 * u, weight: .bold))
-                        .foregroundStyle(Style.ink.opacity(0.7))
-                        .frame(width: Style.secondary * u, height: Style.secondary * u)
-                        .glass(Circle())
-                }
-                .demoFrame("lock")
-            }
-            Spacer()
-            HStack {
-                CreationRing(value: model.created)
-                Spacer()
-            }
-        }
-        .padding(Style.margin * u)
-        .opacity(0.85)
-    }
-}
-
-/// 任务和挑战时浮在世界上的东西：再听一遍、挑战进度（只显示走到哪，不显示对错）、离开。
-struct QuestOverlay: View {
-    @EnvironmentObject private var model: AppModel
-    @Environment(\.unit) private var u
-    @ObservedObject var quest: Quest
-
-    var body: some View {
-        VStack {
-            HStack {
-                if quest.kind == .challenge {
-                    RoundButton(name: "回到世界", symbol: "chevron.backward", action: model.leaveQuest)
-                        .demoFrame("quest-back")
-                }
-                Spacer()
-                if quest.kind == .challenge {
-                    HStack(spacing: 8 * u) {
-                        ForEach(0..<quest.questions.count, id: \.self) { i in
-                            Circle()
-                                .fill(i < quest.index ? Style.accent : Color.white.opacity(0.6))
-                                .frame(width: 16 * u, height: 16 * u)
-                        }
-                    }
-                    .padding(14 * u)
-                    .glass(Capsule())
-                }
-                Spacer()
-                Color.clear.frame(width: Style.secondary * u, height: 1)
-            }
-            Spacer()
-            PressButton(name: "再听一遍", action: model.ask) {
-                Image(systemName: "ear.fill")
-                    .font(.system(size: 30 * u, weight: .bold))
-                    .foregroundStyle(Style.ink)
-                    .frame(width: Style.primary * u, height: Style.primary * u)
-                    .glass(Circle())
-            }
-        }
-        .padding(Style.margin * u)
-        .transition(.opacity)
     }
 }
 

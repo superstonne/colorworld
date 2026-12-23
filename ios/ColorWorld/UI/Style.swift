@@ -8,6 +8,84 @@ enum Style {
     static let margin: CGFloat = 24
     static let ink = Color.hex("#1c1c1e")
     static let accent = Color.hex("#ff9f0a")
+    /// 设计图里选中状态、高亮单词用的紫色。
+    static let violet = Color.hex("#7b5cf0")
+}
+
+/// 界面素材（Resources/ui，按 D01 设计图出的图）。打包时可能被拍平到包的根目录，两处都找。
+@MainActor
+enum Art {
+    private static var cache: [String: UIImage] = [:]
+
+    /// name 不带扩展名；先找 png，再找 jpg。
+    static func image(_ name: String) -> UIImage? {
+        if let hit = cache[name] { return hit }
+        var found: UIImage?
+        for type in ["png", "jpg"] {
+            if let path = Bundle.main.path(forResource: name, ofType: type)
+                ?? Bundle.main.path(forResource: name, ofType: type, inDirectory: "ui") {
+                found = UIImage(contentsOfFile: path)
+                break
+            }
+        }
+        cache[name] = found
+        return found
+    }
+}
+
+/// 引导角色：设计图左下角戴花环的小女孩，圆形，白色描边。
+struct GuideAvatar: View {
+    @Environment(\.unit) private var u
+    var size: CGFloat = 96
+
+    var body: some View {
+        Group {
+            if let image = Art.image("guide") {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Circle().fill(Color.hex("#ffd6e0"))
+            }
+        }
+        .frame(width: size * u, height: size * u)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(Color.white, lineWidth: 4 * u))
+        .shadow(color: .black.opacity(0.18), radius: 10 * u, y: 4 * u)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 引导角色的气泡：喇叭图标 + 一句英语，里面教过的词用紫色高亮（D02 左下）。
+struct SpeechBubble: View {
+    @Environment(\.unit) private var u
+    let text: String
+    var keywords: Set<String> = []
+
+    var body: some View {
+        HStack(spacing: 12 * u) {
+            Image(systemName: "speaker.wave.2.fill")
+                .font(.system(size: 22 * u, weight: .bold))
+                .foregroundStyle(Style.accent)
+            highlighted
+                .font(.system(size: 24 * u, weight: .semibold, design: .rounded))
+                .foregroundStyle(Style.ink)
+                .lineLimit(2)
+        }
+        .padding(.horizontal, 24 * u)
+        .padding(.vertical, 16 * u)
+        .glass(Capsule())
+    }
+
+    private var highlighted: Text {
+        var result = Text("")
+        let words = text.split(separator: " ", omittingEmptySubsequences: false)
+        for (i, raw) in words.enumerated() {
+            let word = String(raw)
+            let bare = word.lowercased().trimmingCharacters(in: .punctuationCharacters)
+            let piece = keywords.contains(bare) ? Text(word).foregroundColor(Style.violet).bold() : Text(word)
+            result = result + piece + Text(i < words.count - 1 ? " " : "")
+        }
+        return result
+    }
 }
 
 extension Color {
@@ -100,6 +178,8 @@ struct RoundButton: View {
 struct HoldButton<Label: View>: View {
     @Environment(\.unit) private var u
     let name: String
+    /// 进度沿着这个形状走一圈（圆形按钮用圆，胶囊按钮用胶囊）。
+    var outline = AnyShape(Circle())
     let action: () -> Void
     @ViewBuilder let label: () -> Label
     @GestureState private var isDown = false
@@ -109,11 +189,11 @@ struct HoldButton<Label: View>: View {
     var body: some View {
         label()
             .overlay(
-                Circle().trim(from: 0, to: progress)
+                outline.trim(from: 0, to: progress)
                     .stroke(Style.accent, style: StrokeStyle(lineWidth: 4.5 * u, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
                     .padding(-5 * u))
-            .contentShape(Circle())
+            .contentShape(outline)
             .gesture(DragGesture(minimumDistance: 0).updating($isDown) { _, state, _ in state = true })
             .onChange(of: isDown) { _, down in
                 timer?.cancel()

@@ -48,6 +48,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var sparkles: UUID?
     @Published var showParent = false
     @Published var showUniverse = false
+    /// 我的创作（孩子涂过的东西，按世界分组）。
+    @Published var showCreations = false
+    /// 引导角色气泡里正在说的那句英语；几秒后自己收起。
+    @Published private(set) var speech: String?
+    private var speechTimer: Task<Void, Never>?
     /// 第一次打开的星空进场正在放。
     @Published var playingIntro = false
     private var playedSeconds = 0
@@ -83,6 +88,69 @@ final class AppModel: ObservableObject {
         voice.enabled = voiceOn
         playingIntro = !progress.progress.sawIntro && !Demo.isOn
         startRestTimer()
+        voice.onSay = { [weak self] text in self?.show(speech: text) }
+    }
+
+    /// 引导角色的气泡：显示这句话，5 秒后收起（任务进行中的题目一直显示在任务气泡里）。
+    func show(speech text: String) {
+        speechTimer?.cancel()
+        withAnimation(.easeOut(duration: 0.25)) { speech = text }
+        speechTimer = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            withAnimation(.easeIn(duration: 0.4)) { self.speech = nil }
+        }
+    }
+
+    /// 气泡里要高亮的词：这个世界教的词和颜色词。
+    var keywords: Set<String> {
+        var words = Set(PaintColor.all.compactMap { $0.en?.lowercased() })
+        for e in pack?.elements ?? [] { if let w = e.spoken { words.insert(w.lowercased()) } }
+        words.insert("color")
+        return words
+    }
+
+    /// 这个世界里涂过（活过来）的有几个、一共几个，右上角星星计数用。
+    var paintedCount: (done: Int, total: Int) {
+        guard let pack else { return (0, 0) }
+        let done = pack.elements.filter { store.art(world: pack.id, element: $0.id)?.isAwake == true }.count
+        return (done, pack.elements.count)
+    }
+
+    /// 右下角的画笔按钮：挑一个还没涂的东西（先挑角色），镜头飞过去、念名字，然后自己进画板。
+    func suggest() {
+        guard board == nil, quest == nil, !awakening, let world else { return }
+        let pack = world.pack
+        let blank = pack.elements.filter { store.art(world: pack.id, element: $0.id)?.isAwake != true && pack.sheet(for: $0) != nil }
+        guard let element = blank.first(where: { $0.kind == .actor }) ?? blank.first(where: { $0.word != nil }) ?? blank.first else { return }
+        autoOpen?.cancel()
+        if let word = element.spoken { voice.say(word.capitalizedFirst + "!") }
+        world.focus(on: element, close: false)
+        autoOpen = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_400_000_000)
+            guard !Task.isCancelled else { return }
+            self?.open(element)
+        }
+    }
+
+    /// 从「我的创作」点一件作品：去它所在的世界，镜头飞过去，它开心地动一下。
+    func visit(world id: String, element elementID: String) {
+        withAnimation { showCreations = false; showUniverse = false }
+        guard let target = packs.first(where: { $0.id == id }) else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            if self.pack?.id != id {
+                self.travel(to: target)
+                while self.world?.pack.id != id || !self.worldVisible { try? await Task.sleep(nanoseconds: 100_000_000) }
+            }
+            guard let world = self.world, let element = target.element(elementID) else { return }
+            world.focus(on: element, close: false)
+            world.greet(element.id)
+            if let word = element.spoken {
+                let art = self.store.art(world: id, element: elementID)
+                self.voice.say(Voice.describe(word: word, color: art?.mainColor))
+            }
+        }
     }
 
     var pack: WorldPack? { world?.pack }
@@ -111,6 +179,14 @@ final class AppModel: ObservableObject {
         updateCreated()
         world.refreshRainbow(colors: colorsUsed(in: pack))
         progress.entered(pack.id)
+        // 还什么都没涂：引导角色说一句，告诉她可以给东西涂色（D02 左下的气泡）
+        if created == 0 {
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                guard let self, self.created == 0, self.board == nil, self.quest == nil, !self.playingIntro else { return }
+                self.voice.say("Find something to give it color.")
+            }
+        }
         refreshDoor()
         scheduleTask()
     }
@@ -413,6 +489,12 @@ final class AppModel: ObservableObject {
     func introFinished() {
         progress.sawIntro()
         withAnimation(.easeInOut(duration: 0.8)) { playingIntro = false }
+        guard created == 0 else { return }
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard let self, self.created == 0, self.board == nil else { return }
+            self.voice.say("Find something to give it color.")
+        }
     }
 
     /// 从「我的宇宙」进一个已解锁的世界。

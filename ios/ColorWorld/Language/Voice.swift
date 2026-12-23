@@ -5,6 +5,8 @@ import AVFoundation
 @MainActor
 final class Voice {
     var enabled = true
+    /// 每说一句英语都告诉界面（引导角色的气泡显示这句话）。
+    var onSay: ((String) -> Void)?
     private let synth = AVSpeechSynthesizer()
     private lazy var english = Self.bestVoice("en-US")
     private lazy var chinese = Self.bestVoice("zh-CN")
@@ -16,7 +18,10 @@ final class Voice {
     }
 
     /// 英语：慢一点、稍高一点，像对小朋友说话。
-    func say(_ text: String) { speak(text, voice: english, rate: 0.38, pitch: 1.12) }
+    func say(_ text: String) {
+        if enabled, !text.isEmpty { onSay?(text) }
+        speak(text, voice: english, rate: 0.38, pitch: 1.12)
+    }
 
     func sayChinese(_ text: String) { speak(text, voice: chinese, rate: 0.45, pitch: 1.1) }
 

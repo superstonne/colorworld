@@ -31,70 +31,272 @@ struct SeededRandom {
     }
 }
 
-/// 我的宇宙（SPEC 4.3）：每个世界是一颗小星球。解锁的能进；没解锁的只是朦胧的剪影，不显示锁和价格。
+/// 我的宇宙（D01 设计图）：星空下一圈漂浮小岛，当前的世界在正中间最大，其余七个沿着发光的轨道排开。
+/// 解锁的轻轻浮动、能进；没解锁的稍暗、挂一把小锁。左上是 ColorWorld 和引导角色，上面是「我的宇宙 | 我的创作」，
+/// 右上和右下（统计、设置、我的成长）是给家长的，长按 2 秒才进。
 struct UniverseView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.unit) private var u
     @ObservedObject var progress: ProgressStore
+    @State private var bob = false
 
-    /// 八个世界的样子，按阶梯排。只有内容包里有的世界能进。
-    private static let planets: [(level: Int, color: String, symbol: String)] = [
-        (1, "#5bd17a", "leaf.fill"), (2, "#ff8fb1", "rainbow"), (3, "#ffc857", "carrot.fill"),
-        (4, "#7fd3ff", "balloon.2.fill"), (5, "#4fb3bf", "house.fill"), (6, "#3a7bd5", "fish.fill"),
-        (7, "#b38cff", "crown.fill"), (8, "#ffb347", "sparkles"),
+    /// 八个世界：图片、英文名、在 D01 里的位置（屏幕比例）。第 1 阶梯在正中间。
+    private struct Planet {
+        let level: Int
+        let art: String
+        let name: String
+        let spot: CGPoint
+    }
+
+    private static let planets: [Planet] = [
+        Planet(level: 1, art: "island-forest", name: "Forest of Life", spot: CGPoint(x: 0.47, y: 0.50)),
+        Planet(level: 2, art: "island-rainbow", name: "Rainbow Kingdom", spot: CGPoint(x: 0.28, y: 0.25)),
+        Planet(level: 3, art: "island-farm", name: "Happy Farm", spot: CGPoint(x: 0.17, y: 0.49)),
+        Planet(level: 4, art: "island-park", name: "Wonder Park", spot: CGPoint(x: 0.26, y: 0.74)),
+        Planet(level: 5, art: "island-seaside", name: "Seaside Town", spot: CGPoint(x: 0.56, y: 0.80)),
+        Planet(level: 6, art: "island-ocean", name: "Ocean Mystery", spot: CGPoint(x: 0.76, y: 0.58)),
+        Planet(level: 7, art: "island-castle", name: "Dream Castle", spot: CGPoint(x: 0.51, y: 0.17)),
+        Planet(level: 8, art: "island-stars", name: "Star Adventure", spot: CGPoint(x: 0.75, y: 0.28)),
     ]
 
+    private var currentLevel: Int { model.pack?.level ?? 1 }
+    private var unlockedCount: Int { model.packs.filter { progress.isUnlocked($0.id) }.count }
+
     var body: some View {
-        ZStack {
-            StarField()
-            GeometryReader { geo in
+        GeometryReader { geo in
+            ZStack {
+                background
+                orbit(in: geo.size)
                 ForEach(Self.planets, id: \.level) { p in
                     planet(p, in: geo.size)
                 }
+                chrome
             }
-            VStack {
-                HStack {
-                    if model.world != nil {
-                        RoundButton(name: "回到世界", symbol: "chevron.backward", tint: .white) {
-                            withAnimation { model.showUniverse = false }
-                        }
-                    }
-                    Spacer()
-                }
-                Spacer()
-            }
-            .padding(Style.margin * u)
+        }
+        .ignoresSafeArea()
+        .onAppear {
+            guard !UIAccessibility.isReduceMotionEnabled else { return }
+            bob = true
         }
     }
 
+    private var background: some View {
+        ZStack {
+            if let image = Art.image("universe-bg") {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                StarField()
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    /// 当前世界换到正中间，原来正中间的那个换到它的位置。
+    private func spot(_ p: Planet) -> CGPoint {
+        let center = Self.planets[0].spot
+        if p.level == currentLevel { return center }
+        if p.level == 1, let current = Self.planets.first(where: { $0.level == currentLevel }) { return current.spot }
+        return p.spot
+    }
+
+    /// 把小岛串起来的发光轨道。
+    private func orbit(in size: CGSize) -> some View {
+        let c = Self.planets[0].spot
+        return Ellipse()
+            .stroke(LinearGradient(colors: [Color.hex("#fff3b0").opacity(0.9), Color.hex("#ffd6f5").opacity(0.7), Color.hex("#fff3b0").opacity(0.9)],
+                                   startPoint: .leading, endPoint: .trailing),
+                    lineWidth: 5 * u)
+            .shadow(color: Color.hex("#fff3b0").opacity(0.9), radius: 14 * u)
+            .frame(width: size.width * 0.60, height: size.height * 0.64)
+            .position(x: size.width * c.x, y: size.height * (c.y - 0.01))
+            .allowsHitTesting(false)
+    }
+
     @ViewBuilder
-    private func planet(_ p: (level: Int, color: String, symbol: String), in size: CGSize) -> some View {
+    private func planet(_ p: Planet, in size: CGSize) -> some View {
         let pack = model.packs.first { $0.level == p.level }
         let open = pack.map { progress.isUnlocked($0.id) } ?? false
-        // 八颗星球一上一下错开，沿着屏幕排成一条之字形的路，互不重叠
-        let i = CGFloat(p.level - 1)
-        let x = size.width * (0.09 + 0.82 * i / 7)
-        let y = size.height * (p.level % 2 == 1 ? 0.40 : 0.66)
-        let d = (open ? 150 : 104) * u
-        PressButton(name: open ? (pack?.name ?? "") : "还没打开的世界", action: {
-            if let pack, open { model.travel(to: pack) }
+        let isCurrent = p.level == currentLevel
+        let width = (isCurrent ? 330 : 190) * u
+        let at = spot(p)
+        PressButton(name: open ? (pack?.en ?? p.name) : "还没打开的世界", action: {
+            guard let pack, open else { return }
+            model.travel(to: pack)
         }) {
-            ZStack {
-                Circle()
-                    .fill(RadialGradient(colors: [Color.hex(p.color).opacity(open ? 1 : 0.25), Color.hex(p.color).opacity(open ? 0.7 : 0.1)],
-                                         center: .topLeading, startRadius: 4, endRadius: d))
-                    .overlay(Circle().stroke(Color.white.opacity(open ? 0.8 : 0.2), lineWidth: 3 * u))
-                    .shadow(color: Color.hex(p.color).opacity(open ? 0.8 : 0), radius: 30 * u)
-                Image(systemName: open ? p.symbol : "sparkle")
-                    .font(.system(size: d * 0.36, weight: .bold))
-                    .foregroundStyle(.white.opacity(open ? 0.95 : 0.3))
+            VStack(spacing: -16 * u) {
+                Group {
+                    if let image = Art.image(p.art) {
+                        Image(uiImage: image).resizable().scaledToFit()
+                    } else {
+                        Circle().fill(Color.white.opacity(0.3))
+                    }
+                }
+                .frame(width: width, height: width * 0.92)
+                .saturation(open ? 1 : 0.45)
+                .brightness(open ? 0 : -0.08)
+                .shadow(color: isCurrent ? Color.hex("#fff3b0").opacity(0.9) : .clear, radius: 30 * u)
+                label(p, pack: pack, open: open, isCurrent: isCurrent)
             }
-            .frame(width: d, height: d)
-            .scaleEffect(pack?.id == model.pack?.id ? 1.08 : 1)
+            .offset(y: open && bob ? -6 * u : 0)
+            .animation(.easeInOut(duration: 2.4 + Double(p.level) * 0.15).repeatForever(autoreverses: true), value: bob)
         }
         .demoFrame("planet:\(p.level)")
-        .position(x: x, y: y)
+        .position(x: size.width * at.x, y: size.height * at.y)
         .allowsHitTesting(open)
+    }
+
+    /// 小岛下面的名字牌：英文名 + Lv。当前世界是金色牌子，其他是紫色；没解锁的上面挂一把小锁。
+    private func label(_ p: Planet, pack: WorldPack?, open: Bool, isCurrent: Bool) -> some View {
+        VStack(spacing: 2 * u) {
+            if !open {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 13 * u, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 28 * u, height: 28 * u)
+                    .background(Circle().fill(Color.hex("#3b2f7a").opacity(0.85)))
+                    .offset(y: -6 * u)
+            }
+            Text(pack?.en ?? p.name)
+                .font(.system(size: (isCurrent ? 26 : 16) * u, weight: .bold, design: .rounded))
+            Text("Lv.\(p.level)")
+                .font(.system(size: (isCurrent ? 16 : 12) * u, weight: .semibold, design: .rounded))
+                .opacity(0.85)
+        }
+        .foregroundStyle(isCurrent ? Color.hex("#5a3a12") : .white)
+        .padding(.horizontal, (isCurrent ? 30 : 16) * u)
+        .padding(.vertical, (isCurrent ? 10 : 6) * u)
+        .background {
+            if isCurrent {
+                Capsule().fill(LinearGradient(colors: [Color.hex("#fff1c9"), Color.hex("#f5d58f")], startPoint: .top, endPoint: .bottom))
+                    .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 2 * u))
+                    .shadow(color: Color.hex("#ffd36b").opacity(0.7), radius: 12 * u)
+            } else {
+                Capsule().fill(Color.hex("#5b4bb0").opacity(open ? 0.75 : 0.55))
+                    .overlay(Capsule().stroke(Color.white.opacity(0.45), lineWidth: 1.5 * u))
+            }
+        }
+    }
+
+    /// 四个角和上方的界面（D01）。
+    private var chrome: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 14 * u) {
+                    logo
+                    ZStack(alignment: .bottom) {
+                        GuideAvatar(size: 84)
+                        Text("Lv.\(currentLevel)")
+                            .font(.system(size: 12 * u, weight: .bold, design: .rounded))
+                            .foregroundStyle(Color.hex("#5a3a12"))
+                            .padding(.horizontal, 10 * u).padding(.vertical, 3 * u)
+                            .background(Capsule().fill(Color.hex("#ffd36b")))
+                            .offset(y: 8 * u)
+                    }
+                }
+                Spacer()
+                tabs
+                Spacer()
+                HStack(spacing: 14 * u) {
+                    parentButton("成长报告，家长长按两秒", symbol: "chart.bar.fill")
+                    parentButton("设置，家长长按两秒", symbol: "gearshape.fill")
+                }
+            }
+            Spacer()
+            HStack(alignment: .bottom) {
+                worldsCard
+                Spacer()
+                HoldButton(name: "我的成长，家长长按两秒", outline: AnyShape(Capsule()), action: { model.showParent = true }) {
+                    HStack(spacing: 10 * u) {
+                        Image(systemName: "leaf.fill").foregroundStyle(Color.hex("#34c759"))
+                        Text("My Growth").foregroundStyle(Style.ink)
+                        Image(systemName: "chevron.right").foregroundStyle(Style.ink.opacity(0.6))
+                    }
+                    .font(.system(size: 20 * u, weight: .bold, design: .rounded))
+                    .padding(.horizontal, 24 * u)
+                    .frame(height: Style.secondary * u)
+                    .glass(Capsule())
+                }
+            }
+        }
+        .padding(Style.margin * u)
+    }
+
+    private var logo: some View {
+        HStack(spacing: 10 * u) {
+            Image(systemName: "star.fill")
+                .font(.system(size: 38 * u))
+                .foregroundStyle(LinearGradient(colors: [Color.hex("#ffe27a"), Color.hex("#ffb020")], startPoint: .top, endPoint: .bottom))
+                .shadow(color: Color.hex("#ffb020").opacity(0.6), radius: 8 * u)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("ColorWorld")
+                    .font(.system(size: 32 * u, weight: .heavy, design: .rounded))
+                Text("Create · Learn · Explore")
+                    .font(.system(size: 13 * u, weight: .semibold, design: .rounded))
+                    .opacity(0.85)
+            }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.25), radius: 4 * u, y: 2 * u)
+        }
+    }
+
+    /// 「我的宇宙 | 我的创作」。
+    private var tabs: some View {
+        HStack(spacing: 6 * u) {
+            tab("My Universe", symbol: "house.fill", selected: true) {}
+            tab("My Creations", symbol: "star.fill", selected: false) {
+                withAnimation { model.showCreations = true }
+            }
+        }
+        .padding(6 * u)
+        .glass(Capsule())
+    }
+
+    private func tab(_ title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        PressButton(name: title, isSelected: selected, action: action) {
+            HStack(spacing: 8 * u) {
+                Image(systemName: symbol).foregroundStyle(Color.hex("#ffc83d"))
+                Text(title).foregroundStyle(selected ? .white : Style.ink)
+            }
+            .font(.system(size: 17 * u, weight: .bold, design: .rounded))
+            .padding(.horizontal, 18 * u)
+            .frame(height: 44 * u)
+            .background(Capsule().fill(selected ? Style.violet : .clear))
+        }
+    }
+
+    private func parentButton(_ name: String, symbol: String) -> some View {
+        HoldButton(name: name, action: { model.showParent = true }) {
+            Image(systemName: symbol)
+                .font(.system(size: 22 * u, weight: .bold))
+                .foregroundStyle(Style.ink.opacity(0.8))
+                .frame(width: Style.secondary * u, height: Style.secondary * u)
+                .glass(Circle())
+        }
+    }
+
+    /// 左下：已经打开了几个世界（n / 8）和进度条。
+    private var worldsCard: some View {
+        HStack(spacing: 12 * u) {
+            Image(systemName: "star.fill")
+                .font(.system(size: 30 * u))
+                .foregroundStyle(Color.hex("#ffc83d"))
+            VStack(alignment: .leading, spacing: 6 * u) {
+                Text("\(unlockedCount) / 8")
+                    .font(.system(size: 24 * u, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Style.ink)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.6))
+                    Capsule().fill(LinearGradient(colors: [Color.hex("#ffd36b"), Color.hex("#ffb020")], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: 110 * u * CGFloat(unlockedCount) / 8)
+                }
+                .frame(width: 110 * u, height: 10 * u)
+            }
+        }
+        .padding(.horizontal, 22 * u)
+        .padding(.vertical, 14 * u)
+        .glass(RoundedRectangle(cornerRadius: 26 * u, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("已经打开 \(unlockedCount) 个世界，一共 8 个")
     }
 }
 

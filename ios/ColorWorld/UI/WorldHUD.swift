@@ -1,0 +1,286 @@
+import SwiftUI
+
+/// 世界上的界面（D02 设计图）：左上回我的宇宙，上方中间世界名牌，右上星星计数和「我的创作」；
+/// 左下引导角色和她说的话，右下发光的画笔（还没涂过时有小手提示）。家长入口是右上角很淡的小锁，长按 2 秒。
+struct WorldControls: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.unit) private var u
+    @State private var hint = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top) {
+                RoundButton(name: "我的宇宙", symbol: "chevron.backward", tint: Style.violet) {
+                    withAnimation { model.showUniverse = true }
+                }
+                Spacer()
+                if let pack = model.pack { TitlePlate(pack: pack) }
+                Spacer()
+                HStack(spacing: 12 * u) {
+                    StarCount(done: model.paintedCount.done, total: model.paintedCount.total)
+                    RoundButton(name: "我的创作", symbol: "book.fill", tint: Style.violet) {
+                        withAnimation { model.showCreations = true }
+                    }
+                    HoldButton(name: "家长区，长按两秒", action: { model.showParent = true }) {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 15 * u, weight: .bold))
+                            .foregroundStyle(Style.ink.opacity(0.55))
+                            .frame(width: 40 * u, height: 40 * u)
+                            .glass(Circle())
+                    }
+                    .demoFrame("lock")
+                }
+            }
+            Spacer()
+            HStack(alignment: .bottom, spacing: 14 * u) {
+                GuideAvatar(size: 104)
+                if let line = model.speech {
+                    SpeechBubble(text: line, keywords: model.keywords)
+                        .transition(.scale(scale: 0.85, anchor: .leading).combined(with: .opacity))
+                        .padding(.bottom, 18 * u)
+                }
+                Spacer()
+                BrushButton(showHint: model.created == 0, action: model.suggest)
+            }
+        }
+        .padding(Style.margin * u)
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: model.speech)
+    }
+}
+
+/// 上方中间的世界名牌：叶子图标，英文名大字，中文名和阶梯小字。
+struct TitlePlate: View {
+    @Environment(\.unit) private var u
+    let pack: WorldPack
+
+    var body: some View {
+        HStack(spacing: 12 * u) {
+            Image(systemName: pack.level == 1 ? "leaf.fill" : "sparkles")
+                .font(.system(size: 22 * u, weight: .bold))
+                .foregroundStyle(Style.ink.opacity(0.7))
+            VStack(spacing: 0) {
+                Text(pack.en)
+                    .font(.system(size: 26 * u, weight: .heavy, design: .rounded))
+                Text("\(pack.name) · Lv.\(pack.level)")
+                    .font(.system(size: 13 * u, weight: .semibold, design: .rounded))
+                    .opacity(0.7)
+            }
+            .foregroundStyle(Style.ink)
+        }
+        .padding(.horizontal, 28 * u)
+        .padding(.vertical, 10 * u)
+        .glass(Capsule())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 右上的星星计数：这个世界里活过来了几个 / 一共几个。
+struct StarCount: View {
+    @Environment(\.unit) private var u
+    let done: Int
+    let total: Int
+
+    var body: some View {
+        HStack(spacing: 8 * u) {
+            Image(systemName: "star.fill")
+                .font(.system(size: 24 * u))
+                .foregroundStyle(Color.hex("#ffc83d"))
+                .shadow(color: Color.hex("#ffb020").opacity(0.5), radius: 4 * u)
+            Text("\(done)/\(total)")
+                .font(.system(size: 22 * u, weight: .heavy, design: .rounded))
+                .foregroundStyle(Style.ink)
+                .contentTransition(.numericText())
+        }
+        .padding(.horizontal, 18 * u)
+        .frame(height: Style.secondary * u)
+        .glass(Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("活过来了 \(done) 个，一共 \(total) 个")
+    }
+}
+
+/// 右下发光的画笔：点一下，镜头飞到一个还没涂的东西，自己进画板。还没涂过任何东西时，旁边的小手一下一下地点。
+struct BrushButton: View {
+    @Environment(\.unit) private var u
+    let showHint: Bool
+    let action: () -> Void
+    @State private var pulse = false
+
+    var body: some View {
+        PressButton(name: "去涂色", action: action) {
+            Image(systemName: "paintbrush.pointed.fill")
+                .font(.system(size: 36 * u, weight: .bold))
+                .foregroundStyle(LinearGradient(colors: [Color.hex("#a98bff"), Style.violet], startPoint: .top, endPoint: .bottom))
+                .frame(width: 92 * u, height: 92 * u)
+                .glass(Circle())
+                .background(Circle().fill(Color.hex("#fff3b0").opacity(0.55)).blur(radius: 14 * u).scaleEffect(pulse ? 1.25 : 1.05))
+                .overlay(alignment: .bottomTrailing) {
+                    if showHint {
+                        Image(systemName: "hand.point.up.left.fill")
+                            .font(.system(size: 34 * u))
+                            .foregroundStyle(Color.hex("#ffe0c2"))
+                            .shadow(color: .black.opacity(0.2), radius: 3 * u)
+                            .offset(x: 18 * u, y: (pulse ? 14 : 24) * u)
+                            .transition(.opacity)
+                    }
+                }
+        }
+        .onAppear {
+            guard !UIAccessibility.isReduceMotionEnabled else { return }
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
+        }
+    }
+}
+
+/// 任务和挑战时浮在世界上的东西（D02 风格）：引导角色的气泡里是题目，点气泡再听一遍；
+/// 挑战时上方是星星进度（只显示走到哪，不显示对错，没有爱心生命值）。
+struct QuestOverlay: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.unit) private var u
+    @ObservedObject var quest: Quest
+
+    var body: some View {
+        VStack {
+            HStack {
+                if quest.kind == .challenge {
+                    RoundButton(name: "回到世界", symbol: "chevron.backward", tint: Style.violet, action: model.leaveQuest)
+                        .demoFrame("quest-back")
+                }
+                Spacer()
+                if quest.kind == .challenge {
+                    HStack(spacing: 6 * u) {
+                        ForEach(0..<quest.questions.count, id: \.self) { i in
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 20 * u))
+                                .foregroundStyle(i < quest.index ? Color.hex("#ffc83d") : Color.white.opacity(0.75))
+                                .shadow(color: i < quest.index ? Color.hex("#ffb020").opacity(0.6) : .clear, radius: 4 * u)
+                        }
+                    }
+                    .padding(.horizontal, 20 * u)
+                    .frame(height: Style.secondary * u)
+                    .glass(Capsule())
+                }
+                Spacer()
+                Color.clear.frame(width: Style.secondary * u, height: 1)
+            }
+            Spacer()
+            HStack(alignment: .bottom, spacing: 14 * u) {
+                GuideAvatar(size: 104)
+                if let prompt = quest.current?.prompt {
+                    PressButton(name: "再听一遍", action: model.ask) {
+                        SpeechBubble(text: prompt, keywords: model.keywords)
+                    }
+                    .padding(.bottom, 18 * u)
+                }
+                Spacer()
+            }
+        }
+        .padding(Style.margin * u)
+        .transition(.opacity)
+    }
+}
+
+/// 我的创作（D11 的简化版）：孩子涂过、活过来的东西，按世界分组；点一件，飞去它所在的世界看它。
+struct CreationsView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.unit) private var u
+
+    private struct Work: Identifiable {
+        let world: WorldPack
+        let element: WorldPack.Element
+        var id: String { world.id + "/" + element.id }
+    }
+
+    private struct Shelf: Identifiable {
+        let pack: WorldPack
+        let works: [Work]
+        var id: String { pack.id }
+    }
+
+    private var groups: [Shelf] {
+        model.packs.compactMap { pack in
+            let works = pack.elements
+                .filter { model.store.art(world: pack.id, element: $0.id)?.isAwake == true }
+                .map { Work(world: pack, element: $0) }
+            return works.isEmpty ? nil : Shelf(pack: pack, works: works)
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            if let image = Art.image("universe-bg") {
+                Image(uiImage: image).resizable().scaledToFill().ignoresSafeArea().blur(radius: 6)
+            } else {
+                StarField()
+            }
+            VStack(spacing: 18 * u) {
+                HStack {
+                    RoundButton(name: "关上我的创作", symbol: "chevron.backward", tint: Style.violet) {
+                        withAnimation { model.showCreations = false }
+                    }
+                    Spacer()
+                    HStack(spacing: 10 * u) {
+                        Image(systemName: "star.fill").foregroundStyle(Color.hex("#ffc83d"))
+                        Text("My Creations")
+                    }
+                    .font(.system(size: 26 * u, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Style.ink)
+                    .padding(.horizontal, 28 * u)
+                    .frame(height: Style.secondary * u)
+                    .glass(Capsule())
+                    Spacer()
+                    Color.clear.frame(width: Style.secondary * u, height: 1)
+                }
+                if groups.isEmpty {
+                    Spacer()
+                    VStack(spacing: 16 * u) {
+                        GuideAvatar(size: 120)
+                        SpeechBubble(text: "Color something, and it comes alive!", keywords: ["color"])
+                    }
+                    Spacer()
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 24 * u) {
+                            ForEach(groups) { shelf in
+                                Text("\(shelf.pack.en) · \(shelf.pack.name)")
+                                    .font(.system(size: 22 * u, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white)
+                                    .shadow(color: .black.opacity(0.3), radius: 3 * u)
+                                LazyVGrid(columns: Array(repeating: GridItem(.fixed(168 * u), spacing: 16 * u), count: 6), spacing: 16 * u) {
+                                    ForEach(shelf.works) { work in card(work) }
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 8 * u)
+                    }
+                }
+            }
+            .padding(Style.margin * u)
+        }
+        .transition(.opacity)
+    }
+
+    private func card(_ work: Work) -> some View {
+        PressButton(name: work.element.spoken ?? work.element.name, action: {
+            model.visit(world: work.world.id, element: work.element.id)
+        }) {
+            VStack(spacing: 6 * u) {
+                Group {
+                    if let image = model.store.texture(world: work.world.id, element: work.element.id) {
+                        Image(uiImage: UIImage(cgImage: image)).resizable().scaledToFit()
+                    } else {
+                        Image(systemName: "photo").foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 148 * u, height: 111 * u)
+                .background(RoundedRectangle(cornerRadius: 16 * u, style: .continuous).fill(Color.white))
+                .clipShape(RoundedRectangle(cornerRadius: 16 * u, style: .continuous))
+                Text((work.element.spoken ?? work.element.name).capitalizedFirst)
+                    .font(.system(size: 16 * u, weight: .bold, design: .rounded))
+                    .foregroundStyle(Style.ink)
+            }
+            .padding(10 * u)
+            .glass(RoundedRectangle(cornerRadius: 24 * u, style: .continuous))
+        }
+    }
+}
