@@ -62,7 +62,11 @@ struct RootView: View {
                 if model.resting {
                     RestOverlay().transition(.opacity)
                 }
+                if Demo.screen == "child" {
+                    FingerOverlay()
+                }
             }
+            .demoFrame("root")
             .sheet(isPresented: $model.showParent) {
                 ParentView(book: model.book, progress: model.progress)
                     .presentationSizing(.page)
@@ -76,6 +80,7 @@ struct RootView: View {
                 Demo.afterLaunch(model)
                 if Demo.screen == "tour" { await Demo.tour(model) }
                 if Demo.screen == "alive" { await Demo.alive(model) }
+                if Demo.screen == "child" { await Demo.child(model) }
             }
         }
         .ignoresSafeArea()
@@ -99,6 +104,7 @@ struct WorldControls: View {
                         .frame(width: Style.secondary * u, height: Style.secondary * u)
                         .glass(Circle())
                 }
+                .demoFrame("lock")
             }
             Spacer()
             HStack {
@@ -122,6 +128,7 @@ struct QuestOverlay: View {
             HStack {
                 if quest.kind == .challenge {
                     RoundButton(name: "回到世界", symbol: "chevron.backward", action: model.leaveQuest)
+                        .demoFrame("quest-back")
                 }
                 Spacer()
                 if quest.kind == .challenge {
@@ -152,7 +159,7 @@ struct QuestOverlay: View {
     }
 }
 
-/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|tour|alive（后两个录像用）。
+/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|tour|alive|child（后三个录像用，child 见 DemoChild.swift）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -178,6 +185,9 @@ enum Demo {
         case "parent":
             model.showParent = true
         case "tour":
+            model.playingIntro = true
+        case "child":
+            DemoLog.setUp(packs: model.packs)
             model.playingIntro = true
         default:
             break

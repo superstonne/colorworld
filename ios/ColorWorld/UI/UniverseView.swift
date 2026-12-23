@@ -92,6 +92,7 @@ struct UniverseView: View {
             .frame(width: d, height: d)
             .scaleEffect(pack?.id == model.pack?.id ? 1.08 : 1)
         }
+        .demoFrame("planet:\(p.level)")
         .position(x: x, y: y)
         .allowsHitTesting(open)
     }

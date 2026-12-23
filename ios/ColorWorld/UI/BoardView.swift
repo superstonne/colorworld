@@ -29,6 +29,7 @@ struct BoardView: View {
                             blank = engine.isBlank
                         }
                         .frame(width: paperW, height: paperW * 3 / 4)
+                        .demoFrame("paper")
                         .background(RoundedRectangle(cornerRadius: 28 * u, style: .continuous).fill(Color.white.opacity(0.92)))
                         .shadow(color: .black.opacity(0.12), radius: 20 * u, y: 8 * u)
                         palette
@@ -40,6 +41,20 @@ struct BoardView: View {
         }
         .onAppear {
             blank = engine.isBlank
+            apply()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .paintChanged)) { note in
+            guard (note.object as AnyObject?) === engine else { return }
+            blank = engine.isBlank
+        }
+        // 演示录像里手指点了颜色或工具：和真的点按钮一样
+        .onReceive(NotificationCenter.default.publisher(for: .demoPick)) { note in
+            if let hex = note.userInfo?["color"] as? String, let c = PaintColor.find(hex) {
+                color = c.hex
+                if tool == .eraser { tool = .fill }
+                if let en = c.en { model.voice.say(en) } else { model.voice.sayChinese(c.spokenName) }
+            }
+            if let raw = note.userInfo?["tool"] as? String, let t = Tool(rawValue: raw) { tool = t }
             apply()
         }
     }
@@ -68,6 +83,7 @@ struct BoardView: View {
                         .background(Circle().fill(Style.accent))
                         .shadow(color: Style.accent.opacity(0.5), radius: 12 * u)
                 }
+                .demoFrame("done")
                 .transition(.scale.combined(with: .opacity))
             }
         }
@@ -98,6 +114,7 @@ struct BoardView: View {
                             .overlay(Circle().stroke(c.hex == color ? Style.ink : .clear, lineWidth: 3.5 * u))
                             .frame(width: 64 * u, height: 64 * u)
                     }
+                    .demoFrame("color:\(c.hex)")
                 }
             }
             RoundButton(name: "换一盒颜色", symbol: "paintpalette") { box = (box + 1) % ColorBox.all.count }
@@ -121,6 +138,7 @@ struct BoardView: View {
                         .background(RoundedRectangle(cornerRadius: 22 * u, style: .continuous)
                             .fill(t == tool ? Color.white : Color.clear))
                 }
+                .demoFrame("tool:\(t.rawValue)")
             }
             Divider().frame(height: 48 * u)
             ForEach([12, 26, 46] as [CGFloat], id: \.self) { s in

@@ -26,7 +26,7 @@ on:
         type: boolean
         default: false
       demo:
-        description: 录哪段：tour 完整流程（约 4 分钟），alive 全部涂好后绕岛转（约 2.5 分钟）
+        description: 录哪段：tour 完整流程（约 4 分钟），alive 全部涂好后绕岛转（约 2.5 分钟），child 孩子试玩验收（约 11 分钟）；可以写几个，空格隔开
         default: tour
 
 permissions:
@@ -39,7 +39,7 @@ concurrency:
 jobs:
   build:
     runs-on: ${{ inputs.runner || 'macos-15' }} # macos-26 机器常排不上队；macos-15 上也装了 Xcode 26
-    timeout-minutes: 50
+    timeout-minutes: 70
     defaults:
       run:
         working-directory: ios
@@ -128,14 +128,19 @@ jobs:
           xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/ColorWorld.app
           # 可以一次录几段，例如 demo="tour alive"
           for one in $DEMO; do
+            # 录屏开始的时间：孩子试玩的事件记录按它对齐配音和字幕
+            python3 -c 'import time; print(time.time())' > "shots/$one-rec-start.txt"
             xcrun simctl io "$UDID" recordVideo --codec=h264 --force "shots/$one.mp4" &
             REC=$!
             sleep 2
             xcrun simctl launch --terminate-running-process "$UDID" $APP -demo "$one"
             # tour：开场 + 两个世界的完整流程；alive：两个世界涂满后各绕一圈；child：孩子试玩
-            case "$one" in alive) sleep 170 ;; child) sleep 600 ;; *) sleep 260 ;; esac
+            case "$one" in alive) sleep 170 ;; child) sleep 660 ;; *) sleep 260 ;; esac
             kill -INT $REC
             wait $REC || true
+            if [ "$one" = child ]; then
+              cp "$(xcrun simctl get_app_container "$UDID" $APP data)/Documents/demo-log.json" shots/child-log.json || true
+            fi
           done
           ls -la shots
 

@@ -350,6 +350,20 @@ final class World3D {
 
     func greet(_ id: String) { actors[id]?.cheer() }
 
+    /// 门和宝石的实体（演示录像点它们用）。
+    var doorEntity: Entity? { door }
+    func gemEntity(_ id: String) -> Entity? { gemEntities.first { gems[ObjectIdentifier($0)]?.id == id } }
+
+    /// 一个实体的中心在屏幕上的位置（size 是 3D 画面的大小）；在镜头后面返回 nil。
+    func screenPoint(of entity: Entity, in size: CGSize) -> CGPoint? {
+        let p = entity.visualBounds(relativeTo: nil).center
+        let v = camera.transformMatrix(relativeTo: nil).inverse * SIMD4(p, 1)
+        guard v.z < -0.01, size.height > 0 else { return nil }
+        let t = tan(camera.camera.fieldOfViewInDegrees * .pi / 360)
+        let x = v.x / (-v.z * t * Float(size.width / size.height)), y = v.y / (-v.z * t)
+        return CGPoint(x: CGFloat((x + 1) / 2) * size.width, y: CGFloat((1 - y) / 2) * size.height)
+    }
+
     // MARK: 镜头
 
     func placeCamera() {
@@ -402,7 +416,7 @@ final class World3D {
         } else {
             target = pack.camera.target.vec3
         }
-        distance = pack.camera.distance * 0.7
+        distance = pack.camera.distance
         pitch = pack.camera.pitch * .pi / 180
         yaw = pack.camera.yaw * .pi / 180
         moveCamera(duration: duration)

@@ -361,7 +361,14 @@ final class AppModel: ObservableObject {
     func refreshDoor() {
         guard let world else { return }
         let ready = book.shareIndependent(world.pack.coreWords) >= 0.8 || progress.progress.guarded.contains(world.pack.id)
-        world.showDoor(ready || Demo.screen == "door" || Demo.screen == "tour")
+        world.showDoor(ready || ["door", "tour", "child"].contains(Demo.screen ?? ""))
+    }
+
+    /// 演示录像用：出一个指定的小任务（平常按掌握度挑词）。
+    func demoTask(word: String) {
+        guard quest == nil, let pack else { return }
+        let q = Quest.Question(word: word, prompt: Quest.prompt(for: word, variant: 1), targets: pack.elements(for: word))
+        start(Quest(kind: .task, world: pack.id, questions: [q], book: book))
     }
 
     func startChallenge() {

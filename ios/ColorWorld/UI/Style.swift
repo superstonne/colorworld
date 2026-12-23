@@ -128,6 +128,16 @@ struct HoldButton<Label: View>: View {
                     action()
                 }
             }
+            // 演示录像里手指长按这个按钮
+            .onReceive(NotificationCenter.default.publisher(for: .demoHold)) { note in
+                guard note.object as? String == name else { return }
+                withAnimation(.linear(duration: 2)) { progress = 1 }
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    action()
+                    withAnimation(.easeOut(duration: 0.15)) { progress = 0 }
+                }
+            }
             .accessibilityElement()
             .accessibilityLabel(name)
             .accessibilityAddTraits(.isButton)

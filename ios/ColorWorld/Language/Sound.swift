@@ -25,7 +25,11 @@ final class Sound {
 
     /// slide 是滑到的频率，nil 表示音高不变。
     func tone(_ frequency: Double, _ duration: Double = 0.12, volume: Float = 0.16, slide: Double? = nil) {
-        guard enabled, !Demo.isOn, start(), let format else { return } // 测试和截图不播提示音
+        if Demo.isOn {
+            if DemoLog.on, enabled { DemoLog.sound("tick") }
+            return // 测试和截图不播提示音，孩子试玩录像只记下来
+        }
+        guard enabled, start(), let format else { return }
         let count = AVAudioFrameCount(duration * format.sampleRate)
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: count),
               let samples = buffer.floatChannelData?[0] else { return }
@@ -46,6 +50,10 @@ final class Sound {
 
     /// 答对：四个往上走的音，清脆。和英语游戏里一样。
     func right() {
+        if Demo.isOn {
+            if DemoLog.on { DemoLog.sound("right") }
+            return
+        }
         for (i, f) in [784.0, 1047, 1319, 1568].enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.085) { [weak self] in
                 self?.tone(f, 0.32, volume: 0.18)
@@ -55,6 +63,10 @@ final class Sound {
 
     /// 不是这个：两个往下走的低音，不刺耳。
     func wrong() {
+        if Demo.isOn {
+            if DemoLog.on { DemoLog.sound("wrong") }
+            return
+        }
         tone(300, 0.2, volume: 0.24, slide: 250)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             self?.tone(225, 0.3, volume: 0.24, slide: 180)
@@ -62,6 +74,10 @@ final class Sound {
     }
 
     func fanfare() {
+        if Demo.isOn {
+            if DemoLog.on { DemoLog.sound("fanfare") }
+            return
+        }
         for (i, f) in [523.0, 659, 784, 1047].enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.12) { [weak self] in
                 self?.tone(f, 0.22, volume: 0.18)

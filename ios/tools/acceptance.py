@@ -10,7 +10,10 @@ rec-start.txt 是录屏开始时的 Unix 时间（秒），两者相减就是事
 录像是竖着的 iPad 画面加黑边：先裁成横屏 1280 宽。
 """
 import json
+import math
+import struct
 import subprocess
+import wave
 import sys
 import tempfile
 from pathlib import Path
@@ -25,11 +28,12 @@ def ts(sec: float) -> str:
 
 
 def speak(text: str, out: Path) -> None:
-    """Windows 自带的英文朗读，和 iPad 上的系统朗读接近。"""
+    """Windows 自带的朗读（英文用英文声音，中文颜色名用中文声音），和 iPad 上的系统朗读接近。"""
+    culture = "zh-*" if any("一" <= ch <= "鿿" for ch in text) else "en-*"
     ps = (
         "Add-Type -AssemblyName System.Speech;"
         "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;"
-        "$v = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like 'en-*' } | Select-Object -First 1;"
+        f"$v = $s.GetInstalledVoices() | Where-Object {{ $_.VoiceInfo.Culture.Name -like '{culture}' }} | Select-Object -First 1;"
         "if ($v) { $s.SelectVoice($v.VoiceInfo.Name) };"
         "$s.Rate = -2;"
         f"$s.SetOutputToWaveFile('{out}');"
@@ -37,6 +41,32 @@ def speak(text: str, out: Path) -> None:
         "$s.Dispose()"
     )
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True)
+
+
+# App 里的提示音（Sound.swift 用代码合成），这里按同样的音高合成出来
+TONES = {
+    "tick": [(0.0, 880, 0.1, 0.1)],
+    "right": [(i * 0.085, f, 0.32, 0.18) for i, f in enumerate([784, 1047, 1319, 1568])],
+    "wrong": [(0.0, 300, 0.2, 0.24), (0.2, 225, 0.3, 0.24)],
+    "fanfare": [(i * 0.12, f, 0.22, 0.18) for i, f in enumerate([523, 659, 784, 1047])],
+}
+
+
+def tone_wav(name: str, out: Path) -> None:
+    rate = 44100
+    notes = TONES[name]
+    length = max(t + d for t, _, d, _ in notes)
+    samples = [0.0] * int(length * rate + 1)
+    for start, f, dur, vol in notes:
+        n = int(dur * rate)
+        for i in range(n):
+            t = i / n
+            samples[int(start * rate) + i] += math.sin(2 * math.pi * f * i / rate) * vol * min(1, i / 120) * 0.005 ** t
+    with wave.open(str(out), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, x)) * 32000)) for x in samples))
 
 
 def main(video: str, log: str, start: str, output: str) -> None:
@@ -66,6 +96,11 @@ def main(video: str, log: str, start: str, output: str) -> None:
         wav = tmp / f"say{k}.wav"
         speak(e["text"], wav)
         voices.append((a, wav))
+    for k, e in enumerate(x for x in events if x["kind"] == "sound" and x["text"] in TONES):
+        wav = tmp / f"{e['text']}.wav"
+        if not wav.exists():
+            tone_wav(e["text"], wav)
+        voices.append((e["at"] - t0, wav))
     sub = tmp / "subs.ass"
     sub.write_text("\n".join(ass), encoding="utf-8-sig")
 
@@ -85,7 +120,7 @@ def main(video: str, log: str, start: str, output: str) -> None:
         cmd += ["-filter_complex", filters[0], "-map", "[v]"]
     cmd += ["-c:v", "libx264", "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart", output]
     subprocess.run(cmd, check=True)
-    print("写好了：", output, f"（{len(steps)} 个步骤，{len(voices)} 句朗读）")
+    print("done:", output, f"steps={len(steps)} audio={len(voices)}")
 
 
 if __name__ == "__main__":

@@ -23,7 +23,12 @@ final class Voice {
     func stop() { synth.stopSpeaking(at: .immediate) }
 
     private func speak(_ text: String, voice: AVSpeechSynthesisVoice?, rate: Float, pitch: Float) {
-        guard enabled, !Demo.isOn, !text.isEmpty else { return }
+        // 演示录像：不出声，记下来，之后配音、加字幕
+        if Demo.isOn {
+            if DemoLog.on, enabled, !text.isEmpty { DemoLog.say(text) }
+            return
+        }
+        guard enabled, !text.isEmpty else { return }
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: .mixWithOthers)
         synth.stopSpeaking(at: .immediate)
         let u = AVSpeechUtterance(string: text)
