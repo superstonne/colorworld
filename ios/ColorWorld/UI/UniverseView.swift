@@ -118,6 +118,11 @@ struct IntroView: View {
             try? await Task.sleep(nanoseconds: 2_000_000_000)          // 0–2 秒：安静的星空
             withAnimation(.easeIn(duration: 2)) { approach = 1 }         // 2–4 秒：小星球靠近
             try? await Task.sleep(nanoseconds: 2_000_000_000)
+            // 世界还没加载好：小星球在跟前轻轻呼吸，等好了再落进去，不出现空白页
+            while model.world == nil && model.loadError == nil {
+                withAnimation(.easeInOut(duration: 1.2)) { approach = approach > 1.02 ? 1 : 1.06 }
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+            }
             withAnimation(.easeIn(duration: 2)) { approach = 9 }         // 4–6 秒：镜头落进去
             try? await Task.sleep(nanoseconds: 1_400_000_000)
             withAnimation(.easeOut(duration: 0.8)) { fade = 0 }
@@ -150,5 +155,25 @@ struct RestOverlay: View {
             }
         }
         .onAppear { model.voice.sayChinese("让眼睛休息一下吧") }
+    }
+}
+
+/// 加载世界时（例如从我的宇宙飞去新世界）：星空里一颗小星球轻轻呼吸，不出现空白页和转圈。
+struct LoadingView: View {
+    @State private var breathe = false
+
+    var body: some View {
+        ZStack {
+            StarField()
+            Circle()
+                .fill(RadialGradient(colors: [.white, .hex("#dfe8ff"), .hex("#9fb4ff")], center: .topLeading,
+                                     startRadius: 10, endRadius: 200))
+                .frame(width: 200, height: 200)
+                .shadow(color: .white.opacity(0.6), radius: 40)
+                .scaleEffect(breathe ? 1.06 : 0.96)
+                .animation(UIAccessibility.isReduceMotionEnabled ? nil : .easeInOut(duration: 1.2).repeatForever(), value: breathe)
+        }
+        .onAppear { breathe = true }
+        .accessibilityHidden(true)
     }
 }

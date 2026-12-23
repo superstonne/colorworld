@@ -30,7 +30,7 @@ struct RootView: View {
                 } else if let error = model.loadError {
                     Text(error).font(.title3).foregroundStyle(.secondary)
                 } else {
-                    ProgressView().controlSize(.large)
+                    LoadingView().ignoresSafeArea()
                 }
                 if model.world != nil, model.quest == nil, model.board == nil {
                     WorldControls()
@@ -267,12 +267,26 @@ enum Demo {
         for element in pack.elements {
             guard let sheet = pack.sheet(for: element) else { continue }
             let engine = model.store.open(world: pack.id, element: element.id, sheet: sheet)
-            paint(engine, colors: palette.shuffled())
+            paint(engine, colors: backdrop(element.id) ?? palette.shuffled(), scribble: element.kind == .actor)
             guard let image = engine.textureImage() else { continue }
             model.store.save(world: pack.id, element: element.id, engine: engine, awake: true, texture: image)
             world.wakeNow(element.id, image: image)
         }
         model.updateCreated()
+    }
+
+    /// 天空、草地、水这些大块背景：孩子也常涂成接近现实的颜色；随机乱涂会把整个画面涂成一块怪色。
+    static func backdrop(_ id: String) -> [String]? {
+        let base = id.trimmingCharacters(in: .decimalDigits)
+        switch base {
+        case "sky": return ["#9fd8ff", "#bfe6ff"]
+        case "sea", "cloud_base", "cloud", "cloud_big", "cloud_small": return ["#ffffff", "#f3f8ff"]
+        case "grass", "garden", "tuft": return ["#6fd36a", "#9be36b"]
+        case "sand": return ["#ffe0a3"]
+        case "river", "pond": return ["#4fc3f7", "#7fd8ff"]
+        case "mountain": return ["#9fd3a8", "#c5e7c9", "#ffffff"]
+        default: return nil
+        }
     }
 
     /// 镜头绕岛转：先在平常的高度转大半圈，再压低、靠近动物慢慢转一段。
@@ -303,6 +317,7 @@ enum Demo {
             _ = engine.fill(at: p)
             await wait(0.9)
         }
+        guard scribble else { return }
         let f = engine.sheet.frame
         engine.tool = .pen
         engine.color = "#ff3b30"
@@ -319,7 +334,8 @@ enum Demo {
 
     /// 给一张纸涂上几种颜色，再画一笔，像孩子画的。
     @MainActor
-    static func paint(_ engine: PaperEngine, colors: [String] = ["#ff8fa3", "#5ac8fa", "#ffd60a", "#a259e6", "#34c759", "#ff9f0a"]) {
+    static func paint(_ engine: PaperEngine, colors: [String] = ["#ff8fa3", "#5ac8fa", "#ffd60a", "#a259e6", "#34c759", "#ff9f0a"],
+                      scribble: Bool = true) {
         let points = engine.sheet.points()
         for (i, region) in engine.sheet.inside.sorted().enumerated() {
             guard let p = points[region] else { continue }
