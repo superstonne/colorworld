@@ -43,6 +43,7 @@ struct BoardView: View {
                     }
                 }
                 .padding(Style.margin * u)
+                .frame(width: geo.size.width, height: geo.size.height)
             }
         }
         .onAppear {
@@ -140,6 +141,7 @@ struct BoardView: View {
                 }
             }
         }
+        .frame(width: (3 * 60 + 2 * 6) * u)
         .padding(12 * u)
         .glass(RoundedRectangle(cornerRadius: 32 * u, style: .continuous))
     }

@@ -258,7 +258,7 @@ struct UniverseView: View {
         PressButton(name: title, isSelected: selected, action: action) {
             HStack(spacing: 8 * u) {
                 Image(systemName: symbol).foregroundStyle(Color.hex("#ffc83d"))
-                Text(title).foregroundStyle(selected ? .white : Style.ink)
+                Text(title).foregroundStyle(.white)
             }
             .font(.system(size: 17 * u, weight: .bold, design: .rounded))
             .padding(.horizontal, 18 * u)
