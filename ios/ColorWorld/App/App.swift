@@ -29,8 +29,10 @@ struct RootView: View {
                         .ignoresSafeArea()
                 } else if let error = model.loadError {
                     Text(error).font(.title3).foregroundStyle(.secondary)
-                } else {
-                    LoadingView().ignoresSafeArea()
+                }
+                // 世界还没画出第一帧时盖着加载画面，不露出空白的米色底
+                if model.loadError == nil, !model.worldVisible {
+                    LoadingView().ignoresSafeArea().transition(.opacity)
                 }
                 if model.world != nil, model.quest == nil, model.board == nil {
                     WorldControls()
@@ -298,8 +300,9 @@ enum Demo {
         for k in 0..<steps {
             let t = Float(k) / Float(steps)
             let high = t < 0.6
-            let p: Float = high ? pitch : -0.32
-            let d: Float = high ? distance * 1.15 : distance * 0.7
+            // 压低那段不要太近，免得镜头钻进岛边的树里
+            let p: Float = high ? pitch : -0.38
+            let d: Float = high ? distance * 1.15 : distance * 0.85
             world.setCamera(yaw: start + t * 2 * .pi * 1.2, pitch: p, distance: d)
             try? await Task.sleep(nanoseconds: 33_000_000)
         }

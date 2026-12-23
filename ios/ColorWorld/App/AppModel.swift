@@ -14,6 +14,8 @@ final class AppModel: ObservableObject {
 
     @Published private(set) var world: World3D?
     @Published private(set) var loadError: String?
+    /// 当前世界已经画出第一帧（之前盖着加载画面）。
+    @Published private(set) var worldVisible = false
     /// 正在画的元素。
     @Published private(set) var board: Board?
     /// 正在进行的语言任务或守护者挑战。
@@ -98,7 +100,14 @@ final class AppModel: ObservableObject {
             loadError = "\(pack.name) 打不开：\(error.localizedDescription)"
             return
         }
+        worldVisible = false
         self.world = world
+        Task { [weak self] in
+            while !world.hasRendered { try? await Task.sleep(nanoseconds: 50_000_000) }
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard let self, self.world === world else { return }
+            withAnimation(.easeOut(duration: 0.4)) { self.worldVisible = true }
+        }
         updateCreated()
         world.refreshRainbow(colors: colorsUsed(in: pack))
         progress.entered(pack.id)
@@ -406,6 +415,7 @@ final class AppModel: ObservableObject {
         guard pack.id != self.pack?.id else { return }
         quest = nil
         board = nil
+        worldVisible = false
         world = nil
         Task { await enter(pack) }
     }
@@ -415,6 +425,7 @@ final class AppModel: ObservableObject {
         store.clearAll()
         book.reset()
         progress.reset(first: packs.first?.id)
+        worldVisible = false
         world = nil
         if let first = packs.first { Task { await enter(first) } }
     }
