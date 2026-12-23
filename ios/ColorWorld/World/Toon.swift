@@ -45,7 +45,22 @@ enum Toon {
         return false
     }
 
+    /// 描边外壳按到镜头的距离收细：双指放大以后，线在屏幕上还是差不多粗。
+    /// 收多少由模型给：外壳每个点的 uv0.x 写着它外扩了多少米（见 Toon.metal 的 inkGeometry）；旧模型那里是 0，线条不变。
+    private static let inkShader: CustomMaterial? = {
+        guard let device = MTLCreateSystemDefaultDevice(), let library = device.makeDefaultLibrary() else { return nil }
+        let surface = CustomMaterial.SurfaceShader(named: "inkSurface", in: library)
+        let geometry = CustomMaterial.GeometryModifier(named: "inkGeometry", in: library)
+        guard var m = try? CustomMaterial(surfaceShader: surface, geometryModifier: geometry, lightingModel: .unlit) else { return nil }
+        // x：线宽 ÷ 到镜头的距离，和 Blender 那边 kit.py 的 LINE 一致；w：记号，换贴图时认出描边
+        m.custom.value = [0.0029, 0, 0, inkMark]
+        m.faceCulling = .back
+        return m
+    }()
+    private static let inkMark: Float = 7
+
     private static func inkMaterial() -> any Material {
+        if let inkShader { return inkShader }
         var m = UnlitMaterial(color: ink)
         m.faceCulling = .back
         return m
@@ -88,6 +103,7 @@ enum Toon {
     static func retexture(_ old: any Material, texture: TextureResource) -> any Material {
         if old is UnlitMaterial || isInk(old) { return old }   // 描边外壳不换
         if var m = old as? CustomMaterial {
+            if m.custom.value.w == inkMark { return old }
             m.baseColor = CustomMaterial.BaseColor(tint: .white, texture: CustomMaterial.Texture(texture))
             return m
         }

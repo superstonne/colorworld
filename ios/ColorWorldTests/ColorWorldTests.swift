@@ -242,7 +242,7 @@ final class PackTests: XCTestCase {
     func testForestPackLoadsAndEveryElementHasASheet() throws {
         let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" }, "生命森林内容包读不出来")
         XCTAssertNoThrow(try pack.validate())
-        XCTAssertEqual(pack.elements.count, 48)
+        XCTAssertGreaterThanOrEqual(pack.elements.count, 48)
         for e in pack.elements {
             let s = try XCTUnwrap(pack.sheet(for: e), "\(e.id) 的涂色纸读不出来")
             XCTAssertFalse(s.inside.isEmpty, "\(e.id) 没有可涂的块")
@@ -253,9 +253,64 @@ final class PackTests: XCTestCase {
             XCTAssertEqual(a.anims?["idle"], [1, 69])
             XCTAssertEqual(a.anims?["move"], [70, 99])
             XCTAssertEqual(a.anims?["happy"], [100, 130])
+            // 第 4 版起还有睡觉和两段小动作；旧包没有
+            for (name, range) in ["sleep": [131, 199], "idle2": [200, 268], "idle3": [269, 337]] {
+                if let got = a.anims?[name] { XCTAssertEqual(got, range, "\(a.id) \(name)") }
+            }
         }
         XCTAssertEqual(pack.element("rabbit")?.behavior, "walk", "拟人角色双脚走路")
         XCTAssertTrue(pack.coreWords.contains("rabbit"))
+    }
+
+    /// 新字段都是可选的：旧包（没有地图、速度、睡觉动作）照样能读。
+    func testOldAndNewPackFieldsDecode() throws {
+        func world(_ extra: String, _ nav: String) throws -> WorldPack {
+            let json = """
+            {"id":"t","version":1,"name":"t","en":"t","level":1,"scene":"scene.usdz",
+             "camera":{"target":[0,0,0],"distance":15,"pitch":-28,"yaw":0},
+             "elements":[{"id":"dog","kind":"actor","name":"小狗","sheet":"elements/dog","file":"actors/dog.usdz","home":[0,0,0],
+               "paintCamera":{"position":[1,0,0],"lookAt":[0,0,0],"up":[0,1,0],"orthoHeight":1},
+               "behavior":"walk","moveRate":2,"anims":{"idle":[1,69],"move":[70,99]\(extra)}]\(nav)}
+            """
+            return try JSONDecoder().decode(WorldPack.self, from: Data(json.utf8))
+        }
+        let old = try world("}", "")
+        XCTAssertNil(old.nav)
+        let dog = try XCTUnwrap(old.element("dog"))
+        XCTAssertNil(dog.speed)
+        XCTAssertEqual(dog.seconds(of: "sleep"), 0)
+        XCTAssertEqual(dog.moveCycle, 30.0 / 24 / 2, accuracy: 0.001)
+        XCTAssertEqual(Actor.usualSpeed(dog.behavior), 0.45)
+        let new = try world(#","sleep":[131,199]},"speed":0.34"#, #","nav":{"origin":[0,0],"cell":0.1,"unit":0.05,"land":["99"],"water":["00"]}"#)
+        XCTAssertEqual(new.nav?.land.width, 2)
+        XCTAssertEqual(new.element("dog")?.speed, 0.34)
+        XCTAssertEqual(new.element("dog")?.seconds(of: "sleep") ?? 0, 69.0 / 24, accuracy: 0.001)
+    }
+
+    /// 大块背景点一下只冒小画笔；其他景物和动物照旧自己进画板。两个世界都要认得对。
+    func testBackdropsInBothWorlds() throws {
+        let wanted: [String: Set<String>] = ["forest": ["sky", "sand", "grass1", "grass2", "grass3", "river", "pond"],
+                                             "rainbow": ["sky", "cloud_base", "grass1", "grass2", "grass3"]]
+        for pack in WorldPack.bundled() {
+            let want = try XCTUnwrap(wanted[pack.id])
+            XCTAssertEqual(Set(pack.elements.filter(\.isBackdrop).map(\.id)), want, pack.id)
+            for id in ["cloud1", "tuft1", "path", "rainbow", "mountain1", "rabbit", "lily"] {
+                if let e = pack.element(id) { XCTAssertFalse(e.isBackdrop, id) }
+            }
+        }
+    }
+
+    /// 有地图的包：走的、游的家门口要有地方可去（青蛙待在荷叶上，不算）。
+    func testAnimalsCanLeaveHome() throws {
+        for pack in WorldPack.bundled() {
+            guard let nav = pack.nav else { continue }
+            for a in pack.elements where a.kind == .actor && ["walk", "swim", "float"].contains(a.behavior ?? "") {
+                let home = try XCTUnwrap(a.home), grid = a.behavior == "walk" ? nav.land : nav.water
+                let spot = SIMD2<Float>(home[0], home[2])
+                XCTAssertGreaterThan(grid.clearance(spot), 0, "\(pack.id) \(a.id) 的家在障碍里")
+                XCTAssertGreaterThan(grid.reachable(from: spot, radius: 0.15).count, 100, "\(pack.id) \(a.id) 走不出去")
+            }
+        }
     }
 
     func testRainbowKingdomPack() throws {

@@ -131,19 +131,23 @@ def build(world_id: str, export_name: str = "export") -> Path:
             shutil.copy2(export / e["file"], out / e["file"])
             item.update(file=e["file"], home=home, roam=e["roam"], behavior=e["behavior"], anims=e["anims"],
                         moveRate=src.get("moveRate", {}).get(eid, 1.0), scale=e.get("scale", 1.0))
-            if "heading" in e:
-                item["heading"] = e["heading"]
+            for key in ("heading", "speed", "spots"):
+                if key in e:
+                    item[key] = e[key]
         else:
             item.update(entity=e["entity"], motion=e.get("motion", "none"))
         item["paintCamera"] = cam
-        if "blank" in e:
-            item["blank"] = e["blank"]
+        for key in ("blank", "backdrop"):
+            if key in e:
+                item[key] = e[key]
         elements.append(item)
         print(f"  {eid:10s} {e['kind']:8s} {count:3d} 块  {info.get('word') or info.get('say') or ''}")
 
     world = {"id": manifest["id"], "version": manifest["version"], "name": src["name"], "en": src["en"],
              "level": src["level"], "scene": "scene.usdz", "camera": manifest["camera"], "door": manifest.get("door"),
              "elements": elements, "gems": manifest.get("gems", [])}
+    if "nav" in manifest:  # 能走的地图
+        world["nav"] = manifest["nav"]
     (out / "world.json").write_text(json.dumps(world, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) / 1e6
     print(f"完成：{len(elements)} 个元素，内容包 {size:.1f} MB → {out}")

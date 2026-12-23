@@ -18,6 +18,8 @@ struct WorldPack: Decodable {
     let elements: [Element]
     /// 挑战用的魔法宝石（第 2 阶梯起）：颜色固定、不能涂，平时藏着。
     let gems: [Gem]
+    /// 能走的地图。旧内容包没有，角色就在各自的 roam 圆圈里活动。
+    let nav: NavMap?
 
     struct Gem: Decodable {
         /// scene.usdz 里的实体名。
@@ -78,23 +80,37 @@ struct WorldPack: Decodable {
         let roam: Roam?
         /// hop、walk、fly、swim、float。
         let behavior: String?
-        /// 动作在时间轴上的帧段，24 fps：idle、move、happy。
+        /// 动作在时间轴上的帧段，24 fps：idle、move、happy，新内容包还有 sleep、idle2、idle3。
         let anims: [String: [Int]]?
         /// 走路动作的播放倍速，让脚步和移动速度对上、不滑步。
         let moveRate: Float?
+        /// 走、游、飞的速度（米/秒）。旧内容包没有，按 behavior 取默认值。
+        let speed: Float?
         /// 同一个模型用在不同大小的角色上（例如大鸟、小鸟）。
         let scale: Float?
         /// 角色平时面朝的方向（度，绕 Y 轴；模型本身面朝 +X）。涂色相机是按朝向 0 给的。
         let heading: Float?
+        /// 青蛙这样待在几片荷叶上的：每片荷叶上能站的点 [x, y, z]，两个以上就在它们之间跳。
+        let spots: [[Float]]?
+        /// 大块背景（草地、天空这种）。没写时按 id 判断，见 isBackdrop。
+        let backdrop: Bool?
         /// "model"：没涂色时保留模型自带的样子（例如天空的蓝色渐变），不换成白纸线稿。
         let blank: String?
 
         var spoken: String? { word ?? say }
+
+        /// 草地、天空、河、沙地、小山坡这种大块背景：点一下只冒出小画笔，不移动镜头、不自动进画板，
+        /// 免得孩子想拖镜头时总是误开画板。
+        var isBackdrop: Bool {
+            guard kind == .scenery else { return false }
+            if let backdrop { return backdrop }
+            return ["sky", "grass", "sand", "cloud_base", "river", "pond", "sea", "hill"].contains(id.trimmingCharacters(in: .decimalDigits))
+        }
     }
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -108,6 +124,7 @@ struct WorldPack: Decodable {
         door = try c.decodeIfPresent([Float].self, forKey: .door)
         elements = try c.decode([Element].self, forKey: .elements)
         gems = try c.decodeIfPresent([Gem].self, forKey: .gems) ?? []
+        nav = try c.decodeIfPresent(NavMap.self, forKey: .nav)
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 

@@ -3,7 +3,7 @@
  "name": "生命森林",
  "en": "Forest of Life",
  "level": 1,
- "moveRate": {"rabbit": 0.76, "cat": 0.72, "dog": 0.74},
+ "moveRate": {"rabbit": 1.34, "cat": 1.19, "dog": 1.14},
  "elements": {
   "sky": {"name": "天空", "say": "sky"},
   "sand": {"name": "沙滩", "say": "sand"},
@@ -52,6 +52,11 @@
   "fish": {"name": "小鱼", "word": "fish"},
   "duck": {"name": "小鸭子", "word": "duck"},
   "frog": {"name": "青蛙", "word": "frog"},
-  "butterfly": {"name": "蝴蝶", "word": "butterfly"}
+  "butterfly": {"name": "蝴蝶", "word": "butterfly"},
+  "flower4": {"name": "花", "word": "flower"},
+  "flower5": {"name": "花", "word": "flower"},
+  "tuft3": {"name": "草丛", "word": "grass"},
+  "tuft4": {"name": "草丛", "word": "grass"},
+  "tuft5": {"name": "草丛", "word": "grass"}
  }
 }

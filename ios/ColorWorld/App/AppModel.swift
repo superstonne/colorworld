@@ -64,6 +64,29 @@ final class AppModel: ObservableObject {
         var id: String { element.id }
     }
 
+    /// 刚点到的东西，外面亮一圈金光。
+    @Published private(set) var lit: Lit?
+    /// 点了大块背景（草地、天空……）后冒出来的小画笔，点它才进画板。
+    @Published private(set) var pen: Pen?
+    private var penTimer: Task<Void, Never>?
+    private var litTimer: Task<Void, Never>?
+
+    struct Lit: Identifiable {
+        let id = UUID()
+        let element: String
+        let at = Date()
+        /// 光圈亮多久（秒）。
+        static let seconds = 1.5
+    }
+
+    struct Pen: Identifiable {
+        let id = UUID()
+        let element: WorldPack.Element
+        /// 手指点的位置（画面上的点）。
+        let point: CGPoint
+        static let seconds = 4.0
+    }
+
     /// 刚被点过一次的元素；再点一次进入画板。
     private var focused: (id: String, at: Date)?
     private var autoOpen: Task<Void, Never>?
@@ -124,7 +147,9 @@ final class AppModel: ObservableObject {
         let blank = pack.elements.filter { store.art(world: pack.id, element: $0.id)?.isAwake != true && pack.sheet(for: $0) != nil }
         guard let element = blank.first(where: { $0.kind == .actor }) ?? blank.first(where: { $0.word != nil }) ?? blank.first else { return }
         autoOpen?.cancel()
+        hidePen()
         if let word = element.spoken { voice.say(word.capitalizedFirst + "!") }
+        if !element.isBackdrop { light(element, in: world) }
         world.focus(on: element, close: false)
         autoOpen = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1_400_000_000)
@@ -193,8 +218,10 @@ final class AppModel: ObservableObject {
 
     // MARK: 点世界
 
-    func tapped(_ entity: Entity) {
+    /// point 是手指在画面上的位置；演示脚本点实体时不给，就用它在画面上的中心。
+    func tapped(_ entity: Entity, at point: CGPoint? = nil) {
         guard board == nil, let world else { return }
+        hidePen()
         if world.isDoor(entity) {
             startChallenge()
             return
@@ -205,10 +232,17 @@ final class AppModel: ObservableObject {
         }
         guard let element = world.element(for: entity) else { return }
         if quest != nil {
+            if !element.isBackdrop { light(element, in: world) }
             answer(element)
             return
         }
         autoOpen?.cancel()
+        if element.isBackdrop {
+            focused = nil
+            showPen(for: element, at: point ?? world.circle(around: element.id)?.center ?? CGPoint(x: world.viewSize.width / 2, y: world.viewSize.height / 2))
+            return
+        }
+        light(element, in: world)
         let saved = store.art(world: world.pack.id, element: element.id)
         let awake = saved?.isAwake == true
         // 没涂过的：再点一下进画板。涂过的要长按 1 秒才重新画，免得孩子随手一点就离开世界
@@ -233,6 +267,48 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// 马上看得出点中了谁：一圈金光，东西自己弹一下。
+    private func light(_ element: WorldPack.Element, in world: World3D) {
+        let now = Lit(element: element.id)
+        lit = now
+        world.pop(element.id)
+        // 淡完就拿掉，不然它会一直占着每帧刷新
+        litTimer?.cancel()
+        litTimer = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64((Lit.seconds + 0.1) * 1_000_000_000))
+            guard !Task.isCancelled, let self, self.lit?.id == now.id else { return }
+            self.lit = nil
+        }
+    }
+
+    /// 大块背景：镜头不动，在手指点的地方冒出小画笔，念出名字，4 秒后自己收起。
+    private func showPen(for element: WorldPack.Element, at point: CGPoint) {
+        let pen = Pen(element: element, point: point)
+        self.pen = pen
+        if let word = element.spoken {
+            voice.say(word.capitalizedFirst + "!")
+            if element.word != nil { book.heard(word, in: "tap") }
+        }
+        sound.tone(880, 0.1, volume: 0.1)
+        penTimer = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Pen.seconds * 1_000_000_000))
+            guard !Task.isCancelled, let self, self.pen?.id == pen.id else { return }
+            self.pen = nil
+        }
+    }
+
+    func hidePen() {
+        penTimer?.cancel()
+        pen = nil
+    }
+
+    /// 点了小画笔：进这块背景的画板。
+    func usePen() {
+        guard let element = pen?.element else { return }
+        hidePen()
+        open(element)
+    }
+
     /// 长按 1 秒：接着上次的画重新画（SPEC 5.4）。
     func longPressed(_ entity: Entity) {
         guard board == nil, quest == nil, !awakening, let world, let element = world.element(for: entity) else { return }
@@ -245,6 +321,7 @@ final class AppModel: ObservableObject {
     func open(_ element: WorldPack.Element) {
         autoOpen?.cancel()
         focused = nil
+        hidePen()
         guard board == nil, let world, let sheet = world.pack.sheet(for: element) else { return }
         let pack = world.pack
         world.focus(on: element, close: true)
@@ -263,6 +340,7 @@ final class AppModel: ObservableObject {
         if let board, let world, !board.engine.isBlank, let image = board.engine.textureImage() {
             world.paint(board.element.id, with: image)
         }
+        world?.leaveBoard()
         withAnimation(.easeInOut(duration: 0.35)) { board = nil }
     }
 

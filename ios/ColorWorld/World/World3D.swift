@@ -27,15 +27,28 @@ final class World3D {
     /// 等她发现：没涂过的东西轮流轻轻「呼吸」一下。元素 → 开始的时间和原来的姿态。
     private var hints: [String: (start: Float, rest: Transform)] = [:]
     private var nextHint: Float = 3
+    /// 刚点到、正在弹的东西：开始的时间和原来的大小。
+    private var pops: [String: (start: Float, rest: SIMD3<Float>)] = [:]
     /// 正在进行的唤醒仪式，点一下跳过时直接落到结束的样子。
     private var ceremony: (id: String, image: CGImage, rest: Transform)?
 
     // 镜头：围着 target 转，distance 远，pitch 俯仰，yaw 水平角
-    private(set) var target: SIMD3<Float>
-    private(set) var distance: Float
-    private(set) var pitch: Float
-    private(set) var yaw: Float
-    let distanceRange: ClosedRange<Float> = 2...26
+    private var driver: CameraDriver
+    var target: SIMD3<Float> { driver.pose.target }
+    var distance: Float { driver.pose.distance }
+    var pitch: Float { driver.pose.pitch }
+    var yaw: Float { driver.pose.yaw }
+    /// 3D 画面的大小（点），WorldView 告诉它。
+    var viewSize = CGSize(width: 1180, height: 820) {
+        didSet {
+            driver.rules.width = Float(viewSize.width)
+            driver.rules.height = Float(viewSize.height)
+        }
+    }
+    /// 双指放大时手指按着的东西的高度，整个手势里不变。
+    private var pinchHeight: Float?
+    /// 镜头能去的地方，加载后在后台算好。
+    private var field: CameraField?
 
     /// Intel 云端 Mac 的模拟器没有真 GPU，RealityKit 一加载模型就崩。
     static var unsupportedSimulator: Bool {
@@ -49,10 +62,9 @@ final class World3D {
     init(pack: WorldPack, store: ArtStore) {
         self.pack = pack
         self.store = store
-        target = pack.camera.target.vec3
-        distance = pack.camera.distance
-        pitch = pack.camera.pitch * .pi / 180
-        yaw = pack.camera.yaw * .pi / 180
+        let home = CameraPose(target: pack.camera.target.vec3, distance: pack.camera.distance,
+                              pitch: pack.camera.pitch * .pi / 180, yaw: pack.camera.yaw * .pi / 180)
+        driver = CameraDriver(rules: CameraRules(home: home, halfView: 40 * .pi / 360))
         camera.camera.fieldOfViewInDegrees = 40
         root.addChild(camera)
         // 灯光：暖色主光带柔影 + 冷色补光，和美术渲染的 A 画风一致
@@ -107,7 +119,7 @@ final class World3D {
                 if let s = element.scale, s != 1 { model.scale *= SIMD3(repeating: s) }
                 root.addChild(holder)
                 entity = holder
-                actors[element.id] = Actor(element: element, entity: holder, model: model)
+                actors[element.id] = Actor(element: element, entity: holder, model: model, nav: pack.nav)
             }
             entity.generateCollisionShapes(recursive: true)
             entity.components.set(InputTargetComponent())
@@ -120,6 +132,7 @@ final class World3D {
             actors[element.id]?.wake(saved?.isAwake == true)
             if saved?.isAwake == true { awakeIDs.insert(element.id) }
         }
+        measureField()
     }
 
     /// 没涂过时的贴图：白纸 + 线稿。
@@ -155,6 +168,8 @@ final class World3D {
         guard let element = pack.element(id), let entity = entities[id] else { return }
         settleAwakening()
         endHint(id)
+        actors[id]?.standStill()
+        if let pop = pops.removeValue(forKey: id) { entity.scale = pop.rest }
         awakeIDs.insert(id)
         ceremony = (id, image, entity.transform)
         guard !UIAccessibility.isReduceMotionEnabled else {
@@ -182,6 +197,8 @@ final class World3D {
             entity.move(to: rest, relativeTo: entity.parent, duration: 0.4, timingFunction: .easeIn)
             guard await wait(0.45) else { return }
             sparkle(at: entity, size: 0.3)
+            // 开心的动作播完再开始过日子
+            guard await wait(0.25) else { return }
         } else {
             await reveal(id, from: old ?? blankTexture(element), to: image, center: point)
             guard ceremony?.id == id, !Task.isCancelled else { return }
@@ -348,7 +365,67 @@ final class World3D {
         return false
     }
 
-    func greet(_ id: String) { actors[id]?.cheer() }
+    /// 点到了：先转过来看着孩子，再开心一下。
+    func greet(_ id: String) { actors[id]?.cheer(lookingAt: camera.position(relativeTo: nil)) }
+
+    // MARK: 小动物好点中
+
+    /// 孩子点在 point，命中的是 hit。手指附近有小动物时当成点了小动物。
+    /// 直接点中动物、门、宝石时不改；点中小花小草这类小东西时，动物要更靠近手指才算。
+    func pick(_ hit: Entity, at point: CGPoint?) -> Entity {
+        guard let point, !isDoor(hit), gem(for: hit) == nil else { return hit }
+        let element = self.element(for: hit)
+        if element?.kind == .actor { return hit }
+        var small = false
+        if let element, let entity = entities[element.id] {
+            let extents = entity.visualBounds(relativeTo: nil).extents
+            small = max(extents.x, extents.y, extents.z) < 1.2
+        }
+        return actor(near: point, within: small ? 18 : 30)?.entity ?? hit
+    }
+
+    /// 点在天空或空白处（没碰到任何东西）时，手指附近的小动物。
+    func animal(near point: CGPoint) -> Entity? { actor(near: point, within: 30)?.entity }
+
+    /// 屏幕上这一点指着什么（长按用）。镜头本身在天空的外壳里面，贴着镜头的命中不算。
+    func entity(at point: CGPoint) -> Entity? {
+        guard let scene = root.scene else { return nil }
+        let hits = scene.raycast(origin: driver.pose.eye, direction: ray(through: point), length: 200, query: .all, mask: .all, relativeTo: nil)
+            .filter { $0.distance > 0.05 }
+            .sorted { $0.distance < $1.distance }
+        guard let hit = hits.first?.entity else { return animal(near: point) ?? entities["sky"] }
+        return pick(hit, at: point)
+    }
+
+    /// 屏幕上离 point 最近的动物：手指离它的中心不超过 reach 点，或者就在它身上。被大东西挡住的不算。
+    private func actor(near point: CGPoint, within reach: CGFloat) -> Actor? {
+        var best: (d: CGFloat, actor: Actor)?
+        for actor in actors.values {
+            let center = actor.center
+            guard let p = screenPoint(center, in: viewSize) else { continue }
+            let far = simd_distance(center, camera.position(relativeTo: nil))
+            let radius = CGFloat(actor.size / 2 / (far * tan(halfView))) * viewSize.height / 2
+            let d = hypot(p.x - point.x, p.y - point.y)
+            guard d <= max(reach, radius * 0.8), d < (best?.d ?? .infinity), !isHidden(actor) else { continue }
+            best = (d, actor)
+        }
+        return best?.actor
+    }
+
+    /// 动物是不是躲在树、房子这样的大东西后面。
+    private func isHidden(_ actor: Actor) -> Bool {
+        guard let scene = root.scene else { return false }
+        let from = camera.position(relativeTo: nil), to = actor.center - from
+        let length = simd_length(to)
+        guard length > 0.1 else { return false }
+        let hits = scene.raycast(origin: from, direction: to / length, length: length, query: .all, mask: .all, relativeTo: nil)
+        return hits.contains { hit in
+            guard let e = element(for: hit.entity), e.kind == .scenery, let entity = entities[e.id] else { return false }
+            let size = entity.visualBounds(relativeTo: nil).extents
+            // 地面、河、天空这些大片的东西不会挡住站在上面的动物
+            return size.y > 1.2 && max(size.x, size.z) < 5
+        }
+    }
 
     /// 门和宝石的实体（演示录像点它们用）。
     var doorEntity: Entity? { door }
@@ -356,7 +433,10 @@ final class World3D {
 
     /// 一个实体的中心在屏幕上的位置（size 是 3D 画面的大小）；在镜头后面返回 nil。
     func screenPoint(of entity: Entity, in size: CGSize) -> CGPoint? {
-        let p = entity.visualBounds(relativeTo: nil).center
+        screenPoint(entity.visualBounds(relativeTo: nil).center, in: size)
+    }
+
+    private func screenPoint(_ p: SIMD3<Float>, in size: CGSize) -> CGPoint? {
         let v = camera.transformMatrix(relativeTo: nil).inverse * SIMD4(p, 1)
         guard v.z < -0.01, size.height > 0 else { return nil }
         let t = tan(camera.camera.fieldOfViewInDegrees * .pi / 360)
@@ -367,81 +447,126 @@ final class World3D {
     // MARK: 镜头
 
     func placeCamera() {
-        let offset = SIMD3<Float>(cos(pitch) * sin(yaw), -sin(pitch), cos(pitch) * cos(yaw)) * distance
-        camera.position = target + offset
-        camera.look(at: target, from: camera.position, relativeTo: nil)
+        camera.look(at: target, from: driver.pose.eye, relativeTo: nil)
     }
 
-    /// 单指拖动：平移镜头，按屏幕方向在地面上移动。
-    func pan(dx: Float, dy: Float) {
-        let k = distance * 0.0018
-        let right = SIMD3<Float>(cos(yaw), 0, -sin(yaw)), forward = SIMD3<Float>(-sin(yaw), 0, -cos(yaw))
-        target += right * (-dx * k) + forward * (dy * k)
-        target.x = min(max(target.x, -9), 9)
-        target.z = min(max(target.z, -9), 9)
+    private func fly(to wanted: CameraPose, duration: Float, slack: Float) {
+        driver.fly(to: wanted, duration: UIAccessibility.isReduceMotionEnabled ? 0 : duration, slack: slack, around: surroundings)
         placeCamera()
     }
 
-    /// 按现在的 target、distance、pitch、yaw 平滑地移过去。
-    private func moveCamera(duration: Float) {
-        let offset = SIMD3<Float>(cos(pitch) * sin(yaw), -sin(pitch), cos(pitch) * cos(yaw)) * distance
-        let eye = target + offset
-        let transform = Transform(scale: .one, rotation: lookRotation(from: eye, to: target), translation: eye)
-        if UIAccessibility.isReduceMotionEnabled || duration <= 0 {
-            camera.transform = transform
-        } else {
-            camera.move(to: transform, relativeTo: nil, duration: TimeInterval(duration), timingFunction: .easeInOut)
+    private func updateCamera(dt: Float) {
+        if driver.step(dt: dt, still: ceremony != nil, around: surroundings) { placeCamera() }
+    }
+
+    /// 镜头周围的东西，动物按现在的位置算。
+    private var surroundings: Surroundings {
+        var bodies = actors.values.map { a -> Surroundings.Body in
+            let p = a.entity.position, r = a.wide / 2
+            return Surroundings.Body(x: p.x, z: p.z, low: p.y + min(r, a.height / 2), high: p.y + max(a.height - r, a.height / 2), radius: r)
         }
+        if let p = door?.position { bodies.append(Surroundings.Body(x: p.x, z: p.z, low: p.y + 0.4, high: p.y + 1, radius: 0.5)) }
+        return Surroundings(field: field, bodies: bodies)
+    }
+
+    /// 量出镜头能去的地方：岛上所有不动的东西。三角形在这里收集，计算放到后台，算好之前镜头不做碰撞。
+    private func measureField() {
+        var pieces: [CameraField.Piece] = []
+        for element in pack.elements where element.kind == .scenery && element.motion != "drift" {
+            guard let entity = entities[element.id] else { continue }
+            let extents = entity.visualBounds(relativeTo: nil).extents, wide = max(extents.x, extents.z)
+            guard wide < 15 else { continue }      // 天空
+            var piece = CameraField.Piece(corners: [], isGround: extents.y < 1.2 && wide > 4.5)
+            Self.visitModels(entity) { model in
+                guard !Toon.isShadow(model), let mesh = model.components[ModelComponent.self]?.mesh else { return }
+                let contents = mesh.contents, toWorld = model.transformMatrix(relativeTo: nil)
+                for instance in contents.instances {
+                    guard let shape = contents.models[instance.model] else { continue }
+                    let matrix = toWorld * instance.transform
+                    for part in shape.parts {
+                        let points = part.positions.elements.map { p -> SIMD3<Float> in
+                            let q = matrix * SIMD4<Float>(p.x, p.y, p.z, 1)
+                            return SIMD3<Float>(q.x, q.y, q.z)
+                        }
+                        if let corners = part.triangleIndices?.elements {
+                            piece.corners.append(contentsOf: corners.compactMap { Int($0) < points.count ? points[Int($0)] : nil })
+                        } else {
+                            piece.corners.append(contentsOf: points)
+                        }
+                    }
+                }
+            }
+            pieces.append(piece)
+        }
+        let work = pieces
+        Task { [weak self] in
+            let field = await Task.detached(priority: .userInitiated) { CameraField(work) }.value
+            self?.field = field
+        }
+    }
+
+    /// 单指拖动：地面跟着手指走，远看近看都一样。
+    func pan(dx: Float, dy: Float) {
+        driver.pan(dx: dx, dy: dy, around: surroundings)
+        placeCamera()
+    }
+
+    private var halfView: Float { camera.camera.fieldOfViewInDegrees * .pi / 360 }
+
+    /// 屏幕上的一点往世界里看的方向。
+    private func ray(through point: CGPoint) -> SIMD3<Float> {
+        driver.rules.ray(through: SIMD2<Float>(Float(point.x), Float(point.y)), from: driver.pose)
     }
 
     /// 唤醒仪式的镜头：从角色正面偏一点（四分之三侧面）、稍高一点看它，背后看得到天空。
     func ceremonyView(_ id: String, duration: Float = 0.9) {
         guard let actor = actors[id] else { return }
         let bounds = actor.entity.visualBounds(relativeTo: nil)
-        let size = max(bounds.extents.y, max(bounds.extents.x, bounds.extents.z), 0.4)
+        let size = max(bounds.extents.y, max(bounds.extents.x, bounds.extents.z), 0.25)
         let face = actor.entity.orientation.act([1, 0, 0])
         let front = simd_normalize(SIMD3<Float>(face.x, 0, face.z) + SIMD3(0, 0, 0.0001))
         let side = simd_quatf(angle: 0.55, axis: [0, 1, 0]).act(front)
-        target = bounds.center + SIMD3(0, size * 0.15, 0)
-        distance = min(max(size * 2.6, distanceRange.lowerBound), distanceRange.upperBound)
-        pitch = -0.2
-        yaw = atan2(side.x, side.z)
-        moveCamera(duration: duration)
+        fly(to: CameraPose(target: bounds.center + SIMD3<Float>(0, size * 0.15, 0),
+                           distance: size * 2.6,
+                           pitch: -0.2, yaw: atan2(side.x, side.z)), duration: duration, slack: size * 0.6)
     }
 
     /// 仪式完了：镜头平滑地退回世界的视角，角色留在画面里。
     func overview(around id: String?, duration: Float = 1.0) {
+        var look = pack.camera.target.vec3
         if let id, let actor = actors[id] {
-            target = SIMD3(actor.entity.position.x, pack.camera.target.vec3.y, actor.entity.position.z)
-        } else {
-            target = pack.camera.target.vec3
+            look.x = actor.entity.position.x
+            look.z = actor.entity.position.z
         }
-        distance = pack.camera.distance
-        pitch = pack.camera.pitch * .pi / 180
-        yaw = pack.camera.yaw * .pi / 180
-        moveCamera(duration: duration)
+        // 看整座岛时中间有树挡着是正常的，只要镜头自己不在东西里
+        fly(to: CameraPose(target: look, distance: pack.camera.distance, pitch: pack.camera.pitch * .pi / 180,
+                           yaw: pack.camera.yaw * .pi / 180), duration: duration, slack: 100)
     }
 
     /// 直接设镜头（演示录像绕岛转时用）。
     func setCamera(yaw: Float, pitch: Float, distance: Float, target: SIMD3<Float>? = nil) {
-        self.yaw = yaw
-        self.pitch = pitch
-        self.distance = distance
-        if let target { self.target = target }
+        let wanted = CameraPose(target: target ?? self.target, distance: distance, pitch: pitch, yaw: yaw)
+        driver.set(wanted)
+        // target 不能跟着让位一起改，不然一圈转下来会越偏越远
+        camera.look(at: wanted.target, from: surroundings.escape(wanted).eye, relativeTo: nil)
+    }
+
+    /// 双指缩放：手指按着的地方留在手指下面，越近镜头越低。不给手指的位置就对着画面中间缩放。
+    func zoom(by factor: Float, at finger: CGPoint? = nil) {
+        if pinchHeight == nil, let finger { pinchHeight = actor(near: finger, within: 60)?.center.y ?? 0.05 }
+        driver.zoom(by: factor, at: finger.map { SIMD2<Float>(Float($0.x), Float($0.y)) }, level: pinchHeight ?? 0.05, around: surroundings)
         placeCamera()
     }
 
-    func zoom(by factor: Float) {
-        distance = min(max(distance / factor, distanceRange.lowerBound), distanceRange.upperBound)
-        placeCamera()
-    }
+    /// 手指抬起来了，下次缩放重新认手指按着什么。
+    func endPinch() { pinchHeight = nil }
 
     func turn(by radians: Float) {
-        yaw -= radians
+        driver.turn(by: radians, around: surroundings)
         placeCamera()
     }
 
-    /// 镜头飞到一个元素前面，从它的涂色视角看过去（进画板前）。
+    /// 镜头飞到一个元素前面。close：进画板，记住现在的镜头，再对准涂色视角。
     func focus(on element: WorldPack.Element, close: Bool) {
         var look = element.paintCamera.lookAt.vec3
         var from = element.paintCamera.position.vec3
@@ -451,27 +576,22 @@ final class World3D {
             look = at + q.act(look - home)
             from = at + q.act(from - home)
         }
-        let direction = simd_normalize(from - look)
-        let span = max(element.paintCamera.orthoHeight, 0.4)
-        let d = close ? span * 1.6 : max(span * 4, 5)
-        target = look
-        distance = d
-        yaw = atan2(direction.x, direction.z)
-        // 进画板时对准涂色视角；平时从斜上方看，地面不会挡住镜头
-        pitch = close ? -asin(max(-1, min(1, direction.y))) : min(-asin(max(-1, min(1, direction.y))), -0.6)
-        let offset = SIMD3<Float>(cos(pitch) * sin(yaw), -sin(pitch), cos(pitch) * cos(yaw)) * d
-        let transform = Transform(scale: .one, rotation: lookRotation(from: look + offset, to: look), translation: look + offset)
-        if UIAccessibility.isReduceMotionEnabled {
-            camera.transform = transform
-        } else {
-            camera.move(to: transform, relativeTo: nil, duration: 0.55, timingFunction: .easeInOut)
+        // 会动的角色点到后自己转过来看孩子，镜头就不绕着它转了
+        let keep: Float? = close || actors[element.id] == nil ? nil : yaw
+        let size = actors[element.id].map { $0.size * 0.6 } ?? entities[element.id].map { simd_length($0.visualBounds(relativeTo: nil).extents) * 0.5 } ?? 0.6
+        let view = driver.rules.facing(look: look, from: from, span: element.paintCamera.orthoHeight, close: close, keepYaw: keep, on: field)
+        guard close else {
+            fly(to: view, duration: 0.55, slack: size)
+            return
         }
+        driver.startPainting(view, duration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.55, slack: size, around: surroundings)
+        placeCamera()
     }
 
-    private func lookRotation(from eye: SIMD3<Float>, to point: SIMD3<Float>) -> simd_quatf {
-        let probe = Entity()
-        probe.look(at: point, from: eye, relativeTo: nil)
-        return probe.orientation
+    /// 不画了：镜头平滑回到进画板前的样子。
+    func leaveBoard() {
+        driver.stopPainting(duration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.6, around: surroundings)
+        placeCamera()
     }
 
     // MARK: 门
@@ -507,10 +627,11 @@ final class World3D {
     func update(dt: Float) {
         hasRendered = true
         time += dt
+        updateCamera(dt: dt)
         updateHints()
         for (entity, motion, rest) in motions {
             var t = rest
-            t.scale *= hintScale(entity)
+            t.scale *= hintScale(entity) * popScale(entity)
             switch motion {
             case "sway":
                 t.rotation = rest.rotation * simd_quatf(angle: sin(time * 1.6) * 0.035, axis: [0, 0, 1])
@@ -529,16 +650,64 @@ final class World3D {
             }
             entity.transform = t
         }
+        stepPops()
         for (id, hint) in hints {
             guard let entity = entities[id], !motions.contains(where: { $0.0 === entity }) else { continue }
             var t = hint.rest
             t.scale *= hintScale(entity)
             entity.transform = t
         }
-        for actor in actors.values { actor.update(dt: dt) }
+        for actor in actors.values {
+            let others = actors.values.filter { $0 !== actor }.map(\.presence)
+            actor.update(dt: dt, among: others)
+        }
         if let glow = door?.findEntity(named: "glow") {
             glow.scale = SIMD3(repeating: 1 + sin(time * 2.4) * 0.04)
         }
+    }
+
+    // MARK: 点到了
+
+    /// 点到的东西轻轻弹一下，马上看得出点中了谁。减弱动态效果时不弹，只有光圈。
+    func pop(_ id: String) {
+        guard let entity = entities[id], pack.element(id)?.isBackdrop != true, ceremony?.id != id, pops[id] == nil,
+              !UIAccessibility.isReduceMotionEnabled else { return }
+        endHint(id)
+        actors[id]?.standStill()
+        pops[id] = (time, entity.scale)
+    }
+
+    private func popScale(_ entity: Entity) -> Float {
+        guard !pops.isEmpty, let pop = pops.first(where: { entities[$0.key] === entity })?.value else { return 1 }
+        return tapBounce(time - pop.start)
+    }
+
+    private func stepPops() {
+        for (id, pop) in pops {
+            let over = time - pop.start > 0.6
+            if over { pops[id] = nil }
+            // 自己会动的元素每帧都重算姿态，上面已经乘过了；仪式中的角色大小由仪式管
+            guard let entity = entities[id], ceremony?.id != id, !motions.contains(where: { $0.0 === entity }) else { continue }
+            entity.scale = over ? pop.rest : pop.rest * tapBounce(time - pop.start)
+        }
+    }
+
+    /// 金色光圈画在哪：东西的中心和半径（屏幕上的点），至少 34 点大。在镜头后面时是 nil。
+    func circle(around id: String) -> (center: CGPoint, radius: CGFloat)? {
+        guard let entity = entities[id] else { return nil }
+        let center: SIMD3<Float>, size: Float
+        if let actor = actors[id] {
+            center = actor.center
+            size = actor.size
+        } else {
+            let bounds = entity.visualBounds(relativeTo: nil)
+            center = bounds.center
+            size = simd_length(bounds.extents) * 0.7
+        }
+        guard let p = screenPoint(center, in: viewSize) else { return nil }
+        let far = max(simd_distance(center, camera.position(relativeTo: nil)), 0.1)
+        let radius = CGFloat(size / 2 / (far * tan(halfView))) * viewSize.height / 2 * 1.15
+        return (p, min(max(radius, 34), viewSize.height * 0.42))
     }
 
     // MARK: 等她发现
@@ -549,7 +718,7 @@ final class World3D {
         guard time >= nextHint, ceremony == nil, !UIAccessibility.isReduceMotionEnabled else { return }
         nextHint = time + .random(in: 2.5...4.5)
         let asleep = pack.elements.filter {
-            $0.kind == .scenery && !awakeIDs.contains($0.id) && hints[$0.id] == nil && $0.paintCamera.orthoHeight <= 3.5
+            $0.kind == .scenery && !awakeIDs.contains($0.id) && hints[$0.id] == nil && pops[$0.id] == nil && $0.paintCamera.orthoHeight <= 3.5
         }
         guard let pick = asleep.randomElement(), let entity = entities[pick.id] else { return }
         hints[pick.id] = (time, entity.transform)
@@ -570,142 +739,5 @@ final class World3D {
     func bringHome(_ id: String) {
         guard let actor = actors[id], let door = doorPosition else { return }
         actor.walk(to: door + SIMD3(Float.random(in: -0.8...0.8), 0, Float.random(in: 0.4...1.0)))
-    }
-}
-
-/// 一个会动的角色：Blender 做好的 idle / move / happy 骨骼动画 + 在活动范围里走来走去。
-@MainActor
-final class Actor {
-    let element: WorldPack.Element
-    let entity: Entity
-    private let model: Entity
-    private var clips: [String: AnimationResource] = [:]
-    private var playing: String?
-    private var awake = false
-    private var goal: SIMD3<Float>?
-    private var rest: Float = 2
-    /// 唤醒仪式中，位置由仪式控制。
-    var inCeremony = false
-    /// 睡着时隔几秒轻轻动一下，等孩子发现。
-    private var twitch: Float = .random(in: 2...6)
-
-    init(element: WorldPack.Element, entity: Entity, model: Entity) {
-        self.element = element
-        self.entity = entity
-        self.model = model
-        guard let timeline = model.availableAnimations.first ?? model.findAnimated()?.availableAnimations.first else { return }
-        for (name, range) in element.anims ?? [:] where range.count == 2 {
-            let start = Double(range[0] - 1) / 24, end = Double(range[1]) / 24
-            let view = AnimationView(source: timeline.definition, repeatMode: name == "happy" ? .none : .repeat,
-                                     trimStart: start, trimEnd: end)
-            clips[name] = try? AnimationResource.generate(with: view)
-        }
-    }
-
-    private func play(_ name: String, speed: Float = 1) {
-        guard playing != name, let clip = clips[name] else { return }
-        playing = name
-        let target = model.findAnimated() ?? model
-        let controller = target.playAnimation(clip, transitionDuration: 0.25, startsPaused: false)
-        controller.speed = speed
-    }
-
-    /// 平时的朝向：manifest 的 heading（度，绕 Y）；模型本身面朝 +X。
-    static func facing(_ element: WorldPack.Element) -> simd_quatf {
-        simd_quatf(angle: (element.heading ?? 0) * .pi / 180, axis: [0, 1, 0])
-    }
-
-    /// 活过来的会到处走；没涂色的只在原地轻轻呼吸（慢放 idle），等孩子发现。
-    func wake(_ isAwake: Bool) {
-        awake = isAwake
-        playing = nil
-        play("idle", speed: isAwake ? 1 : 0.5)
-    }
-
-    func cheer() {
-        guard let clip = clips["happy"] else { return }
-        let target = model.findAnimated() ?? model
-        target.playAnimation(clip, transitionDuration: 0.15)
-        playing = "happy"
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(clip.definition.duration * 1_000_000_000))
-            guard let self, self.playing == "happy" else { return }
-            self.playing = nil
-            if self.goal == nil { self.play("idle") } else { self.play("move", speed: self.element.moveRate ?? 1) }
-        }
-    }
-
-    /// 睡着的角色：隔几秒原地轻轻一蹦、转一下头，让孩子注意到「这里有个小家伙」。
-    private func fidget(dt: Float) {
-        twitch -= dt
-        guard twitch <= 0, !UIAccessibility.isReduceMotionEnabled else { return }
-        twitch = .random(in: 4...8)
-        let rest = entity.transform
-        var up = rest
-        up.translation.y += 0.05
-        up.rotation = rest.rotation * simd_quatf(angle: .random(in: -0.12...0.12), axis: [0, 1, 0])
-        entity.move(to: up, relativeTo: entity.parent, duration: 0.16, timingFunction: .easeOut)
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 180_000_000)
-            guard let self, !self.awake, !self.inCeremony else { return }
-            self.entity.move(to: rest, relativeTo: self.entity.parent, duration: 0.22, timingFunction: .easeIn)
-        }
-    }
-
-    func walk(to point: SIMD3<Float>) {
-        goal = SIMD3(point.x, entity.position.y, point.z)
-    }
-
-    private var speed: Float {
-        switch element.behavior {
-        case "fly": return 0.9
-        case "swim": return 0.6
-        case "float": return 0.25
-        case "hop": return 0.55
-        default: return 0.45
-        }
-    }
-
-    func update(dt: Float) {
-        guard !inCeremony else { return }
-        guard awake else {
-            fidget(dt: dt)
-            return
-        }
-        guard playing != "happy" else { return }
-        if let goal {
-            let to = goal - entity.position
-            let d = simd_length(SIMD2(to.x, to.z))
-            if d < 0.05 {
-                self.goal = nil
-                rest = .random(in: 1.5...4)
-                play("idle")
-                // 停下来转回平时的朝向（大多是面对镜头）
-                var turned = entity.transform
-                turned.rotation = Self.facing(element)
-                entity.move(to: turned, relativeTo: entity.parent, duration: 0.4, timingFunction: .easeInOut)
-                return
-            }
-            let step = min(d, speed * dt)
-            entity.position += SIMD3(to.x, 0, to.z) / d * step
-            // 模型面朝 +X：转到前进方向
-            entity.orientation = simd_quatf(angle: atan2(-to.z, to.x), axis: [0, 1, 0])
-            play("move", speed: element.moveRate ?? 1)
-        } else {
-            rest -= dt
-            guard rest <= 0, let roam = element.roam else { return }
-            let a = Float.random(in: 0..<(2 * .pi)), r = sqrt(Float.random(in: 0...1)) * roam.radius
-            let c = roam.center.vec3
-            walk(to: SIMD3(c.x + cos(a) * r, c.y, c.z + sin(a) * r))
-        }
-    }
-}
-
-extension Entity {
-    /// 带动画的那个子实体（USDZ 里骨骼动画常挂在下一层）。
-    func findAnimated() -> Entity? {
-        if !availableAnimations.isEmpty { return self }
-        for child in children { if let found = child.findAnimated() { return found } }
-        return nil
     }
 }

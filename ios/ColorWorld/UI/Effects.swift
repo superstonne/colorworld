@@ -60,3 +60,78 @@ struct CreationRing: View {
         .accessibilityValue("\(Int(value * 100))%")
     }
 }
+
+/// 点到的东西外面亮一圈金光，跟着它走，1.5 秒后淡掉。减弱动态效果时光圈不缩放。
+struct TapRing: View {
+    @Environment(\.unit) private var u
+    let world: World3D
+    let lit: AppModel.Lit
+
+    var body: some View {
+        TimelineView(.animation) { context in
+            let t = context.date.timeIntervalSince(lit.at), end = AppModel.Lit.seconds
+            if t < end, let circle = world.circle(around: lit.element) {
+                Circle()
+                    .stroke(LinearGradient(colors: [Color.hex("#ffe27a"), Color.hex("#ffb020")], startPoint: .top, endPoint: .bottom), lineWidth: 6 * u)
+                    .shadow(color: Color.hex("#ffd36b"), radius: 12 * u)
+                    .frame(width: circle.radius * 2, height: circle.radius * 2)
+                    .scaleEffect(Self.size(at: t))
+                    .opacity(Self.glow(at: t))
+                    .position(circle.center)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// 先放大过头一点，再收回来。
+    private static func size(at t: Double) -> CGFloat {
+        guard !UIAccessibility.isReduceMotionEnabled else { return 1 }
+        let grow: Double = 0.7 + 0.3 * min(1, t / 0.2)
+        let extra: Double = 0.1 * max(0, 1 - abs(t - 0.2) / 0.18)
+        return CGFloat(grow + extra)
+    }
+
+    /// 很快亮起来，最后 0.4 秒淡掉。
+    private static func glow(at t: Double) -> Double {
+        let on: Double = min(1, t / 0.08), off: Double = min(1, (AppModel.Lit.seconds - t) / 0.4)
+        return max(0, min(on, off))
+    }
+}
+
+/// 点了草地、天空这种大块背景后，在手指点的地方冒出来的小画笔。点它才进画板。
+struct PenPrompt: View {
+    @Environment(\.unit) private var u
+    let pen: AppModel.Pen
+    let action: () -> Void
+    @State private var shown = false
+
+    var body: some View {
+        GeometryReader { geo in
+            // 按钮不小于 64 点，也不贴着屏幕边
+            let size = max(72 * u, 64), edge = size / 2 + 12
+            PressButton(name: "涂\(pen.element.name)", action: action) {
+                Image(systemName: "paintbrush.pointed.fill")
+                    .font(.system(size: size * 0.42, weight: .bold))
+                    .foregroundStyle(LinearGradient(colors: [Color.hex("#a98bff"), Style.violet], startPoint: .top, endPoint: .bottom))
+                    .frame(width: size, height: size)
+                    .background(Circle().fill(Color.white))
+                    .overlay(Circle().stroke(LinearGradient(colors: [Color.hex("#ffe27a"), Color.hex("#ffb020")], startPoint: .top, endPoint: .bottom), lineWidth: 5 * u))
+                    .shadow(color: Color.hex("#ffd36b").opacity(0.9), radius: 14 * u)
+                    .contentShape(Circle())
+            }
+            .demoFrame("pen")
+            .scaleEffect(shown ? 1 : 0.3)
+            .opacity(shown ? 1 : 0)
+            .position(x: min(max(pen.point.x, edge), max(edge, geo.size.width - edge)),
+                      y: min(max(pen.point.y, edge), max(edge, geo.size.height - edge)))
+        }
+        .onAppear {
+            if UIAccessibility.isReduceMotionEnabled {
+                shown = true
+            } else {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.5)) { shown = true }
+            }
+        }
+    }
+}

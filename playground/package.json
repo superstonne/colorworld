@@ -1,0 +1,16 @@
+{
+  "name": "colorworld-playground",
+  "private": true,
+  "type": "module",
+  "description": "ColorWorld 在 Windows 浏览器里的试玩和自动测试版（开发用）",
+  "scripts": {
+    "dev": "vite",
+    "convert": "node tools/convert.mjs",
+    "test": "node test/run.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.1",
+    "three": "^0.188.0",
+    "vite": "^8.4.5"
+  }
+}

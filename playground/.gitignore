@@ -1,0 +1,6 @@
+node_modules/
+public/worlds/
+test/out/
+dist/
+.vite/
+--quick/

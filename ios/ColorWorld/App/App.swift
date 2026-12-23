@@ -25,8 +25,14 @@ struct RootView: View {
             ZStack {
                 Color.hex("#f7f1e3").ignoresSafeArea()
                 if let world = model.world {
-                    WorldView(world: world, onTap: { model.tapped($0) }, onLongPress: { model.longPressed($0) })
+                    WorldView(world: world, onTap: { model.tapped($0, at: $1) }, onTapNothing: { model.hidePen() }, onLongPress: { model.longPressed($0) })
                         .ignoresSafeArea()
+                    // 和 3D 画面用同一套坐标，所以也铺满屏幕
+                    ZStack {
+                        if let lit = model.lit, model.board == nil { TapRing(world: world, lit: lit).id(lit.id) }
+                        if let pen = model.pen, model.board == nil { PenPrompt(pen: pen, action: model.usePen).id(pen.id) }
+                    }
+                    .ignoresSafeArea()
                 } else if let error = model.loadError {
                     Text(error).font(.title3).foregroundStyle(.secondary)
                 }
