@@ -4,8 +4,8 @@
  "en": "Rainbow Kingdom",
  "level": 2,
  "moveRate": {
-  "rabbit": 2.1,
-  "unicorn": 1.84
+  "rabbit": 0.76,
+  "unicorn": 0.62
  },
  "elements": {
   "sky": {
