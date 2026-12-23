@@ -20,6 +20,8 @@ final class World3D {
     private var gemEntities: [Entity] = []
     private var motions: [(Entity, String, Transform)] = []
     private var time: Float = 0
+    /// 已经画出第一帧（开场动画等到这时再淡出，中间不露空白）。
+    private(set) var hasRendered = false
     /// 已经活过来的元素。
     private var awakeIDs: Set<String> = []
     /// 等她发现：没涂过的东西轮流轻轻「呼吸」一下。元素 → 开始的时间和原来的姿态。
@@ -200,6 +202,7 @@ final class World3D {
         if let actor = actors[current.id] {
             actor.inCeremony = false
             actor.wake(true)
+            overview(around: current.id)
         }
     }
 
@@ -365,6 +368,46 @@ final class World3D {
         placeCamera()
     }
 
+    /// 按现在的 target、distance、pitch、yaw 平滑地移过去。
+    private func moveCamera(duration: Float) {
+        let offset = SIMD3<Float>(cos(pitch) * sin(yaw), -sin(pitch), cos(pitch) * cos(yaw)) * distance
+        let eye = target + offset
+        let transform = Transform(scale: .one, rotation: lookRotation(from: eye, to: target), translation: eye)
+        if UIAccessibility.isReduceMotionEnabled || duration <= 0 {
+            camera.transform = transform
+        } else {
+            camera.move(to: transform, relativeTo: nil, duration: TimeInterval(duration), timingFunction: .easeInOut)
+        }
+    }
+
+    /// 唤醒仪式的镜头：从角色正面偏一点（四分之三侧面）、稍高一点看它，背后看得到天空。
+    func ceremonyView(_ id: String, duration: Float = 0.9) {
+        guard let actor = actors[id] else { return }
+        let bounds = actor.entity.visualBounds(relativeTo: nil)
+        let size = max(bounds.extents.y, max(bounds.extents.x, bounds.extents.z), 0.4)
+        let face = actor.entity.orientation.act([1, 0, 0])
+        let front = simd_normalize(SIMD3<Float>(face.x, 0, face.z) + SIMD3(0, 0, 0.0001))
+        let side = simd_quatf(angle: 0.55, axis: [0, 1, 0]).act(front)
+        target = bounds.center + SIMD3(0, size * 0.15, 0)
+        distance = min(max(size * 2.6, distanceRange.lowerBound), distanceRange.upperBound)
+        pitch = -0.2
+        yaw = atan2(side.x, side.z)
+        moveCamera(duration: duration)
+    }
+
+    /// 仪式完了：镜头平滑地退回世界的视角，角色留在画面里。
+    func overview(around id: String?, duration: Float = 1.0) {
+        if let id, let actor = actors[id] {
+            target = SIMD3(actor.entity.position.x, pack.camera.target.vec3.y, actor.entity.position.z)
+        } else {
+            target = pack.camera.target.vec3
+        }
+        distance = pack.camera.distance * 0.7
+        pitch = pack.camera.pitch * .pi / 180
+        yaw = pack.camera.yaw * .pi / 180
+        moveCamera(duration: duration)
+    }
+
     /// 直接设镜头（演示录像绕岛转时用）。
     func setCamera(yaw: Float, pitch: Float, distance: Float, target: SIMD3<Float>? = nil) {
         self.yaw = yaw
@@ -448,6 +491,7 @@ final class World3D {
     // MARK: 每帧
 
     func update(dt: Float) {
+        hasRendered = true
         time += dt
         updateHints()
         for (entity, motion, rest) in motions {

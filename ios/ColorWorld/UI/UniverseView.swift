@@ -119,7 +119,7 @@ struct IntroView: View {
             withAnimation(.easeIn(duration: 2)) { approach = 1 }         // 2–4 秒：小星球靠近
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             // 世界还没加载好：小星球在跟前轻轻呼吸，等好了再落进去，不出现空白页
-            while model.world == nil && model.loadError == nil {
+            while model.world?.hasRendered != true && model.loadError == nil {
                 withAnimation(.easeInOut(duration: 1.2)) { approach = approach > 1.02 ? 1 : 1.06 }
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
             }

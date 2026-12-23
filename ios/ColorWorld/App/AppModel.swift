@@ -189,6 +189,8 @@ final class AppModel: ObservableObject {
         let old = store.texture(world: world.pack.id, element: element.id)
         let first = engine.log.first?.points.first?.at
         store.save(world: world.pack.id, element: element.id, engine: engine, awake: true, texture: image)
+        // 角色：画板一收起就已经是她的颜色（环境元素的颜色等一下从第一笔处晕开）
+        if element.kind == .actor { world.paint(element.id, with: image) }
         // 0–0.4 秒：画板化成光点
         sparkles = UUID()
         withAnimation(.easeInOut(duration: 0.35)) { self.board = nil }
@@ -196,7 +198,7 @@ final class AppModel: ObservableObject {
         awakening = true
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 380_000_000)
-            world.focus(on: element, close: false)
+            if element.kind == .actor { world.ceremonyView(element.id) } else { world.focus(on: element, close: false) }
             let ritual = Task { await world.awaken(element.id, image: image, old: old, from: first) }
             // 0.4–1.6 秒浮起、眨眼；这时念出她涂的颜色
             try? await Task.sleep(nanoseconds: 1_100_000_000)
