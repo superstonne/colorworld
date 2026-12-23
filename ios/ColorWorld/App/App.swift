@@ -25,7 +25,7 @@ struct RootView: View {
             ZStack {
                 Color.hex("#f7f1e3").ignoresSafeArea()
                 if let world = model.world {
-                    WorldView(world: world) { model.tapped($0) }
+                    WorldView(world: world, onTap: { model.tapped($0) }, onLongPress: { model.longPressed($0) })
                         .ignoresSafeArea()
                 } else if let error = model.loadError {
                     Text(error).font(.title3).foregroundStyle(.secondary)
@@ -38,10 +38,18 @@ struct RootView: View {
                 if let quest = model.quest {
                     QuestOverlay(quest: quest)
                 }
+                if model.awakening {
+                    // 唤醒仪式时点任何地方都跳过
+                    Color.clear.contentShape(Rectangle()).ignoresSafeArea()
+                        .onTapGesture { model.skipAwakening() }
+                }
                 if let board = model.board {
                     BoardView(board: board)
                         .id(board.id)
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+                if let burst = model.sparkles {
+                    SparkleBurst().id(burst).allowsHitTesting(false)
                 }
                 if model.showUniverse {
                     UniverseView(progress: model.progress).transition(.opacity)
@@ -56,6 +64,7 @@ struct RootView: View {
             .sheet(isPresented: $model.showParent) {
                 ParentView(book: model.book, progress: model.progress)
                     .presentationSizing(.page)
+                    .preferredColorScheme(model.appearance == "light" ? .light : model.appearance == "dark" ? .dark : nil)
             }
             .environment(\.unit, u)
             .task {
@@ -70,7 +79,7 @@ struct RootView: View {
     }
 }
 
-/// 世界上的两个按钮：左上「我的宇宙」，右上家长区（长按 2 秒）。不操作时很淡，不抢画面。
+/// 世界上的按钮：左上「我的宇宙」，右上家长区（长按 2 秒），左下世界创造进度环。不操作时很淡，不抢画面。
 struct WorldControls: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.unit) private var u
@@ -89,6 +98,10 @@ struct WorldControls: View {
                 }
             }
             Spacer()
+            HStack {
+                CreationRing(value: model.created)
+                Spacer()
+            }
         }
         .padding(Style.margin * u)
         .opacity(0.85)
@@ -198,6 +211,7 @@ enum Demo {
             if let engine = model.board?.engine { await paintSlowly(engine) }
             await wait(2)
             model.finishBoard()
+            while model.awakening { await wait(0.3) }  // 唤醒仪式
         }
         while model.playingIntro { await wait(0.5) }
         await wait(5)                       // 黑白的生命森林

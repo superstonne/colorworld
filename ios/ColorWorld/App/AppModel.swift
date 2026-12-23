@@ -34,6 +34,16 @@ final class AppModel: ObservableObject {
     }
     /// 到时间了，画面被盖住，等家长长按小锁。
     @Published private(set) var resting = false
+    /// 家长中心的外观：auto / light / dark。
+    @Published var appearance = UserDefaults.standard.string(forKey: "appearance") ?? "auto" {
+        didSet { UserDefaults.standard.set(appearance, forKey: "appearance") }
+    }
+    /// 这个世界里活过来的东西占多少（0–1），角落的进度环用。
+    @Published private(set) var created: Double = 0
+    /// 唤醒仪式正在放（约 3 秒），点屏幕任何地方跳过。
+    @Published private(set) var awakening = false
+    /// 画板化成光点的那一下。
+    @Published private(set) var sparkles: UUID?
     @Published var showParent = false
     @Published var showUniverse = false
     /// 第一次打开的星空进场正在放。
@@ -89,6 +99,7 @@ final class AppModel: ObservableObject {
             return
         }
         self.world = world
+        updateCreated()
         world.refreshRainbow(colors: colorsUsed(in: pack))
         progress.entered(pack.id)
         refreshDoor()
@@ -115,7 +126,8 @@ final class AppModel: ObservableObject {
         autoOpen?.cancel()
         let saved = store.art(world: world.pack.id, element: element.id)
         let awake = saved?.isAwake == true
-        if let focused, focused.id == element.id, Date().timeIntervalSince(focused.at) < 4 {
+        // 没涂过的：再点一下进画板。涂过的要长按 1 秒才重新画，免得孩子随手一点就离开世界
+        if !awake, let focused, focused.id == element.id, Date().timeIntervalSince(focused.at) < 4 {
             open(element)
             return
         }
@@ -134,6 +146,13 @@ final class AppModel: ObservableObject {
             guard !Task.isCancelled else { return }
             self?.open(element)
         }
+    }
+
+    /// 长按 1 秒：接着上次的画重新画（SPEC 5.4）。
+    func longPressed(_ entity: Entity) {
+        guard board == nil, quest == nil, !awakening, let world, let element = world.element(for: entity) else { return }
+        sound.tone(660, 0.12, volume: 0.1)
+        open(element)
     }
 
     // MARK: 画板
@@ -167,20 +186,50 @@ final class AppModel: ObservableObject {
         guard let board, let world else { return }
         let element = board.element, engine = board.engine
         guard let image = engine.textureImage() else { return }
+        let old = store.texture(world: world.pack.id, element: element.id)
+        let first = engine.log.first?.points.first?.at
         store.save(world: world.pack.id, element: element.id, engine: engine, awake: true, texture: image)
+        // 0–0.4 秒：画板化成光点
+        sparkles = UUID()
         withAnimation(.easeInOut(duration: 0.35)) { self.board = nil }
         sound.fanfare()
+        awakening = true
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 380_000_000)
-            world.awaken(element.id, image: image)
             world.focus(on: element, close: false)
-            try? await Task.sleep(nanoseconds: 900_000_000)
-            guard let self, let word = element.spoken else { return }
-            self.voice.say(Voice.describe(word: word, color: engine.mainColor()))
-            if element.word != nil { self.book.heard(word, in: "wake") }
-            self.refreshDoor()
-            world.refreshRainbow(colors: self.colorsUsed(in: world.pack))
+            let ritual = Task { await world.awaken(element.id, image: image, old: old, from: first) }
+            // 0.4–1.6 秒浮起、眨眼；这时念出她涂的颜色
+            try? await Task.sleep(nanoseconds: 1_100_000_000)
+            guard let self else { return }
+            if let word = element.spoken {
+                self.voice.say(Voice.describe(word: word, color: engine.mainColor()))
+                if element.word != nil { self.book.heard(word, in: "wake") }
+            }
+            await ritual.value
+            self.endAwakening()
         }
+    }
+
+    /// 点一下跳过唤醒仪式（名字照样念）。
+    func skipAwakening() {
+        guard awakening else { return }
+        world?.settleAwakening()
+        endAwakening()
+    }
+
+    private func endAwakening() {
+        guard awakening, let world else { return }
+        awakening = false
+        updateCreated()
+        refreshDoor()
+        world.refreshRainbow(colors: colorsUsed(in: world.pack))
+    }
+
+    /// 进度环：这个世界里活过来的东西占多少。
+    private func updateCreated() {
+        guard let pack, !pack.elements.isEmpty else { return }
+        let awake = pack.elements.filter { store.art(world: pack.id, element: $0.id)?.isAwake == true }.count
+        withAnimation(.easeOut(duration: 0.8)) { created = Double(awake) / Double(pack.elements.count) }
     }
 
     /// 孩子在这个世界里用过的颜色，按第一次用的先后（填色 + 每笔的颜色），白色和橡皮不算。

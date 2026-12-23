@@ -34,6 +34,11 @@ struct ParentView: View {
                         Text("20 分钟").tag(20)
                         Text("30 分钟").tag(30)
                     }
+                    Picker("外观", selection: $model.appearance) {
+                        Text("自动").tag("auto")
+                        Text("白天").tag("light")
+                        Text("夜间").tag("dark")
+                    }
                 }
                 Section("测试和重置") {
                     Button("解锁所有世界") { model.unlockAll() }

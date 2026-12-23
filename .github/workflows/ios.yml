@@ -125,8 +125,8 @@ jobs:
           REC=$!
           sleep 2
           xcrun simctl launch --terminate-running-process "$UDID" $APP -demo tour
-          # 开场 + 两个世界的完整流程，约 3 分钟
-          sleep 200
+          # 开场 + 两个世界的完整流程，约 4 分钟
+          sleep 260
           kill -INT $REC
           wait $REC || true
           ls -la shots

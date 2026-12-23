@@ -5,6 +5,8 @@ import SwiftUI
 struct WorldView: View {
     let world: World3D
     var onTap: (Entity) -> Void
+    /// 长按 1 秒：重新画（SPEC 5.4）。
+    var onLongPress: (Entity) -> Void = { _ in }
     @State private var lastDrag: CGSize = .zero
     @State private var lastScale: CGFloat = 1
     @State private var lastAngle: Angle = .zero
@@ -20,6 +22,9 @@ struct WorldView: View {
         }
         .gesture(
             SpatialTapGesture().targetedToAnyEntity().onEnded { value in onTap(value.entity) }
+        )
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 1).targetedToAnyEntity().onEnded { value in onLongPress(value.entity) }
         )
         .simultaneousGesture(
             DragGesture(minimumDistance: 6)

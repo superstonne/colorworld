@@ -20,6 +20,13 @@ final class World3D {
     private var gemEntities: [Entity] = []
     private var motions: [(Entity, String, Transform)] = []
     private var time: Float = 0
+    /// 已经活过来的元素。
+    private var awakeIDs: Set<String> = []
+    /// 等她发现：没涂过的东西轮流轻轻「呼吸」一下。元素 → 开始的时间和原来的姿态。
+    private var hints: [String: (start: Float, rest: Transform)] = [:]
+    private var nextHint: Float = 3
+    /// 正在进行的唤醒仪式，点一下跳过时直接落到结束的样子。
+    private var ceremony: (id: String, image: CGImage, rest: Transform)?
 
     // 镜头：围着 target 转，distance 远，pitch 俯仰，yaw 水平角
     private(set) var target: SIMD3<Float>
@@ -108,6 +115,7 @@ final class World3D {
                 paint(element.id, with: image)
             }
             actors[element.id]?.wake(saved?.isAwake == true)
+            if saved?.isAwake == true { awakeIDs.insert(element.id) }
         }
     }
 
@@ -135,16 +143,118 @@ final class World3D {
         for child in entity.children { visitModels(child, body) }
     }
 
-    // MARK: 活过来
+    // MARK: 活过来（SPEC 5.3）
 
-    /// 孩子画好了：换上新画，开心地动起来。
-    func awaken(_ id: String, image: CGImage) {
-        paint(id, with: image)
+    /// 孩子画好了：约 2.5 秒的唤醒仪式。角色带着她的笔迹浮起、眨眼动耳朵、跳下来落地开始走；
+    /// 环境元素的颜色从她第一笔的地方向外晕开。old 是之前的贴图（没有就是黑白线稿），point 是第一笔在纸上的位置。
+    /// 中途可以被 settleAwakening() 直接跳到结束。
+    func awaken(_ id: String, image: CGImage, old: CGImage?, from point: CGPoint?) async {
+        guard let element = pack.element(id), let entity = entities[id] else { return }
+        settleAwakening()
+        endHint(id)
+        awakeIDs.insert(id)
+        ceremony = (id, image, entity.transform)
+        guard !UIAccessibility.isReduceMotionEnabled else {
+            settleAwakening()
+            return
+        }
+        func wait(_ s: Double) async -> Bool {
+            try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000))
+            return !Task.isCancelled && ceremony?.id == id
+        }
+        sparkle(at: entity, size: max(element.paintCamera.orthoHeight, 0.4))
         if let actor = actors[id] {
-            actor.wake(true)
-            actor.cheer()
-        } else if let entity = entities[id] {
+            let rest = entity.transform
+            paint(id, with: image)
+            actor.inCeremony = true
+            // 带着笔迹浮起来，轻轻放大
+            var up = rest
+            up.translation.y += 0.3
+            up.scale = rest.scale * 1.15
+            entity.move(to: up, relativeTo: entity.parent, duration: 0.6, timingFunction: .easeOut)
+            guard await wait(0.6) else { return }
+            actor.cheer()  // 眨眼、动耳朵
+            guard await wait(0.7) else { return }
+            // 跳下来，落地
+            entity.move(to: rest, relativeTo: entity.parent, duration: 0.4, timingFunction: .easeIn)
+            guard await wait(0.45) else { return }
+            sparkle(at: entity, size: 0.3)
+        } else {
+            await reveal(id, from: old ?? blankTexture(element), to: image, center: point)
+            guard ceremony?.id == id, !Task.isCancelled else { return }
             bloom(entity)
+        }
+        settleAwakening()
+    }
+
+    /// 唤醒仪式直接落到结束的样子：贴图换好、位置复原、角色开始自己的行为。
+    func settleAwakening() {
+        guard let current = ceremony else { return }
+        ceremony = nil
+        paint(current.id, with: current.image)
+        if let entity = entities[current.id] {
+            entity.stopAllAnimations(recursive: false)
+            entity.transform = current.rest
+        }
+        if let actor = actors[current.id] {
+            actor.inCeremony = false
+            actor.wake(true)
+        }
+    }
+
+    var isAwakening: Bool { ceremony != nil }
+
+    /// 颜色从第一笔的地方一圈圈晕开：旧贴图上叠一个越来越大的圆，圆里是新画。
+    private func reveal(_ id: String, from old: CGImage?, to new: CGImage, center point: CGPoint?) async {
+        guard let old, old.width == new.width, old.height == new.height else {
+            paint(id, with: new)
+            return
+        }
+        let w = CGFloat(new.width), h = CGFloat(new.height)
+        let k = w / Paper.size.width
+        let c = point.map { CGPoint(x: $0.x * k, y: h - $0.y * k) } ?? CGPoint(x: w / 2, y: h / 2)
+        let far = [CGPoint(x: 0, y: 0), CGPoint(x: w, y: 0), CGPoint(x: 0, y: h), CGPoint(x: w, y: h)]
+            .map { hypot($0.x - c.x, $0.y - c.y) }.max() ?? w
+        let steps = 6
+        for step in 1...steps {
+            guard ceremony?.id == id, !Task.isCancelled else { return }
+            let t = CGFloat(step) / CGFloat(steps)
+            let r = far * (1 - (1 - t) * (1 - t))
+            guard step < steps,
+                  let ctx = CGContext(data: nil, width: new.width, height: new.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else {
+                paint(id, with: new)
+                return
+            }
+            let all = CGRect(x: 0, y: 0, width: w, height: h)
+            ctx.draw(old, in: all)
+            ctx.addEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+            ctx.clip()
+            ctx.draw(new, in: all)
+            if let frame = ctx.makeImage() { paint(id, with: frame) }
+            try? await Task.sleep(nanoseconds: 130_000_000)
+        }
+    }
+
+    /// 一团小光点，唤醒和落地时用。
+    private func sparkle(at entity: Entity, size: Float) {
+        var particles = ParticleEmitterComponent.Presets.magic
+        particles.emitterShape = .sphere
+        particles.emitterShapeSize = SIMD3(repeating: min(size, 2) * 0.5)
+        particles.burstCount = 90
+        particles.isEmitting = false
+        let spark = Entity()
+        spark.components.set(particles)
+        root.addChild(spark)
+        spark.setPosition(entity.visualBounds(relativeTo: nil).center, relativeTo: nil)
+        if var p = spark.components[ParticleEmitterComponent.self] {
+            p.burst()
+            spark.components.set(p)
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            spark.removeFromParent()
         }
     }
 
@@ -315,8 +425,10 @@ final class World3D {
 
     func update(dt: Float) {
         time += dt
+        updateHints()
         for (entity, motion, rest) in motions {
             var t = rest
+            t.scale *= hintScale(entity)
             switch motion {
             case "sway":
                 t.rotation = rest.rotation * simd_quatf(angle: sin(time * 1.6) * 0.035, axis: [0, 0, 1])
@@ -335,10 +447,41 @@ final class World3D {
             }
             entity.transform = t
         }
+        for (id, hint) in hints {
+            guard let entity = entities[id], !motions.contains(where: { $0.0 === entity }) else { continue }
+            var t = hint.rest
+            t.scale *= hintScale(entity)
+            entity.transform = t
+        }
         for actor in actors.values { actor.update(dt: dt) }
         if let glow = door?.findEntity(named: "glow") {
             glow.scale = SIMD3(repeating: 1 + sin(time * 2.4) * 0.04)
         }
+    }
+
+    // MARK: 等她发现
+
+    /// 没涂过的小东西轮流轻轻鼓一下（1.4 秒，放大不到 5%），提示「这个可以点」。天空、草地这种大块不动。
+    private func updateHints() {
+        for (id, hint) in hints where time - hint.start > 1.4 { endHint(id) }
+        guard time >= nextHint, ceremony == nil, !UIAccessibility.isReduceMotionEnabled else { return }
+        nextHint = time + .random(in: 2.5...4.5)
+        let asleep = pack.elements.filter {
+            $0.kind == .scenery && !awakeIDs.contains($0.id) && hints[$0.id] == nil && $0.paintCamera.orthoHeight <= 3.5
+        }
+        guard let pick = asleep.randomElement(), let entity = entities[pick.id] else { return }
+        hints[pick.id] = (time, entity.transform)
+    }
+
+    private func hintScale(_ entity: Entity) -> Float {
+        guard let hint = hints.first(where: { entities[$0.key] === entity })?.value else { return 1 }
+        return 1 + sin(min(1, (time - hint.start) / 1.4) * .pi) * 0.045
+    }
+
+    private func endHint(_ id: String) {
+        guard let hint = hints.removeValue(forKey: id) else { return }
+        // 有自己动作的元素每帧都会重算姿态，不用复原
+        if let entity = entities[id], !motions.contains(where: { $0.0 === entity }) { entity.transform = hint.rest }
     }
 
     /// 挑战里找到的动物跟着回到门边。
@@ -359,6 +502,10 @@ final class Actor {
     private var awake = false
     private var goal: SIMD3<Float>?
     private var rest: Float = 2
+    /// 唤醒仪式中，位置由仪式控制。
+    var inCeremony = false
+    /// 睡着时隔几秒轻轻动一下，等孩子发现。
+    private var twitch: Float = .random(in: 2...6)
 
     init(element: WorldPack.Element, entity: Entity, model: Entity) {
         self.element = element
@@ -401,6 +548,23 @@ final class Actor {
         }
     }
 
+    /// 睡着的角色：隔几秒原地轻轻一蹦、转一下头，让孩子注意到「这里有个小家伙」。
+    private func fidget(dt: Float) {
+        twitch -= dt
+        guard twitch <= 0, !UIAccessibility.isReduceMotionEnabled else { return }
+        twitch = .random(in: 4...8)
+        let rest = entity.transform
+        var up = rest
+        up.translation.y += 0.05
+        up.rotation = rest.rotation * simd_quatf(angle: .random(in: -0.12...0.12), axis: [0, 1, 0])
+        entity.move(to: up, relativeTo: entity.parent, duration: 0.16, timingFunction: .easeOut)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 180_000_000)
+            guard let self, !self.awake, !self.inCeremony else { return }
+            self.entity.move(to: rest, relativeTo: self.entity.parent, duration: 0.22, timingFunction: .easeIn)
+        }
+    }
+
     func walk(to point: SIMD3<Float>) {
         goal = SIMD3(point.x, entity.position.y, point.z)
     }
@@ -416,7 +580,12 @@ final class Actor {
     }
 
     func update(dt: Float) {
-        guard awake, playing != "happy" else { return }
+        guard !inCeremony else { return }
+        guard awake else {
+            fidget(dt: dt)
+            return
+        }
+        guard playing != "happy" else { return }
         if let goal {
             let to = goal - entity.position
             let d = simd_length(SIMD2(to.x, to.z))
