@@ -317,7 +317,6 @@ enum Demo {
             _ = engine.fill(at: p)
             await wait(0.9)
         }
-        guard scribble else { return }
         let f = engine.sheet.frame
         engine.tool = .pen
         engine.color = "#ff3b30"
@@ -343,6 +342,7 @@ enum Demo {
             engine.tool = .fill
             engine.fill(at: p)
         }
+        guard scribble else { return }
         let f = engine.sheet.frame
         engine.tool = .pen
         engine.color = "#ff3b30"
