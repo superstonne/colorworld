@@ -63,8 +63,10 @@ struct FingerOverlay: View {
                     .position(x: finger.dots[i].x - origin.x, y: finger.dots[i].y - origin.y)
             }
             if finger.sync {
-                Rectangle().fill(Color(red: 1, green: 0, blue: 1)).frame(width: 90, height: 90)
-                    .position(x: 45 - origin.x, y: 45 - origin.y)
+                // 真正画到屏幕上时才记时间（主线程忙的时候设了也要晚一会儿才显示）
+                Rectangle().fill(Color(red: 1, green: 0, blue: 1)).frame(width: 24, height: 24)
+                    .position(x: 12 - origin.x, y: 12 - origin.y)
+                    .onAppear { DemoLog.sync() }
             }
         }
         .ignoresSafeArea()
@@ -194,9 +196,24 @@ extension Demo {
         return CGPoint(x: min(max(p.x, 40), s.width - 40), y: min(max(p.y, 40), s.height - 40))
     }
 
+    /// 要点的东西在屏幕边上或外面：先拖一拖镜头把它找出来（孩子也是这样）。
+    private static func bringIntoView(_ entity: Entity, _ model: AppModel) async {
+        for _ in 0..<3 {
+            guard let world = model.world else { return }
+            let s = screenSize
+            let raw = world.screenPoint(of: entity, in: s)
+            if let p = raw, p.x > s.width * 0.15, p.x < s.width * 0.85, p.y > s.height * 0.18, p.y < s.height * 0.85 { return }
+            let p = raw ?? CGPoint(x: s.width * 1.2, y: s.height / 2)
+            let dx = min(max(s.width / 2 - p.x, -420), 420), dy = min(max(s.height * 0.55 - p.y, -300), 300)
+            await drag(model, dx: dx, dy: dy, seconds: 1.0)
+            await wait(0.4)
+        }
+    }
+
     /// 点世界里的一个元素（和孩子真的点一样，走 tapped）。
     private static func tapWorld(_ id: String, _ model: AppModel) async {
         guard let world = model.world, let entity = world.entities[id] else { return }
+        await bringIntoView(entity, model)
         await move(to: point(of: entity, in: world), 0.8)
         await press()
         model.tapped(entity)
@@ -204,6 +221,7 @@ extension Demo {
 
     private static func tapEntity(_ entity: Entity, _ model: AppModel) async {
         guard let world = model.world else { return }
+        await bringIntoView(entity, model)
         await move(to: point(of: entity, in: world), 0.8)
         await press()
         model.tapped(entity)
@@ -336,10 +354,10 @@ extension Demo {
         await wait(2.6)
     }
 
-    /// 左上角闪 0.6 秒品红方块，同时记一条 sync，后期按它把配音字幕和画面对齐。
+    /// 左上角闪 0.6 秒小品红方块（显示时记一条 sync），后期按它把配音字幕和画面对齐，成片里再抹掉。
+    /// 要在 App 空闲的时候闪，主线程忙时显示会晚。
     private static func syncFlash() async {
         finger.sync = true
-        DemoLog.sync()
         await wait(0.6)
         finger.sync = false
         await wait(0.3)
@@ -347,18 +365,19 @@ extension Demo {
 
     @MainActor
     static func child(_ model: AppModel) async {
-        await syncFlash()
         DemoLog.step("第一次打开")
         while model.playingIntro || !model.worldVisible { await wait(0.3) }
-        await wait(2.5)
+        await wait(1.5)
+        await syncFlash()
+        await wait(0.5)
 
         // 黑白的森林：看看四周，找到小兔子
         DemoLog.step("找到小兔子")
-        await drag(model, dx: -180, dy: 40)
+        await drag(model, dx: 160, dy: 30)
         await wait(0.8)
-        await twoFingers(model, zoom: 1.25)
+        await twoFingers(model, zoom: 1.15)
         await wait(0.6)
-        await twoFingers(model, turn: 0.35)
+        await twoFingers(model, turn: 0.3)
         await wait(1.2)
         await tapWorld("rabbit", model)          // "Rabbit!"，停一下自己进画板
 
@@ -443,7 +462,9 @@ extension Demo {
             await answer(model, mistake: false)
         }
         await tap("quest-back") { model.leaveQuest() }
-        await wait(2)
+        await wait(1.5)
+        await syncFlash()
+        await wait(0.5)
 
         // 家长长按小锁 2 秒，看成长报告
         DemoLog.step("家长中心")
@@ -457,7 +478,5 @@ extension Demo {
         withAnimation { finger.dots = [] }
         await wait(8)
         DemoLog.step("完")
-        await wait(1)
-        await syncFlash()
     }
 }

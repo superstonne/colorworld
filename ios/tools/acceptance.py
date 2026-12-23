@@ -72,9 +72,9 @@ def tone_wav(name: str, out: Path) -> None:
 
 def find_sync(video: str) -> list[float]:
     """录像里左上角品红方块出现的时间（秒），每闪一次记一个。录屏开始得比记下的时间晚几秒，靠它对齐。"""
-    # 竖着的录屏里横屏画面从 y=610 开始，方块在画面左上角
+    # 竖着的录屏里横屏画面从 y=610 开始，方块（24pt，约 33 像素）在画面左上角
     fps = 10
-    out = subprocess.run(["ffmpeg", "-v", "error", "-i", video, "-vf", f"fps={fps},crop=40:40:15:625,scale=4:4",
+    out = subprocess.run(["ffmpeg", "-v", "error", "-i", video, "-vf", f"fps={fps},crop=16:16:6:616,scale=4:4",
                           "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], check=True, capture_output=True).stdout
     size = 4 * 4 * 3
     hits, last = [], -10.0
@@ -105,8 +105,8 @@ def main(video: str, log: str, start: str, output: str) -> None:
         vt = lambda t: t - rec
     if syncs:
         print("sync marks in video:", [round(m, 2) for m in marks], "delay:", round(vt(syncs[0]) - (syncs[0] - rec), 2))
-    # 剪掉前面的启动和对时方块、最后的静止画面：第一步前 0.5 秒到最后一步后 0.8 秒
-    cut = max(vt(min(e["at"] for e in events)) - 0.5, (marks[0] + 0.8) if marks else 0, 0)
+    # 剪掉前面的启动和最后的静止画面：第一步前 0.5 秒到最后一步后 0.8 秒；中间闪过的对时方块用 delogo 抹掉
+    cut = max(vt(min(e["at"] for e in events)) - 0.5, 0)
     length = vt(max(e["at"] for e in events)) + 0.8 - cut
     tmp = Path(tempfile.mkdtemp(prefix="acceptance-"))
 
@@ -151,7 +151,8 @@ def main(video: str, log: str, start: str, output: str) -> None:
     for _, wav in voices:
         cmd += ["-i", str(wav)]
     sub_path = str(sub).replace("\\", "/").replace(":", r"\:")
-    filters = [f"[0:v]{CROP},subtitles='{sub_path}'[v]"]
+    erase = "".join(f",delogo=x=1:y=1:w=40:h=40:enable='between(t,{m - cut - 0.3:.2f},{m - cut + 1.0:.2f})'" for m in marks)
+    filters = [f"[0:v]{CROP}{erase},subtitles='{sub_path}'[v]"]
     if voices:
         for i, (a, _) in enumerate(voices, start=1):
             filters.append(f"[{i}:a]adelay={int(a * 1000)}:all=1[a{i}]")
