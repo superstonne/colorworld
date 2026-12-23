@@ -2,6 +2,15 @@
 
 标准见 docs/QUALITY.md。视频和联系表在本机 `E:\small-business\colorworld-private\video\`，不进公开仓库。
 
+
+## 界面按原设计图重做（2026-12-23）
+
+设计图：`docs/design/d01-universe.png`、`d02-forest.png`、`d03-world-tools.png`。对照截图（run 51302586446，Apple 芯片模拟器）：
+- `docs/review/ui-d01-universe.png`：我的宇宙。过：星空背景、八个漂浮小岛围成发光轨道、当前世界居中金色名牌、上锁的岛挂锁、左上 Logo 和引导角色、上方「My Universe | My Creations」、右上统计/设置、左下 n/8、右下 My Growth，布局和设计图基本一致。差别：小岛名牌比设计图略小、轨道是简单椭圆。
+- `docs/review/ui-d02-world.png`：世界界面。过：返回、世界名牌、星星计数、我的创作、引导角色 + "Find something to give it color."（color 高亮）、发光画笔 + 小手。差别：设计图是贴近的森林画面，App 是完整小岛（3D 镜头，不属于这次界面改动）。
+- `docs/review/ui-d03-board.png`：画板。过：右下玻璃工具栏（画笔、油漆桶、蜡笔、橡皮、魔法星星、撤销，选中的浮起发光）、左下引导气泡、右侧玻璃面板（3D 预览、颜色、粗细）、紫色「画好了」。第一轮颜色网格把整页撑出屏幕，已修。
+- 还没在截图里验过：我的创作页、任务气泡（只编译通过）。
+
 ## 当前状态（2026-12-23）
 
 - 生命森林 3D 重做：Blender worker 进行中（按 docs/target/）。
