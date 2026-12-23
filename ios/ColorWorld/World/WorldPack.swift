@@ -84,6 +84,10 @@ struct WorldPack: Decodable {
         let moveRate: Float?
         /// 同一个模型用在不同大小的角色上（例如大鸟、小鸟）。
         let scale: Float?
+        /// 角色平时面朝的方向（度，绕 Y 轴；模型本身面朝 +X）。涂色相机是按朝向 0 给的。
+        let heading: Float?
+        /// "model"：没涂色时保留模型自带的样子（例如天空的蓝色渐变），不换成白纸线稿。
+        let blank: String?
 
         var spoken: String? { word ?? say }
     }

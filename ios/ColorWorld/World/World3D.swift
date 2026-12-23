@@ -101,6 +101,7 @@ final class World3D {
                 holder.name = element.id
                 holder.addChild(model)
                 holder.position = element.home?.vec3 ?? .zero
+                holder.orientation = Actor.facing(element)
                 if let s = element.scale, s != 1 { model.scale *= SIMD3(repeating: s) }
                 root.addChild(holder)
                 entity = holder
@@ -111,7 +112,7 @@ final class World3D {
             entities[element.id] = entity
             // 没画过的是黑白的：白底加墨线
             let saved = store.art(world: pack.id, element: element.id)
-            if let image = store.texture(world: pack.id, element: element.id) ?? blankTexture(element) {
+            if let image = store.texture(world: pack.id, element: element.id) ?? (element.blank == "model" ? nil : blankTexture(element)) {
                 paint(element.id, with: image)
             }
             actors[element.id]?.wake(saved?.isAwake == true)
@@ -132,7 +133,7 @@ final class World3D {
         guard let entity = entities[id],
               let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return }
         Self.visitModels(entity) { model in
-            guard var component = model.components[ModelComponent.self] else { return }
+            guard !Toon.isShadow(model), var component = model.components[ModelComponent.self] else { return }
             component.materials = component.materials.map { Toon.retexture($0, texture: texture) }
             model.components.set(component)
         }
@@ -385,8 +386,14 @@ final class World3D {
 
     /// 镜头飞到一个元素前面，从它的涂色视角看过去（进画板前）。
     func focus(on element: WorldPack.Element, close: Bool) {
-        let look = element.paintCamera.lookAt.vec3
-        let from = element.paintCamera.position.vec3
+        var look = element.paintCamera.lookAt.vec3
+        var from = element.paintCamera.position.vec3
+        // 角色的涂色相机按「站在家里、朝向 0」给出；它可能走开了、转了身，相机跟着它现在的位置和朝向转
+        if let actor = actors[element.id], let home = element.home?.vec3 {
+            let q = actor.entity.orientation, at = actor.entity.position
+            look = at + q.act(look - home)
+            from = at + q.act(from - home)
+        }
         let direction = simd_normalize(from - look)
         let span = max(element.paintCamera.orthoHeight, 0.4)
         let d = close ? span * 1.6 : max(span * 4, 5)
@@ -545,6 +552,11 @@ final class Actor {
         controller.speed = speed
     }
 
+    /// 平时的朝向：manifest 的 heading（度，绕 Y）；模型本身面朝 +X。
+    static func facing(_ element: WorldPack.Element) -> simd_quatf {
+        simd_quatf(angle: (element.heading ?? 0) * .pi / 180, axis: [0, 1, 0])
+    }
+
     /// 活过来的会到处走；没涂色的只在原地轻轻呼吸（慢放 idle），等孩子发现。
     func wake(_ isAwake: Bool) {
         awake = isAwake
@@ -610,6 +622,10 @@ final class Actor {
                 self.goal = nil
                 rest = .random(in: 1.5...4)
                 play("idle")
+                // 停下来转回平时的朝向（大多是面对镜头）
+                var turned = entity.transform
+                turned.rotation = Self.facing(element)
+                entity.move(to: turned, relativeTo: entity.parent, duration: 0.4, timingFunction: .easeInOut)
                 return
             }
             let step = min(d, speed * dt)

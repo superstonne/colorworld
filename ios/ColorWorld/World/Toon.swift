@@ -28,9 +28,32 @@ enum Toon {
         return m
     }
 
+    /// 描边外壳的颜色：纯黑偏一点点暖灰，和线稿里的墨线一样。
+    static let ink = UIColor(hex: "#1c1c1e")
+
+    /// 没有贴图、颜色接近黑的材质是描边外壳（反向外壳：沿法线外扩、法线朝里）。
+    /// 换成纯黑不受光的材质，保持剔除背面，才只露出一圈轮廓。
+    private static func isInk(_ old: any Material) -> Bool {
+        func dark(_ color: UIColor) -> Bool {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            color.getRed(&r, green: &g, blue: &b, alpha: &a)
+            return max(r, g, b) < 0.1
+        }
+        if let pbr = old as? PhysicallyBasedMaterial { return pbr.baseColor.texture == nil && dark(pbr.baseColor.tint) }
+        if let simple = old as? SimpleMaterial { return simple.color.texture == nil && dark(simple.color.tint) }
+        return false
+    }
+
+    private static func inkMaterial() -> any Material {
+        var m = UnlitMaterial(color: ink)
+        m.faceCulling = .back
+        return m
+    }
+
     /// 保留原来的颜色和贴图，只换成卡通着色。不可涂的布景也用它，整个世界看起来才统一。
     static func convert(_ old: any Material) -> any Material {
-        if old is CustomMaterial { return old }
+        if old is CustomMaterial || old is UnlitMaterial { return old }
+        if isInk(old) { return inkMaterial() }
         if let pbr = old as? PhysicallyBasedMaterial {
             return make(texture: pbr.baseColor.texture?.resource, tint: pbr.baseColor.tint) ?? old
         }
@@ -40,8 +63,19 @@ enum Toon {
         return old
     }
 
-    /// 把一个实体和它的所有子实体都换成卡通着色。
+    /// 地面和动物脚下的接触影子：名字以 shadow_ 开头，保留原来的半透明贴图，不转卡通、不换孩子的画。
+    static func isShadow(_ entity: Entity) -> Bool {
+        var e: Entity? = entity
+        while let current = e {
+            if current.name.hasPrefix("shadow_") { return true }
+            e = current.parent
+        }
+        return false
+    }
+
+    /// 把一个实体和它的所有子实体都换成卡通着色（影子除外）。
     static func apply(to entity: Entity) {
+        if entity.name.hasPrefix("shadow_") { return }
         if var component = entity.components[ModelComponent.self] {
             component.materials = component.materials.map { convert($0) }
             entity.components.set(component)
@@ -51,6 +85,7 @@ enum Toon {
 
     /// 只换贴图，材质已经是卡通材质时用。
     static func retexture(_ old: any Material, texture: TextureResource) -> any Material {
+        if old is UnlitMaterial || isInk(old) { return old }   // 描边外壳不换
         if var m = old as? CustomMaterial {
             m.baseColor = CustomMaterial.BaseColor(tint: .white, texture: CustomMaterial.Texture(texture))
             return m

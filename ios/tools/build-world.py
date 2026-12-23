@@ -13,6 +13,7 @@
     elements/<元素>/sheet.json   哪些块属于元素
 
 用法：python ios/tools/build-world.py forest
+      python ios/tools/build-world.py forest --export export_v2   用第 2 版交付物（manifest.json 在 export_v2 里面）
 """
 from __future__ import annotations
 
@@ -75,13 +76,15 @@ def sheet(element: str, src: Path, dst: Path, bands: list[str] | None = None) ->
     return len(inside)
 
 
-def build(world_id: str) -> Path:
+def build(world_id: str, export_name: str = "export") -> Path:
     base = ROOT / "content" / "worlds" / world_id
     blender = base / "blender"
-    export = blender / "export"
+    export = blender / export_name
     out = ROOT / "ios" / "ColorWorld" / "Resources" / "worlds" / world_id
     src = json.loads((base / "world.src.json").read_text(encoding="utf-8"))
-    manifest = json.loads((blender / "manifest.json").read_text(encoding="utf-8"))
+    # 第 2 版起 manifest.json 放在导出目录里；第 1 版在 blender/ 下
+    manifest_file = export / "manifest.json" if (export / "manifest.json").exists() else blender / "manifest.json"
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
 
     if out.exists():
         shutil.rmtree(out)
@@ -128,9 +131,13 @@ def build(world_id: str) -> Path:
             shutil.copy2(export / e["file"], out / e["file"])
             item.update(file=e["file"], home=home, roam=e["roam"], behavior=e["behavior"], anims=e["anims"],
                         moveRate=src.get("moveRate", {}).get(eid, 1.0), scale=e.get("scale", 1.0))
+            if "heading" in e:
+                item["heading"] = e["heading"]
         else:
             item.update(entity=e["entity"], motion=e.get("motion", "none"))
         item["paintCamera"] = cam
+        if "blank" in e:
+            item["blank"] = e["blank"]
         elements.append(item)
         print(f"  {eid:10s} {e['kind']:8s} {count:3d} 块  {info.get('word') or info.get('say') or ''}")
 
@@ -148,8 +155,14 @@ def build(world_id: str) -> Path:
 
 
 if __name__ == "__main__":
+    args = sys.argv[1:]
+    export_name = "export"
+    if "--export" in args:
+        i = args.index("--export")
+        export_name = args[i + 1]
+        del args[i:i + 2]
     try:
-        build(sys.argv[1] if len(sys.argv) > 1 else "forest")
+        build(args[0] if args else "forest", export_name)
     except BuildError as error:
         print("出错：", error)
         sys.exit(1)
