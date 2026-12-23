@@ -8,6 +8,13 @@
 - App 体验补齐：唤醒仪式、等待被发现的提示、进度环、长按重画、家长外观 —— 已写好，等录像验收。
 - 最终孩子试玩验收视频：还没开始（等森林重做过关）。
 
+## 彩虹王国美术第 2 版（Blender）
+
+证据：`content/worlds/rainbow/blender/review/v2/compare_bw.png`、`compare_color.png`、`forest_and_rainbow.png`、`color_gems.png`（本机）
+
+画风、描边、白纸底色、镜头和森林一致；城堡、彩虹 7 道色带、热气球、风筝、10 颗宝石的摆放都好；三角面 28.7 万。
+没过、已发回做 v3：独角兽正脸圆头像长了角的猫（要有马的口鼻和鬃毛、斜侧面）；兔子比独角兽还显眼；大鸟太大像小鸡；台阶只露出 55%；前景一大片空草地、小路直冲岛边。
+
 ## 生命森林美术第 3 版（Blender）
 
 证据：`content/worlds/forest/blender/review/v3/compare_bw.png`、`compare_color.png`、`v2_vs_v3_*.png`、`forest_v3_orbit.mp4`（本机）
