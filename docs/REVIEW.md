@@ -8,6 +8,13 @@
 - App 体验补齐：唤醒仪式、等待被发现的提示、进度环、长按重画、家长外观 —— 已写好，等录像验收。
 - 最终孩子试玩验收视频：还没开始（等森林重做过关）。
 
+## 彩虹王国美术第 3 版（Blender）
+
+证据：`content/worlds/rainbow/blender/review/v3/compare_bw.png`、`compare_color.png`、`v2_vs_v3_*.png`（本机）
+
+v2 的 5 条都改好：独角兽有了马的长脸、口鼻、鬃毛，斜侧面，一眼认得出；独角兽成为左侧焦点，兔子退到喷泉后；大鸟缩小；台阶露出 67%；前景加了花坛、小路收成圆头。
+复核结论：画面 1–7 过（Blender 预览），作为接入版本。小瑕疵记着：两块草地涂不同颜色时路口有一小段没有墨线的接缝；高塔窗户被独角兽的角挡一半。
+
 ## 彩虹王国美术第 2 版（Blender）
 
 证据：`content/worlds/rainbow/blender/review/v2/compare_bw.png`、`compare_color.png`、`forest_and_rainbow.png`、`color_gems.png`（本机）
