@@ -42,6 +42,8 @@ final class DemoFinger: ObservableObject {
     static let shared = DemoFinger()
     @Published var dots: [CGPoint] = []
     @Published var down = false
+    /// 左上角闪一下的品红方块：录像和事件记录对时间用（成片会剪掉）。
+    @Published var sync = false
 }
 
 struct FingerOverlay: View {
@@ -50,13 +52,19 @@ struct FingerOverlay: View {
     var body: some View {
         GeometryReader { geo in
             let origin = geo.frame(in: .global).origin
+            // 白色的世界上也看得清：深色半透明的指肚，白边，按下时缩小、变深
             ForEach(finger.dots.indices, id: \.self) { i in
                 Circle()
-                    .fill(Color.white.opacity(finger.down ? 0.6 : 0.4))
-                    .overlay(Circle().stroke(Color.black.opacity(0.35), lineWidth: 2.5))
-                    .shadow(color: .black.opacity(0.25), radius: 6)
-                    .frame(width: finger.down ? 50 : 60, height: finger.down ? 50 : 60)
+                    .fill(Color(red: 0.2, green: 0.25, blue: 0.4).opacity(finger.down ? 0.55 : 0.32))
+                    .overlay(Circle().stroke(Color.white.opacity(0.95), lineWidth: 3))
+                    .overlay(Circle().stroke(Color.black.opacity(0.35), lineWidth: 1).padding(-2))
+                    .shadow(color: .black.opacity(0.3), radius: 6)
+                    .frame(width: finger.down ? 48 : 58, height: finger.down ? 48 : 58)
                     .position(x: finger.dots[i].x - origin.x, y: finger.dots[i].y - origin.y)
+            }
+            if finger.sync {
+                Rectangle().fill(Color(red: 1, green: 0, blue: 1)).frame(width: 90, height: 90)
+                    .position(x: 45 - origin.x, y: 45 - origin.y)
             }
         }
         .ignoresSafeArea()
@@ -103,6 +111,8 @@ enum DemoLog {
     }
 
     static func sound(_ name: String) { add(["kind": "sound", "text": name]) }
+
+    static func sync() { add(["kind": "sync", "text": "sync"]) }
 
     private static func add(_ event: [String: Any]) {
         var e = event
@@ -326,8 +336,18 @@ extension Demo {
         await wait(2.6)
     }
 
+    /// 左上角闪 0.6 秒品红方块，同时记一条 sync，后期按它把配音字幕和画面对齐。
+    private static func syncFlash() async {
+        finger.sync = true
+        DemoLog.sync()
+        await wait(0.6)
+        finger.sync = false
+        await wait(0.3)
+    }
+
     @MainActor
     static func child(_ model: AppModel) async {
+        await syncFlash()
         DemoLog.step("第一次打开")
         while model.playingIntro || !model.worldVisible { await wait(0.3) }
         await wait(2.5)
@@ -437,5 +457,7 @@ extension Demo {
         withAnimation { finger.dots = [] }
         await wait(8)
         DemoLog.step("完")
+        await wait(1)
+        await syncFlash()
     }
 }

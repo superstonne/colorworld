@@ -6,7 +6,8 @@
 child-log.json 是 App 在演示模式里写的事件记录（见 App.swift 的 DemoLog）：
     [{"at": 1766400000.12, "kind": "say", "text": "A pink rabbit!", "zh": "一只粉色的兔子！"},
      {"at": ..., "kind": "step", "text": "唤醒仪式"}, {"at": ..., "kind": "sound", "text": "right"}]
-rec-start.txt 是录屏开始时的 Unix 时间（秒），两者相减就是事件在视频里的时间。
+rec-start.txt 是录屏开始时的 Unix 时间（秒）。录屏实际开始得晚几秒，所以 App 开头和结尾各在左上角闪一下品红方块
+（事件 kind=sync），这里在录像里找到方块，按它对齐配音和字幕；成片剪掉方块和前后的空等。没有方块时按 rec-start 估。
 录像是竖着的 iPad 画面加黑边：先裁成横屏 1280 宽。
 """
 import json
@@ -69,12 +70,50 @@ def tone_wav(name: str, out: Path) -> None:
         w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, x)) * 32000)) for x in samples))
 
 
+def find_sync(video: str) -> list[float]:
+    """录像里左上角品红方块出现的时间（秒），每闪一次记一个。录屏开始得比记下的时间晚几秒，靠它对齐。"""
+    # 竖着的录屏里横屏画面从 y=610 开始，方块在画面左上角
+    fps = 10
+    out = subprocess.run(["ffmpeg", "-v", "error", "-i", video, "-vf", f"fps={fps},crop=40:40:15:625,scale=4:4",
+                          "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], check=True, capture_output=True).stdout
+    size = 4 * 4 * 3
+    hits, last = [], -10.0
+    for i in range(len(out) // size):
+        px = out[i * size:(i + 1) * size]
+        r, g, b = (sum(px[k::3]) / 16 for k in range(3))
+        t = i / fps
+        if r > 200 and g < 90 and b > 200:
+            if t - last > 1.0:
+                hits.append(t)
+            last = t
+    return hits
+
+
 def main(video: str, log: str, start: str, output: str) -> None:
     events = json.loads(Path(log).read_text(encoding="utf-8"))
-    t0 = float(Path(start).read_text().strip())
+    rec = float(Path(start).read_text().strip())
+    syncs = [e["at"] for e in events if e["kind"] == "sync"]
+    events = [e for e in events if e["kind"] != "sync"]
+    marks = find_sync(video) if syncs else []
+    # 事件时间 → 录像里的时间。有两个对时点就按两点连线（顺便校正录屏的快慢），一个就只平移
+    if len(marks) >= 2 and len(syncs) >= 2:
+        a1, a2, v1, v2 = syncs[0], syncs[-1], marks[0], marks[-1]
+        vt = lambda t: v1 + (t - a1) * (v2 - v1) / (a2 - a1)
+    elif marks and syncs:
+        vt = lambda t: marks[0] + (t - syncs[0])
+    else:
+        vt = lambda t: t - rec
+    if syncs:
+        print("sync marks in video:", [round(m, 2) for m in marks], "delay:", round(vt(syncs[0]) - (syncs[0] - rec), 2))
+    # 剪掉前面的启动和对时方块、最后的静止画面：第一步前 0.5 秒到最后一步后 0.8 秒
+    cut = max(vt(min(e["at"] for e in events)) - 0.5, (marks[0] + 0.8) if marks else 0, 0)
+    length = vt(max(e["at"] for e in events)) + 0.8 - cut
     tmp = Path(tempfile.mkdtemp(prefix="acceptance-"))
 
-    # 字幕：步骤小标题在左上，App 说的话在下方（英文 + 中文意思）
+    def at(e: dict) -> float:
+        return vt(e["at"]) - cut
+
+    # 字幕：步骤小标题在上方，App 说的话在下方（英文 + 中文意思）；下一句来了上一句就收起，不叠在一起
     ass = [
         "[Script Info]", "ScriptType: v4.00+", "PlayResX: 1280", "PlayResY: 890", "",
         "[V4+ Styles]",
@@ -85,27 +124,30 @@ def main(video: str, log: str, start: str, output: str) -> None:
     ]
     steps = [e for e in events if e["kind"] == "step"]
     for i, e in enumerate(steps):
-        a = e["at"] - t0
-        b = steps[i + 1]["at"] - t0 if i + 1 < len(steps) else a + 3600
+        a = at(e)
+        b = at(steps[i + 1]) if i + 1 < len(steps) else length
         ass.append(f"Dialogue: 0,{ts(a)},{ts(b)},Step,{e['text']}")
     voices = []
-    for k, e in enumerate(x for x in events if x["kind"] == "say"):
-        a = e["at"] - t0
+    says = [e for e in events if e["kind"] == "say"]
+    for k, e in enumerate(says):
+        a = at(e)
+        b = min(a + 3.0, at(says[k + 1])) if k + 1 < len(says) else a + 3.0
         line = e["text"] + (r"\N" + e["zh"] if e.get("zh") else "")
-        ass.append(f"Dialogue: 0,{ts(a)},{ts(a + 3.2)},Say,{line}")
+        ass.append(f"Dialogue: 0,{ts(a)},{ts(b)},Say,{line}")
         wav = tmp / f"say{k}.wav"
         speak(e["text"], wav)
         voices.append((a, wav))
-    for k, e in enumerate(x for x in events if x["kind"] == "sound" and x["text"] in TONES):
+    for e in (x for x in events if x["kind"] == "sound" and x["text"] in TONES):
         wav = tmp / f"{e['text']}.wav"
         if not wav.exists():
             tone_wav(e["text"], wav)
-        voices.append((e["at"] - t0, wav))
+        voices.append((at(e), wav))
+    voices = [(a, w) for a, w in voices if 0 <= a < length]
     sub = tmp / "subs.ass"
     sub.write_text("\n".join(ass), encoding="utf-8-sig")
 
     # 每句朗读按时间延迟后混在一起
-    cmd = ["ffmpeg", "-v", "error", "-y", "-i", video]
+    cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{cut:.3f}", "-t", f"{length:.3f}", "-i", video]
     for _, wav in voices:
         cmd += ["-i", str(wav)]
     sub_path = str(sub).replace("\\", "/").replace(":", r"\:")
@@ -118,7 +160,7 @@ def main(video: str, log: str, start: str, output: str) -> None:
         cmd += ["-filter_complex", ";".join(filters), "-map", "[v]", "-map", "[a]", "-c:a", "aac", "-b:a", "128k"]
     else:
         cmd += ["-filter_complex", filters[0], "-map", "[v]"]
-    cmd += ["-c:v", "libx264", "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart", output]
+    cmd += ["-t", f"{length:.3f}", "-c:v", "libx264", "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart", output]
     subprocess.run(cmd, check=True)
     print("done:", output, f"steps={len(steps)} audio={len(voices)}")
 
