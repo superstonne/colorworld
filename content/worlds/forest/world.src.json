@@ -3,7 +3,7 @@
  "name": "生命森林",
  "en": "Forest of Life",
  "level": 1,
- "moveRate": {"rabbit": 0.76, "cat": 0.71, "dog": 0.74},
+ "moveRate": {"rabbit": 0.76, "cat": 0.72, "dog": 0.74},
  "elements": {
   "sky": {"name": "天空", "say": "sky"},
   "sand": {"name": "沙滩", "say": "sand"},
