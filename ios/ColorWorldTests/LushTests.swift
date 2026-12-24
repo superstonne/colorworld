@@ -107,7 +107,8 @@ final class LushTests: XCTestCase {
         XCTAssertEqual(net.points.count, 6)
         XCTAssertEqual(net.corners.count, 12)
         XCTAssertEqual(net.normals.count, net.points.count)
-        for p in net.points { XCTAssertEqual(simd_length(p), 1, accuracy: 0.002) }
+        // 三角形很大（两点隔 37 度）时差 0.4%；不鼓出去的话差 5%
+        for p in net.points { XCTAssertEqual(simd_length(p), 1, accuracy: 0.005) }
     }
 
     func testPaceLowersOnlyWhenSlowForAWhile() {
