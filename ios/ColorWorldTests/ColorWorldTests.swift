@@ -601,6 +601,28 @@ final class LanguageTests: XCTestCase {
         }
     }
 
+    /// 涂了很多颜色、颜色题又老是先点错的孩子：颜色不能一直占着位置，几天内也要听到「大的红色爱心」。
+    func testMissedColorsDoNotHoldBackGems() throws {
+        let rainbow = try pack("rainbow")
+        for w in rainbow.coreWords { for c in ["tap", "paint", "wake"] { book.heard(w, in: c) } }
+        let paints = ["bird_big": "blue", "balloon_big1": "red", "kite_long": "yellow", "tree_big": "green", "flower1": "pink", "flag1": "purple"]
+        let painted = paints.mapValues { Ladder.Painted(main: $0, used: [$0]) }
+        var asked: [Ladder.Rung] = [], days = 0, variant = 0
+        while !asked.contains(.trio), days < 60 {
+            for _ in 0..<9 {
+                guard let q = Quest.task(world: rainbow, book: book, painted: painted, variant: variant), let now = q.current else { break }
+                variant += 1
+                asked.append(now.rung)
+                if now.rung == .color { _ = q.answer(element: "x", word: "x") }
+                _ = q.answer(element: try XCTUnwrap(now.targets.first), word: nil)
+            }
+            day += 1
+            days += 1
+        }
+        XCTAssertTrue(asked.contains(.color))
+        XCTAssertLessThan(days, 12)
+    }
+
     /// 隔四天才玩一次、每次只问几题：到期的复习再多，也要能走到最后一级。
     func testRarePlayStillMovesUp() throws {
         let rainbow = try pack("rainbow")

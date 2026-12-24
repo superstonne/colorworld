@@ -117,8 +117,10 @@ enum Ladder {
         let open = Rung.allCases.dropFirst().filter { isOpen($0, in: world, book: book) }
             .map { questions($0, in: world, book: book, painted: painted, variant: variant) }
         let review = pick(open.flatMap { $0 }, book)
-        // 她自己涂的颜色先问：不然宝石的「红色爱心」先把颜色教完了，就轮不到问她涂的那只
-        let steps: [[Quest.Question]] = open.filter { $0.first?.rung == .color } + open.reversed().filter { $0.first?.rung != .color }
+        // 她自己涂的颜色先问一次：不然宝石的「红色爱心」先把颜色教完了，就轮不到问她涂的那只。
+        // 问过没答对的不再抢先，交给复习，不然颜色老答错的孩子一直等不到宝石题
+        let firstColors = open.joined().filter { $0.rung == .color && book.words[$0.word]?.trials.isEmpty ?? true }
+        let steps: [[Quest.Question]] = [firstColors] + open.reversed()
         let fresh = steps.lazy.compactMap { list in pick(list.filter { !book.didAlone($0.word) }, book) }.first
         switch variant % 3 {
         case 0: return fresh ?? review ?? words
