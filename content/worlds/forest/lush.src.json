@@ -4,7 +4,11 @@
   "grass": {
     "on": ["grass1", "grass2", "grass3"],
     "each": 420,
-    "tall": [0.07, 0.21]
+    "tall": [0.07, 0.21],
+    "also": [
+      { "on": "grass1", "from": [5.97, 1.5], "to": [5.93, 1.9], "count": 22, "mid": [4.4, 1.9] },
+      { "on": "grass1", "from": [5.93, 1.9], "to": [5.75, 2.33], "count": 22, "mid": [4.4, 1.9] }
+    ]
   },
   "bloom": {
     "like": ["flower1", "flower2", "flower3", "flower4", "flower5"],

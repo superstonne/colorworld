@@ -5,12 +5,37 @@
 #define LUSH_MATH
 
 // ---- 颜色 ----
-/// 系统的曝光会把亮的压暗、中间的抬高（白云发灰、蓝天发青）。先反着调一遍，屏幕上看到的才是 c。
-/// 数字是拿模拟器截图和电脑上同一画面逐点比出来的，误差从 6~8 级降到 1~2 级（一共 255 级）。
-static float3 lushTrue(float3 c)
+// 新画面里的颜色都是 sRGB。RealityKit 里用的是更宽的 Display P3：贴图进来时它已经换算过，我们写的数字没有，要自己换。
+// 数字都是拿模拟器拍的色卡（-demo lush-chart）量出来的，误差大约 1 级（一共 255 级）。
+static float3 lushLinear(float3 c) { return mix(c / 12.92, pow((max(c, 0.0) + 0.055) / 1.055, float3(2.4)), step(float3(0.04045), c)); }
+static float3 lushCoded(float3 c) { return mix(c * 12.92, 1.055 * pow(max(c, float3(0.0001)), float3(1.0 / 2.4)) - 0.055, step(float3(0.0031308), c)); }
+static float3 lushWide(float3 c)
 {
-    float3 y = pow(clamp(c, 0.0, 1.0), float3(2.2));
-    return pow(y / (1.104 + 0.274 * y - 0.57 * y * y), float3(1.0 / 2.2));
+    return float3(dot(c, float3(0.82246, 0.17754, 0.0)), dot(c, float3(0.03319, 0.96681, 0.0)), dot(c, float3(0.01708, 0.07240, 0.91052)));
+}
+
+/// 从贴图读出来的颜色（P3，按 2.2 次方存）换回 sRGB，才是孩子选的那个颜色。
+static float3 lushOwn(float3 c)
+{
+    float3 y = pow(max(c, 0.0), float3(2.2));
+    return lushCoded(clamp(float3(dot(y, float3(1.22494, -0.22494, 0.0)), dot(y, float3(-0.04206, 1.04206, 0.0)), dot(y, float3(-0.01964, -0.07864, 1.09827))), 0.0, 1.0));
+}
+
+/// 要在屏幕上看到 c，该交给系统多亮（线性）：系统的曝光会把亮的压暗、暗的也压一点，先反着调一遍。
+/// raw 平常是 0；1 是不换成 P3（启动参数 -lushRaw YES），在真机上对比用。
+static float3 lushSend(float3 c, float raw)
+{
+    float3 y = lushLinear(clamp(c, 0.0, 1.0));
+    y = mix(lushWide(y), y, raw);
+    return y * (1.2298 + y * (0.1525 + y * (-0.2634 + y * 0.8369)) + 0.0172 / (y + 0.0069));
+}
+
+/// 半透明的东西：样张按 sRGB 混，系统按线性混，差很多。返回该给多少，盖在 back 上看起来才像样张里的 a。
+static float lushVeil(float3 c, float3 back, float a, float raw)
+{
+    float3 from = lushSend(back, raw), whole = lushSend(c, raw) - from, part = lushSend(mix(back, c, a), raw) - from;
+    float all = whole.x + whole.y;
+    return abs(all) < 0.03 ? a : clamp((part.x + part.y) / all, 0.0, 1.0);
 }
 
 // ---- 噪声 ----
@@ -97,12 +122,18 @@ static float lushRing(float3 at, float4 foot, float clock)
     return line * step(abs(foot.y - at.y), 0.3);
 }
 
+/// 水边那一道竖着的岸壁：太阳照得到，可是贴着水、窝在草底下，要暗一些。shore 见地面图的红，up 是朝上几成。
+static float lushBank(float shore, float up) { return mix(1.0, 0.74, smoothstep(0.15, 0.35, shore) * (1.0 - smoothstep(0.3, 0.7, up))); }
+
 // ---- 草 ----
 /// 长出来几成：从岛中间往外长。
 static float lushGrassUp(float3 root, float seed, float alive)
 {
     return smoothstep(0.0, 0.35, alive * 1.35 - length(root.xz) / 7.5 * 0.7 - seed * 0.3);
 }
+
+/// 离镜头近的草叶窄一点，才显得细；远的不能再窄，会闪。
+static float lushBladeWidth(float3 root, float3 eye) { return mix(0.85, 1.0, smoothstep(5.0, 11.0, distance(root, eye))); }
 
 static float lushBladeShade(float seed, float blade) { return fract(seed * 91.7 + blade * 0.377); }
 
@@ -251,13 +282,23 @@ static float4 lushWater(float3 paint, float3 at, float3 n, float3 v, float3 sky,
 // ---- 岛底下的云海：从一个个圆球变成蓬松的云 ----
 static float lushPuff(float3 at) { return (lushFbm(at * 0.9) - 0.4) * 1.1; }
 
-/// 半透明的云，w 是多厚，和样张一样化开；back 是后面蓝天的颜色。最高几档用，慢的机器用下面不透明的 lushSea。
-static float4 lushMist(float3 at, float3 n, float3 v, float3 back, float clock, float far)
+/// 鼓起来以后朝哪（n 是原来的朝向，长度 1）：明暗和边上的化开才跟得上新的形状。
+static float3 lushPuffFacing(float3 at, float3 n)
+{
+    float e = 0.12, h = lushPuff(at);
+    float3 slope = float3(lushPuff(at + float3(e, 0.0, 0.0)) - h, lushPuff(at + float3(0.0, e, 0.0)) - h, lushPuff(at + float3(0.0, 0.0, e)) - h) / e;
+    return normalize(n - (slope - n * dot(slope, n)) * 0.55);
+}
+
+/// 半透明的云，w 是多厚，和样张一样化开；back 是后面蓝天的颜色，dome 是没鼓起来时朝上几成。最高几档用，慢的机器用下面不透明的 lushSea。
+static float4 lushMist(float3 at, float3 n, float3 v, float3 back, float clock, float far, float dome)
 {
     float3 q = at * 0.9 + float3(clock * 0.05, 0.0, 0.0);
     float3 bump = float3(lushFbm(q * 1.7), lushFbm(q * 1.7 + 9.0), lushFbm(q * 1.7 + 21.0)) - 0.5;
-    float a = smoothstep(0.12, 0.75, clamp(dot(n, v), 0.0, 1.0) + (lushFbm(q * 1.5) - 0.5) * 0.7);
-    float3 c = mix(float3(0.70, 0.79, 0.93), float3(1.0, 0.985, 0.965), smoothstep(-0.35, 0.75, dot(normalize(n + bump * 1.5), normalize(float3(-0.62, 0.8, 0.42)))));
+    // 比样张多一步：到轮廓那里一定化完。每团云其实是没有底的半球，底下的开口也要化开，不然是一条直边
+    float body = clamp(dot(n, v), 0.0, 1.0), ragged = lushFbm(q * 1.5) - 0.5;
+    float a = smoothstep(0.12, 0.75, body + ragged * 0.7) * smoothstep(0.10, 0.45, body + ragged * 0.25) * smoothstep(-0.16, 0.34, dome + ragged * 0.5);
+    float3 c = mix(float3(0.70, 0.79, 0.93), float3(1.0, 0.985, 0.965), smoothstep(-0.35, 0.75, dot(normalize(n + bump * 1.5), normalize(float3(-0.62, 0.8, 0.42))) - 0.75 * (1.0 - smoothstep(-0.1, 0.75, dome + ragged * 0.4)))); // 每团云的下半截偏蓝，一团压一团才分得开
     return float4(mix(c, back, smoothstep(14.0, 40.0, far) * 0.55), a);
 }
 

@@ -13,7 +13,7 @@ const APP = path.dirname(path.dirname(fileURLToPath(import.meta.url))), ROOT = p
 const world = process.argv[2] ?? 'forest', dir = process.argv[3] ?? `${world}-v4_1`
 const HOME = path.join(ROOT, 'content/worlds', world), PACK = path.join(ROOT, 'ios/ColorWorld/Resources/worlds', world), SOURCE = path.join(APP, 'public/worlds', dir)
 const S = JSON.parse(fs.readFileSync(path.join(HOME, 'lush.src.json'), 'utf8'))
-const rng = new Rng(S.seed)
+const usual = new Rng(S.seed), rng = usual
 const SIZE = 15, CELL = 4.5 // 岛的范围（米，中心在原点）；草一块多大，看不见的整块不画
 
 /** 图片的原始像素。 */
@@ -145,7 +145,7 @@ const clear = s => {
 
 const patches = [], records = []
 /** 存一批。先打乱：慢的机器只取前面几成，还是匀的。 */
-function store(kind, paper, follow, list) {
+function store(kind, paper, follow, list, rng = usual) {
   if (!list.length) return
   const order = list.map(s => [rng.next(), s]).sort((a, b) => a[0] - b[0]).map(o => o[1])
   patches.push({ kind, paper, ...(follow && { follow }), first: records.length, count: order.length })
@@ -178,6 +178,30 @@ for (const [id, more] of Object.entries(S.leaf.on)) {
   const list = scatter(need(id), S.leaf.each * more, () => true, crown(need(id)))
   for (const s of list) { s.size = (S.leaf.size[0] + (S.leaf.size[1] - S.leaf.size[0]) * rng.next()) * (S.leaf.small[id] ?? 1); s.seed = rng.next() }
   store('leaf', id, id, list)
+}
+
+// 单独补几丛：盖住岸边露出来的硬边。用另一串随机数，别处的草不会跟着变
+for (const { on, from, to, count, mid } of S.grass.also ?? []) { // mid：水中间在哪，往反方向挪
+  const dice = new Rng(S.seed + 1), q = need(on), list = []
+  for (let k = 0; k < count; k++) {
+    const u = (k + 0.5) / count, x = from[0] + (to[0] - from[0]) * u + (dice.next() - 0.5) * 0.05, z = from[1] + (to[1] - from[1]) * u + (dice.next() - 0.5) * 0.05
+    // 从上往下看，这一点落在哪个三角形上；落到岸壁下面去了，就往岛外挪一点再看
+    let best = null
+    for (let move = 0; move < 0.2 && !best; move += 0.01) {
+      const away = Math.hypot(x - mid[0], z - mid[1]), X = x + (x - mid[0]) / away * move, Z = z + (z - mid[1]) / away * move
+      for (let f = 0; f < q.I.length; f += 3) {
+        const i = [q.I[f], q.I[f + 1], q.I[f + 2]], [a, b, c] = i.map(v => [q.P[v * 3], q.P[v * 3 + 2]]), d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+        if (Math.abs(d) < 1e-9) continue
+        const s = ((b[1] - c[1]) * (X - c[0]) + (c[0] - b[0]) * (Z - c[1])) / d, t = ((c[1] - a[1]) * (X - c[0]) + (a[0] - c[0]) * (Z - c[1])) / d, w = [s, t, 1 - s - t]
+        if (Math.min(...w) < 0) continue
+        const mix = (v, m, size) => i.reduce((sum, p, n) => sum + v[p * size + m] * w[n], 0), y = mix(q.P, 1, 3)
+        if (y > -0.1 && (!best || y > best.p[1])) best = { p: [X, y, Z], n: [0, 1, 0], uv: [mix(q.uv, 0, 2), mix(q.uv, 1, 2)] }
+      }
+    }
+    if (best) list.push({ ...best, size: 0.11 + dice.next() * 0.06, seed: dice.next() })
+  }
+  console.log('补的草', on, list.length, '最低', Math.min(...list.map(s => s.p[1])).toFixed(2))
+  store('grass', on, null, list, dice)
 }
 
 // ---- 水面离岸多远：0.5 在岸边，1 在水中间 ----

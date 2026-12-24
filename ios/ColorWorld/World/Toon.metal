@@ -39,8 +39,9 @@ void inkSurface(realitykit::surface_parameters params)
     params.surface().set_base_color(half3(0.0));
     float soft = saturate(params.uniforms().custom_parameter().y);
     float3 ink = mix(float3(0.087, 0.052, 0.066), float3(0.471, 0.414, 0.375), soft);
-    ink = mix(ink, float3(0.106, 0.052, 0.043), saturate(params.uniforms().custom_parameter().z)); // 新画面里涂好的东西：线细一点、暖一点
-    params.surface().set_emissive_color(half3(ink) * half(1.49));
+    // 新画面里涂好的东西：线细一点、暖一点。这三个数是 sRGB (0.36, 0.25, 0.23) 经过 LushMath.h 的 lushSend 算出来的
+    ink = mix(ink * 1.49, float3(0.136, 0.082, 0.070), saturate(params.uniforms().custom_parameter().z));
+    params.surface().set_emissive_color(half3(ink));
     params.surface().set_roughness(1.0);
     params.surface().set_metallic(0.0);
 }

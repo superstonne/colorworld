@@ -46,6 +46,8 @@ final class Lush {
     /// 半透明的云海，盖在原来的上面；慢的机器没有。
     private var mist: Entity?
     private var clock: Float = 0
+    /// 颜色从旧画面的亮度换成准的，换了几成。
+    private var opened: Float = 0
     private var life: Float = -1
     private var pace = LushPace()
     private var logged: (average: Float, worst: Float)?
@@ -147,7 +149,7 @@ final class Lush {
         if let name = plan.sea, let found = world.root.findEntity(named: name) {
             if plenty.isRich, !Demo.isSolidSea, let parent = found.parent {
                 let copy = found.clone(recursive: true)
-                if dye(copy, look: .mist) {
+                if Self.smooth(copy), dye(copy, look: .mist) {
                     Self.loosen(copy)
                     copy.isEnabled = false
                     parent.addChild(copy)
@@ -183,6 +185,48 @@ final class Lush {
             component.boundsMargin = 1
             model.components.set(component)
         }
+    }
+
+    /// 云海的网格粗，近了看得出直边：分细一次，中间的点顺着弧度鼓出去。读不出网格就返回 false。
+    private static func smooth(_ entity: Entity) -> Bool {
+        var done = false
+        models(entity) { model in
+            guard var component = model.components[ModelComponent.self], component.materials.count == 1 else { return }
+            let contents = component.mesh.contents
+            var known: [String: MeshResource.Model] = [:]
+            for one in contents.models { known[one.id] = one }
+            var net = LushNet()
+            for place in contents.instances {
+                guard let one = known[place.model] else { return }
+                for part in one.parts {
+                    guard let normals = part.normals?.elements, let corners = part.triangleIndices?.elements else { return }
+                    let points = part.positions.elements, from = UInt32(net.points.count), m = place.transform
+                    guard points.count == normals.count else { return }
+                    net.points += points.map { p in
+                        let q = m * SIMD4<Float>(p, 1)
+                        return SIMD3<Float>(q.x, q.y, q.z)
+                    }
+                    net.normals += normals.map { n in
+                        let q = m * SIMD4<Float>(n, 0)
+                        return simd_normalize(SIMD3<Float>(q.x, q.y, q.z))
+                    }
+                    net.corners += corners.map { $0 + from }
+                }
+            }
+            guard !net.corners.isEmpty else { return }
+            let fine = net.rounder()
+            var plan = MeshDescriptor(name: "cloudsea")
+            plan.positions = MeshBuffers.Positions(fine.points)
+            plan.normals = MeshBuffers.Normals(fine.normals)
+            // 云不看贴图，坐标用来记原来朝上几成：每团云是没有底的半球，lushMistSurface 靠它把底边化开
+            plan.textureCoordinates = MeshBuffers.TextureCoordinates(fine.normals.map { SIMD2<Float>($0.y, 0) })
+            plan.primitives = .triangles(fine.corners)
+            guard let mesh = try? MeshResource.generate(from: [plan]) else { return }
+            component.mesh = mesh
+            model.components.set(component)
+            done = true
+        }
+        return done
     }
 
     /// 水里的动物脚下原来有一张画着水波的薄片；新画面里由水面自己画，薄片先收起来。
@@ -374,6 +418,7 @@ final class Lush {
         // 减弱动态效果：草和水都停着，也不慢慢长，直接是长好的样子
         let isCalm = UIAccessibility.isReduceMotionEnabled
         if let frozen { clock = frozen } else if !isCalm { clock += min(dt, 0.1) }
+        opened = isCalm ? 1 : min(1, opened + dt / 1.5)
         tell()
         var done: Float = 0, all: Float = 0
         for id in Array(parts.keys) {
@@ -432,7 +477,7 @@ final class Lush {
         guard let world, let air else { return }
         let animals = world.actors.keys.sorted().prefix(LushAir.animals).compactMap { world.actors[$0] }
         air.tell(animals: animals.map { (at: $0.entity.position, radius: max($0.wide / 2, 0.06), height: $0.height, swims: $0.medium == .water) },
-                 eye: world.camera.position(relativeTo: nil), clock: clock)
+                 eye: world.camera.position(relativeTo: nil), clock: clock, opened: opened * opened * (3 - 2 * opened))
     }
 
     /// 太卡：少画一些。最后只剩天空、云和水。

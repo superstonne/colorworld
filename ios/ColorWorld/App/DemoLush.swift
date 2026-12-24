@@ -9,6 +9,7 @@ import UIKit
 ///   -demo lush-water                         样张协调的那套颜色，水边近景
 ///   -demo lush-solid                         同 lush-home，岛下的云用不透明的画法（慢的机器看到的）
 ///   -demo lush-chart                         色卡，量画面上的颜色准不准
+/// 真机上也能开；再加 -lushRaw YES，新画面的颜色就不换成 P3，左上那组和右下比，哪种更像哪种就对。
 ///   -demo lush                               同 lush-home，可以再加下面几个参数
 ///   -demo lush -lushColors nice              换成样张协调的那套颜色
 ///   -demo lush -lushView water               水边近景；walk 是走进草里
@@ -66,8 +67,8 @@ extension Demo {
         try? note.write(to: URL.documentsDirectory.appendingPathComponent("lush-ready.txt"), atomically: true, encoding: .utf8)
     }
 
-    /// 色卡：镜头正前方 1 米，四组一样的 36 种颜色（每组 6×6，一格 5 厘米，从左上角往右数），右边一列是半透明的白盖在黑上。
-    /// 左上：新画面现在的办法；右上：旧画面的办法；左下：想关掉色调映射、一点不补；右下：普通的纯色材质关掉色调映射，当标准。
+    /// 色卡：镜头正前方 1 米，四组一样的 36 种颜色（每组 6×6，一格 5 厘米，从左上角往右数），右边一列是半透明的白盖在蓝天色上（0、25、50、75、100%）。
+    /// 左上：新画面现在的办法；右上：旧画面的办法；左下：一点不补（试过，自定义材质关不掉色调映射）；右下：普通的纯色材质关掉色调映射，当标准。
     @MainActor
     private static func chart(in world: World3D) -> String {
         guard let library = MTLCreateSystemDefaultDevice()?.makeDefaultLibrary(),
@@ -90,16 +91,17 @@ extension Demo {
             for way in 0..<3 {
                 guard var m = way == 2 ? direct : usual else { continue }
                 m.custom.value = SIMD4<Float>(c, Float(way))
+                m.roughness = .init(scale: way == 0 && isLushRaw ? 1 : 0, texture: nil)
                 put(x + (way == 1 ? 0.325 : 0), y - (way == 2 ? 0.325 : 0), -1, m)
             }
             var flat = plain
             flat.color = .init(tint: UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1))
             put(x + 0.325, y - 0.325, -1, flat)
         }
-        var black = plain
-        black.color = .init(tint: .black)
+        var sky = plain
+        sky.color = .init(tint: UIColor(red: 0.52, green: 0.79, blue: 0.98, alpha: 1))
         for i in 0..<5 {
-            put(0.35, 0.3 - Float(i) * 0.05, -1, black)
+            put(0.35, 0.3 - Float(i) * 0.05, -1, sky)
             var m = usual
             m.blending = .transparent(opacity: .init(scale: 1, texture: nil))
             m.writesDepth = false

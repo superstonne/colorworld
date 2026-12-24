@@ -8,6 +8,28 @@ const text = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.t
 const g3 = a => `vec3(${a.map(v => v.toFixed(4)).join(', ')})`
 const FEET = 8
 
+/** 和 LushMesh.swift 的 LushNet.rounder 一样：每个三角形分成 4 个，新的点顺着弧度鼓出去。 */
+function rounder(old) {
+  const at = name => { const a = old.attributes[name]; return Array.from({ length: a.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(a, i)) }
+  const P = at('position'), N = at('normal'), I = old.index.array, known = new Map(), out = []
+  const middle = (a, b) => {
+    const key = a < b ? `${a},${b}` : `${b},${a}`
+    if (!known.has(key)) {
+      const half = P[a].clone().add(P[b]).multiplyScalar(0.5), up = N[a].clone().multiplyScalar(P[a].clone().sub(half).dot(N[a])).addScaledVector(N[b], P[b].clone().sub(half).dot(N[b])).multiplyScalar(0.25)
+      const n = N[a].clone().add(N[b])
+      known.set(key, P.length); P.push(half.add(up)); N.push(n.length() > 1e-4 ? n.normalize() : N[a].clone())
+    }
+    return known.get(key)
+  }
+  for (let i = 0; i < I.length; i += 3) { const [a, b, c] = I.subarray(i, i + 3), x = middle(a, b), y = middle(b, c), z = middle(c, a); out.push(a, x, z, x, b, y, z, y, c, x, y, z) }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P.flatMap(p => p.toArray()), 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N.flatMap(p => p.toArray()), 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(N.flatMap(n => [n.y, 0]), 2))
+  g.setIndex(out)
+  return g
+}
+
 /** skyInk：假装她把左边半片天涂成了橙红色。 */
 export async function lush(world, files, clock = 4, skyInk = false) {
   const math = (await text(files.math)).replace(/^\s*#(ifndef|define|endif).*$/gm, '').replace(/\bstatic /g, '')
@@ -54,7 +76,7 @@ vec4 cloudIn(vec3 d) { return textureLod(clouds, lushCloudSpot(d, clock), 0.0); 
   const BODY = {
     grass: `vec3 w = lushWind(root, clock, 1.0), push = vec3(0.0); float shade = 0.0;
       for (int i = 0; i < ${FEET}; i++) { vec4 o = lushPush(root, feet[i], talls[i]); push += o.xyz; shade = max(shade, o.w); }
-      vec3 at = lushBlade(root, size, seed, part, shape, lushGrassUp(root, seed, 1.0), w, push, 1.0);
+      vec3 at = lushBlade(root, size, seed, part, shape, lushGrassUp(root, seed, 1.0), w, push, lushBladeWidth(root, cameraPosition));
       vec4 g = groundIn(root); vec2 l = vec2(g.z, min(g.y / 0.86, 1.0));
       tint = lushBladeColor(paint(2.0), root, lushBladeShade(seed, part), shape.y, l.x * (1.0 - shade * 0.85), l.y, w.y);`,
     bloom: `float up = 1.0, shade = 0.0;
@@ -122,13 +144,14 @@ void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, 
     if (!world.awake.has(id)) continue
     const lit = isWater => s => s.replace('vec2 light = baked', `vec4 G0 = groundIn(vP); float on = lushOnGround(G0, vP.y, n.y), dim = 0.0, line = 0.0;
   for (int i = 0; i < ${FEET}; i++) { dim = max(dim, lushPush(vP, feet[i], talls[i]).w); ${isWater ? 'line = max(line, lushRing(vP, feet[i], clock) * swims[i]);' : ''} }
-  c.rgb *= 1.0 - line * 0.5;
+  c.rgb *= (1.0 - line * 0.5) * lushBank(G0.x, n.y);
   vec2 light = baked`).replace('vec3 shade = mix(', `sun = mix(sun, smoothstep(-0.15, 0.75, dot(n, normalize(vec3(-0.62, 0.8, 0.42)))) * G0.z * (1.0 - dim * 0.85), on);
   vec3 shade = mix(`).replace(/if \(baked > 0\.5\) c\.rgb \*= (mix\(vec3\(0\.62.*\));/, 'c.rgb *= mix($1, lushHollow(G0.y), on);')
     const water = `vec3 V0 = normalize(cameraPosition - vP), N0 = lushRipple(vP.xz, clock), R0 = reflect(-V0, N0);
   float deep = clamp(groundIn(vP).x * 2.0 - 1.0, 0.0, 1.0);
   vec4 W0 = lushWater(c.rgb, vP, N0, V0, lushHeaven(R0, cloudIn(R0)), deep, clock); c.rgb = W0.rgb; float glint = W0.w;`
-    visit(id, o => patch(o, s => (isGround ? lit(isWater)(s) : s).replace('void main() {', `${lib}\nvoid main() {`)
+    visit(id, o => patch(o, s => (isGround ? lit(isWater)(s) : s.replace(/vec2 light = baked[^;]*;/, `vec3 e1 = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), e2 = cross(e1, n);
+  vec2 light = mix(stored(vP + n * 0.14), (stored(vP + n * 0.2 + e1 * 0.1) + stored(vP + n * 0.2 - e1 * 0.1) + stored(vP + n * 0.2 + e2 * 0.1) + stored(vP + n * 0.2 - e2 * 0.1)) * 0.25, 0.8);`)).replace('void main() {', `${lib}\nvoid main() {`)
       .replace('#ifdef SHADE\n  vec3 n', `c.rgb = lushGrain(c.rgb, vP, ${grain(id).toFixed(3)}, 1.0);\n  ${isWater ? water : ''}\n  #ifdef SHADE\n  vec3 n`)
       .replace('c.rgb *= shade;', isWater ? 'shade += glint; c.rgb *= shade;' : 'c.rgb *= shade;')))
   }
@@ -137,9 +160,10 @@ void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, 
   sea?.traverse(o => {
     if (!o.isMesh || !o.material.uniforms || o.userData.material === 'ink' || o.userData.material?.startsWith('shadow_')) return
     const mine = skyInk ? 'vec4(1.0, 0.35, 0.25, 0.5)' : 'vec4(0.0)'
-    patch(o, s => s.replace('void main() {', `${lib}\nvoid main() {`).replace(/gl_FragColor = c;\s*}\s*$/, `vec3 V1 = normalize(cameraPosition - vP); vec4 M1 = ${mine}, A1 = lushMist(vP, normalize(vN), V1, mix(lushBlue(-V1), M1.rgb, M1.a), clock, distance(cameraPosition, vP)); gl_FragColor = vec4(lushWarm(A1.rgb, M1.rgb, M1.a), A1.a); }`))
+    patch(o, s => s.replace('void main() {', `varying float vDome;\n${lib}\nvoid main() {`).replace(/gl_FragColor = c;\s*}\s*$/, `vec3 V1 = normalize(cameraPosition - vP); vec4 M1 = ${mine}, A1 = lushMist(vP, normalize(vN), V1, mix(lushBlue(-V1), M1.rgb, M1.a), clock, distance(cameraPosition, vP), vDome); gl_FragColor = vec4(lushWarm(A1.rgb, M1.rgb, M1.a), A1.a); }`))
+    o.geometry = rounder(o.geometry)
     Object.assign(o.material, { transparent: true, depthWrite: false })
-    o.material.vertexShader = o.material.vertexShader.replace('void main() {', `${math}\nvoid main() {`).replace('vN = n;', 'w.xyz += n * lushPuff(w.xyz); vN = n;')
+    o.material.vertexShader = o.material.vertexShader.replace('void main() {', `varying float vDome;\n${math}\nvoid main() {`).replace('vN = n;', 'vDome = uv.x; vN = lushPuffFacing(w.xyz, n); w.xyz += n * lushPuff(w.xyz);')
   })
   world.scene.traverse(o => { if (o.isMesh && o.userData.material === 'ink') { let e = o; while (e && !e.userData.element) e = e.parent; if (e && world.awake.has(e.userData.element.id)) { o.material = o.material.clone(); o.material.uniforms.ink.value = 0.0007 } } })
   return { triangles, plan }
