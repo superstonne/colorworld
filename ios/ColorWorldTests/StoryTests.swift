@@ -187,6 +187,37 @@ final class StoryTests: XCTestCase {
         XCTAssertFalse(world.stories.isPlaying, "许愿时不演小故事")
     }
 
+    /// 散场时最后一只在桥上一直被点，走得很慢：先到对岸的要等它，不能掉头和它堵死。
+    func testSlowOneOnTheBridgeIsWaitedFor() async throws {
+        let world = try await load()
+        XCTAssertTrue(begin(.bridge, in: world))
+        let team = Array(world.stories.roles.prefix(3)), last = try XCTUnwrap(team.last)
+        for _ in 0..<Int(60 / Self.step) where !team.allSatisfy({ $0.isAway }) { world.update(dt: Self.step) }
+        XCTAssertTrue(team.allSatisfy { $0.isAway }, "没有都上桥")
+        world.stories.isWishWaiting = { true }
+        for _ in 0..<Int(60 / Self.step) {
+            if !last.actor.isAnswering { world.greet(last.actor.element.id) }
+            world.update(dt: Self.step)
+        }
+        for _ in 0..<Int(120 / Self.step) where world.stories.isPlaying { world.update(dt: Self.step) }
+        XCTAssertFalse(world.stories.isPlaying, "在桥上堵死了")
+        checkEveryoneIsDown(world, "等最后一只")
+    }
+
+    /// 散场时蝴蝶正飞去停在它头上：马上飞走，不追着走开了的那只。
+    func testButterflyLeavesWhenTheNapIsCutShort() async throws {
+        let world = try await load(), guest = try XCTUnwrap(world.actors["butterfly"])
+        run(world, 10)
+        XCTAssertTrue(begin(.nap, in: world))
+        run(world, 15)
+        func isComing() -> Bool { guest.script?.isAway == true && Geo.distance(guest.spot, SIMD2(guest.home.x, guest.home.z)) > 0.5 }
+        for _ in 0..<Int(60 / Self.step) where !isComing() { world.update(dt: Self.step) }
+        XCTAssertTrue(isComing(), "蝴蝶没有飞来")
+        world.stories.isWishWaiting = { true }
+        run(world, 1)
+        XCTAssertFalse(world.stories.isPlaying, "蝴蝶还占着故事")
+    }
+
     func testSwitchedOffMeansNoStories() async throws {
         let world = try await load()
         run(world, 40)

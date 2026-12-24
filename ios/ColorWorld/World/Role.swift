@@ -116,11 +116,11 @@ struct Step {
         }
     }
 
-    /// 等到一件事发生；太久没等到就不等了。
+    /// 等到一件事发生；太久没等到就不等了。always：一直等，也不管散不散场。
     static func until(always: Bool = false, _ isReady: @escaping @MainActor (Role) -> Bool) -> Step {
         Step { role, dt, _ in
             role.actor.stand(dt: dt)
-            return isReady(role) || role.memo.time > Role.patience || !always && role.stories.isClosing
+            return isReady(role) || !always && (role.memo.time > Role.patience || role.stories.isClosing)
         }
     }
 

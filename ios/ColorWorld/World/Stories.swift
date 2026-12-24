@@ -107,8 +107,9 @@ final class Stories {
         age += dt
         if !isClosing, age > Self.limit || isWished && world.relay.isQuiet { isClosing = true }
         for role in roles where !role.isOver {
-            // 会飞的被孩子点到就自己飞回家，不拉着它演；太久了就散场，桥上的走下来再散
-            if role.actor.medium == .air && role.isTouched || isClosing && !role.isAway { role.leave() }
+            // 会飞的被孩子点到就自己飞回家，不拉着它演；散场时也马上飞走，不去追走开了的那只；桥上的走下来再散
+            let isFlyer = role.actor.medium == .air
+            if isFlyer && role.isTouched || isClosing && (isFlyer || !role.isAway) { role.leave() }
         }
         guard roles.allSatisfy({ $0.isOver }) else { return }
         now = nil
