@@ -125,12 +125,15 @@ struct RootView: View {
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
+    /// App 打开的时刻，截图前后要做的事按它算。
+    static let began = Date()
     static var isOn: Bool { screen != nil || isTesting }
     /// 单元测试时 App 只当宿主，不自动打开 3D 世界（云端的模拟器可能没有 GPU）。
     static var isTesting: Bool { NSClassFromString("XCTestCase") != nil }
 
     @MainActor
     static func makeModel() -> AppModel {
+        _ = began
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("demo-worlds", isDirectory: true)
         try? FileManager.default.removeItem(at: root)
         return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(), progressFile: nil)
@@ -167,6 +170,20 @@ enum Demo {
             model.finishBoard()
         case "door":
             model.refreshDoor()
+        // 看涂过的天空：几道颜色、叠了很多笔、彩虹、整片粉色；打开 26 秒后镜头转到背面、放低，给第二张截图
+        case "skyfew", "skymany", "skyrainbow", "skypink":
+            Task { @MainActor in
+                while !model.worldVisible { try? await Task.sleep(nanoseconds: 200_000_000) }
+                paintAll(model)
+                guard let world = model.world, let sky = pack.elements.first(where: { $0.id.hasPrefix("sky") }), let sheet = pack.sheet(for: sky) else { return }
+                let engine = PaperEngine(artID: sky.id, sheet: sheet)
+                paintSky(engine, how: screen)
+                guard let image = engine.textureImage() else { return }
+                world.wakeNow(sky.id, image: image)
+                let rest = max(1, 26 - Date().timeIntervalSince(began))
+                try? await Task.sleep(nanoseconds: UInt64(rest * 1_000_000_000))
+                world.setCamera(yaw: world.yaw + 2.2, pitch: world.pitch * 0.5, distance: world.distance)
+            }
         case "wish", "wishboard":
             // 全涂好，请一只来许愿；wish 再自动画好，拍乌云投下来
             Task { @MainActor in
@@ -301,6 +318,46 @@ enum Demo {
             world.wakeNow(element.id, image: image)
         }
         model.updateCreated()
+    }
+
+    /// 像孩子那样涂天空，每次都一样，方便对比。画法和电脑上的对比图 docs/review/sky-clean-colors.png 对应。
+    @MainActor
+    static func paintSky(_ engine: PaperEngine, how: String) {
+        engine.stayInside = false
+        func line(_ color: String, _ points: [CGPoint], size: CGFloat = 26) {
+            guard let first = points.first else { return }
+            engine.tool = .pen
+            engine.color = color
+            engine.size = size
+            engine.begin(at: first)
+            for p in points.dropFirst() { engine.move(to: p) }
+            engine.end()
+        }
+        func zigzag(_ color: String, x: CGFloat, y: CGFloat, count: Int) {
+            line(color, (0..<count).map { CGPoint(x: x + CGFloat($0) * 30, y: y + ($0 % 2 == 0 ? 0 : 85)) })
+        }
+        let colors = ["#ff3b30", "#34c759", "#ffd60a", "#a259e6", "#007aff", "#ff8fa3"]
+        switch how {
+        case "skymany":
+            // 40 笔叠在一起，位置打散但是固定
+            for i in 0..<40 { zigzag(colors[i % 6], x: 40 + CGFloat(i * 263 % 560), y: 40 + CGFloat(i * 157 % 420), count: 6) }
+        case "skyrainbow":
+            for (i, color) in ["#ff3b30", "#ff9f0a", "#ffd60a", "#34c759", "#007aff", "#a259e6"].enumerated() {
+                line(color, (0...30).map { k in
+                    let t = CGFloat.pi * (1 - CGFloat(k) / 30)
+                    return CGPoint(x: 400 + cos(t) * 300, y: 440 + CGFloat(i) * 32 - sin(t) * 300)
+                }, size: 32)
+            }
+        case "skypink":
+            engine.tool = .fill
+            engine.color = "#ff8fa3"
+            engine.fill(at: CGPoint(x: 400, y: 300))
+        default:
+            zigzag(colors[0], x: 50, y: 75, count: 14)
+            zigzag(colors[1], x: 250, y: 250, count: 14)
+            zigzag(colors[2], x: 100, y: 425, count: 14)
+            zigzag(colors[3], x: 450, y: 125, count: 8)
+        }
     }
 
     /// 天空、草地、水这些大块背景：孩子也常涂成接近现实的颜色；随机乱涂会把整个画面涂成一块怪色。
