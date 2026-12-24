@@ -122,7 +122,7 @@ struct RootView: View {
     }
 }
 
-/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|wish|wishboard|wishsay|gems|skyfew|skymany|skyrainbow|skypink|tour|relay|alive|stories|child（后五个录像用，child 见 DemoChild.swift）。
+/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|wish|wishrainbow|wishboard|wishsay|gems|skyfew|skymany|skyrainbow|skypink|tour|relay|alive|stories|child（后五个录像用，child 见 DemoChild.swift）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -140,10 +140,10 @@ enum Demo {
         return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(), progressFile: nil)
     }
 
-    /// 先进哪个世界：宝石只在彩虹王国有。
+    /// 先进哪个世界：gems 和 wishrainbow 去有宝石的彩虹王国。
     @MainActor
     static func firstPack(_ model: AppModel) -> WorldPack? {
-        screen == "gems" ? model.packs.first { !$0.gems.isEmpty } : model.packs.first
+        ["gems", "wishrainbow"].contains(screen ?? "") ? model.packs.first { !$0.gems.isEmpty } : model.packs.first
     }
 
     /// 按演示要求摆好画面。
@@ -210,7 +210,7 @@ enum Demo {
                 paintAll(model)
                 while !model.offerWish() { try? await Task.sleep(nanoseconds: 500_000_000) }
             }
-        case "wish", "wishboard":
+        case "wish", "wishrainbow", "wishboard":
             // 全涂好，请一只来许愿；wish 再自动画好，拍乌云投下来
             Task { @MainActor in
                 while !model.worldVisible { try? await Task.sleep(nanoseconds: 200_000_000) }
@@ -221,7 +221,7 @@ enum Demo {
                 model.acceptWish()
                 guard let engine = model.board?.engine else { return }
                 paint(engine, colors: ["#ff3b30", "#a2845e", "#34c759"], scribble: false)
-                guard screen == "wish" else { return }
+                guard screen != "wishboard" else { return }
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 model.finishBoard()
             }
