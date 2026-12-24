@@ -14,6 +14,8 @@ struct BoardView: View {
     @State private var magic = MagicKind.rainbow
     @State private var showMagic = false
     @State private var blank = true
+    @State private var covered = false
+    @State private var settled = false
 
     private var engine: PaperEngine { board.engine }
 
@@ -21,7 +23,11 @@ struct BoardView: View {
         GeometryReader { geo in
             let paperW = min(geo.size.width - (2 * Style.margin + 260) * u, (geo.size.height - 264 * u) * 4 / 3)
             ZStack {
-                Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
+                // 刚打开时看得到后面模糊的世界，随后变成一层柔和的底色：不用一直算模糊，画起来才跟手
+                if !settled { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea() }
+                LinearGradient(colors: [Color.hex("#dfe5f2"), Color.hex("#ece9f5")], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+                    .opacity(covered ? 1 : 0)
                 VStack(spacing: 16 * u) {
                     top
                     HStack(alignment: .center, spacing: 20 * u) {
@@ -49,6 +55,12 @@ struct BoardView: View {
         .onAppear {
             blank = engine.isBlank
             apply()
+        }
+        .task {
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            withAnimation(.easeInOut(duration: 0.5)) { covered = true }
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            settled = true
         }
         .onReceive(NotificationCenter.default.publisher(for: .paintChanged)) { note in
             guard (note.object as AnyObject?) === engine else { return }

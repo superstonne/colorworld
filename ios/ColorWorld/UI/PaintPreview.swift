@@ -73,6 +73,7 @@ private final class PreviewStage {
         current = engine
         let fit = Entity(), copy = model.clone(recursive: true)
         self.copy = copy
+        copy.isEnabled = true
         // 环境里的东西挂在岛下面，岛自己有转向：按在世界里的样子摆正
         copy.transform = Transform(matrix: model.transformMatrix(relativeTo: nil))
         // 预览里永远是她画的原色，不跟着世界里没涂的背景一起变灰

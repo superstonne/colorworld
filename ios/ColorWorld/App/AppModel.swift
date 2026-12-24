@@ -19,7 +19,22 @@ final class AppModel: ObservableObject {
     /// 这次打开 App 以后已经画出过一个世界，着色器都准备好了。
     private static var warm = false
     /// 正在画的元素。
-    @Published private(set) var board: Board?
+    @Published private(set) var board: Board? {
+        didSet {
+            // 画画时后面的世界看不见，让它歇着，手指底下的线才跟得上；一退出马上接着动
+            worldRest?.cancel()
+            guard board != nil else {
+                world?.rest(false)
+                return
+            }
+            worldRest = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 1_100_000_000)
+                guard let self, !Task.isCancelled, self.board != nil else { return }
+                self.world?.rest(true)
+            }
+        }
+    }
+    private var worldRest: Task<Void, Never>?
     /// 正在进行的语言任务或守护者挑战。
     @Published private(set) var quest: Quest?
     // 家长区的设置，存在 UserDefaults
