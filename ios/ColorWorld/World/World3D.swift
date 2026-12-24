@@ -82,6 +82,8 @@ final class World3D {
     var hint: String? { watch.hint }
     /// 每样东西的外框，量一次就记住：中心相对它自己位置的偏移，和三边长。
     private var boxes: [ObjectIdentifier: (offset: SIMD3<Float>, extents: SIMD3<Float>)] = [:]
+    /// 每样东西的真实外形，点选用。位置跟着实体走。
+    private var shapes: [String: [(model: Entity, shape: TapShape)]] = [:]
     /// 镜头能去的地方，加载后在后台算好。
     private var field: CameraField?
 
@@ -159,9 +161,8 @@ final class World3D {
                 entity = holder
                 actors[element.id] = Actor(element: element, entity: holder, model: model, nav: pack.nav)
             }
-            entity.generateCollisionShapes(recursive: true)
-            entity.components.set(InputTargetComponent())
             entities[element.id] = entity
+            shapes[element.id] = Self.tapShapes(of: entity)
             if element.isInTheSky, !element.id.hasPrefix("mountain") { Toon.keepClear(entity) }
             // 没画过的是黑白的：白底加墨线
             let saved = store.art(world: pack.id, element: element.id)
@@ -526,10 +527,12 @@ final class World3D {
 
     // MARK: 小动物好点中
 
-    /// 点在动物附近多少点以内算点中（点在小东西上时要更近）；手指偏了时，离边多少点以内的东西也算
+    /// 点在动物附近多少点以内算点中（正好点在别的东西身上时要更近）；手指偏了时，离边多少点以内的东西也算
     /// （天空上宽松，草地上只算小东西）。和 playground/src/rules.js 的 pick 一致。
-    private static let near: CGFloat = 44, nearSmall: CGFloat = 24, smallThing: Float = 1.2
+    private static let near: CGFloat = 44, nearSolid: CGFloat = 24, smallThing: Float = 1.2
     private static let nearInSky: CGFloat = 40, nearOnGround: CGFloat = 22
+    /// 点在天空上时，画面里比 boxMost 还大的东西不按方框算；改看手指周围几圈（点）碰不碰得到它真实的外形。
+    private static let boxMost: CGFloat = 90, ringsOnGround: [CGFloat] = [12], ringsInSky: [CGFloat] = [12, 26, 40]
 
     /// 手指点在 point，点到了什么。偏了一点就算最近的那个；天空不会被点到，要用单独的按钮涂。
     func pick(at point: CGPoint) -> Entity? {
@@ -555,9 +558,8 @@ final class World3D {
         let eye = camera.position(relativeTo: nil), scenery = Surroundings(field: field)
         special = special.filter { scenery.sees(from: eye, box(of: $0).center, slack: 0.5) }
         if let found = nearest(to: point, within: Self.nearOnGround, among: special) { return found }
-        var small = false
-        if solid, let id = element?.id, let entity = entities[id] { small = box(of: entity).extents.max() < Self.smallThing }
-        if let animal = actor(near: point, within: small ? Self.nearSmall : Self.near) { return animal.entity }
+        // 正好点在别的东西身上：动物要近得多才算，大个子（独角兽）身边的空处也不算
+        if let animal = actor(near: point, within: solid ? Self.nearSolid : Self.near, strict: solid) { return animal.entity }
         if solid { return hit }
         let onGround = element != nil
         var things: [Entity] = []
@@ -567,20 +569,69 @@ final class World3D {
             if onGround, box(of: entity).extents.max() >= Self.smallThing { continue }
             things.append(entity)
         }
-        return nearest(to: point, within: onGround ? Self.nearOnGround : Self.nearInSky, among: things) ?? hit
+        return nearest(to: point, within: onGround ? Self.nearOnGround : Self.nearInSky, among: things, biggest: onGround ? .infinity : Self.boxMost)
+            ?? brushed(at: point, rings: onGround ? Self.ringsOnGround : Self.ringsInSky) ?? hit
     }
 
-    /// 屏幕上这一点正好指着的东西，天空和影子不算。镜头在天空的外壳里面，贴着镜头的命中也不算。
-    private func struck(at point: CGPoint) -> Entity? {
-        guard let scene = root.scene else { return nil }
-        let hits = scene.raycast(origin: camera.position(relativeTo: nil), direction: ray(through: point), length: 200, query: .all, mask: .all, relativeTo: nil)
-            .filter { $0.distance > 0.05 }
-            .sorted { $0.distance < $1.distance }
-        for hit in hits where !Toon.isShadow(hit.entity) {
-            if isDoor(hit.entity) || gem(for: hit.entity) != nil { return hit.entity }
-            if let element = self.element(for: hit.entity), !element.id.hasPrefix("sky") { return hit.entity }
+    /// 手指有粗细：正好点在栅栏缝、树干旁边时，看一圈一圈外面碰不碰得到真实的外形。
+    private func brushed(at point: CGPoint, rings: [CGFloat]) -> Entity? {
+        for r in rings {
+            for k in 0..<8 {
+                let a = CGFloat(k) * .pi / 4
+                guard let e = struck(at: CGPoint(x: point.x + cos(a) * r, y: point.y + sin(a) * r)),
+                      let element = self.element(for: e), element.kind == .scenery, !element.isBackdrop else { continue }
+                return e
+            }
         }
         return nil
+    }
+
+    /// 一样东西里每个模型的三角形，影子不算。
+    private static func tapShapes(of entity: Entity) -> [(model: Entity, shape: TapShape)] {
+        var list: [(model: Entity, shape: TapShape)] = []
+        visitModels(entity) { model in
+            guard !Toon.isShadow(model), let mesh = model.components[ModelComponent.self]?.mesh else { return }
+            let contents = mesh.contents
+            var shape = TapShape()
+            for instance in contents.instances {
+                guard let one = contents.models[instance.model] else { continue }
+                for part in one.parts {
+                    let points = part.positions.elements.map { p -> SIMD3<Float> in
+                        let q = instance.transform * SIMD4<Float>(p.x, p.y, p.z, 1)
+                        return SIMD3<Float>(q.x, q.y, q.z)
+                    }
+                    shape.add(points: points, triangles: part.triangleIndices?.elements)
+                }
+            }
+            if !shape.isEmpty { list.append((model, shape)) }
+        }
+        return list
+    }
+
+    /// 从 origin 沿 way 看过去，多远碰到这样东西（way 的几倍）。0.05 以内贴着镜头的不算。
+    private func reach(_ id: String, from origin: SIMD3<Float>, along way: SIMD3<Float>) -> Float? {
+        var best: Float?
+        for (model, shape) in shapes[id] ?? [] {
+            let inverse = model.transformMatrix(relativeTo: nil).inverse
+            let o = inverse * SIMD4<Float>(origin.x, origin.y, origin.z, 1), w = inverse * SIMD4<Float>(way.x, way.y, way.z, 0)
+            guard let t = shape.hit(from: SIMD3<Float>(o.x, o.y, o.z), along: SIMD3<Float>(w.x, w.y, w.z), beyond: 0.05) else { continue }
+            best = min(best ?? t, t)
+        }
+        return best
+    }
+
+    /// 屏幕上这一点正好指着的东西，按真实外形算，天空和影子不算。门和宝石中间是空的也要点得中，还用方盒子。
+    private func struck(at point: CGPoint) -> Entity? {
+        let eye = camera.position(relativeTo: nil), way = simd_normalize(ray(through: point))
+        var best: (far: Float, entity: Entity)?
+        for (id, entity) in entities where !id.hasPrefix("sky") {
+            if let far = reach(id, from: eye, along: way), far < best?.far ?? .infinity { best = (far, entity) }
+        }
+        let special = root.scene?.raycast(origin: eye, direction: way, length: 200, query: .all, mask: .all, relativeTo: nil) ?? []
+        for hit in special where hit.distance > 0.05 && hit.distance < best?.far ?? .infinity {
+            if isDoor(hit.entity) || gem(for: hit.entity) != nil { best = (hit.distance, hit.entity) }
+        }
+        return best?.entity
     }
 
     /// 一样东西现在的外框（世界坐标）。大小只量一次，位置跟着它走。
@@ -593,7 +644,7 @@ final class World3D {
     }
 
     /// 屏幕上离手指最近的东西，按它在画面里的方框算；一样近时挑中心近的。
-    private func nearest(to point: CGPoint, within reach: CGFloat, among list: [Entity]) -> Entity? {
+    private func nearest(to point: CGPoint, within reach: CGFloat, among list: [Entity], biggest: CGFloat = .infinity) -> Entity? {
         var best: (score: CGFloat, entity: Entity)?
         for entity in list {
             let b = box(of: entity), half = b.extents / 2
@@ -612,7 +663,7 @@ final class World3D {
             let dx: CGFloat = max(low.x - point.x, 0, point.x - high.x)
             let dy: CGFloat = max(low.y - point.y, 0, point.y - high.y)
             let d: CGFloat = hypot(dx, dy)
-            guard d <= reach else { continue }
+            guard d <= reach, max(high.x - low.x, high.y - low.y) <= biggest else { continue }
             let offset: CGFloat = hypot((low.x + high.x) / 2 - point.x, (low.y + high.y) / 2 - point.y)
             let score = d + offset * 0.3
             if let old = best, old.score <= score { continue }
@@ -622,7 +673,8 @@ final class World3D {
     }
 
     /// 屏幕上离 point 最近的动物：手指离它的中心不超过 reach 点，或者就在它身上。被大东西挡住的不算。
-    private func actor(near point: CGPoint, within reach: CGFloat) -> Actor? {
+    /// strict：只看离中心多远，不按个头放宽。
+    private func actor(near point: CGPoint, within reach: CGFloat, strict: Bool = false) -> Actor? {
         var best: (d: CGFloat, actor: Actor)?
         for actor in actors.values {
             let center = actor.center
@@ -630,7 +682,7 @@ final class World3D {
             let far = simd_distance(center, camera.position(relativeTo: nil))
             let radius = CGFloat(actor.size / 2 / (far * tan(halfView))) * viewSize.height / 2
             let d = hypot(p.x - point.x, p.y - point.y)
-            guard d <= max(reach, radius * 0.8), d < (best?.d ?? .infinity), !isHidden(actor) else { continue }
+            guard d <= (strict ? reach : max(reach, radius * 0.8)), d < (best?.d ?? .infinity), !isHidden(actor) else { continue }
             best = (d, actor)
         }
         return best?.actor
@@ -638,18 +690,17 @@ final class World3D {
 
     /// 动物是不是躲在树、房子这样的大东西后面。
     private func isHidden(_ actor: Actor) -> Bool {
-        guard let scene = root.scene else { return false }
         let from = camera.position(relativeTo: nil), to = actor.center - from
         let length = simd_length(to)
         guard length > 0.1 else { return false }
-        // 点选用的外形比较粗，树冠旁边的空处也可能算碰到；镜头地图上这条线真的被挡住才算
+        // 先看镜头地图，快；地图的格子比较粗，说挡住了再按真实外形算一次
         if Surroundings(field: field).sees(from: from, actor.center, slack: max(actor.size * 0.6, 0.3)) { return false }
-        let hits = scene.raycast(origin: from, direction: to / length, length: length, query: .all, mask: .all, relativeTo: nil)
-        return hits.contains { hit in
-            guard let e = element(for: hit.entity), e.kind == .scenery, let entity = entities[e.id] else { return false }
+        return entities.contains { id, entity in
+            guard pack.element(id)?.kind == .scenery else { return false }
             let size = box(of: entity).extents
             // 地面、河、天空这些大片的东西不会挡住站在上面的动物
-            return size.y > 1.2 && max(size.x, size.z) < 5
+            guard size.y > 1.2, max(size.x, size.z) < 5, let far = reach(id, from: from, along: to) else { return false }
+            return far < 1
         }
     }
 

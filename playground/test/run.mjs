@@ -57,6 +57,7 @@ for (const dir of dirs) {
     rows.push(...await page.evaluate(async () => { const { cameraTour } = await import('/test/camera.js'); app.world.restart(1); return cameraTour(app.world) }))
     rows.push(...await page.evaluate(async () => { const { feel } = await import('/test/feel.js'); app.world.restart(1); return feel(app.world) }))
     rows.push(...await page.evaluate(async () => { const { taps } = await import('/test/taps.js'); return taps(app.world) }))
+    rows.push(...await page.evaluate(async () => { const { reachable } = await import('/test/reach.js'); return reachable(app.world) }))
     // 录像：固定步长一帧一帧渲，先全景，再依次凑近每只动物
     if (!quick) {
       const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-movflags', '+faststart', path.join(out, 'video.mp4')], { stdio: ['pipe', 'inherit', 'inherit'] })

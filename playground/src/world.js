@@ -480,13 +480,14 @@ export class World {
     const q = p.clone().project(this.camera)
     return q.z > 1 ? null : { x: (q.x + 1) / 2 * this.view.w, y: (1 - q.y) / 2 * this.view.h }
   }
-  actorNear(x, y, reach) {
+  /** strict：只看离中心多远，不按个头放宽。 */
+  actorNear(x, y, reach, strict = false) {
     let best = null
     for (const a of Object.values(this.actors)) {
       const p = this.screen(a.center)
       if (!p) continue
       const far = a.center.distanceTo(this.camera.position), r = a.size / 2 / (far * Math.tan(this.half)) * this.view.h / 2, d = Math.hypot(p.x - x, p.y - y)
-      if (d > Math.max(reach, r * 0.8) || d >= (best?.d ?? Infinity) || this.isHidden(a)) continue
+      if (d > (strict ? reach : Math.max(reach, r * 0.8)) || d >= (best?.d ?? Infinity) || this.isHidden(a)) continue
       best = { d, a }
     }
     return best?.a ?? null
@@ -513,25 +514,38 @@ export class World {
     const c = this.circle(n)
     return c && !isBackdrop(this.element(n)) && Math.hypot(c.x - x, c.y - y) < Math.min(c.r, 90) ? this.element(n) : e
   }
-  pickPlain(x, y) {
+  /** 屏幕上这一点正好指着的东西，按真实外形算，天空和影子不算。 */
+  strike(x, y) {
     this.ray.set(this.camera.position, this.rayDir(x, y))
-    const list = Object.entries(this.entities).filter(([id]) => !/^sky/.test(id)).map(([, e]) => e), P = RULES.pick
+    const list = Object.entries(this.entities).filter(([id]) => !/^sky/.test(id)).map(([, e]) => e)
     list.forEach(e => e.traverse(o => { if (o.isSkinnedMesh) o.computeBoundingSphere() }))
-    let hit = null
     for (const h of this.ray.intersectObjects(list, true)) {
       if (isShadow(h.object)) continue
       let o = h.object
       while (o && !o.userData.element) o = o.parent
-      if (o) { hit = o.userData.element; break }
+      if (o) return o.userData.element
     }
+    return null
+  }
+  pickPlain(x, y) {
+    const hit = this.strike(x, y), P = RULES.pick
     if (hit?.kind === 'actor') return hit
     const solid = hit && !isBackdrop(hit)
-    const s = solid && this.sizeOf(hit.id), small = solid && Math.max(s.x, s.y, s.z) < P.smallThing
-    const animal = this.actorNear(x, y, small ? P.nearSmall : P.near)?.element
+    // 正好点在别的东西身上：动物要近得多才算，大个子（独角兽）身边的空处也不算
+    const animal = this.actorNear(x, y, solid ? P.nearSolid : P.near, solid)?.element
     if (animal || solid) return animal ?? hit
-    return this.thingNear(x, y, hit ? P.ground : P.sky, !!hit) ?? hit
+    return this.thingNear(x, y, hit ? P.ground : P.sky, !!hit) ?? this.brushed(x, y, hit ? P.ringsOnGround : P.ringsInSky) ?? hit
   }
-  /** 屏幕上离手指最近的东西，按它在画面里的方框算。onlySmall：点在草地上时大房子大树不抢。 */
+  /** 手指有粗细：正好点在栅栏缝、树干旁边时，看一圈一圈外面碰不碰得到真实的外形。 */
+  brushed(x, y, rings) {
+    for (const r of rings) for (let k = 0; k < 8; k++) {
+      const e = this.strike(x + Math.cos(k * Math.PI / 4) * r, y + Math.sin(k * Math.PI / 4) * r)
+      if (e && e.kind !== 'actor' && !isBackdrop(e)) return e
+    }
+    return null
+  }
+  /** 屏幕上离手指最近的东西，按它在画面里的方框算。onlySmall：点在草地上时大房子大树不抢。
+      点在天空上时，画面里很大的（彩虹、大树）方框里大半是空的，不按方框算，交给 brushed。 */
   thingNear(x, y, reach, onlySmall) {
     let best = null
     const box = new THREE.Box3(), v = new THREE.Vector3()
@@ -548,7 +562,7 @@ export class World {
         l = Math.min(l, p.x); r = Math.max(r, p.x); t = Math.min(t, p.y); b = Math.max(b, p.y)
       }
       const d = Math.hypot(Math.max(l - x, 0, x - r), Math.max(t - y, 0, y - b))
-      if (!seen || d > reach) continue
+      if (!seen || d > reach || (!onlySmall && Math.max(r - l, b - t) > RULES.pick.boxMost)) continue
       const score = d + Math.hypot((l + r) / 2 - x, (t + b) / 2 - y) * 0.3 // 一样近时挑中心近的
       if (!best || score < best.score) best = { score, el }
     }

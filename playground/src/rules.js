@@ -82,8 +82,9 @@ export const RULES = {
     over: 0.12,             // 最多缩过头多少
     slack: 0.6, backs: [1, 1.35, 1.8, 2.4], rise: 12, fall: 2.2, push: 16, touch: 0.1, quick: 2.2, ahead: [0, 0.15, 0.3, 0.45], // 被挡住时抬高、退后，抬得快、落得慢；每秒最多抬多少；提前看几秒
   },
-  // World3D.pick：点在动物附近多少点以内算点中；手指偏了时，离边多少点以内的东西也算（天空上宽松，草地上只算小东西）
-  pick: { near: 44, nearSmall: 24, smallThing: 1.2, sky: 40, ground: 22 },
+  // World3D.pick：点在动物附近多少点以内算点中（正好点在别的东西身上时要更近）；手指偏了时，离边多少点以内的东西也算（天空上宽松，草地上只算小东西）
+  // boxMost：点在天空上时，画面里比这么多点还大的东西不按方框算；rings：改看手指周围几圈（点）碰不碰得到它真实的外形
+  pick: { near: 44, nearSolid: 24, smallThing: 1.2, sky: 40, ground: 22, boxMost: 90, ringsOnGround: [12], ringsInSky: [12, 26, 40] },
   // Toon.metal
   // light：受光面和背光面乘上的颜色（背光面朝上的更蓝更亮）；rim：边缘的一圈亮
   toon: { lit: [1.045, 1.02, 0.98], shadeUp: [0.83, 0.835, 0.92], shadeDown: [0.74, 0.70, 0.78], rim: 0.12, line: 0.0014,
