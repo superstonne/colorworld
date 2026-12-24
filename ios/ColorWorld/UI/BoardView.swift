@@ -15,19 +15,20 @@ struct BoardView: View {
     @State private var showMagic = false
     @State private var blank = true
     @State private var covered = false
-    @State private var settled = false
 
     private var engine: PaperEngine { board.engine }
+    static let backdrop = LinearGradient(colors: [Color.hex("#dfe5f2"), Color.hex("#ece9f5")], startPoint: .top, endPoint: .bottom)
 
     var body: some View {
         GeometryReader { geo in
             let paperW = min(geo.size.width - (2 * Style.margin + 260) * u, (geo.size.height - 264 * u) * 4 / 3)
             ZStack {
-                // 刚打开时看得到后面模糊的世界，随后变成一层柔和的底色：不用一直算模糊，画起来才跟手
-                if !settled { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea() }
-                LinearGradient(colors: [Color.hex("#dfe5f2"), Color.hex("#ece9f5")], startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea()
-                    .opacity(covered ? 1 : 0)
+                // 刚打开时看得到后面模糊的世界，随后变成一层柔和的底色：不用一直算模糊，画起来才跟手。
+                // 世界的镜头转去拍预览以后，这层撤掉，底色由 RootView 垫在预览后面
+                if !model.boardSettled {
+                    Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
+                    Self.backdrop.ignoresSafeArea().opacity(covered ? 1 : 0)
+                }
                 VStack(spacing: 16 * u) {
                     top
                     HStack(alignment: .center, spacing: 20 * u) {
@@ -39,7 +40,13 @@ struct BoardView: View {
                         .demoFrame("paper")
                         .background(RoundedRectangle(cornerRadius: 28 * u, style: .continuous).fill(Color.white.opacity(0.92)))
                         .shadow(color: .black.opacity(0.12), radius: 20 * u, y: 8 * u)
-                        palette
+                        VStack(spacing: 10 * u) {
+                            // 小 3D 预览从这个圆里透出来，所以不放在玻璃面板里
+                            Circle().stroke(Color.white, lineWidth: 4 * u)
+                                .frame(width: 124 * u, height: 124 * u)
+                                .anchorPreference(key: PreviewSlot.self, value: .bounds) { $0 }
+                            palette
+                        }
                     }
                     HStack(alignment: .center, spacing: 14 * u) {
                         GuideAvatar(size: 80)
@@ -59,8 +66,6 @@ struct BoardView: View {
         .task {
             try? await Task.sleep(nanoseconds: 350_000_000)
             withAnimation(.easeInOut(duration: 0.5)) { covered = true }
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            settled = true
         }
         .onReceive(NotificationCenter.default.publisher(for: .paintChanged)) { note in
             guard (note.object as AnyObject?) === engine else { return }
@@ -97,10 +102,6 @@ struct BoardView: View {
     private var palette: some View {
         let colors = ColorBox.all[box].colors
         return VStack(spacing: 10 * u) {
-            // 小 3D 预览会盖在这个圆上，见 RootView
-            Circle().fill(Color.white.opacity(0.35))
-                .frame(width: 124 * u, height: 124 * u)
-                .anchorPreference(key: PreviewSlot.self, value: .bounds) { $0 }
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(60 * u), spacing: 6 * u), count: 3), spacing: 6 * u) {
                 ForEach(colors) { c in
                     PressButton(name: c.name, isSelected: c.hex == color, action: {

@@ -24,8 +24,13 @@ final class World3D {
     /// 已经画出第一帧（开场动画等到这时再淡出，中间不露空白）。
     private(set) var hasRendered = false
     private var smoothFrames = 0
-    /// 画画时先关掉的东西，见 rest(_:)。
-    private var resting: [Entity] = []
+    /// 正在画画：镜头在「小摄影棚」拍预览，见 rest(_:)。
+    private var isResting = false
+    let preview = PreviewStage()
+    /// 摄影棚在世界正下方很远的地方，从那里看不到世界。
+    private static let studio = SIMD3<Float>(0, -2000, 0)
+    /// 预览的圆在画面上的位置（点）。
+    var previewSlot: CGRect? { didSet { if isResting { aimAtPreview() } } }
     /// 已经活过来的元素。
     private var awakeIDs: Set<String> = []
     /// 画过几笔、还没画完的：也要看得见她的颜色。
@@ -774,20 +779,39 @@ final class World3D {
 
     // MARK: 每帧
 
-    /// 画板盖住世界时歇着：什么都不画、不算，退出时从原来的样子接着来。
+    /// 画画时世界歇着，镜头转去拍摄影棚里的预览；退出时马上转回来，从原来的样子接着动。
     func rest(_ on: Bool) {
-        guard on == resting.isEmpty else { return }
+        guard on != isResting else { return }
+        isResting = on
+        camera.camera.fieldOfViewInDegrees = on ? 8 : 40
         if on {
-            resting = root.children.filter { $0 !== camera && $0.isEnabled }
-            for e in resting { e.isEnabled = false }
+            if preview.holder.parent == nil { root.addChild(preview.holder) }
+            aimAtPreview()
         } else {
-            for e in resting { e.isEnabled = true }
-            resting = []
+            preview.clear()
+            placeCamera()
         }
     }
 
+    /// 镜头正对前方，把预览摆到画面上那个圆的位置，大小也刚好。
+    private func aimAtPreview() {
+        camera.look(at: Self.studio + [0, 0, -1], from: Self.studio, relativeTo: nil)
+        guard let slot = previewSlot, viewSize.height > 0 else {
+            preview.holder.isEnabled = false
+            return
+        }
+        preview.holder.isEnabled = true
+        let away: Float = 20, metres = 2 * away * tan(4 * .pi / 180) / Float(viewSize.height)
+        let x = Float(slot.midX - viewSize.width / 2) * metres, y = Float(viewSize.height / 2 - slot.midY) * metres
+        preview.holder.position = Self.studio + [x, y, -away]
+        preview.holder.scale = SIMD3(repeating: Float(slot.height) * metres * 0.8)
+    }
+
     func update(dt: Float) {
-        guard resting.isEmpty else { return }
+        guard !isResting else {
+            preview.spin(dt)
+            return
+        }
         time += dt
         // 着色器和贴图是陆续准备好的：连着十几帧都不卡了，画面才算完整，不露出半成品；最多等 6 秒
         smoothFrames = dt < 0.1 ? smoothFrames + 1 : 0

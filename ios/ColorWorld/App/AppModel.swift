@@ -24,6 +24,7 @@ final class AppModel: ObservableObject {
             // 画画时后面的世界看不见，让它歇着，手指底下的线才跟得上；一退出马上接着动
             worldRest?.cancel()
             guard board != nil else {
+                boardSettled = false
                 world?.rest(false)
                 return
             }
@@ -31,10 +32,13 @@ final class AppModel: ObservableObject {
                 try? await Task.sleep(nanoseconds: 1_100_000_000)
                 guard let self, !Task.isCancelled, self.board != nil else { return }
                 self.world?.rest(true)
+                self.boardSettled = true
             }
         }
     }
     private var worldRest: Task<Void, Never>?
+    /// 世界的镜头已经转去拍预览：画板自己的底色可以撤掉，露出下面的预览。
+    @Published private(set) var boardSettled = false
     /// 正在进行的语言任务或守护者挑战。
     @Published private(set) var quest: Quest?
     // 家长区的设置，存在 UserDefaults
@@ -417,6 +421,7 @@ final class AppModel: ObservableObject {
             self.store.save(world: pack.id, element: element.id, engine: engine)
         }
         if let word = element.word { book.heard(word, in: "paint") }
+        if let entity = world.entities[element.id] { world.preview.show(entity, engine: engine) }
         withAnimation(.easeInOut(duration: 0.35)) { board = Board(element: element, engine: engine) }
     }
 

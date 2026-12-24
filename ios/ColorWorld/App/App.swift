@@ -25,6 +25,7 @@ struct RootView: View {
             ZStack {
                 // 和启动画面同一种夜空蓝，打开时不闪白
                 Color("LaunchSky").ignoresSafeArea()
+                if model.boardSettled { BoardView.backdrop.ignoresSafeArea() }
                 if let world = model.world {
                     WorldView(world: world, onTap: { model.tapped($0, at: $1) }, onTapNothing: { model.hidePen() }, onLongPress: { model.longPressed($0) })
                         // 上面盖着别的画面时，手指碰不到世界
@@ -87,16 +88,15 @@ struct RootView: View {
             }
             .overlayPreferenceValue(PreviewSlot.self) { slot in
                 GeometryReader { area in
-                    if model.world != nil {
-                        let r = slot.map { area[$0] }
-                        PaintPreview(board: model.board, world: model.world)
-                            .frame(width: 124 * u, height: 124 * u)
-                            .clipShape(Circle())
-                            .position(x: r?.midX ?? area.size.width / 2, y: r?.midY ?? area.size.height / 2)
-                            .opacity(r == nil ? 0 : 1)
+                    Color.clear.onChange(of: slot.map { area[$0] }, initial: true) { _, rect in
+                        if let rect { model.world?.previewSlot = rect }
                     }
                 }
                 .allowsHitTesting(false)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .paintChanged)) { note in
+                guard let engine = model.board?.engine, (note.object as AnyObject?) === engine else { return }
+                model.world?.preview.refresh(engine)
             }
             .demoFrame("root")
             .sheet(isPresented: $model.showParent) {

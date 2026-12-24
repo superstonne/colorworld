@@ -1,64 +1,22 @@
 import RealityKit
 import SwiftUI
 
-/// 画板上给小 3D 预览留的位置；预览本身一直挂在 RootView 上。
+/// 画板上给小 3D 预览留的位置。预览是世界自己的镜头拍的，见 World3D.rest(_:)。
 struct PreviewSlot: PreferenceKey {
     static let defaultValue: Anchor<CGRect>? = nil
     static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
 }
 
 /// 画板旁边的小 3D 预览：正在画的那个元素慢慢转，停笔后就出现在它身上。
-/// 整个 App 只有这一个，画板打开时换上模型、挪到 PreviewSlot 的位置：每次新建一个 RealityView 的话，第二次起会画不出来。
-struct PaintPreview: View {
-    let board: AppModel.Board?
-    let world: World3D?
-    @State private var stage = PreviewStage()
-
-    var body: some View {
-        RealityView { content in
-            content.camera = .virtual
-            content.add(stage.root)
-            stage.updates = content.subscribe(to: SceneEvents.Update.self) { event in
-                MainActor.assumeIsolated { stage.spin(Float(event.deltaTime)) }
-            }
-        }
-        .onChange(of: board?.id, initial: true) {
-            guard let board, let model = world?.entities[board.element.id] else {
-                stage.clear()
-                return
-            }
-            stage.show(model, engine: board.engine)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .paintChanged)) { note in
-            guard let engine = board?.engine, (note.object as AnyObject?) === engine else { return }
-            stage.refresh(engine)
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// 预览里的东西：灯、镜头和正在转的模型。停笔后才在后台换贴图，涂得快也不卡。
+/// 它站在世界很远的下方，画画时世界的镜头转过来拍它，不另开一个 3D 画面。
 @MainActor
-private final class PreviewStage {
-    let root = Entity()
-    var updates: EventSubscription?
-    private let holder = Entity()
+final class PreviewStage {
+    /// 模型的中心在原点，最长的一边是 1 米。
+    let holder = Entity()
     private var angle: Float = 0
     private var copy: Entity?
     private var waiting: Task<Void, Never>?
     private weak var current: PaperEngine?
-
-    init() {
-        root.addChild(holder)
-        let camera = PerspectiveCamera()
-        camera.camera.fieldOfViewInDegrees = 35
-        camera.look(at: .zero, from: [0, 0.35, 1.9], relativeTo: nil)
-        root.addChild(camera)
-        let light = DirectionalLight()
-        light.light.intensity = 2500
-        light.look(at: .zero, from: [1, 2, 2], relativeTo: nil)
-        root.addChild(light)
-    }
 
     func clear() {
         holder.children.removeAll()
