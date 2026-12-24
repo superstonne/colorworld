@@ -184,7 +184,7 @@ enum Demo {
             model.finishBoard()
         case "door":
             model.refreshDoor()
-        // 看涂过的天空：几道颜色、叠了很多笔、彩虹、整片粉色，skycastle 是彩虹王国里的几道颜色；打开 36 秒后镜头转到背面、放低，给第二张截图
+        // 看涂过的天空：几道颜色、叠了很多笔、彩虹、整片粉色，skycastle 是彩虹王国里的几道颜色；打开 48 秒后镜头转到背面、放低，给第二张截图
         case "skyfew", "skymany", "skyrainbow", "skypink", "skycastle":
             Task { @MainActor in
                 while !model.worldVisible { try? await Task.sleep(nanoseconds: 200_000_000) }
@@ -194,7 +194,7 @@ enum Demo {
                 paintSky(engine, how: screen)
                 guard let image = engine.textureImage() else { return }
                 world.wakeNow(sky.id, image: image)
-                let rest = max(1, 36 - Date().timeIntervalSince(began))
+                let rest = max(6, 48 - Date().timeIntervalSince(began))
                 try? await Task.sleep(nanoseconds: UInt64(rest * 1_000_000_000))
                 world.setCamera(yaw: world.yaw + 2.2, pitch: world.pitch * 0.5, distance: world.distance)
             }
