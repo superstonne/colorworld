@@ -55,6 +55,8 @@ struct WordRecord: Codable, Equatable {
     var nextDue: Int?
     /// 最近 30 次作答。
     var trials: [Trial] = []
+    /// 跟着英文说过几次中文。必须是可选的：旧存档里没有这一项，不然整份学习记录都读不出来。
+    var introduced: Int?
 }
 
 /// 所有词的掌握情况，存在 Documents/language.json。
@@ -140,7 +142,25 @@ final class LanguageBook: ObservableObject {
         save()
     }
 
+    /// 刚跟着英文说了一次中文。只记次数，不算学会，也不影响复习。
+    func introduced(_ word: String) {
+        var r = words[word] ?? WordRecord()
+        r.introduced = (r.introduced ?? 0) + 1
+        words[word] = r
+        save()
+    }
+
     // MARK: 挑选
+
+    /// 到期几天了；没问过的、还没到的都算 0。
+    func overdue(_ word: String) -> Int { max(0, today() - (words[word]?.nextDue ?? today())) }
+
+    /// 今天还值不值得问：到了复习的日子，或者还没学会、今天也还没问过。
+    func isWorthAsking(_ word: String) -> Bool {
+        guard let r = words[word] else { return true }
+        if let due = r.nextDue, due <= today() { return true }
+        return r.level < .m4 && r.trials.last?.day != today()
+    }
 
     /// 最该练的词：先到期最久的，再看等级低的。只挑听过的词。
     func mostDue(among candidates: [String]) -> [String] {

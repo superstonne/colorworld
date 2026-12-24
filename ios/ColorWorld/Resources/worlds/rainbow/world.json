@@ -116,7 +116,8 @@
      -1.0
     ],
     "orthoHeight": 13.04971
-   }
+   },
+   "zh": "草"
   },
   {
    "id": "grass2",
@@ -144,7 +145,8 @@
      -1.0
     ],
     "orthoHeight": 8.93816
-   }
+   },
+   "zh": "草"
   },
   {
    "id": "grass3",
@@ -172,7 +174,8 @@
      -1.0
     ],
     "orthoHeight": 13.10954
-   }
+   },
+   "zh": "草"
   },
   {
    "id": "path",
@@ -228,7 +231,8 @@
      -0.30734
     ],
     "orthoHeight": 4.75713
-   }
+   },
+   "zh": "塔"
   },
   {
    "id": "tower_short",
@@ -256,7 +260,8 @@
      -0.30717
     ],
     "orthoHeight": 4.27487
-   }
+   },
+   "zh": "塔"
   },
   {
    "id": "castle_wall",
@@ -284,7 +289,8 @@
      -0.32739
     ],
     "orthoHeight": 4.81168
-   }
+   },
+   "zh": "城堡"
   },
   {
    "id": "gate",
@@ -620,7 +626,9 @@
      -0.17419
     ],
     "orthoHeight": 4.40728
-   }
+   },
+   "zh": "气球",
+   "size": "big"
   },
   {
    "id": "balloon_small1",
@@ -648,7 +656,9 @@
      -0.14958
     ],
     "orthoHeight": 2.24059
-   }
+   },
+   "zh": "气球",
+   "size": "small"
   },
   {
    "id": "balloon_big2",
@@ -676,7 +686,9 @@
      -0.18287
     ],
     "orthoHeight": 4.06118
-   }
+   },
+   "zh": "气球",
+   "size": "big"
   },
   {
    "id": "balloon_small2",
@@ -704,7 +716,9 @@
      -0.14585
     ],
     "orthoHeight": 2.03391
-   }
+   },
+   "zh": "气球",
+   "size": "small"
   },
   {
    "id": "kite_long",
@@ -732,7 +746,9 @@
      -0.16405
     ],
     "orthoHeight": 4.45406
-   }
+   },
+   "zh": "风筝",
+   "size": "long"
   },
   {
    "id": "kite_short",
@@ -760,7 +776,9 @@
      -0.22243
     ],
     "orthoHeight": 2.74739
-   }
+   },
+   "zh": "风筝",
+   "size": "short"
   },
   {
    "id": "tree_big",
@@ -788,7 +806,9 @@
      -0.36006
     ],
     "orthoHeight": 4.59355
-   }
+   },
+   "zh": "树",
+   "size": "big"
   },
   {
    "id": "tree_small",
@@ -816,7 +836,9 @@
      -0.40595
     ],
     "orthoHeight": 2.21909
-   }
+   },
+   "zh": "树",
+   "size": "small"
   },
   {
    "id": "apple_tree",
@@ -844,7 +866,10 @@
      -0.36311
     ],
     "orthoHeight": 4.58555
-   }
+   },
+   "zh": "苹果",
+   "size": "big",
+   "also": "tree"
   },
   {
    "id": "garden1",
@@ -1142,7 +1167,9 @@
     ],
     "orthoHeight": 0.48047,
     "scaled": 1.7
-   }
+   },
+   "zh": "鸟",
+   "size": "big"
   },
   {
    "id": "bird_small",
@@ -1214,7 +1241,9 @@
     ],
     "orthoHeight": 0.28263,
     "scaled": 1.0
-   }
+   },
+   "zh": "鸟",
+   "size": "small"
   },
   {
    "id": "flower1",

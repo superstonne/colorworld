@@ -14,6 +14,27 @@ final class Quest: ObservableObject {
         let prompt: String
         /// 点到哪些元素算对。
         let targets: Set<String>
+        /// 说出来的那个东西，例如 "big bird"。
+        let phrase: String
+        /// 没靠提示、第一下就点对时，一起算会的其他词。
+        let skills: [String]
+        let rung: Ladder.Rung
+        /// 卡住时补的中文，没有就不补。
+        let chinese: String?
+
+        init(word: String, prompt: String, targets: Set<String>, phrase: String? = nil, skills: [String] = [],
+             rung: Ladder.Rung = .word, chinese: String? = nil) {
+            self.word = word
+            self.prompt = prompt
+            self.targets = targets
+            self.phrase = phrase ?? word
+            self.skills = skills
+            self.rung = rung
+            self.chinese = chinese
+        }
+
+        /// 找的是魔法宝石。宝石没有画，给不出小图。
+        var usesGems: Bool { rung >= .shape }
     }
 
     enum Outcome: Equatable {
@@ -29,13 +50,23 @@ final class Quest: ObservableObject {
 
     /// 听不懂时一层层加的帮助。慢慢再说一遍不算提示，其余都算。
     enum Help: Int, Comparable {
-        case none, slowly, picture, glow, finger
+        case none, slowly, picture, chinese, glow, finger
         static func < (a: Help, b: Help) -> Bool { a.rawValue < b.rawValue }
     }
 
     /// 几秒后给哪一层帮助。刚学的词马上配小图；答对过的先只听声音；会了的等得最久。
     /// 挑战是考核，小图也不会马上出来。
-    static func plan(for record: WordRecord?, kind: Kind) -> [(after: Double, help: Help)] {
+    /// 中文在英文说完几秒以后才补，孩子先有机会自己想；挑战里不说中文。
+    static func plan(for record: WordRecord?, kind: Kind, chinese: ChineseHelp = .off) -> [(after: Double, help: Help)] {
+        let steps = basePlan(for: record, kind: kind)
+        guard kind == .task, chinese != .off else { return steps }
+        let known = (record?.level ?? .m0) >= .m4, tried = (record?.successes ?? 0) > 0
+        // 「每次都说」也留几秒只有英文：说了中文再点对算有提示，一上来就说会永远升不了级
+        let wait: Double = chinese == .always ? (known ? 6 : tried ? 5 : 2) : (known ? 16 : tried ? 9 : 6)
+        return (steps + [(after: wait, help: Help.chinese)]).sorted { $0.after < $1.after }
+    }
+
+    private static func basePlan(for record: WordRecord?, kind: Kind) -> [(after: Double, help: Help)] {
         let known = (record?.level ?? .m0) >= .m4, tried = (record?.successes ?? 0) > 0
         if known { return [(5, .slowly), (10, .picture), (14, .glow), (18, .finger)] }
         if tried || kind == .challenge { return [(4, .slowly), (7, .picture), (11, .glow), (15, .finger)] }
@@ -61,6 +92,18 @@ final class Quest: ObservableObject {
         self.book = book
     }
 
+    /// 现在这一题几秒后给哪一层帮助。给不出来的那层直接去掉：什么都没出现，就不能算她靠了提示。
+    func helpPlan(chinese: ChineseHelp) -> [(after: Double, help: Help)] {
+        guard let q = current else { return [] }
+        return Self.plan(for: book.words[q.word], kind: kind, chinese: chinese).filter { step in
+            switch step.help {
+            case .picture: return !q.usesGems
+            case .chinese: return q.chinese != nil
+            default: return true
+            }
+        }
+    }
+
     var current: Question? { questions.indices.contains(index) ? questions[index] : nil }
     var isOver: Bool { index >= questions.count }
     var passed: Bool {
@@ -81,6 +124,11 @@ final class Quest: ObservableObject {
         let correct = q.targets.contains(element)
         book.answered(q.word, correct: correct, firstTry: tries == 0, hinted: hinted, picked: correct ? nil : word,
                       inChallenge: kind == .challenge)
+        if correct, tries == 0, !hinted {
+            for skill in q.skills {
+                book.answered(skill, correct: true, firstTry: true, hinted: false, picked: nil, inChallenge: kind == .challenge)
+            }
+        }
         if tries == 0 { firstTry.append(correct && !hinted) }
         tries += 1
         guard correct else {
@@ -92,14 +140,14 @@ final class Quest: ObservableObject {
         tries = 0
         hinted = false
         help = .none
-        return .correct(word: q.word)
+        return .correct(word: q.phrase)
     }
 
     var progressText: String { "\(min(index, questions.count))/\(questions.count)" }
 
     // MARK: 出题
 
-    /// 第 1 阶梯的题：听音识物。两种问法轮着来，框架句在游戏里早就听熟了。
+    /// 听音识物。两种问法轮着来，框架句在游戏里早就听熟了。
     static func prompt(for word: String, variant: Int) -> String {
         variant % 2 == 0 ? "Find the \(word)." : "Where is the \(word)?"
     }
@@ -108,11 +156,8 @@ final class Quest: ObservableObject {
     static func challenge(world: WorldPack, book: LanguageBook, count: Int = 10) -> Quest {
         // 第 2 阶梯起：找魔法宝石，同时听懂大小、颜色、形状
         if !world.gems.isEmpty {
-            let gems = world.gems.shuffled()
-            let questions = (0..<min(count, gems.count * 2)).map { k -> Question in
-                let gem = gems[k % gems.count]
-                return Question(word: gem.phrase, prompt: "Find the \(gem.phrase).", targets: [gem.id])
-            }
+            let gems = Ladder.questions(.trio, in: world, book: book, painted: [:]).shuffled()
+            let questions = (0..<min(count, gems.count * 2)).map { gems[$0 % gems.count] }
             return Quest(kind: .challenge, world: world.id, questions: questions, book: book)
         }
         let core = world.coreWords
@@ -127,10 +172,9 @@ final class Quest: ObservableObject {
         return Quest(kind: .challenge, world: world.id, questions: questions, book: book)
     }
 
-    /// 世界里的一个小任务：挑最该复习的词。没学熟的不问：至少在两种情境里听过 3 次。
-    static func task(world: WorldPack, book: LanguageBook, variant: Int) -> Quest? {
-        guard let word = book.mostDue(among: world.coreWords).first(where: { book.level($0) >= .m2 }) else { return nil }
-        let q = Question(word: word, prompt: prompt(for: word, variant: variant), targets: world.elements(for: word))
+    /// 世界里的一个小任务，按语言阶梯挑，见 Ladder。没学熟的名字不问：至少在两种情境里听过 3 次。
+    static func task(world: WorldPack, book: LanguageBook, painted: [String: Ladder.Painted] = [:], variant: Int) -> Quest? {
+        guard let q = Ladder.next(in: world, book: book, painted: painted, variant: variant) else { return nil }
         return Quest(kind: .task, world: world.id, questions: [q], book: book)
     }
 }
@@ -142,8 +186,8 @@ extension WorldPack {
         return elements.compactMap(\.word).filter { seen.insert($0).inserted }
     }
 
-    /// 带这个词的所有元素：森林里有三棵树，点哪棵都算对。
+    /// 带这个词的所有元素：森林里有三棵树，点哪棵都算对；苹果树也是树。
     func elements(for word: String) -> Set<String> {
-        Set(elements.filter { $0.word == word }.map(\.id))
+        Set(elements.filter { $0.isA(word) }.map(\.id))
     }
 }

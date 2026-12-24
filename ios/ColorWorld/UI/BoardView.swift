@@ -106,10 +106,11 @@ struct BoardView: View {
     }
 
     private func pick(_ c: PaintColor) {
+        let again = color == c.hex
         color = c.hex
         if tool == .eraser { tool = .fill }
         apply()
-        if let en = c.en { model.voice.say(en) } else { model.voice.sayChinese(c.spokenName) }
+        model.say(color: c, again: again)
     }
 
     private var top: some View {
