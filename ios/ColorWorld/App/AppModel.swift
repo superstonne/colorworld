@@ -16,6 +16,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var loadError: String?
     /// 当前世界已经画出第一帧（之前盖着加载画面）。
     @Published private(set) var worldVisible = false
+    /// 这次打开 App 以后已经画出过一个世界，着色器都准备好了。
+    private static var warm = false
     /// 正在画的元素。
     @Published private(set) var board: Board?
     /// 正在进行的语言任务或守护者挑战。
@@ -257,8 +259,10 @@ final class AppModel: ObservableObject {
         self.world = world
         Task { [weak self] in
             while !world.hasRendered { try? await Task.sleep(nanoseconds: 50_000_000) }
-            try? await Task.sleep(nanoseconds: 150_000_000)
+            // 第一次打开时显卡还在准备着色器，这时揭开只看得到半成品：小岛多飞一会儿
+            try? await Task.sleep(nanoseconds: Self.warm ? 300_000_000 : 2_500_000_000)
             guard let self, self.world === world else { return }
+            Self.warm = true
             withAnimation(.easeIn(duration: 0.6)) { self.worldVisible = true }
             self.loading = nil
         }
