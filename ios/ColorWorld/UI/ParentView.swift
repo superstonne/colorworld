@@ -44,6 +44,7 @@ struct ParentView: View {
                         Text("每次都说").tag(ChineseHelp.always)
                     }
                     Toggle("涂色不出线", isOn: $model.stayInside)
+                    Toggle("动物小故事", isOn: $model.storiesOn)
                     Picker("休息提醒", selection: $model.restMinutes) {
                         Text("关").tag(0)
                         Text("10 分钟").tag(10)
@@ -58,7 +59,7 @@ struct ParentView: View {
                 } header: {
                     Text("设置")
                 } footer: {
-                    Text("中文帮助：英文总是先说。「需要时说」是新词头两次跟着说中文，之后孩子没反应、点错或再点一下时才说。守护者挑战的题目里不说中文。")
+                    Text("中文帮助：英文总是先说。「需要时说」是新词头两次跟着说中文，之后孩子没反应、点错或再点一下时才说。守护者挑战的题目里不说中文。\n动物小故事：涂好的动物会自己排队过桥、玩水、打盹、互相问好。")
                 }
                 Section("测试和重置") {
                     Button("解锁所有世界") { model.unlockAll() }

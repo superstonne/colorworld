@@ -44,6 +44,8 @@ final class World3D {
     private(set) lazy var relay = Relay(world: self)
     /// 小动物许愿，乌云送东西。
     private(set) lazy var wishes = WishScene(world: self)
+    /// 涂好的动物自己演的小故事。
+    private(set) lazy var stories = Stories(world: self)
     /// 正在请孩子涂的那个。
     private(set) var invited: String?
     /// 正在醒来的背景，之前就是白的（请她涂的那个），颜色直接换上，不从灰色里回来。
@@ -564,6 +566,8 @@ final class World3D {
         if let found = nearest(to: point, within: Self.nearOnGround, among: special) { return found }
         // 正好点在别的东西身上：动物要近得多才算，大个子（独角兽）身边的空处也不算
         if let animal = actor(near: point, within: solid ? Self.nearSolid : Self.near, strict: solid) { return animal.entity }
+        // 桥栏杆是镂空的，后面的动物看得见，就该点得中
+        if solid, element?.id == stories.rail, let animal = actor(near: point, within: Self.nearSolid, strict: true, seeThrough: true) { return animal.entity }
         if solid { return hit }
         let onGround = element != nil
         var things: [Entity] = []
@@ -678,7 +682,8 @@ final class World3D {
 
     /// 屏幕上离 point 最近的动物：手指离它的中心不超过 reach 点，或者就在它身上。被大东西挡住的不算。
     /// strict：只看离中心多远，不按个头放宽。
-    private func actor(near point: CGPoint, within reach: CGFloat, strict: Bool = false) -> Actor? {
+    /// seeThrough：挡在前面的是镂空的，不管。
+    private func actor(near point: CGPoint, within reach: CGFloat, strict: Bool = false, seeThrough: Bool = false) -> Actor? {
         var best: (d: CGFloat, actor: Actor)?
         for actor in actors.values {
             let center = actor.center
@@ -686,7 +691,7 @@ final class World3D {
             let far = simd_distance(center, camera.position(relativeTo: nil))
             let radius = CGFloat(actor.size / 2 / (far * tan(halfView))) * viewSize.height / 2
             let d = hypot(p.x - point.x, p.y - point.y)
-            guard d <= (strict ? reach : max(reach, radius * 0.8)), d < (best?.d ?? .infinity), !isHidden(actor) else { continue }
+            guard d <= (strict ? reach : max(reach, radius * 0.8)), d < (best?.d ?? .infinity), seeThrough || !isHidden(actor) else { continue }
             best = (d, actor)
         }
         return best?.actor
@@ -935,7 +940,7 @@ final class World3D {
         var from = element.paintCamera.position.vec3
         // 角色的涂色相机按「站在家里、朝向 0」给出；它可能走开了、转了身，相机跟着它现在的位置和朝向转
         if let actor = actors[element.id], let home = element.home?.vec3 {
-            let q = actor.entity.orientation, at = actor.entity.position
+            let q = actor.upright, at = actor.entity.position
             look = at + q.act(look - home)
             from = at + q.act(from - home)
         }
@@ -1062,6 +1067,7 @@ final class World3D {
         }
         relay.update(dt: dt)
         wishes.update(dt: dt)
+        stories.update(dt: dt)
         mood.step(time: time, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {
             glow.scale = SIMD3(repeating: 1 + sin(time * 2.4) * 0.04)

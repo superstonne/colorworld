@@ -24,7 +24,7 @@ const LIMITS = {
 }
 
 /** 两只身体在地面上的轮廓插进去多深，没碰到是负数。 */
-function pierce(a, b) {
+export function pierce(a, b) {
   const corners = q => { const { x0, x1, z0, z1 } = q.shape, c = Math.cos(q.yaw), s = Math.sin(q.yaw), [x, z] = q.spot; return [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([u, v]) => [x + u * c + v * s, z - u * s + v * c]) }
   const A = corners(a), B = corners(b)
   let depth = Infinity

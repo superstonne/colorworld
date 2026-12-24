@@ -56,6 +56,10 @@ final class AppModel: ObservableObject {
     @Published var chineseHelp = ChineseHelp(rawValue: UserDefaults.standard.string(forKey: "chineseHelpMode") ?? "") ?? .needed {
         didSet { UserDefaults.standard.set(chineseHelp.rawValue, forKey: "chineseHelpMode") }
     }
+    /// 涂好的动物自己演小故事。演示和截图时默认不演，加启动参数 -storiesOn YES 才演。
+    @Published var storiesOn = UserDefaults.standard.object(forKey: "storiesOn") == nil ? !Demo.isOn : UserDefaults.standard.bool(forKey: "storiesOn") {
+        didSet { UserDefaults.standard.set(storiesOn, forKey: "storiesOn"); world?.stories.isOn = storiesOn }
+    }
     /// 休息提醒：0 是关，否则是分钟。
     @Published var restMinutes = UserDefaults.standard.integer(forKey: "restMinutes") {
         didSet { UserDefaults.standard.set(restMinutes, forKey: "restMinutes"); playedSeconds = 0 }
@@ -359,6 +363,13 @@ final class AppModel: ObservableObject {
             guard let self, let world, self.world === world else { return }
             self.heard(event, in: world)
         }
+        world.stories.isOn = storiesOn
+        world.stories.mayStart = { [weak self] in
+            // 守护者挑战时动物要跟着回到门边；画板、主界面开着时孩子看不到
+            guard let self else { return false }
+            return self.quest?.kind != .challenge && self.board == nil && self.wish == nil && !self.showUniverse
+        }
+        world.stories.isWishWaiting = { [weak self] in !Demo.isOn && self?.canOfferWish == true }
         self.world = world
         Task { [weak self] in
             while !world.hasRendered { try? await Task.sleep(nanoseconds: 50_000_000) }
@@ -662,11 +673,17 @@ final class AppModel: ObservableObject {
     /// 句子里的词都会了才说整句。
     private func knows(_ wish: Wish) -> Bool { Ladder.canHearSentence(with: wish.key.map { [$0] } ?? [], book: book) }
 
+    /// 现在能不能许愿。小故事正演着时，用它决定要不要早点散场。
+    private var canOfferWish: Bool {
+        guard wish == nil, quest == nil, board == nil, !awakening, pen == nil, worldVisible, !showUniverse, !showCreations, !showParent, !resting,
+              let world, let pack, !world.wishes.walkers.isEmpty, pack.heroIDs.filter(awakeIDs.contains).count >= min(4, pack.heroIDs.count) else { return false }
+        return true
+    }
+
     /// 许一个愿：上次没实现的接着许。主角涂好几个以后才开始，刚来时先涂色。
     @discardableResult
     func offerWish() -> Bool {
-        guard wish == nil, quest == nil, board == nil, !awakening, pen == nil, worldVisible, !showUniverse, !showCreations, !showParent, !resting,
-              let world, let pack, pack.heroIDs.filter(awakeIDs.contains).count >= min(4, pack.heroIDs.count) else { return false }
+        guard canOfferWish, let world, !world.stories.isPlaying, let pack else { return false }
         let walkers = world.wishes.walkers
         var next = wishes.pending(in: pack.id).flatMap { walkers.contains($0.who) ? $0 : nil }
         if next == nil {

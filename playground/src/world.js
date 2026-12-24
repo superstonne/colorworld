@@ -228,6 +228,7 @@ export class World {
     this.relay?.begin()
   }
   goHome(a) {
+    a.script = null
     a.moveBack()
     a.standStill()
     a.entity.position.copy(a.home)
@@ -328,6 +329,7 @@ export class World {
     for (const a of all) a.eye = this.camera.position
     for (const a of all) a.update(dt, all.filter(b => b !== a).map(b => b.presence))
     this.relay?.update(dt)
+    this.stories?.update(dt)
   }
 
   stepCeremony(dt) {
@@ -508,7 +510,9 @@ export class World {
   }
   /** 点到了哪个元素。手指偏了就算最近的那个；天空不会被点到，要用单独的按钮涂。 */
   pick(x, y) {
-    const e = this.pickPlain(x, y), n = this.next
+    let e = this.pickPlain(x, y)
+    if (this.stories) e = this.stories.through(x, y, e)
+    const n = this.next
     if (!n || e?.id === n || (e && !this.awake.has(e.id))) return e
     // 请来的下一个被涂好的挡住了一点：离它近就算点它
     const c = this.circle(n)

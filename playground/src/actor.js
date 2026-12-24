@@ -123,6 +123,8 @@ export class Actor {
     this.guide = null
     /** 轮到涂它了：在原地等孩子，不走开。 */
     this.invited = false
+    /** 正在演的小故事里的角色（stories.js），没有就是 null。 */
+    this.script = null
     this.birthplace = { home: this.home.clone(), center: this.planner.center, cruise: this.cruise }
     /** 测试用：每次出门的记录。 */
     this.log = []
@@ -159,7 +161,7 @@ export class Actor {
   get napping() { return this.nap > 0 }
   /** 没有要紧事（闲着，或者只是在地上闲逛），可以和伙伴碰面。 */
   get free() {
-    return this.awake && !this.ceremony && this.medium !== 'air' && !this.leap && !this.hail && !this.date && !this.guide && this.greeting == null &&
+    return this.awake && !this.script && !this.ceremony && this.medium !== 'air' && !this.leap && !this.hail && !this.date && !this.guide && this.greeting == null &&
       this.happyLeft <= 0 && this.stepping <= 0 && this.squeeze <= 0 && this.social <= 0
   }
   /** 唤醒仪式中，位置由仪式控制。仪式一开始就放下手里的事站好；青蛙跳到一半的，仪式完了接着跳完。 */
@@ -193,6 +195,7 @@ export class Actor {
   get state() {
     if (this.inCeremony) return '唤醒仪式'
     if (this.salute > 0) return '回应你'
+    if (this.script) return this.script.label
     if (this.guide) return '带你去看下一个'
     if (this.greeting != null) return '转向镜头'
     if (this.hail) return this.hail === 'child' ? '招呼你来涂色' : '和伙伴打招呼'
@@ -764,6 +767,7 @@ export class Actor {
   }
 
   tick(dt, others) {
+    if (this.script?.run(dt, others)) return
     if (this.happyLeft > 0) {
       this.happyLeft -= dt
       if (this.happyLeft <= 0) this.resume()

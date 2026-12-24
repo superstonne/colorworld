@@ -1,0 +1,253 @@
+import Foundation
+import simd
+
+/// 一只动物在小故事里的角色：一串步骤，一步做完做下一步。
+/// 走路、转身、睡觉这些身体动作在 Actor.swift 最后的「小故事」一段；谁演、演什么在 Stories.swift。
+/// 数字和浏览器试玩版 playground/src/stories.js 一致。
+@MainActor
+final class Role {
+    /// 走不过去时试几秒；等一个信号最多几秒；排队时两只之间多留几米。
+    static let tries: Float = 26, patience: Float = 30, gap: Float = 0.08
+    /// 小鱼跳多高、几秒。
+    static let leapHigh: Float = 0.62, leapTime: Float = 1.05
+
+    /// 一步里要记住的事，换下一步时清空。
+    struct Memo {
+        var time: Float = 0
+        /// 沿着路走到第几个点；被挡住多久了；是不是正停着等。
+        var index = 0
+        var held: Float = 0
+        var isHalted = false
+        /// 找过几次路，过多久再找；现在这条路是不是绕开大家的。
+        var trips = 0
+        var nextTry: Float = 0
+        var isRound = false
+        /// 起跳的地方。
+        var from: SIMD3<Float>?
+        /// 还过多久冒一个泡泡。
+        var puff: Float?
+    }
+
+    unowned let actor: Actor
+    unowned let stories: Stories
+    /// 走路快几倍。
+    var haste: Float
+    var memo = Memo()
+    /// 站在桥上、跳在半空、飞在外面：不能随便放它走。
+    var isAway = false
+    var isLeaping = false
+    /// 演着演着被孩子点到了。
+    var isTouched = false
+    /// 来不了，退出了；演完了，已经接着过日子。
+    private(set) var isMissing = false
+    private(set) var isOver = false
+    private var steps: [Step] = []
+
+    var isGone: Bool { isMissing || isOver }
+
+    init(actor: Actor, stories: Stories, haste: Float) {
+        self.actor = actor
+        self.stories = stories
+        self.haste = haste
+    }
+
+    func then(_ more: Step...) { steps += more }
+
+    /// Actor.update 每帧先问这里；返回 false 是「让它自己来」：正在开心、正在回应孩子、正在醒来。
+    func run(dt: Float, among others: [Crowd]) -> Bool {
+        if actor.inCeremony { return false }
+        if !isLeaping, actor.isAnswering {
+            if actor.isCalled { isTouched = true }
+            actor.lean(toward: 0, limit: dt * 6)
+            return false
+        }
+        guard let step = steps.first else {
+            leave()
+            return false
+        }
+        memo.time += dt
+        if step.act(self, dt, others) {
+            if !steps.isEmpty { steps.removeFirst() }
+            memo = Memo()
+        }
+        return true
+    }
+
+    /// 演完了，接着过日子。
+    func leave() {
+        guard !isOver else { return }
+        isOver = true
+        steps = []
+        actor.leaveStage()
+    }
+
+    /// 后面的都不演了，这一步完了就走。
+    func skipRest() {
+        if steps.count > 1 { steps.removeSubrange(1...) }
+    }
+
+    /// 走不过去：退出，别的照演。
+    func giveUp() {
+        isMissing = true
+        skipRest()
+    }
+
+    /// 别的事要用它（跟着回到门边）：站在地上就放它走，在桥上、半空时返回 false。
+    func yield() -> Bool {
+        guard !isAway else { return false }
+        leave()
+        return true
+    }
+}
+
+/// 故事里的一步。每帧叫一次，返回 true 就是做完了。只记数据，不抓住动物，换世界时才放得掉。
+@MainActor
+struct Step {
+    typealias Act = @MainActor (Role, Float, [Crowd]) -> Bool
+    let act: Act
+
+    // MARK: 等
+
+    static func wait(_ seconds: Float) -> Step {
+        Step { role, dt, _ in
+            role.actor.stand(dt: dt)
+            return role.memo.time >= seconds || role.stories.isClosing
+        }
+    }
+
+    /// 等到一件事发生；太久没等到就不等了。
+    static func until(_ isReady: @escaping @MainActor (Role) -> Bool) -> Step {
+        Step { role, dt, _ in
+            role.actor.stand(dt: dt)
+            return isReady(role) || role.memo.time > Role.patience || role.stories.isClosing
+        }
+    }
+
+    static func run(_ body: @escaping @MainActor (Role) -> Void) -> Step {
+        Step { role, _, _ in
+            body(role)
+            return true
+        }
+    }
+
+    /// 开心一跳。aloud：叫一声，头上冒爱心。
+    static func hop(aloud: Bool = false) -> Step {
+        run { role in
+            guard !role.stories.isClosing else { return }
+            role.actor.hopForJoy()
+            if aloud { role.stories.greet(role.actor) }
+        }
+    }
+
+    // MARK: 走
+
+    /// 转过去。spot 是 nil 时看着孩子。
+    static func face(_ spot: SIMD2<Float>?) -> Step { watch { role in spot ?? role.stories.child } }
+
+    static func watch(_ spot: @escaping @MainActor (Role) -> SIMD2<Float>) -> Step {
+        Step { role, dt, _ in role.actor.faceSlowly(spot(role), dt: dt) || role.memo.time >= 4 }
+    }
+
+    /// 在能走的地方自己找路过去，和平时出门一样会让路、绕路。去不了就退出这个故事。
+    static func go(_ spot: SIMD2<Float>) -> Step {
+        Step { role, dt, others in
+            if role.memo.time > Role.tries, Geo.distance(role.actor.spot, spot) > 0.06 {
+                role.actor.stop()
+                role.giveUp()
+                return true
+            }
+            return role.actor.travel(to: spot, memo: &role.memo, dt: dt, among: others)
+        }
+    }
+
+    static func goHome() -> Step {
+        Step { role, dt, others in
+            let home = SIMD2<Float>(role.actor.home.x, role.actor.home.z)
+            return go(home).act(role, dt, others)
+        }
+    }
+
+    /// 沿着写好的路走（桥上没有能走的地图）。front：排在谁后面。
+    static func along(_ way: [SIMD3<Float>], behind front: @escaping @MainActor (Role) -> Actor?) -> Step {
+        Step { role, dt, others in role.actor.tread(way, behind: front(role), memo: &role.memo, dt: dt, among: others) }
+    }
+
+    // MARK: 水里
+
+    /// 小鱼从一处跳出水面，落到另一处。
+    static func leap(to spot: SIMD2<Float>, landed: @escaping @MainActor (Role) -> Void = { _ in }) -> Step {
+        Step { role, dt, _ in
+            let actor = role.actor
+            guard let from = role.memo.from else {
+                guard actor.aim(at: spot, dt: dt) else { return false }
+                role.memo.from = actor.entity.position
+                role.memo.time = 0
+                role.isLeaping = true
+                role.isAway = true
+                role.stories.splash(at: actor.spot, big: 0.8)
+                return false
+            }
+            let k = min(1, role.memo.time / Role.leapTime)
+            actor.soar(from: from, to: spot, share: k, high: Role.leapHigh)
+            guard k >= 1 else { return false }
+            role.isLeaping = false
+            role.isAway = false
+            role.stories.splash(at: actor.spot, big: 1.15)
+            landed(role)
+            return true
+        }
+    }
+
+    /// 小鸭子头朝下、尾巴朝天，在水里找东西吃。
+    static func dabble(_ seconds: Float) -> Step {
+        Step { role, dt, _ in
+            let t = role.memo.time, k = min(1, min(t, max(0, seconds - t)) / 0.5), e = k * k * (3 - 2 * k)
+            role.actor.paddle()
+            role.actor.lean(toward: -1.15 * e + sin(t * 9) * 0.05 * e, limit: dt * 6)
+            guard t >= seconds else { return false }
+            role.actor.lean(toward: 0, limit: .infinity)
+            role.stories.splash(at: role.actor.spot, big: 0.5)
+            return true
+        }
+    }
+
+    // MARK: 睡觉
+
+    /// 睡到被叫醒，一会儿冒一个泡泡。孩子叫醒的：起来过日子，不再躺回去。
+    static func sleep(until isMorning: @escaping @MainActor (Role) -> Bool) -> Step {
+        Step { role, dt, _ in
+            let actor = role.actor
+            if role.memo.puff == nil { role.isTouched = false }
+            if role.isTouched {
+                role.skipRest()
+                return true
+            }
+            actor.doze()
+            let left = (role.memo.puff ?? .random(in: 1...2)) - dt
+            role.memo.puff = left
+            if left <= 0 {
+                role.memo.puff = 1.7
+                role.stories.bubble(over: actor)
+            }
+            return isMorning(role) || role.memo.time > Role.patience
+        }
+    }
+
+    // MARK: 飞
+
+    /// 会飞的飞到一处停下。spot 每帧重新问，那里的东西在动也停得准。
+    static func fly(to spot: @escaping @MainActor (Role) -> SIMD3<Float>) -> Step {
+        Step { role, dt, _ in
+            role.isAway = true
+            return role.actor.drift(to: spot(role), dt: dt)
+        }
+    }
+
+    /// 停在那儿歇几秒。
+    static func perch(on spot: @escaping @MainActor (Role) -> SIMD3<Float>, seconds: Float) -> Step {
+        Step { role, dt, _ in
+            role.actor.ride(spot(role), dt: dt)
+            return role.memo.time > seconds
+        }
+    }
+}
