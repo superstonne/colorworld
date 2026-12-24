@@ -45,7 +45,8 @@ struct Puff {
     }
 
     /// 最长的一边是 size 米。什么都没画时是 nil。
-    static func make(mask: [Float], size: Float) -> Puff? {
+    /// skip：边上这么多格不取色，改取再往里一点的。印好的外圈黑线到了侧面会被拉成一条宽带子，所以跳过它。
+    static func make(mask: [Float], size: Float, skip: Float = 0) -> Puff? {
         guard mask.count == columns * rows, let top = mask.max(), top > faint else { return nil }
         // 四周多留两格：画到纸边上的也鼓得起来。太细太淡的点整体加深，不让它消失
         let pad = 2, w = columns + pad * 2, h = rows + pad * 2, gain = top < 0.75 ? 1 / top : 1
@@ -83,7 +84,8 @@ struct Puff {
             }
             let id = UInt32(puff.positions.count)
             puff.positions.append(SIMD3((x - middle) * s, -y * s, z))
-            let across = (x - Float(pad) + 0.5) / Float(columns), down = (y - Float(pad) + 0.5) / Float(rows)
+            let from = skip > 0 ? inward(SIMD2(x, y), by: skip, f, isInside, w) : SIMD2(x, y)
+            let across = (from.x - Float(pad) + 0.5) / Float(columns), down = (from.y - Float(pad) + 0.5) / Float(rows)
             puff.uvs.append(SIMD2(min(max(across, 0), 1), 1 - min(max(down, 0), 1)))
             if shared { front[i] = id } else { back[i] = id }
             return id
@@ -99,6 +101,34 @@ struct Puff {
         }
         puff.settle()
         return puff
+    }
+
+    /// p 离轮廓线不到 skip 格时，往里挪到正好 skip 格深的地方。东西太细就少挪一点，不挪到外面去。
+    private static func inward(_ p: SIMD2<Float>, by skip: Float, _ f: [Float], _ isInside: [Bool], _ w: Int) -> SIMD2<Float> {
+        let h = f.count / w, cx = Int(p.x.rounded()), cy = Int(p.y.rounded())
+        var way = SIMD2<Float>(0, 0), near = Float.infinity
+        for y in max(cy - 3, 1)...min(cy + 3, h - 2) {
+            for x in max(cx - 3, 1)...min(cx + 3, w - 2) {
+                let i = y * w + x
+                way += SIMD2(Float(x - cx), Float(y - cy)) * f[i]
+                guard !isInside[i] else { continue }
+                // 这个外面的点对应的轮廓线，和 vertex 里一样算
+                let gx = (f[i + 1] - f[i - 1]) / 2, gy = (f[i + w] - f[i - w]) / 2, m = gx * gx + gy * gy
+                guard m > 1e-4 else { continue }
+                let k = min((0.5 - f[i]) / m, 0.8 / m.squareRoot())
+                let gap = SIMD2(Float(x) + gx * k, Float(y) + gy * k) - p
+                near = min(near, (gap * gap).sum().squareRoot())
+            }
+        }
+        let length = (way * way).sum().squareRoot()
+        guard near < skip, length > 1e-3 else { return p }
+        var step = skip - near
+        while step > 0.2 {
+            let to = p + way * (step / length), x = Int(to.x.rounded()), y = Int(to.y.rounded())
+            if x >= 0, y >= 0, x < w, y < h, isInside[y * w + x] { return to }
+            step *= 0.7
+        }
+        return p
     }
 
     /// 解一个小方程：每格比四周的平均高一点，边上是 0。

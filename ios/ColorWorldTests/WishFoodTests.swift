@@ -93,6 +93,25 @@ final class WishFoodTests: XCTestCase {
         XCTAssertLessThan(thick, 0.33)
     }
 
+    /// 侧面是她涂的颜色，不是被拉宽的黑线，也不是纸的白。
+    func testSidesTakeThePaintNotTheOutline() throws {
+        for food in Food.all {
+            let sheet = try XCTUnwrap(Food.sheet(food)), engine = PaperEngine(artID: "t", sheet: sheet)
+            engine.color = "#ff3b30"
+            for (region, point) in sheet.points() where sheet.inside.contains(region) { engine.fill(at: point) }
+            let puff = try XCTUnwrap(Puff.make(mask: try XCTUnwrap(Toy.mask(of: engine)), size: 0.6, skip: Toy.skip(sheet)))
+            check(puff, food.word)
+            let image = try XCTUnwrap(RGBA(try XCTUnwrap(engine.textureImage(scale: 1))))
+            let rim = puff.positions.indices.filter { puff.positions[$0].z == 0 }
+            let red = rim.filter { i in
+                let x = min(Int(puff.uvs[i].x * Float(image.width)), image.width - 1), y = min(Int((1 - puff.uvs[i].y) * Float(image.height)), image.height - 1)
+                let at = (y * image.width + x) * 4
+                return image.data[at] > 200 && image.data[at + 1] < 120
+            }
+            XCTAssertGreaterThan(Double(red.count), Double(rim.count) * 0.9, food.word + "：侧面露出黑线或白边")
+        }
+    }
+
     func testAnyMarkBecomesSomething() throws {
         XCTAssertNil(Puff.make(mask: mask { _, _ in false }, size: 0.6))
         for (x, y) in [(100, 75), (0, 0), (columns - 1, rows - 1)] {

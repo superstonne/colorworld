@@ -44,7 +44,7 @@ extension Food {
 enum Toy {
     /// 最长的一边 size 米，底边在 y = 0，正面朝 +Z。白纸上什么都没画时是 nil。
     static func make(_ engine: PaperEngine, size: Float) -> ModelEntity? {
-        guard let mask = mask(of: engine), let puff = Puff.make(mask: mask, size: size), let image = engine.textureImage(),
+        guard let mask = mask(of: engine), let puff = Puff.make(mask: mask, size: size, skip: skip(engine.sheet)), let image = engine.textureImage(),
               let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return nil }
         var shape = MeshDescriptor(name: "toy")
         shape.positions = MeshBuffer(puff.positions)
@@ -55,6 +55,11 @@ enum Toy {
         let toy = ModelEntity(mesh: mesh, materials: [Toon.material(replacing: PhysicallyBasedMaterial(), texture: texture)])
         toy.name = "toy"
         return toy
+    }
+
+    /// 侧面取色时跳过边上几格：印好的外圈线，加一点余量。白纸上没有线，只避开笔画发虚的边。
+    static func skip(_ sheet: Sheet) -> Float {
+        sheet.brushOnly ? 0.6 : Float(Food.line) / (Float(TracedArt.width) / Float(Puff.columns)) + 0.7
     }
 
     /// 画纸上哪些地方是这个东西。印好线条的是整个形状，连外圈的线一起；白纸上是她的笔画，围起来的空白也算。
