@@ -218,6 +218,48 @@ final class PaintTests: XCTestCase {
         XCTAssertEqual(RGBA(try XCTUnwrap(engine.textureImage()))?.data, clean.data)
     }
 
+    /// 40 笔六种颜色叠在一起：天空不能发灰、发脏，也没有硬边。直接平均时有四分之一发灰。
+    func testCrowdedSkyIsNotMuddy() throws {
+        for how in ["skymany", "skyrainbow"] {
+            let engine = try sky()
+            Demo.paintSky(engine, how: how)
+            let p = try XCTUnwrap(RGBA(try XCTUnwrap(engine.textureImage())))
+            var muddy = 0, all = 0, jump = 0
+            for y in stride(from: 0, to: p.height, by: 8) {
+                for x in stride(from: 8, to: p.width, by: 8) {
+                    let c = color(p, x, y), before = color(p, x - 8, y)
+                    let top = max(c[0], c[1], c[2]), low = min(c[0], c[1], c[2])
+                    all += 1
+                    if top - low < 26, top < 217 { muddy += 1 }
+                    for k in 0..<3 { jump = max(jump, abs(c[k] - before[k])) }
+                }
+            }
+            XCTAssertLessThan(Double(muddy) / Double(all), 0.1, "\(how) 的天空发灰")
+            XCTAssertLessThan(jump, 14, "\(how) 的天空有硬边")
+        }
+    }
+
+    /// 天空已经涂满绿色，再点一小点红，也要看得出来。
+    func testSmallDotShowsOnAPaintedSky() throws {
+        let engine = try sky()
+        engine.tool = .pen
+        engine.size = 40
+        engine.color = "#34c759"
+        for i in 0..<9 {
+            engine.begin(at: CGPoint(x: 100, y: 60 + i * 50))
+            engine.move(to: CGPoint(x: 700, y: 60 + i * 50))
+            engine.end()
+        }
+        let green = try XCTUnwrap(RGBA(try XCTUnwrap(engine.textureImage())))
+        engine.size = 26
+        engine.color = "#ff3b30"
+        engine.begin(at: CGPoint(x: 400, y: 250))
+        engine.end()
+        let dotted = try XCTUnwrap(RGBA(try XCTUnwrap(engine.textureImage())))
+        let change = zip(color(dotted, 800, 500), color(green, 800, 500)).map { abs($0 - $1) }.max() ?? 0
+        XCTAssertGreaterThan(change, 6, "小小的一点被盖没了")
+    }
+
     func testPaintingSurvivesRelaunch() throws {
         let s = try sheet()
         let engine = store.open(world: "forest", element: "rabbit", sheet: s)
