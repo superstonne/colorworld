@@ -39,7 +39,10 @@ final class WishScene {
     private var from = SIMD3<Float>.zero, over = SIMD3<Float>.zero, away = SIMD3<Float>.zero
     private var drop: (y: Float, speed: Float, hits: Int) = (0, 0, 0)
     private var bitten = 0
-    private var thanked = false
+    private var thanked = false, danced = false
+    /// 转过去等着了没有；吃的还剩多大。
+    private var faced = false
+    private var leftover: Float = 1
 
     init(world: World3D) { self.world = world }
 
@@ -92,6 +95,7 @@ final class WishScene {
         guard let actor else { return }
         self.toy = toy
         self.colors = colors
+        faced = false
         actor.halt()
         world.relay.hands = false
         let yaw: Float
@@ -135,6 +139,7 @@ final class WishScene {
         toy.scale = [1 + press, 1 - press, 1 + press]
         if drop.hits >= 3, clock > 1.2 {
             go(.landed)
+            actor?.cheer()
             onEvent?(.landed)
         }
     }
@@ -149,15 +154,22 @@ final class WishScene {
 
     // MARK: 吃掉
 
-    private func stepEat() {
+    private func stepEat(_ dt: Float) {
+        if bitten < Self.bites, let actor, let toy {
+            // 每咬一口低一下头；吃的一点点变小，往它嘴边挪，不会越吃离得越远
+            actor.munch(max(0, cos(clock / 0.55 * 2 * .pi)), dt: dt)
+            leftover += (1 - Float(bitten) / Float(Self.bites) - leftover) * min(1, dt * 12)
+            let way = actor.entity.position - spot, long = max(simd_length(SIMD2(way.x, way.z)), 0.01)
+            toy.scale = SIMD3(repeating: max(leftover, 0.02))
+            toy.position = spot + SIMD3<Float>(way.x, 0, way.z) / long * (1 - leftover) * 0.22
+        }
         let n = min(Self.bites, Int(clock / 0.55) + 1)
         if n != bitten, bitten < Self.bites {
-            if bitten == 0 { actor?.cheer() }
             bitten = n
             onEvent?(.bite)
             world.sparkle(at: spot + SIMD3<Float>(0, 0.3, 0), size: 0.25, colors: colors)
-            toy?.scale = SIMD3(repeating: 1 - Float(n) / Float(Self.bites) * 0.98)
             if n == Self.bites {
+                actor?.munch(0, dt: .infinity)
                 toy?.removeFromParent()
                 toy = nil
                 world.relay.splash(at: spot, colors: colors)      // 她的颜色在草地上散开
@@ -167,6 +179,10 @@ final class WishScene {
         if clock > 2.9, !thanked {
             thanked = true
             onEvent?(.thanks)
+        }
+        if clock > 4.2, !danced {      // 道谢的时候再高兴一次，不干站着
+            danced = true
+            if actor?.isAnswering == false { actor?.cheer() }
         }
         if clock > 6.5 {
             end()
@@ -204,11 +220,13 @@ final class WishScene {
                 onEvent?(.ignored)
             }
         case .cloud:
+            if clock > 0.7, !faced { faced = actor.faceSlowly(SIMD2(spot.x, spot.z), dt: dt) }      // 转过去等着接
             stepCloud()
         case .fall:
             stepFall(dt)
         case .landed:
             if clock > 1.7 {
+                world.watchEating(actor, at: spot)
                 actor.fetch(at: spot)
                 go(.run)
             }
@@ -221,10 +239,12 @@ final class WishScene {
             if actor.look(at: spot, dt: dt) || clock > 102 {
                 bitten = 0
                 thanked = false
+                danced = false
+                leftover = 1
                 go(.eat)
             }
         case .eat:
-            stepEat()
+            stepEat(dt)
         }
     }
 

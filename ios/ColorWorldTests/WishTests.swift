@@ -136,8 +136,20 @@ final class WishTests: XCTestCase {
                 print("送吃的 \(pack.id) \(id)：镜头 \(far) 米，左右错开 \(gap) 米，身体宽 \(actor.wide) 米")
                 XCTAssertGreaterThan(far, World3D.deliveryDistance - 0.2, "\(pack.id) \(id)：镜头被挤近了")
                 XCTAssertGreaterThan(gap, actor.wide / 2 + 0.2, "\(pack.id) \(id)：东西挡在它前面")
+                // 跑过去吃时镜头跟着凑近，个子越小凑得越近
+                world.watchEating(actor, at: spot)
+                XCTAssertLessThan(world.destination.distance, max(far, 1.6 + actor.size * 2.2) + 0.1, "\(pack.id) \(id)：吃的时候镜头反而远了")
             }
         }
+    }
+
+    /// 花草挡没挡住：视线穿过外框才算。
+    func testSmallThingsInTheWay() {
+        let flower = BoundingBox(min: [-0.2, 0, -0.2], max: [0.2, 0.5, 0.2]), eye = SIMD3<Float>(0, 1, 3)
+        XCTAssertTrue(World3D.crosses(eye, [0, 0.2, -0.6], flower))
+        XCTAssertFalse(World3D.crosses(eye, [0, 0.2, 0.6], flower), "它在花的前面")
+        XCTAssertFalse(World3D.crosses(eye, [1, 0.2, -0.6], flower), "它在花的旁边")
+        XCTAssertFalse(World3D.crosses(eye, [0, 1, -3], flower), "从花的上面看过去")
     }
 
     func testClearingEverythingClearsWishes() {

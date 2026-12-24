@@ -631,7 +631,13 @@ final class Actor {
         social = max(social, 3)
     }
 
+    /// 一口一口地吃：身子往前点一下。share 是点到几成。
+    func munch(_ share: Float, dt: Float) {
+        lean(toward: isGentle ? 0 : -0.22 * share, limit: 3 * dt)
+    }
+
     func letGo() {
+        lean(toward: 0, limit: .infinity)
         rest = min(rest, 1)
         social = max(social, 6)
     }

@@ -713,7 +713,7 @@ final class World3D {
         let length = simd_length(to)
         guard length > 0.1 else { return false }
         // 先看镜头地图，快；地图的格子比较粗，说挡住了再按真实外形算一次
-        if Surroundings(field: field).sees(from: from, actor.center, slack: max(actor.size * 0.6, 0.3)) { return false }
+        if Surroundings(field: field).sees(from: from, actor.center, slack: max(actor.size * 0.6, 0.5)) { return false }
         return entities.contains { id, entity in
             guard pack.element(id)?.kind == .scenery else { return false }
             let size = box(of: entity).extents
@@ -933,7 +933,13 @@ final class World3D {
         let c = actor.center, d = 1.1 + actor.size * 2.4, side = right * actor.wide * 0.4
         let seen = [c, c + SIMD3<Float>(0, actor.height * 0.35, 0), c + side, c - side]
         let target = c + SIMD3<Float>(0, actor.height * 0.3, 0)
-        let free = clearView(seen, target: target, distance: d, pitches: [-0.32, -0.5, -0.7])
+        // 最好画面里只有它是主角：大个子伙伴不进画面，花草也不挡着；做不到再放宽
+        let small = smallBoxes
+        func isAlone(_ pose: CameraPose) -> Bool { isStar(actor, in: pose) && !Self.isHidden(seen, from: pose.eye, by: small) }
+        let free = clearView(seen, target: target, distance: d, pitches: [-0.32, -0.5, -0.7], where: isAlone)
+            ?? clearView(seen, target: target, distance: d * 0.8, pitches: [-0.32, -0.5, -0.7], where: isAlone)
+            ?? clearView(seen, target: target, distance: d, pitches: [-0.32, -0.5, -0.7], where: { !Self.isHidden(seen, from: $0.eye, by: small) })
+            ?? clearView(seen, target: target, distance: d, pitches: [-0.32, -0.5, -0.7])
         fly(to: free ?? CameraPose(target: target, distance: d, pitch: -0.32, yaw: yaw), duration: 1.1, slack: actor.size * 0.6)
     }
 
@@ -966,6 +972,61 @@ final class World3D {
         return (first, driver.destination.yaw)
     }
 
+    /// 它跑过去吃：镜头跟着凑近，小猫小狗吃东西才看得清。大个子本来就看得清，不动远近。要在它跑之前叫。
+    func watchEating(_ actor: Actor, at spot: SIMD3<Float>) {
+        guard !isHeld else { return }
+        let seat = actor.centerEating(at: spot), d = min(Self.deliveryDistance, 1.6 + actor.size * 2.2)
+        let target = SIMD3<Float>((seat.x + spot.x) / 2, spot.y + max(actor.height * 0.5, 0.35), (seat.z + spot.z) / 2)
+        let seen = [seat, seat + SIMD3<Float>(0, actor.height * 0.35, 0), spot + SIMD3<Float>(0, 0.25, 0)], small = smallBoxes
+        func isBeside(_ pose: CameraPose) -> Bool { Self.gapAcross(spot, seat, yaw: pose.yaw) > simd_distance(SIMD2(spot.x, spot.z), SIMD2(seat.x, seat.z)) * 0.6 }
+        let free = clearView(seen, target: target, distance: d, pitches: [-0.24, -0.4], where: { isBeside($0) && self.isStar(actor, in: $0) && !Self.isHidden(seen, from: $0.eye, by: small) })
+            ?? clearView(seen, target: target, distance: d, pitches: [-0.24, -0.4, -0.6], where: { isBeside($0) && !Self.isHidden(seen, from: $0.eye, by: small) })
+            ?? clearView(seen, target: target, distance: d, pitches: [-0.24, -0.4, -0.6], where: isBeside)
+        guard let free else { return }      // 哪儿都不合适就不动，原来的角度是看得见的
+        fly(to: free, duration: 1.4, slack: max(actor.size * 0.6, 0.5))
+    }
+
+    /// 从 pose 看，它是不是主角：画面里没有比它显得大很多的动物。
+    func isStar(_ actor: Actor, in pose: CameraPose) -> Bool {
+        let eye = pose.eye, ahead = simd_normalize(pose.target - eye), side = SIMD3<Float>(cos(pose.yaw), 0, -sin(pose.yaw))
+        let own = actor.size / max(simd_dot(actor.center - eye, ahead), 0.1), edge = tan(halfView) * Float(viewSize.width / max(viewSize.height, 1))
+        return actors.values.allSatisfy { other in
+            guard other !== actor else { return true }
+            let to = other.center - eye, far = simd_dot(to, ahead)
+            guard far > 0.1, other.size / far > own * 1.5 else { return true }
+            return (abs(simd_dot(to, side)) - other.size * 0.3) / far > edge
+        }
+    }
+
+    /// 花草、石头这些小布景的外框。它们矮，镜头地图里又放过了离得近的，凑近看小动物时要另外查。
+    private var smallBoxes: [BoundingBox] {
+        pack.elements.filter(isSmall).map { e in
+            let b = box(e.id)
+            return BoundingBox(min: b.center - b.extents / 2, max: b.center + b.extents / 2)
+        }
+    }
+
+    /// 从 eye 看 spots，有没有哪一处被这些外框挡住。
+    private static func isHidden(_ spots: [SIMD3<Float>], from eye: SIMD3<Float>, by boxes: [BoundingBox]) -> Bool {
+        spots.contains { spot in boxes.contains { crosses(eye, spot, $0) } }
+    }
+
+    /// 从 a 到 b 的线段穿不穿过外框。
+    static func crosses(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ box: BoundingBox) -> Bool {
+        var near: Float = 0, far: Float = 1
+        for k in 0..<3 {
+            let way = b[k] - a[k]
+            if abs(way) < 1e-6 {
+                if a[k] < box.min[k] || a[k] > box.max[k] { return false }
+                continue
+            }
+            let p = (box.min[k] - a[k]) / way, q = (box.max[k] - a[k]) / way
+            near = max(near, min(p, q))
+            far = min(far, max(p, q))
+        }
+        return near <= far
+    }
+
     /// 看乌云送东西时离多远：近了乌云的脸会出画面。
     static let deliveryDistance: Float = 5.4
     /// 镜头要去的地方，测试用。
@@ -979,9 +1040,10 @@ final class World3D {
     }
 
     /// 从现在的方向往两边找，挑一个看得清 spots 每一处的角度。平着都不行就换下一个高度。
-    private func clearView(_ spots: [SIMD3<Float>], target: SIMD3<Float>, distance: Float, pitches: [Float]) -> CameraPose? {
+    private func clearView(_ spots: [SIMD3<Float>], target: SIMD3<Float>, distance: Float, pitches: [Float],
+                           where fits: (CameraPose) -> Bool = { _ in true }) -> CameraPose? {
         for pitch in pitches {
-            if let free = freeYaw(spots, target: target, pitch: pitch, distance: distance, from: yaw) {
+            if let free = freeYaw(spots, target: target, pitch: pitch, distance: distance, from: yaw, where: fits) {
                 return CameraPose(target: target, distance: distance, pitch: pitch, yaw: free)
             }
         }
