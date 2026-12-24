@@ -189,3 +189,33 @@ struct LushSprig {
         count += 1
     }
 }
+
+/// 一张三角网。
+struct LushNet {
+    var points: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = []
+    var corners: [UInt32] = []
+
+    /// 每个三角形分成 4 个。新的点不放在直线中间，顺着两头的朝向鼓出去，圆的还是圆的。
+    func rounder() -> LushNet {
+        var net = self, known: [UInt64: UInt32] = [:]
+        net.corners = []
+        net.corners.reserveCapacity(corners.count * 4)
+        func middle(_ a: UInt32, _ b: UInt32) -> UInt32 {
+            let key = UInt64(min(a, b)) << 32 | UInt64(max(a, b))
+            if let old = known[key] { return old }
+            let p = points[Int(a)], q = points[Int(b)], n = normals[Int(a)], m = normals[Int(b)], half = (p + q) / 2
+            let lift = (n * simd_dot(p - half, n) + m * simd_dot(q - half, m)) / 4
+            let sum = n + m, long = simd_length(sum), new = UInt32(net.points.count)
+            net.points.append(half + lift)
+            net.normals.append(long > 1e-4 ? sum / long : n)
+            known[key] = new
+            return new
+        }
+        for i in stride(from: 0, to: corners.count - corners.count % 3, by: 3) {
+            let a = corners[i], b = corners[i + 1], c = corners[i + 2]
+            let ab = middle(a, b), bc = middle(b, c), ca = middle(c, a)
+            net.corners += [a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca]
+        }
+        return net
+    }
+}

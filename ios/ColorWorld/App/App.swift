@@ -134,6 +134,8 @@ enum Demo {
     static var isShot: Bool { screen?.hasPrefix("lush-") == true }
     /// 云海用不透明的画法拍一张，和半透明的比。
     static var isSolidSea: Bool { screen == "lush-solid" }
+    /// 启动参数 -lushRaw YES：新画面的颜色不换成 P3，在真机上对比哪种才准。
+    static let isLushRaw = UserDefaults.standard.bool(forKey: "lushRaw")
     /// 单元测试时 App 只当宿主，不自动打开 3D 世界（云端的模拟器可能没有 GPU）。
     static var isTesting: Bool { NSClassFromString("XCTestCase") != nil }
 

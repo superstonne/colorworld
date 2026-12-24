@@ -100,6 +100,16 @@ final class LushTests: XCTestCase {
         XCTAssertFalse(plan.isGround("stone1"))
     }
 
+    func testRounderNetStaysRound() {
+        // 半径 1 的球上取三点，分细以后新的点还在球面上，三角形变成 4 个
+        let points = [SIMD3<Float>(1, 0, 0), simd_normalize(SIMD3<Float>(1, 0.5, 0)), simd_normalize(SIMD3<Float>(1, 0, 0.5))]
+        let net = LushNet(points: points, normals: points, corners: [0, 1, 2]).rounder()
+        XCTAssertEqual(net.points.count, 6)
+        XCTAssertEqual(net.corners.count, 12)
+        XCTAssertEqual(net.normals.count, net.points.count)
+        for p in net.points { XCTAssertEqual(simd_length(p), 1, accuracy: 0.002) }
+    }
+
     func testPaceLowersOnlyWhenSlowForAWhile() {
         func run(_ fps: Float, _ seconds: Float, _ pace: inout LushPace) -> Int {
             (0..<Int(fps * seconds)).reduce(0) { n, _ in n + (pace.tick(1 / fps) ? 1 : 0) }

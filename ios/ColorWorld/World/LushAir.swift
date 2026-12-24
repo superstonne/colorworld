@@ -71,8 +71,8 @@ final class LushAir {
         sky.bytes.withUnsafeBytes { Self.upload($0, to: inkLive, width: SoftPaint.width, height: SoftPaint.height, row: SoftPaint.width * 4, queue: queue) }
     }
 
-    /// 每帧告诉着色器：小动物在哪（xyz、w 半个身子宽）、多高、是不是在水里，眼睛在哪，过了多久。
-    func tell(animals: [(at: SIMD3<Float>, radius: Float, height: Float, swims: Bool)], eye: SIMD3<Float>, clock: Float) {
+    /// 每帧告诉着色器：小动物在哪（xyz、w 半个身子宽）、多高、是不是在水里，眼睛在哪，过了多久，新画面打开了几成。
+    func tell(animals: [(at: SIMD3<Float>, radius: Float, height: Float, swims: Bool)], eye: SIMD3<Float>, clock: Float, opened: Float) {
         var list = [SIMD4<Float>](repeating: .zero, count: Self.points)
         for i in 0..<Self.animals {
             if i < animals.count {
@@ -82,10 +82,10 @@ final class LushAir {
                 list[i * 2] = SIMD4<Float>(0, -99, 0, 0.06)
             }
         }
-        list[16] = SIMD4<Float>(eye, 0)
+        list[16] = SIMD4<Float>(eye, Demo.isLushRaw ? 1 : 0)
         // 着色器里读出来只有半精度，2048 以上就不准：拆成三份给，时间久了也不会一顿一顿
         let whole = clock.rounded(.down), block = (whole / 1024).rounded(.down)
-        list[17] = SIMD4<Float>(whole - block * 1024, clock - whole, block, 0)
+        list[17] = SIMD4<Float>(whole - block * 1024, clock - whole, block, opened)
         list[18] = mine
         list.withUnsafeBytes { Self.upload($0, to: live, width: Self.points, height: 1, row: Self.points * 16, queue: queue) }
     }
