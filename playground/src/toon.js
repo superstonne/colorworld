@@ -1,9 +1,11 @@
-// 卡通着色和黑线描边。公式移植自 ios/ColorWorld/World/Toon.metal（和 Blender 预览 toon.py 同一条）。
+// 奶白黏土的着色和细描边。暖光冷影、真影子是试玩版先做的，App 的 Toon.metal 还是老样子，等定下来再搬过去。
 // 颜色全程按 sRGB 数值算，和目标画面一致，所以贴图都不做颜色空间转换。
 import * as THREE from 'three'
 import { RULES } from './rules.js'
+import { sun } from './light.js'
 
-const T = RULES.toon
+const T = RULES.toon, L = RULES.light
+const glsl = a => `vec3(${a.map(v => v.toFixed(3)).join(', ')})`
 /** 地上晕开的颜色盖住岛的哪一块：size 米见方，中心在原点；pixels 是图有多细。 */
 export const FIELD = { size: 15, pixels: 160 }
 const NONE = new THREE.DataTexture(new Uint8Array(4), 1, 1)
@@ -54,12 +56,24 @@ varying vec3 vN;
 varying vec3 vP;
 uniform sampler2D map;
 uniform vec3 tint;
-uniform vec3 light;
-uniform vec3 dark;
 uniform float opacity;
 uniform vec3 tone;
 uniform float quiet;
 uniform sampler2D field;
+uniform float mist;
+uniform highp sampler2DShadow sunMap;
+uniform mat4 sunMatrix;
+/** 这里晒不晒得到太阳，1 是全晒到。在影子图上看一圈，边缘才软。 */
+float sunny(vec3 n) {
+  vec3 q = (sunMatrix * vec4(vP + n * 0.05, 1.0)).xyz;
+  bool outside = any(greaterThan(abs(q - 0.5), vec3(0.5)));
+  float s = 0.0;
+  for (int i = 0; i < 24; i++) {
+    float r = sqrt((float(i) + 0.5) / 24.0) * ${(L.soft / L.reach / 2).toFixed(5)}, a = float(i) * 2.39996;
+    s += textureLod(sunMap, vec3(q.xy + r * vec2(cos(a), sin(a)), q.z - 0.002), 0.0);
+  }
+  return outside ? 1.0 : s / 24.0;
+}
 void main() {
   vec4 c = vec4(tint, opacity);
   #ifdef MAP
@@ -76,11 +90,14 @@ void main() {
   }
   #ifdef SHADE
   vec3 n = normalize(vN), v = normalize(cameraPosition - vP);
-  float h = dot(n, normalize(light)) * 0.5 + 0.5;
-  vec3 shade = mix(dark, vec3(1.0), smoothstep(0.10, 0.80, h));
-  shade *= 1.0 - ${T.edge.toFixed(3)} * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), ${T.edgePower.toFixed(2)});
+  float up = n.y * 0.5 + 0.5, sun = smoothstep(-0.15, 0.75, dot(n, normalize(${glsl(L.sun)}))) * sunny(n);
+  vec3 shade = mix(mix(${glsl(T.shadeDown)}, ${glsl(T.shadeUp)}, up), ${glsl(T.lit)}, sun);
+  shade += ${T.rim.toFixed(3)} * up * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
   c.rgb *= shade;
   #endif
+  // 远处和岛底下的云慢慢化进空气里，近景才跳得出来
+  float far = smoothstep(${L.mist[0].toFixed(1)}, ${L.mist[1].toFixed(1)}, distance(cameraPosition, vP)) * ${L.mist[2].toFixed(2)};
+  c.rgb = mix(c.rgb, ${glsl(L.haze)}, max(far, (1.0 - smoothstep(-3.2, -0.5, vP.y)) * 0.7) * mist * mix(${L.proud.toFixed(2)}, 1.0, quiet));
   gl_FragColor = c;
 }`
 
@@ -91,7 +108,7 @@ function make({ map = null, tint = [1, 1, 1], shade = true, ink = false, ...rest
   if (ink) defines.INK = 1
   return new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, defines, side: THREE.FrontSide, toneMapped: false,
-    uniforms: { map: { value: map }, tint: { value: v3(tint) }, light: { value: v3(T.light) }, dark: { value: v3(T.dark) }, opacity: { value: 1 }, ink: { value: T.line }, tone: { value: v3([1, 1, 1]) }, quiet: { value: 0 }, field },
+    uniforms: { map: { value: map }, tint: { value: v3(tint) }, opacity: { value: 1 }, ink: { value: T.line }, tone: { value: v3([1, 1, 1]) }, quiet: { value: 0 }, field, mist: { value: 1 }, sunMap: sun.map, sunMatrix: sun.matrix },
     ...rest,
   })
 }
@@ -112,13 +129,21 @@ export function hush(root, tone, amount = 1) {
   })
 }
 
+/** 天空、太阳、月亮、星星、云本来就在远处，不再加空气感。 */
+export function clear(root) { root.traverse(o => { if (o.material?.uniforms?.mist && o.userData.material !== 'ink') o.material.uniforms.mist.value = 0 }) }
+
 /** 换成卡通材质。name 决定怎么画：ink 描边、shadow_* 影子、paint_* 可涂、其余布景。 */
 export function toon(old, blankModel) {
   const name = old.name.replace(/\.\d+$/, '')
   const map = old.map
   if (map) { map.colorSpace = THREE.NoColorSpace; map.needsUpdate = true }
   if (name === 'ink') return INK
-  if (name.startsWith('shadow_')) return make({ map, shade: false, transparent: true, depthWrite: false, side: THREE.DoubleSide, name })
+  if (name.startsWith('shadow_')) { // 有真影子了，原来画好的影子片淡一点，只管贴地
+    const m = make({ map, shade: false, transparent: true, depthWrite: false, side: THREE.DoubleSide, name })
+    m.uniforms.opacity.value = T.contact
+    m.uniforms.mist.value = 0
+    return m
+  }
   if (name.startsWith('door_glow')) return make({ map, shade: false, side: THREE.DoubleSide, name })
   if (name.startsWith('paint_')) return make({ map: map || null, shade: !blankModel, name })
   const c = old.color ? old.color.clone().convertLinearToSRGB() : new THREE.Color(1, 1, 1)

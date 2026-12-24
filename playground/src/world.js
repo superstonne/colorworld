@@ -7,7 +7,7 @@ import { CameraRules } from './camera.js'
 import { Hand } from './hand.js'
 import { Actor, isShadow } from './actor.js'
 import { Paper } from './paper.js'
-import { glow, hush, setMap, toon } from './toon.js'
+import { clear, glow, hush, setMap, toon } from './toon.js'
 import { CameraField, Surroundings, flight } from './field.js'
 
 const C = RULES.camera, clamp = (x, a, b) => Math.min(Math.max(x, a), b)
@@ -159,7 +159,7 @@ export class World {
     for (const a of Object.values(this.actors)) a.wake(false)
     this.glows = {}
     for (const id of Object.keys(this.actors)) if (this.isHero(id)) this.scene.add(this.glows[id] = glow(this.actors[id].medium !== 'air'))
-    for (const id of Object.keys(this.entities)) this.mood(id)
+    for (const id of Object.keys(this.entities)) { this.mood(id); if (/^(sky|sun|moon|star|cloud\d)/.test(id)) clear(this.entities[id]) }
     // 岛底下的云、泥土这些不能涂的布景也压暗一点，不比主角亮
     island.traverse(o => {
       if (!o.isMesh || !o.material.uniforms || o.userData.material.startsWith('shadow_')) return
