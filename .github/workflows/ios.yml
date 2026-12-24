@@ -101,8 +101,9 @@ jobs:
             -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
             2>&1 | tee build.log | grep -E "error:|warning: .*swift|Test Case|\*\* |Executed" || { tail -80 build.log; exit 1; }
 
+      # 测试没全过也照样截图、录像：云端的 Mac 很难排到，一轮多带点东西回来（整轮仍然算失败）
       - name: 截图
-        if: ${{ !inputs.pack_only && inputs.screens != '' }}
+        if: ${{ !cancelled() && !inputs.pack_only && inputs.screens != '' }}
         env:
           SCREENS: ${{ inputs.screens }}
         run: |
@@ -128,7 +129,7 @@ jobs:
           done
 
       - name: 录演示视频
-        if: ${{ !inputs.pack_only && inputs.video }}
+        if: ${{ !cancelled() && !inputs.pack_only && inputs.video }}
         env:
           DEMO: ${{ inputs.demo || 'tour' }}
         run: |
@@ -156,7 +157,7 @@ jobs:
           ls -la shots
 
       - name: 截图转成横屏、去掉黑边
-        if: ${{ !inputs.pack_only && inputs.screens != '' }}
+        if: ${{ !cancelled() && !inputs.pack_only && inputs.screens != '' }}
         run: |
           python3 -m pip install --quiet pillow 2>/dev/null || true
           python3 - <<'PY2'
