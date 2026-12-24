@@ -27,6 +27,9 @@ final class World3D {
     /// 正在画画：镜头在「小摄影棚」拍预览，见 rest(_:)。
     private var isResting = false
     let preview = PreviewStage()
+    /// 每只动物站好不动的样子，画板的小预览用。正在跳的那只直接复制过去，会定在半空、跑出圆圈。
+    private var standing: [String: Entity] = [:]
+    func model(of id: String) -> Entity? { standing[id] ?? entities[id] }
     /// 摄影棚在世界正下方很远的地方，从那里看不到世界。
     private static let studio = SIMD3<Float>(0, -2000, 0)
     /// 预览的圆在画面上的位置（点）。
@@ -150,6 +153,7 @@ final class World3D {
                 holder.position = element.home?.vec3 ?? .zero
                 holder.orientation = Actor.facing(element)
                 if let s = element.scale, s != 1 { model.scale *= SIMD3(repeating: s) }
+                standing[element.id] = holder.clone(recursive: true)
                 root.addChild(holder)
                 entity = holder
                 actors[element.id] = Actor(element: element, entity: holder, model: model, nav: pack.nav)
@@ -158,7 +162,8 @@ final class World3D {
             entity.components.set(InputTargetComponent())
             entities[element.id] = entity
             // 没画过的是黑白的：白底加墨线
-            let saved = store.art(world: pack.id, element: element.id), drawn = store.texture(world: pack.id, element: element.id)
+            let saved = store.art(world: pack.id, element: element.id)
+            let drawn = saved == nil ? nil : store.freshTexture(world: pack.id, element: element.id, sheet: { pack.sheet(for: element) })
             if drawn != nil { drafts.insert(element.id) }
             if let image = drawn ?? (element.blank == "model" ? nil : blankTexture(element)) {
                 paint(element.id, with: image)
@@ -910,7 +915,7 @@ final class World3D {
         let away: Float = 20, metres = 2 * away * tan(4 * .pi / 180) / Float(viewSize.height)
         let x = Float(slot.midX - viewSize.width / 2) * metres, y = Float(viewSize.height / 2 - slot.midY) * metres
         preview.holder.position = Self.studio + [x, y, -away]
-        preview.holder.scale = SIMD3(repeating: Float(slot.height) * metres * 0.8)
+        preview.holder.scale = SIMD3(repeating: Float(slot.height) * metres * 0.96)
     }
 
     func update(dt: Float) {

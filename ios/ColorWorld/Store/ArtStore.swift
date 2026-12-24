@@ -11,6 +11,9 @@ struct ElementArt: Codable {
     /// 用得最多的颜色，唤醒时念出来。
     var mainColor: String?
     var updated = Date()
+    /// 贴图是用哪一版线稿合成的；旧的在打开世界时重新合成一次。
+    var look: Int?
+    static let currentLook = 2
 }
 
 /// 作品存在 App 自己的文件夹：Documents/worlds/<世界>/<元素>/
@@ -51,6 +54,17 @@ final class ArtStore {
         return UIImage(contentsOfFile: folder(world: world, element: element).appendingPathComponent("texture.png").path)?.cgImage
     }
 
+    /// 模型贴图。线稿改过以后，用她的填色和笔迹重新合成一次，画一笔不少，只是线换成新的。
+    func freshTexture(world: String, element: String, sheet: () -> Sheet?) -> CGImage? {
+        let old = texture(world: world, element: element)
+        guard old != nil, var art = art(world: world, element: element), art.look != ElementArt.currentLook, let sheet = sheet() else { return old }
+        let engine = open(world: world, element: element, sheet: sheet)
+        guard let new = engine.textureImage() else { return old }
+        art.look = ElementArt.currentLook
+        write(world: world, element: element, art: art, brush: engine.hasBrush ? engine.brushImage() : nil, texture: new)
+        return new
+    }
+
     /// 打开一个元素的涂色纸，接着上次画。
     func open(world: String, element: String, sheet: Sheet) -> PaperEngine {
         let saved = art(world: world, element: element)
@@ -69,6 +83,7 @@ final class ArtStore {
         if let awake { art.isAwake = awake }
         if awake == true { art.mainColor = engine.mainColor() }
         art.updated = Date()
+        if texture != nil { art.look = ElementArt.currentLook }
         let brush = engine.hasBrush ? engine.brushImage() : nil
         write(world: world, element: element, art: art, brush: brush, texture: texture)
     }

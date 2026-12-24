@@ -27,7 +27,7 @@ struct RootView: View {
                 Color("LaunchSky").ignoresSafeArea()
                 if model.boardSettled { BoardView.backdrop.ignoresSafeArea() }
                 if let world = model.world {
-                    WorldView(world: world, onTap: { model.tapped($0, at: $1) }, onTapNothing: { model.hidePen() }, onLongPress: { model.longPressed($0) })
+                    WorldView(world: world, onTap: { model.tapped($0, at: $1) }, onTapNothing: { model.tappedSky(at: $0) }, onLongPress: { model.longPressed($0) })
                         // 上面盖着别的画面时，手指碰不到世界
                         .allowsHitTesting(model.worldVisible && model.board == nil && !model.showUniverse && !model.showCreations)
                         .ignoresSafeArea()
@@ -109,10 +109,7 @@ struct RootView: View {
             .task {
                 guard !Demo.isTesting else { return }
                 // 真正使用时停在主界面，点小岛才进世界；只有演示会自己走进去
-                guard Demo.isOn else {
-                    await model.prepare()
-                    return
-                }
+                guard Demo.isOn else { return }
                 Demo.beforeWorld(model)
                 if Demo.screen == "universe" { return }
                 if model.world == nil, let first = model.packs.first { await model.enter(first) }

@@ -254,8 +254,8 @@ struct TracedArt {
         else { return nil }
         var labels = [UInt16](repeating: 0, count: width * height)
         labels.withUnsafeMutableBytes { raw.getBytes($0.baseAddress!, length: $0.count) }
-        // 线条改细以后再用（见 ThinLines）
-        guard let lines = ThinLines.lines(in: folder, labels: labels) else { return nil }
+        // 细线在打包时就算好了（ios/tools/thin-lines.py）
+        guard let lines = UIImage(contentsOfFile: folder.appendingPathComponent("lines.png").path)?.cgImage else { return nil }
         return TracedArt(labels: labels, regionCount: Int(labels.max() ?? 0), lines: lines)
     }
 }

@@ -11,7 +11,7 @@ struct PreviewSlot: PreferenceKey {
 /// 它站在世界很远的下方，画画时世界的镜头转过来拍它，不另开一个 3D 画面。
 @MainActor
 final class PreviewStage {
-    /// 模型的中心在原点，最长的一边是 1 米。
+    /// 模型的中心在原点，外框的对角线是 1 米，所以怎么转都在直径 1 米的圆里。
     let holder = Entity()
     private var angle: Float = 0
     private var copy: Entity?
@@ -36,14 +36,22 @@ final class PreviewStage {
         copy.transform = Transform(matrix: model.transformMatrix(relativeTo: nil))
         // 预览里永远是她画的原色，不跟着世界里没涂的背景一起变灰
         Toon.hush(copy, tone: .one, amount: 0)
-        // 先把模型的中心挪到原点，再整体缩放到约一米大，镜头对准原点
+        hideShadows(copy)
+        // 先把模型的中心挪到原点，再整体缩放，镜头对准原点
         fit.addChild(copy)
         let bounds = copy.visualBounds(relativeTo: fit)
         copy.position -= bounds.center
-        fit.scale = SIMD3(repeating: 1 / max(bounds.extents.x, bounds.extents.y, bounds.extents.z, 0.01))
+        fit.scale = SIMD3(repeating: 1 / max(simd_length(bounds.extents), 0.01))
         holder.addChild(fit)
         // 世界里已经贴着上次画的样子，这里只在后台换成最新的
         waiting = Task { @MainActor [weak self] in await self?.wear(engine) }
+    }
+
+    /// 脚下的影子不要，也不算进大小里。
+    private func hideShadows(_ entity: Entity) {
+        for child in Array(entity.children) {
+            if child.name.hasPrefix("shadow_") { child.removeFromParent() } else { hideShadows(child) }
+        }
     }
 
     /// 每帧按累计角度直接算朝向，不连乘四元数，误差不会越积越大。

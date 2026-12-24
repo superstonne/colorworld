@@ -17,6 +17,7 @@
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import shutil
 import sys
@@ -33,6 +34,11 @@ MIN_REGION = 80
 
 class BuildError(Exception):
     pass
+
+
+_spec = importlib.util.spec_from_file_location("thin_lines", Path(__file__).with_name("thin-lines.py"))
+thin_lines = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(thin_lines)
 
 
 def sheet(element: str, src: Path, dst: Path, bands: list[str] | None = None) -> int:
@@ -73,6 +79,7 @@ def sheet(element: str, src: Path, dst: Path, bands: list[str] | None = None) ->
         by_color = {int(c): i + 1 for i, c in enumerate(colors)}
         info["bands"] = [by_color[int(h.lstrip("#"), 16)] for h in bands]
     (dst / "sheet.json").write_text(json.dumps(info), encoding="utf-8")
+    thin_lines.finish(dst)  # 粗线改细
     return len(inside)
 
 

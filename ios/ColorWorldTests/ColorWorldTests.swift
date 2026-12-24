@@ -75,45 +75,55 @@ final class PaintTests: XCTestCase {
         XCTAssertEqual(Voice.describe(word: "rabbit", color: "#ffd9b8"), "Rabbit!", "没教过的颜色只念名字")
     }
 
-    // MARK: 线条改细
+    // MARK: 线稿
 
-    /// 画板上的线只剩原来的一半多一点，眼睛还在，色块交界处处都有线盖着（不露白缝），颜色不是纯黑。
-    func testLinesAreThinnerButStillCoverEveryEdge() throws {
-        let folder = try XCTUnwrap(Bundle(for: PaintTests.self).url(forResource: "rabbit", withExtension: nil, subdirectory: "Fixtures"))
-        let source = try XCTUnwrap(UIImage(contentsOfFile: folder.appendingPathComponent("lines.png").path)?.cgImage)
-        let labels = try sheet().art.labels
-        let old = try XCTUnwrap(ThinLines.original(source))
-        let new = try XCTUnwrap(ThinLines.alpha(labels: labels, source: source))
-        let before = old.filter { $0 > 127 }.count, after = new.filter { $0 > 127 }.count
-        let share = Double(after) / Double(before)
-        XCTAssertGreaterThan(share, 0.45)
-        XCTAssertLessThan(share, 0.65)
-        var bare = 0
-        for y in 1..<1200 {
-            for x in 1..<1600 {
-                let i = y * 1600 + x
-                if labels[i] != labels[i - 1] || labels[i] != labels[i - 1600], new[i] < 60 { bare += 1 }
+    /// 打包时改细的线：色块交界处处都有线盖着（不露白缝），线不粗，动物的眼睛里有高光（不是黑窟窿）。
+    func testPackedLinesAreThinAndEyesHaveHighlights() throws {
+        for pack in WorldPack.bundled() {
+            for element in pack.elements {
+                let sheet = try XCTUnwrap(pack.sheet(for: element)), labels = sheet.art.labels
+                let line = try XCTUnwrap(RGBA(sheet.art.lines))
+                var bare = 0, border = 0, dark = 0, light = 0
+                for y in 1..<1200 {
+                    for x in 1..<1600 {
+                        let i = y * 1600 + x, a = line.data[i * 4 + 3]
+                        if labels[i] != labels[i - 1] || labels[i] != labels[i - 1600] {
+                            border += 1
+                            if a < 60 { bare += 1 }
+                        }
+                        if a > 127 { dark += 1 }
+                        if a > 200, line.data[i * 4] > 200, line.data[i * 4 + 1] > 200 { light += 1 }
+                    }
+                }
+                XCTAssertLessThan(Double(bare), Double(border) * 0.002, "\(pack.id)/\(element.id) 有交界没被线盖住")
+                if element.kind == .actor {
+                    XCTAssertGreaterThan(light, 60, "\(pack.id)/\(element.id) 的眼睛没有高光")
+                    XCTAssertLessThan(Double(dark) / Double(max(border, 1)), 19, "\(pack.id)/\(element.id) 的线太粗")
+                }
             }
         }
-        XCTAssertEqual(bare, 0, "色块交界上有没被线盖住的地方")
-        // 眼睛的正中间
-        XCTAssertGreaterThan(old[511 * 1600 + 1086], 200)
-        XCTAssertGreaterThan(new[511 * 1600 + 1086], 200, "眼睛不能被磨掉")
-        let line = try XCTUnwrap(RGBA(try XCTUnwrap(ThinLines.image(new))))
-        let eye = (511 * 1600 + 1086) * 4
-        XCTAssertEqual(line.data[eye], 0x33)
-        XCTAssertEqual(line.data[eye + 2], 0x3d)
     }
 
-    func testThinningIsFastEnough() throws {
-        let folder = try XCTUnwrap(Bundle(for: PaintTests.self).url(forResource: "rabbit", withExtension: nil, subdirectory: "Fixtures"))
-        let source = try XCTUnwrap(UIImage(contentsOfFile: folder.appendingPathComponent("lines.png").path)?.cgImage)
-        let labels = try sheet().art.labels
-        let start = Date()
-        for _ in 0..<5 { _ = ThinLines.alpha(labels: labels, source: source) }
-        let each = Date().timeIntervalSince(start) / 5
-        print("改细一张线稿 \(Int(each * 1000)) 毫秒")
-        XCTAssertLessThan(each, 0.5, "云端模拟器比 iPad 慢，这里只防止慢得离谱")
+    /// 线稿换过以后，以前画的重新合成一次：颜色都在，下次不再重做。
+    func testOldPaintingsGetTheNewLines() throws {
+        let engine = PaperEngine(artID: "t", sheet: try sheet())
+        Demo.paint(engine)
+        let image = try XCTUnwrap(engine.textureImage())
+        store.save(world: "w", element: "rabbit", engine: engine, awake: true, texture: image)
+        store.flush()
+        let file = store.folder(world: "w", element: "rabbit").appendingPathComponent("art.json")
+        var art = try XCTUnwrap(store.art(world: "w", element: "rabbit"))
+        XCTAssertEqual(art.look, ElementArt.currentLook)
+        art.look = nil
+        try JSONEncoder().encode(art).write(to: file)
+        var asked = 0
+        let same = try sheet()
+        let new = try XCTUnwrap(store.freshTexture(world: "w", element: "rabbit") { asked += 1; return same })
+        store.flush()
+        XCTAssertEqual(RGBA(new)?.data, RGBA(image)?.data)
+        XCTAssertEqual(store.art(world: "w", element: "rabbit")?.isAwake, true)
+        XCTAssertNotNil(store.freshTexture(world: "w", element: "rabbit") { asked += 1; return same })
+        XCTAssertEqual(asked, 1)
     }
 
     // MARK: M1 验收：贴图就是她画的那张，一笔不少

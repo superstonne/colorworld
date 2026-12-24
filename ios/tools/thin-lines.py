@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""画板线条改细的试验台：和 ios/ColorWorld/Paint/ThinLines.swift 是同一套算法，先在这里调好看了再搬过去。
+"""把线稿改成细线：交付的线约 28 像素宽，孩子涂的时候嫌粗。打包时算好放进内容包，iPad 上直接用。
 
-用法：python ios/tools/thin-lines.py 输出.png forest/rabbit forest/dog …
-每个元素一行：左边是原来的线，右边是改细以后的，都涂上颜色，看有没有露白边、眼睛嘴巴在不在。
+- 先把色块交界磨圆（交界上有小疙瘩，线跟着就是锯齿），色块编号不变，以前的画还对得上。
+- 轮廓按「离色块交界多远」重画，里里外外一样粗，颜色怎么填都不露白边。
+- 眼睛、嘴、胡子是单独的线，原样保留；眼白、高光、舌头的颜色也保留。
+
+用法：python ios/tools/thin-lines.py                       把两个世界里还没改过的都改好
+      python ios/tools/thin-lines.py --sheet 输出.png forest/rabbit …   只画对比图，不改文件
+build-world.py 打包时会自动调用 finish()。
 """
 import json
 import sys
@@ -13,106 +18,135 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 
-ROOT = Path(__file__).resolve().parents[1] / "ColorWorld/Resources/worlds"
-RATIO, REACH, CAP = 0.55, 24, 25
-OLD_INK, INK = (0x1C, 0x1C, 0x1E), (0x33, 0x2E, 0x3D)
+REPO = Path(__file__).resolve().parents[2]
+ROOT = REPO / "ios/ColorWorld/Resources/worlds"
+INK = (0x33, 0x2E, 0x3D)
+RATIO, LEAST = 0.36, 2.4      # 留原来几成宽，半宽最少几像素
+ROUND = 5.0                   # 交界磨得多圆（像素）
 COLORS = np.array([[255, 255, 255], [255, 143, 163], [90, 200, 250], [255, 214, 10], [162, 89, 230], [52, 199, 89], [255, 159, 10],
                    [166, 120, 92], [255, 217, 184], [0, 122, 255], [160, 220, 120], [250, 180, 220], [120, 220, 210]], float)
 
 
-def distances(marks):
-    """到最近一个标记的距离，封顶 CAP。先竖着扫，再横着在 REACH 以内取最小。"""
-    h, w = marks.shape
-    g = np.empty((h, w), np.int32)
-    run = np.full(w, 99)
-    for y in range(h):
-        run = np.where(marks[y], 0, np.minimum(run + 1, 99))
-        g[y] = run
-    for y in range(h - 2, -1, -1):
-        g[y] = np.minimum(g[y], g[y + 1] + 1)
-    g2 = g * g
-    out = g2.copy()
-    for k in range(1, REACH + 1):
-        out[:, :-k] = np.minimum(out[:, :-k], g2[:, k:] + k * k)
-        out[:, k:] = np.minimum(out[:, k:], g2[:, :-k] + k * k)
-    return np.minimum(np.sqrt(out), CAP)
+def smoothed(labels):
+    """每块各自模糊一下，每个像素归给最浓的那块。小块少磨一点，不会被旁边吃掉。"""
+    best, out = np.full(labels.shape, -1.0, np.float32), labels.copy()
+    ids, count = np.unique(labels, return_counts=True)
+    for k, n in zip(ids, count):
+        sigma = min(ROUND, np.sqrt(n) / 14)
+        soft = nd.gaussian_filter((labels == k).astype(np.float32), sigma) if sigma > 0.6 else (labels == k).astype(np.float32) * 2
+        take = soft > best
+        best[take], out[take] = soft[take], k
+    # 磨完掉出来的碎片还给原来的主人
+    for k in ids:
+        parts, m = nd.label(out == k)
+        old, m0 = nd.label(labels == k)
+        if m > m0:
+            size = nd.sum(out == k, parts, range(1, m + 1))
+            for i in np.argsort(size)[: m - m0]:
+                out[parts == i + 1] = labels[parts == i + 1]
+    assert set(np.unique(out)) == set(ids), "磨丢了一块"
+    return out
 
 
-def thin(labels, old):
-    """labels 色块编号，old 原来的线有多浓（0–255）；返回改细后的浓度（0–1）和原来的半宽。"""
-    h, w = labels.shape
-    border = np.zeros((h, w), bool)
+def thin(labels, art):
+    """labels 色块编号，art 原来的线（RGBA）；返回改细后的 RGBA 和原来的半宽。"""
+    old = art[..., 3].astype(np.float32)
+    border = np.zeros(labels.shape, bool)
     v = labels[:, 1:] != labels[:, :-1]
     border[:, 1:] |= v
     border[:, :-1] |= v
     v = labels[1:] != labels[:-1]
     border[1:] |= v
     border[:-1] |= v
-    edge = distances(border)
-    line = old > 127
-    bins = (edge + 0.5).astype(int).ravel()
-    total, dark = np.bincount(bins, minlength=27), np.bincount(bins, line.ravel(), minlength=27)
+    if not border.any():
+        return art, 0
+    edge = nd.distance_transform_edt(~border)
+    bins = np.minimum(edge + 0.5, 40).astype(int).ravel()
+    total, dark = np.bincount(bins, minlength=41), np.bincount(bins, (old > 127).ravel(), minlength=41)
     half = 0
-    while half < REACH - 6 and total[half] and dark[half] * 2 > total[half]:
+    while half < 24 and total[half] and dark[half] * 2 > total[half]:
         half += 1
     if half < 2:
-        return old / 255, half
-    target = min(half, max(2.4, half * RATIO))
-    far = half + 1
-    stroke = np.clip(target - edge, 0, 1)
-    fine = np.zeros((h, w))
+        return art, half
+    target = min(half, max(LEAST, half * RATIO))
+    stroke = np.clip(target - edge + 0.5, 0, 1)
+
+    # 和轮廓连在一起的线里，伸进色块里面的那些（例如两条腿中间）：削细，再接回轮廓
     seen = old > 12
     parts, _ = nd.label(seen, np.ones((3, 3)))
     touching = np.zeros(parts.max() + 1, bool)
-    touching[np.unique(parts[seen & (edge < half)])] = True
+    touching[np.unique(parts[seen & (edge < half * 0.6)])] = True
     touching[0] = False
     attached = touching[parts]
-    inner = attached & (edge > far)
-    if inner.any():
-        depth = distances(~line)
-        stroke = np.where(inner, np.clip(depth - (half - target) + 0.5, 0, 1), stroke)
-        core = max(2, half * 0.6)
-        fine = np.where(inner & (distances(depth > core) > core + 2), old / 255, 0)
-        y, x = np.nonzero((edge <= far) & (edge > max(0, target - 1.5)))
-        gx = edge[y, np.minimum(x + 2, w - 1)] - edge[y, np.maximum(x - 2, 0)]
-        gy = edge[np.minimum(y + 2, h - 1), x] - edge[np.maximum(y - 2, 0), x]
-        length = np.hypot(gx, gy)
-        go = (half + 3 - edge[y, x]) / np.maximum(length, 1e-6)
-        tx = np.clip(np.round(x + gx * go), 0, w - 1).astype(int)
-        ty = np.clip(np.round(y + gy * go), 0, h - 1).astype(int)
-        ok = (length > 1) & (edge[ty, tx] > far)
-        a, b = np.where(ok, stroke[ty, tx], 0), np.where(ok, fine[ty, tx], 0)
-        stroke[y, x] = np.maximum(stroke[y, x], a)
-        fine[y, x] = b
-    r = round(target * 0.6)
-    if r >= 2:
-        soft = nd.uniform_filter(nd.uniform_filter(stroke, 2 * r + 1, mode="nearest"), 2 * r + 1, mode="nearest")
-        stroke = np.clip((soft - 0.5) * r * 1.3 + 0.5, 0, 1)
-    own = np.where(~attached & (edge > far), old / 255, 0)
-    return np.maximum(np.maximum(stroke, fine), own), half
+    inside = attached & (edge > half + 2)
+    if inside.any():
+        depth = nd.distance_transform_edt(old > 127)
+        own = np.minimum(nd.maximum_filter(depth, 2 * half + 1), half)      # 这条线自己的半宽，本来就细的不再削
+        want = np.minimum(own, np.maximum(LEAST, own * RATIO))
+        spine = np.clip(depth - (own - want) + 0.5, 0, 1) * (edge > target)
+        near = nd.binary_dilation(inside, iterations=int(half + 4))
+        stroke = np.maximum(stroke, np.where(near & attached, spine * (nd.distance_transform_edt(~inside) < half + 3), 0))
+
+    soft = nd.gaussian_filter(stroke, 1.6)
+    stroke = np.clip((soft - 0.5) * 2.2 + 0.5, 0, 1)
+    alone = np.where(~attached, old / 255, 0)
+    alpha = np.maximum(stroke, alone)
+
+    # 原稿里的眼白、高光、舌头照旧，其余都是墨色
+    light = np.clip((art[..., :3].max(-1).astype(float) - 40) / 80, 0, 1) * seen
+    out = np.zeros_like(art)
+    out[..., :3] = np.round(np.array(INK) * (1 - light[..., None]) + art[..., :3] * light[..., None])
+    out[..., 3] = np.round(alpha * 255)
+    return out, half
 
 
-def painted(labels, inside, alpha, ink):
+def load(folder):
+    labels = np.frombuffer(zlib.decompress((folder / "labels.bin").read_bytes(), -15), "<u2").reshape(1200, 1600)
+    return labels, np.array(Image.open(folder / "lines.png").convert("RGBA"))
+
+
+def finish(folder):
+    """把一个元素的文件夹改好。改过的在 sheet.json 里记着，不会改第二次。"""
+    info = json.loads((folder / "sheet.json").read_text(encoding="utf-8"))
+    if info.get("thin"):
+        return False
+    labels, art = load(folder)
+    labels = smoothed(labels)
+    new, half = thin(labels, art)
+    pack = zlib.compressobj(9, zlib.DEFLATED, -15)
+    (folder / "labels.bin").write_bytes(pack.compress(labels.astype("<u2").tobytes()) + pack.flush())
+    Image.fromarray(new, "RGBA").save(folder / "lines.png", optimize=True)
+    info["thin"] = True
+    (folder / "sheet.json").write_text(json.dumps(info, ensure_ascii=False) + "\n", encoding="utf-8")
+    return True
+
+
+def painted(labels, inside, art, shown=None):
     fill = COLORS[labels % len(COLORS)].copy()
-    fill[~np.isin(labels, inside)] = 255
-    return Image.fromarray((fill * (1 - alpha[..., None]) + np.array(ink) * alpha[..., None]).astype(np.uint8))
+    fill[~np.isin(labels, inside if shown is None else shown)] = 255
+    a = art[..., 3:].astype(float) / 255
+    return Image.fromarray((fill * (1 - a) + art[..., :3] * a).astype(np.uint8))
 
 
-def main():
-    out, names = sys.argv[1], sys.argv[2:]
-    sheet = Image.new("RGB", (1600, 600 * len(names)), "white")
+def sheet(out, names):
+    page = Image.new("RGB", (2400, 600 * len(names)), "white")
     for i, name in enumerate(names):
         world, element = name.split("/")
         folder = ROOT / world / "elements" / element
-        labels = np.frombuffer(zlib.decompress((folder / "labels.bin").read_bytes(), -15), "<u2").reshape(1200, 1600)
-        old = np.array(Image.open(folder / "lines.png").convert("RGBA"))[..., 3].astype(float)
-        inside = json.loads((folder / "sheet.json").read_text())["inside"]
-        new, half = thin(labels, old)
+        inside = json.loads((folder / "sheet.json").read_text(encoding="utf-8"))["inside"]
+        labels, art = load(folder)
+        flat = smoothed(labels)
+        new, half = thin(flat, art)
         print(name, "原来半宽", half)
-        for k, picture in enumerate([painted(labels, inside, old / 255, OLD_INK), painted(labels, inside, new, INK)]):
-            sheet.paste(picture.resize((800, 600), Image.LANCZOS), (k * 800, i * 600))
-    sheet.save(out)
+        for k, picture in enumerate([painted(labels, inside, art), painted(flat, inside, new), painted(flat, inside, new, [])]):
+            page.paste(picture.resize((800, 600), Image.LANCZOS), (k * 800, i * 600))
+    page.save(out)
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[1:]
+    if args[:1] == ["--sheet"]:
+        sheet(args[1], args[2:])
+    else:
+        done = [f.parent for f in sorted(ROOT.glob("*/elements/*/sheet.json")) if finish(f.parent)]
+        print(f"改好 {len(done)} 张")

@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// 涂色画板：从世界里拉近出来，背后能看到模糊的世界。
-/// 按 D03 设计图：纸在中间，右边是玻璃面板（实时 3D 预览、颜色、粗细），右下是一条玻璃工具栏
-/// （画笔、油漆桶、蜡笔、橡皮、魔法星星、撤销，选中的那个浮起来发光），左下是引导角色的气泡；回世界在左上，画好了是右上角的绿色大勾，一直都在。
+/// 涂色画板，摆法照着小画家：上面回去、撤销、画好了，右边两列大颜色，下面工具和粗细，中间一张大白纸。
+/// 左下角的圆里是实时的 3D 预览。
 struct BoardView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.unit) private var u
@@ -17,11 +16,12 @@ struct BoardView: View {
     @State private var covered = false
 
     private var engine: PaperEngine { board.engine }
-    static let backdrop = LinearGradient(colors: [Color.hex("#dfe5f2"), Color.hex("#ece9f5")], startPoint: .top, endPoint: .bottom)
+    static let backdrop = Color.hex("#eef0f6")
 
     var body: some View {
         GeometryReader { geo in
-            let paperW = min(geo.size.width - (2 * Style.margin + 260) * u, (geo.size.height - 264 * u) * 4 / 3)
+            // 右边颜色 184 宽；上面 88、下面 116 留给按钮
+            let paperW = min(geo.size.width - (2 * 20 + 184 + 20) * u, (geo.size.height - (2 * 14 + 88 + 116 + 2 * 12) * u) * 4 / 3)
             ZStack {
                 // 刚打开时看得到后面模糊的世界，随后变成一层柔和的底色：不用一直算模糊，画起来才跟手。
                 // 世界的镜头转去拍预览以后，这层撤掉，底色由 RootView 垫在预览后面
@@ -29,33 +29,34 @@ struct BoardView: View {
                     Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
                     Self.backdrop.ignoresSafeArea().opacity(covered ? 1 : 0)
                 }
-                VStack(spacing: 16 * u) {
-                    top
-                    HStack(alignment: .center, spacing: 20 * u) {
-                        PaperHost(engine: engine) { _, changed in
-                            if changed { model.sound.tone(660, 0.08, volume: 0.08) }
-                            blank = engine.isBlank
+                VStack(spacing: 12 * u) {
+                    top.frame(height: 88 * u)
+                    HStack(alignment: .top, spacing: 20 * u) {
+                        VStack(spacing: 12 * u) {
+                            PaperHost(engine: engine) { _, changed in
+                                if changed { model.sound.tone(660, 0.08, volume: 0.08) }
+                                blank = engine.isBlank
+                            }
+                            .frame(width: paperW, height: paperW * 3 / 4)
+                            .demoFrame("paper")
+                            .background(RoundedRectangle(cornerRadius: 28 * u, style: .continuous).fill(Color.white))
+                            .shadow(color: .black.opacity(0.1), radius: 20 * u, y: 8 * u)
+                            HStack(spacing: 16 * u) {
+                                // 小 3D 预览从这个圆里透出来，所以里面不能有底色
+                                Circle().stroke(Color.white, lineWidth: 4 * u)
+                                    .frame(width: 116 * u, height: 116 * u)
+                                    .anchorPreference(key: PreviewSlot.self, value: .bounds) { $0 }
+                                Spacer(minLength: 0)
+                                tools
+                            }
+                            .frame(width: paperW, height: 116 * u)
                         }
-                        .frame(width: paperW, height: paperW * 3 / 4)
-                        .demoFrame("paper")
-                        .background(RoundedRectangle(cornerRadius: 28 * u, style: .continuous).fill(Color.white.opacity(0.92)))
-                        .shadow(color: .black.opacity(0.12), radius: 20 * u, y: 8 * u)
-                        VStack(spacing: 10 * u) {
-                            // 小 3D 预览从这个圆里透出来，所以不放在玻璃面板里
-                            Circle().stroke(Color.white, lineWidth: 4 * u)
-                                .frame(width: 124 * u, height: 124 * u)
-                                .anchorPreference(key: PreviewSlot.self, value: .bounds) { $0 }
-                            palette
-                        }
-                    }
-                    HStack(alignment: .center, spacing: 14 * u) {
-                        GuideAvatar(size: 80)
-                        SpeechBubble(text: "Give it your favorite colors!", keywords: ["colors"])
-                        Spacer(minLength: 12 * u)
-                        tools
+                        .frame(maxWidth: .infinity)
+                        palette
                     }
                 }
-                .padding(Style.margin * u)
+                .padding(.horizontal, 20 * u)
+                .padding(.vertical, 14 * u)
                 .frame(width: geo.size.width, height: geo.size.height)
             }
         }
@@ -73,11 +74,7 @@ struct BoardView: View {
         }
         // 演示录像里手指点了颜色或工具：和真的点按钮一样
         .onReceive(NotificationCenter.default.publisher(for: .demoPick)) { note in
-            if let hex = note.userInfo?["color"] as? String, let c = PaintColor.find(hex) {
-                color = c.hex
-                if tool == .eraser { tool = .fill }
-                if let en = c.en { model.voice.say(en) } else { model.voice.sayChinese(c.spokenName) }
-            }
+            if let hex = note.userInfo?["color"] as? String, let c = PaintColor.find(hex) { pick(c) }
             if let raw = note.userInfo?["tool"] as? String, let t = Tool(rawValue: raw) { tool = t }
             apply()
         }
@@ -90,65 +87,82 @@ struct BoardView: View {
         engine.magic = magic
     }
 
+    private func pick(_ c: PaintColor) {
+        color = c.hex
+        if tool == .eraser { tool = .fill }
+        apply()
+        if let en = c.en { model.voice.say(en) } else { model.voice.sayChinese(c.spokenName) }
+    }
+
     private var top: some View {
-        HStack {
-            RoundButton(name: "回到世界", symbol: "chevron.backward", tint: Style.violet, action: model.closeBoard)
+        HStack(spacing: 14 * u) {
+            RoundButton(name: "回到世界", symbol: "chevron.backward", size: 68, tint: Style.violet, action: model.closeBoard)
             Spacer()
+            RoundButton(name: "撤销", symbol: "arrow.uturn.backward", size: 68, tint: Style.violet) {
+                engine.undo()
+                blank = engine.isBlank
+            }
+            .opacity(blank ? 0.4 : 1)
             FinishButton(ready: !blank, action: model.finishBoard)
                 .demoFrame("done")
         }
     }
 
+    /// 两列大颜色，最下面换一盒。点得到的范围比看到的圆大一圈。
     private var palette: some View {
         let colors = ColorBox.all[box].colors
-        return VStack(spacing: 10 * u) {
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(60 * u), spacing: 6 * u), count: 3), spacing: 6 * u) {
+        return VStack(spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(82 * u), spacing: 0), count: 2), spacing: 0) {
                 ForEach(colors) { c in
-                    PressButton(name: c.name, isSelected: c.hex == color, action: {
-                        color = c.hex
-                        if tool == .eraser { tool = .fill }
-                        apply()
-                        if let en = c.en { model.voice.say(en) } else { model.voice.sayChinese(c.spokenName) }
-                    }) {
+                    let on = c.hex == color
+                    PressButton(name: c.name, isSelected: on, action: { pick(c) }) {
                         Circle().fill(Color.hex(c.hex))
                             .overlay(Circle().stroke(Color.black.opacity(0.12), lineWidth: 1))
-                            .frame(width: 46 * u, height: 46 * u)
-                            .padding(5 * u)
-                            .overlay(Circle().stroke(c.hex == color ? Style.violet : .clear, lineWidth: 3.5 * u))
                             .frame(width: 60 * u, height: 60 * u)
+                            .background(Circle().fill(Color.white).padding(-4 * u).opacity(on ? 1 : 0))
+                            .background(Circle().fill(Style.violet).padding(-8 * u).opacity(on ? 1 : 0))
+                            .scaleEffect(on ? 1.05 : 1)
+                            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: on)
+                            .frame(width: 82 * u, height: 82 * u)
                     }
                     .demoFrame("color:\(c.hex)")
                 }
             }
-            HStack(spacing: 4 * u) {
-                ForEach([12, 26, 46] as [CGFloat], id: \.self) { s in
-                    PressButton(name: s == 12 ? "细" : s == 26 ? "中" : "粗", isSelected: s == size, action: {
-                        size = s
-                        apply()
-                    }) {
-                        Circle().fill(Style.ink).frame(width: s * 0.6 * u, height: s * 0.6 * u)
-                            .frame(width: 42 * u, height: 42 * u)
-                            .background(Circle().fill(s == size ? Color.white : Color.clear))
-                    }
-                }
-                PressButton(name: "换一盒颜色", action: { box = (box + 1) % ColorBox.all.count }) {
-                    Image(systemName: "paintpalette.fill")
-                        .font(.system(size: 18 * u, weight: .bold))
-                        .foregroundStyle(Style.violet)
-                        .frame(width: 42 * u, height: 42 * u)
-                        .background(Circle().fill(Color.white.opacity(0.6)))
-                }
+            HStack(spacing: 0) {
+                ForEach(Array(ColorBox.all.enumerated()), id: \.element.id) { index, item in boxButton(index, item) }
             }
         }
-        .frame(width: (3 * 60 + 2 * 6) * u)
-        .padding(12 * u)
-        .glass(RoundedRectangle(cornerRadius: 32 * u, style: .continuous))
+        .frame(width: 164 * u)
+        .padding(10 * u)
+        .background(RoundedRectangle(cornerRadius: 38 * u, style: .continuous).fill(Color.white))
+        .shadow(color: .black.opacity(0.08), radius: 14 * u, y: 5 * u)
     }
 
-    private static let toolOrder: [Tool] = [.pen, .fill, .crayon, .eraser, .magic]
+    /// 用盒子里的四种颜色当图标，不识字也知道换的是什么。
+    private func boxButton(_ index: Int, _ item: ColorBox) -> some View {
+        let on = box == index
+        return PressButton(name: item.name + "的颜色", isSelected: on, action: { box = index }) {
+            VStack(spacing: 2 * u) {
+                ForEach(0..<2, id: \.self) { row in
+                    HStack(spacing: 2 * u) {
+                        ForEach(0..<2, id: \.self) { column in
+                            Circle().fill(Color.hex(item.colors[(row * 2 + column) * 2].hex)).frame(width: 14 * u, height: 14 * u)
+                        }
+                    }
+                }
+            }
+            .frame(width: 48 * u, height: 48 * u)
+            .background(RoundedRectangle(cornerRadius: 16 * u, style: .continuous).fill(on ? Color.hex("#e9e4ff") : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 16 * u, style: .continuous).stroke(on ? Style.violet : .clear, lineWidth: 2.5 * u))
+            .frame(width: 54 * u, height: 58 * u)
+        }
+    }
+
+    private static let toolOrder: [Tool] = [.fill, .pen, .crayon, .magic, .eraser]
+    private static let sizes: [(name: String, size: CGFloat, dot: CGFloat)] = [("细", 12, 10), ("中", 26, 19), ("粗", 46, 30)]
 
     private var tools: some View {
-        HStack(spacing: 6 * u) {
+        HStack(spacing: 2 * u) {
             ForEach(Self.toolOrder) { t in
                 PressButton(name: t.name, isSelected: t == tool, action: {
                     if t == .magic, tool == .magic { showMagic.toggle() } else { showMagic = t == .magic }
@@ -156,33 +170,30 @@ struct BoardView: View {
                     apply()
                 }) {
                     Image(systemName: symbol(t))
-                        .font(.system(size: 28 * u, weight: .semibold))
+                        .font(.system(size: 34 * u, weight: .semibold))
                         .foregroundStyle(toolColor(t))
-                        .frame(width: 66 * u, height: 66 * u)
-                        .background(Circle().fill(t == tool ? Color.white : Color.clear)
-                            .shadow(color: t == tool ? Color.hex("#ffd36b").opacity(0.9) : .clear, radius: 10 * u))
-                        .overlay(Circle().stroke(t == tool ? Color.hex("#ffd36b") : .clear, lineWidth: 3 * u))
-                        .scaleEffect(t == tool ? 1.12 : 1)
-                        .offset(y: t == tool ? -8 * u : 0)
-                        .animation(.spring(response: 0.3, dampingFraction: 0.65), value: tool)
+                        .frame(width: 80 * u, height: 84 * u)
+                        .background(chip(t == tool))
                 }
                 .demoFrame("tool:\(t.rawValue)")
             }
-            Divider().frame(height: 44 * u)
-            PressButton(name: "撤销", action: {
-                engine.undo()
-                blank = engine.isBlank
-            }) {
-                Image(systemName: "arrow.uturn.backward")
-                    .font(.system(size: 24 * u, weight: .bold))
-                    .foregroundStyle(Style.violet)
-                    .frame(width: 58 * u, height: 58 * u)
-                    .background(Circle().fill(Color.white.opacity(0.6)))
+            Rectangle().fill(Style.ink.opacity(0.15)).frame(width: 1, height: 40 * u).padding(.horizontal, 8 * u)
+            ForEach(Self.sizes, id: \.size) { item in
+                PressButton(name: item.name, isSelected: item.size == size, action: {
+                    size = item.size
+                    apply()
+                }) {
+                    Circle().fill(Style.ink).frame(width: item.dot * u, height: item.dot * u)
+                        .frame(width: 58 * u, height: 84 * u)
+                        .background(chip(item.size == size))
+                }
             }
+            // 填色桶和粗细没关系，用不上时淡一点
+            .opacity(tool == .fill ? 0.35 : 1)
         }
-        .padding(.horizontal, 12 * u)
-        .padding(.vertical, 8 * u)
-        .glass(Capsule())
+        .padding(8 * u)
+        .background(RoundedRectangle(cornerRadius: 38 * u, style: .continuous).fill(Color.white))
+        .shadow(color: .black.opacity(0.08), radius: 14 * u, y: 5 * u)
         .overlay(alignment: .top) {
             if showMagic {
                 HStack(spacing: 6 * u) {
@@ -194,17 +205,22 @@ struct BoardView: View {
                         }) {
                             MagicIcon(kind: kind, color: color, size: 60 * u)
                                 .padding(4 * u)
-                                .background(RoundedRectangle(cornerRadius: 18 * u).fill(kind == magic ? Color.white : .clear))
+                                .background(RoundedRectangle(cornerRadius: 18 * u).fill(kind == magic ? Color.hex("#e9e4ff") : .clear))
                         }
                     }
                 }
                 .padding(8 * u)
-                .glass(Capsule())
+                .background(Capsule().fill(Color.white))
+                .shadow(color: .black.opacity(0.12), radius: 14 * u, y: 5 * u)
                 .offset(y: -96 * u)
                 .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: showMagic)
+    }
+
+    private func chip(_ on: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 30 * u, style: .continuous).fill(on ? Color.hex("#e9e4ff") : Color.clear)
     }
 
     private func symbol(_ t: Tool) -> String {
@@ -217,7 +233,7 @@ struct BoardView: View {
         }
     }
 
-    /// 画笔类工具用当前颜色，橡皮是粉色，魔法星星是金色（设计图里的样子）。
+    /// 画笔类工具用当前颜色，橡皮是粉色，魔法星星是金色。
     private func toolColor(_ t: Tool) -> Color {
         switch t {
         case .eraser: return Color.hex("#ff8fb1")
@@ -235,8 +251,8 @@ struct FinishButton: View {
     @State private var pulse = false
 
     var body: some View {
-        // 小屏幕上也不小于 88 点
-        let size = max(96 * u, 88)
+        // 小屏幕上也不小于 80 点
+        let size = max(88 * u, 80)
         PressButton(name: "画好了", action: { if ready { action() } }) {
             Image(systemName: "checkmark")
                 .font(.system(size: size * 0.5, weight: .black, design: .rounded))

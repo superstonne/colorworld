@@ -29,8 +29,9 @@ final class PaperView: UIView {
         accessibilityLabel = "画纸"
         accessibilityTraits = .allowsDirectInteraction
         layer.addSublayer(content)
-        for item in layers { content.addSublayer(item) }
-        // 元素外面不显示：整个内容按元素轮廓裁掉
+        for item in [fillLayer, revealLayer, brushLayer] { content.addSublayer(item) }
+        // 颜色按元素轮廓裁掉；线放在外面，不然外圈的线只剩半边，里外粗细不一样
+        layer.addSublayer(lineLayer)
         if let silhouette = engine.sheet.silhouette {
             let mask = CALayer()
             mask.contents = silhouette.alphaMask()

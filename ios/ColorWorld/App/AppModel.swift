@@ -177,22 +177,33 @@ final class AppModel: ObservableObject {
         return blank.first { $0.word != nil } ?? blank.first
     }
 
+    /// 世界的名牌只在刚进来时露一会儿，不一直挡着天空。
+    @Published private(set) var titleShown = false
+    private var titleTimer: Task<Void, Never>?
+
+    private func showTitle() {
+        titleTimer?.cancel()
+        withAnimation(.easeOut(duration: 0.4)) { titleShown = true }
+        titleTimer = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            withAnimation(.easeIn(duration: 0.5)) { self.titleShown = false }
+        }
+    }
+
     /// 小手指着谁：还什么都没涂时马上指着第一个；之后她停了几秒没动，就指着下一个。
     var hintHero: String? {
         guard worldVisible, !showUniverse, !showCreations, board == nil, quest == nil, !awakening, pen == nil, lit == nil else { return nil }
         return created == 0 ? world?.invited : world?.hint
     }
 
-    /// 天空点不到（它在所有东西后面），给它一个小按钮。涂过三个主角再出现，一开始画面简单些。
-    var sky: WorldPack.Element? {
-        guard let pack, pack.heroIDs.filter(awakeIDs.contains).count >= min(3, pack.heroIDs.count) else { return nil }
-        return pack.elements.first { $0.id.hasPrefix("sky") }
-    }
-
-    func paintSky() {
-        guard quest == nil, !awakening, let sky else { return }
-        if let word = sky.spoken { voice.say(word.capitalizedFirst + "!") }
-        open(sky)
+    /// 点在空白的天上：和点草地一样，手指旁边冒出小画笔，点它才涂天空。
+    func tappedSky(at point: CGPoint) {
+        hidePen()
+        guard board == nil, quest == nil, !awakening, let sky = pack?.elements.first(where: { $0.id.hasPrefix("sky") }) else { return }
+        autoOpen?.cancel()
+        focused = nil
+        showPen(for: sky, at: point)
     }
 
     /// 右下角的画笔按钮：挑一个还没涂的东西，镜头飞过去、念名字，然后自己进画板。
@@ -263,8 +274,6 @@ final class AppModel: ObservableObject {
             failed("这台设备不能显示 3D 世界")
             return
         }
-        // 先在后台把线稿都改细好，加载时主线程就不用算了
-        await ThinLines.warm(pack.elements.map { pack.url($0.sheet) })
         let world = World3D(pack: pack, store: store)
         do {
             try await world.load()
@@ -289,6 +298,7 @@ final class AppModel: ObservableObject {
             Self.warm = true
             withAnimation(.easeIn(duration: 0.6)) { self.worldVisible = true }
             self.sound.startMusic(pack.id + "-music")
+            self.showTitle()
             self.loading = nil
         }
         updateCreated()
@@ -346,7 +356,7 @@ final class AppModel: ObservableObject {
             showPen(for: element, at: point ?? world.circle(around: element.id)?.center ?? CGPoint(x: world.viewSize.width / 2, y: world.viewSize.height / 2))
             return
         }
-        // 没涂过的主角：再点一下马上进画板。涂过的要长按 1 秒才重新画，免得孩子随手一点就离开世界
+        // 没涂过的主角：再点一下马上进画板
         if !awake, let focused, focused.id == element.id, Date().timeIntervalSince(focused.at) < 4 {
             open(element)
             return
@@ -358,7 +368,12 @@ final class AppModel: ObservableObject {
         }
         sound.tone(880, 0.1, volume: 0.1)
         world.greet(element.id)
-        if hero { world.focus(on: element, close: false) }
+        // 涂好的留在原地招呼她，镜头不动；旁边冒出小画笔，想换颜色就点它
+        if awake {
+            showPen(for: element, at: beside(element, point), says: false)
+        } else {
+            world.focus(on: element, close: false)
+        }
         // 还没涂过的：念完名字停一下，自己进画板
         if !awake { openSoon(element) }
     }
@@ -378,19 +393,29 @@ final class AppModel: ObservableObject {
     }
 
     /// 主角以外的东西：镜头不动，在手指点的地方冒出小画笔，念出名字，4 秒后自己收起。
-    private func showPen(for element: WorldPack.Element, at point: CGPoint) {
+    private func showPen(for element: WorldPack.Element, at point: CGPoint, says: Bool = true) {
         let pen = Pen(element: element, point: point)
         self.pen = pen
-        if let word = element.spoken {
-            voice.say(word.capitalizedFirst + "!")
-            if element.word != nil { book.heard(word, in: "tap") }
+        if says {
+            if let word = element.spoken {
+                voice.say(word.capitalizedFirst + "!")
+                if element.word != nil { book.heard(word, in: "tap") }
+            }
+            sound.tone(880, 0.1, volume: 0.1)
         }
-        sound.tone(880, 0.1, volume: 0.1)
         penTimer = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(Pen.seconds * 1_000_000_000))
             guard !Task.isCancelled, let self, self.pen?.id == pen.id else { return }
             self.pen = nil
         }
+    }
+
+    /// 小画笔放在东西的右上角，不挡住它的脸。
+    private func beside(_ element: WorldPack.Element, _ point: CGPoint?) -> CGPoint {
+        let at = point ?? CGPoint(x: 0, y: 0)
+        guard let circle = world?.circle(around: element.id), !element.isBackdrop else { return at }
+        let far = min(circle.radius, 160) * 0.75 + 44
+        return CGPoint(x: circle.center.x + far, y: circle.center.y - far)
     }
 
     func hidePen() {
@@ -429,7 +454,7 @@ final class AppModel: ObservableObject {
             self.store.save(world: pack.id, element: element.id, engine: engine)
         }
         if let word = element.word { book.heard(word, in: "paint") }
-        if let entity = world.entities[element.id] { world.preview.show(entity, engine: engine) }
+        if let entity = world.model(of: element.id) { world.preview.show(entity, engine: engine) }
         withAnimation(.easeInOut(duration: 0.35)) { board = Board(element: element, engine: engine) }
     }
 
@@ -670,12 +695,6 @@ final class AppModel: ObservableObject {
 
     // MARK: 世界之间
 
-    /// 主界面开着时，在后台先把她多半要进的那个世界的线稿算好，点进去就快一些。
-    func prepare() async {
-        guard let likely = packs.first(where: { $0.id == progress.progress.current }) ?? packs.first else { return }
-        await ThinLines.warm(likely.elements.map { likely.url($0.sheet) })
-    }
-
     /// 从世界回到「我的宇宙」。世界留在下面，不丢。
     func openUniverse() {
         worldTouched()
@@ -699,6 +718,7 @@ final class AppModel: ObservableObject {
             loading = pack
             Task { await enter(pack) }
         }
+        if pack.id == self.pack?.id { showTitle() }
         withAnimation(.easeInOut(duration: 0.45)) { showUniverse = false }
     }
 

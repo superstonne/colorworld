@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// 世界上的界面（D02 设计图）：左上回我的宇宙，上方中间世界名牌，右上星星计数和「我的创作」；
+/// 世界上的界面（D02 设计图）：左上回我的宇宙，上方中间世界名牌（刚进来时露 3 秒），右上星星计数和「我的创作」；
 /// 左下引导角色和她说的话，镜头离开全景时上面多一个「回家」；右下发光的画笔（还没涂过时有小手提示），
-/// 涂过几个主角后它上面多一朵云，点它涂天空。家长入口是右上角很淡的小锁，长按 2 秒。
+/// 点空白的天上可以涂天空。家长入口是右上角很淡的小锁，长按 2 秒。
 struct WorldControls: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.unit) private var u
@@ -15,7 +15,9 @@ struct WorldControls: View {
                     model.openUniverse()
                 }
                 Spacer()
-                if let pack = model.pack { TitlePlate(pack: pack) }
+                if model.titleShown, let pack = model.pack {
+                    TitlePlate(pack: pack).transition(.move(edge: .top).combined(with: .opacity))
+                }
                 Spacer()
                 HStack(spacing: 12 * u) {
                     StarCount(done: model.paintedCount.done, total: model.paintedCount.total)
@@ -36,13 +38,7 @@ struct WorldControls: View {
             HStack(alignment: .bottom) {
                 if let world = model.world { HomeButton(world: world) }
                 Spacer()
-                if model.sky != nil {
-                    RoundButton(name: "涂天空", symbol: "cloud.sun.fill", size: 72, tint: Color.hex("#3fa9f5"), action: model.paintSky)
-                        .padding(.trailing, 12 * u)
-                        .transition(.scale.combined(with: .opacity))
-                }
             }
-            .animation(.spring(response: 0.4, dampingFraction: 0.6), value: model.sky != nil)
             .padding(.bottom, 20 * u)
             HStack(alignment: .bottom, spacing: 14 * u) {
                 GuideAvatar(size: 104)

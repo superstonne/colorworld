@@ -9,7 +9,7 @@ struct WorldView: View {
     /// 点到的东西，和手指在画面上的位置。
     var onTap: (Entity, CGPoint) -> Void
     /// 点在天空的空白处，什么也没点到。
-    var onTapNothing: () -> Void = {}
+    var onTapNothing: (CGPoint) -> Void = { _ in }
     /// 长按 1 秒：重新画（SPEC 5.4）。
     var onLongPress: (Entity) -> Void = { _ in }
     @State private var updates: EventSubscription?
@@ -38,7 +38,7 @@ struct WorldView: View {
             world.release(still: still)
         case .tap(let at):
             let p = Self.point(at)
-            if let entity = world.pick(at: p) { onTap(entity, p) } else { onTapNothing() }
+            if let entity = world.pick(at: p) { onTap(entity, p) } else { onTapNothing(p) }
         case .longPress(let at):
             if let entity = world.pick(at: Self.point(at)) { onLongPress(entity) }
         }
