@@ -1,5 +1,5 @@
-// 不用 iPad 先看森林新画面：node tools/lush-preview.mjs [存到哪个文件夹] [sky：左半边天空涂成橙红]
-// 用 App 的 LushMath.h 和内容包数据在本机浏览器里画三张图（全景、水边、走进草里），和样张对照。真正的 iPad 画面仍以云端截图为准。
+// 不用 iPad 先看森林新画面：node tools/lush-preview.mjs [存到哪个文件夹] [sky：左半边天空涂成橙红] [localsea：重现云海没转正的错]
+// 用 App 的 LushMath.h 和内容包数据在本机浏览器里画几张图（全景、水边、走进草里、左右侧、背面、低头看），和样张对照。真正的 iPad 画面仍以云端截图为准。
 import fs from 'node:fs'
 import path from 'node:path'
 import { APP, withPage } from '../test/play.mjs'
@@ -13,16 +13,17 @@ await withPage('world=forest-v4_1&seed=1&painted=1&test=1&play=1&baked=1', async
   const info = await page.evaluate(async files => {
     const { lush } = await import('/tools/lush-page.js'), w = app.world, own = files.own
     w.restart?.(1); w.resetCamera(); w.place()
-    const r = await lush(w, files, 4, own)
+    const r = await lush(w, files, 4, own, files.localSea)
     window.plan = r.plan
     return r.triangles
-  }, { ...files, own: process.argv.includes('sky') })
+  }, { ...files, own: process.argv.includes('sky'), localSea: process.argv.includes('localsea') })
   console.log('新增三角形', info)
-  for (const [name, view] of [['home', null], ['water', 'water'], ['walk', 'walk']]) {
+  for (const [name, view] of [['home', null], ['water', 'water'], ['walk', 'walk'], ['left', [-90, 0]], ['right', [90, 0]], ['back', [180, 0]], ['down', [0, -28]]]) {
     const data = await page.evaluate(view => {
-      const w = app.world, v = view === 'walk' ? plan.walk : plan.demoViews[view]
+      const w = app.world, unit = Math.PI / 180, v = Array.isArray(view) ? null : view === 'walk' ? plan.walk : plan.demoViews[view]
       w.fly = null
       if (v) { w.target.set(...v.target); Object.assign(w, { distance: v.distance, pitch: v.pitch, yaw: v.yaw }) } else w.resetCamera()
+      if (Array.isArray(view)) { w.yaw += view[0] * unit; w.pitch += view[1] * unit }
       w.place(); app.render()
       return app.renderer.domElement.toDataURL('image/png').slice(22)
     }, view)

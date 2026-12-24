@@ -240,14 +240,14 @@ static float3 lushWarm(float3 c, float3 mine, float own)
 {
     float top = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
     float shade = clamp((top - low) / max(top, 0.001) * 4.0, 0.0, 1.0);
-    return mix(c, mix(float3(1.0), mine / max(max(mine.r, max(mine.g, mine.b)), 0.001), 0.45) * top, own * shade);
+    return mix(c, mix(float3(1.0), mine / max(max(mine.r, max(mine.g, mine.b)), 0.001), 0.3) * top, own * shade);
 }
 
 /// 天空：old 是原来的样子。her 是她涂的颜色，a 是这里涂了几成：涂过的地方是她的颜色，没涂的还是蓝天；云在她画的地方薄一些，每一笔都看得见。
 static float3 lushSky(float3 old, float3 d, float4 cloud, float4 her, float4 mine, float life)
 {
     float3 back = mix(lushBlue(d), her.rgb, her.a);
-    float thin = 1.0 - her.a * 0.6;
+    float thin = 1.0 - her.a * 0.3;
     return mix(old, back * (1.0 - cloud.a * thin) + lushWarm(cloud.rgb, mine.rgb, mine.a) * thin, life);
 }
 

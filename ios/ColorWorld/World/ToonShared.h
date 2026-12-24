@@ -58,6 +58,7 @@ static float3 toonShade(realitykit::surface_parameters params, float3 seen, floa
     float3 l = normalize(float3(-0.62, 0.8, 0.42));
     // 画板的小预览在很远的下方，那里到处都亮
     bool isStage = at.y < -100.0;
+    float3 plain = seen;
     float up = n.y * 0.5 + 0.5;
     float sun = smoothstep(-0.15, 0.75, dot(n, l)) * lit;
     float3 shade = mix(mix(float3(0.74, 0.70, 0.78), float3(0.83, 0.835, 0.92), up), float3(1.045, 1.02, 0.98), sun);
@@ -69,7 +70,10 @@ static float3 toonShade(realitykit::surface_parameters params, float3 seen, floa
     float mist = isStage ? 0.0 : saturate(float(params.material_constants().emissive_color().r));
     float far = max(smoothstep(8.0, 17.0, length(at.xz)) * 0.3, (1.0 - smoothstep(-3.2, -0.5, at.y)) * 0.7);
     seen = mix(seen, float3(0.80, 0.87, 0.97), far * mist * mix(0.25, 1.0, saturate(quiet.w)));
-    return seen;
+    // 天空球（60 米远，别的东西都在 25 米以内）不是黏土：她涂的颜色原样发亮，不分向光背光，不然背光那边又暗又紫。
+    // 没涂的（褪掉六成颜色）和以前一样
+    float sky = isStage || length(at) < 45.0 ? 0.0 : 1.0 - saturate(quiet.w / 0.6);
+    return mix(seen, plain, sky);
 }
 
 /// 从提前算好的光里查出 toonShade 要的两样。

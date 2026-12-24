@@ -31,7 +31,7 @@ function rounder(old) {
 }
 
 /** skyInk：假装她把左边半片天涂成了橙红色。 */
-export async function lush(world, files, clock = 4, skyInk = false) {
+export async function lush(world, files, clock = 4, skyInk = false, localSea = false) {
   const math = (await text(files.math)).replace(/^\s*#(ifndef|define|endif).*$/gm, '').replace(/\bstatic /g, '')
     .replace(/float([234])\b/g, 'vec$1').replace(/\batan2\(/g, 'atan(')
   const plan = JSON.parse(await text(files.plan)), bin = new Uint8Array(await fetch(files.bin).then(r => r.arrayBuffer()))
@@ -161,9 +161,14 @@ void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, 
     if (!o.isMesh || !o.material.uniforms || o.userData.material === 'ink' || o.userData.material?.startsWith('shadow_')) return
     const mine = skyInk ? 'vec4(1.0, 0.35, 0.25, 0.5)' : 'vec4(0.0)'
     patch(o, s => s.replace('void main() {', `varying float vDome;\n${lib}\nvoid main() {`).replace(/gl_FragColor = c;\s*}\s*$/, `vec3 V1 = normalize(cameraPosition - vP); vec4 M1 = ${mine}, A1 = lushMist(vP, normalize(vN), V1, mix(lushBlue(-V1), M1.rgb, M1.a), clock, distance(cameraPosition, vP), vDome); gl_FragColor = vec4(lushWarm(A1.rgb, M1.rgb, M1.a), A1.a); }`))
+    // App 的 scene.usdz 里顶点是 Z 朝上的，靠外层节点转正；这里的 glb 已经转正了。先还原成 App 拿到的样子，再照 Lush.swift 的 smooth 做
+    const turn = new THREE.Matrix4().makeRotationX(-Math.PI / 2)
+    o.geometry = o.geometry.clone().applyMatrix4(turn.clone().invert())
+    if (localSea) o.applyMatrix4(turn)          // 重现第四轮的错：没转正就拿去算
+    else o.geometry.applyMatrix4(turn)
     o.geometry = rounder(o.geometry)
     Object.assign(o.material, { transparent: true, depthWrite: false })
-    o.material.vertexShader = o.material.vertexShader.replace('void main() {', `varying float vDome;\n${math}\nvoid main() {`).replace('vN = n;', 'vDome = uv.x; vN = lushPuffFacing(w.xyz, n); w.xyz += n * lushPuff(w.xyz);')
+    o.material.vertexShader = o.material.vertexShader.replace('void main() {', `varying float vDome;\n${math}\nvoid main() {`).replace('vN = n;', 'vDome = uv.x; mat3 turned = mat3(modelMatrix); vec3 own = normalize(normal); float puffed = lushPuff(w.xyz); vN = normalize(turned * lushPuffFacing(w.xyz, own)); w.xyz += turned * own * puffed;')
   })
   world.scene.traverse(o => { if (o.isMesh && o.userData.material === 'ink') { let e = o; while (e && !e.userData.element) e = e.parent; if (e && world.awake.has(e.userData.element.id)) { o.material = o.material.clone(); o.material.uniforms.ink.value = 0.0007 } } })
   return { triangles, plan }

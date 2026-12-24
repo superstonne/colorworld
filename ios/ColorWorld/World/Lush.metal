@@ -130,7 +130,7 @@ void lushSkySurface(realitykit::surface_parameters params)
         constexpr sampler s(filter::linear, address::clamp_to_edge);
         float2 uv = params.geometry().uv0();
         float4 ink = float4(params.textures().metallic().sample(s, float2(uv.x, 1.0 - uv.y), level(0.0)));
-        float4 her = float4(toonLight(params, ink.rgb / max(ink.a, 0.004), 0.0), ink.a);   // 她的颜色是按 sRGB 存的，不用换
+        float4 her = float4(ink.rgb / max(ink.a, 0.004), ink.a);   // 她的颜色是按 sRGB 存的，不用换；天空不打光，不然背光那边发暗发紫
         float3 d = normalize(at);
         texture2d<half> news = params.textures().specular();
         seen = lushSky(seen, d, cloudIn(params.textures().roughness(), d, clockIn(news)), her, newsAt(news, 18), life);
@@ -147,7 +147,19 @@ void lushSeaGeometry(realitykit::geometry_parameters params)
     if (size < 1e-4 || life <= 0.0) { return; }
     float3 at = params.geometry().world_position(), n = normal / size;
     params.geometry().set_model_position_offset(n * lushPuff(at) * life);
-    params.geometry().set_normal(normalize(mix(n, lushPuffFacing(at, n), life)));
+}
+
+/// 半透明的那份：Lush.swift 的 smooth 已经把它的点转成世界坐标，所以朝向可以直接和世界里的位置一起算。
+/// 原来那份（lushSeaGeometry）不行：scene.usdz 里的点是 Z 朝上的，靠外层节点才转正。
+[[visible]]
+void lushMistGeometry(realitykit::geometry_parameters params)
+{
+    float3 normal = params.geometry().normal();
+    float size = length(normal);
+    if (size < 1e-4) { return; }
+    float3 at = params.geometry().world_position(), n = normal / size;
+    params.geometry().set_model_position_offset(n * lushPuff(at));
+    params.geometry().set_normal(lushPuffFacing(at, n));
 }
 
 [[visible]]
@@ -177,6 +189,7 @@ void lushMistSurface(realitykit::surface_parameters params)
     texture2d<half> news = params.textures().specular();
     float4 mine = newsAt(news, 18);
     float3 back = mix(lushBlue(-v), mine.rgb, mine.a);
+    // 朝上几成存在 uv0.x 里
     float4 cloud = lushMist(at, normalize(params.geometry().normal()), v, back, clockIn(news), distance(newsAt(news, 16).xyz, at), params.geometry().uv0().x);
     cloud.rgb = lushWarm(cloud.rgb, mine.rgb, mine.a);
     lushOutput(params, cloud.rgb);
@@ -219,6 +232,9 @@ static float4 plantColor(realitykit::geometry_parameters params, float3 seen)
     return float4(mix(before, lushSend(seen, newsAt(news, 16).w), newsAt(news, 17).w) * 0.5, 1.0);
 }
 
+/// 降档时先缩短、再不画。keep 是还留前几成（custom_parameter 的 w，全留是 1.15），rank 是它排在第几成（0 到 1）。
+static float staying(float keep, float rank) { return smoothstep(0.0, 1.0, saturate((keep - rank) / 0.15)); }
+
 static float3 paintAt(realitykit::geometry_parameters params, float mip)
 {
     constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);
@@ -249,7 +265,7 @@ void lushGrassGeometry(realitykit::geometry_parameters params)
             shade = max(shade, one.w);
         }
     }
-    float3 at = lushBlade(root, data.z * 0.3, seed, blade, shape, lushGrassUp(root, seed, custom.x), wind, push, custom.z * lushBladeWidth(root, newsAt(news, 16).xyz));
+    float3 at = lushBlade(root, data.z * 0.3, seed, blade, shape, lushGrassUp(root, seed, custom.x) * staying(custom.w, data.w), wind, push, custom.z * lushBladeWidth(root, newsAt(news, 16).xyz));
     float4 ground = groundIn(params.textures().metallic(), root);
     float3 color = lushBladeColor(paintAt(params, 2.0), root, lushBladeShade(seed, blade), shape.y, ground.z * (1.0 - shade * 0.85), min(ground.y / 0.86, 1.0), wind.y);
     params.geometry().set_color(plantColor(params, color));
@@ -263,7 +279,7 @@ void lushBloomGeometry(realitykit::geometry_parameters params)
     float2 shape = params.geometry().uv1();
     float4 data = params.geometry().color(), custom = params.uniforms().custom_parameter();
     texture2d<half> news = params.textures().specular();
-    float seed = data.x, part = floor(data.y * 4.0 + 0.5), up = smoothstep(0.0, 0.3, custom.x * 1.3 - seed), shade = 0.0;
+    float seed = data.x, part = floor(data.y * 4.0 + 0.5), up = smoothstep(0.0, 0.3, custom.x * 1.3 - seed) * staying(custom.w, data.w), shade = 0.0;
     float3 eye = newsAt(news, 16).xyz;
     // 不挡小动物的脸：快慢机器都要
     for (uint i = 0; i < 8; i++) {
@@ -283,7 +299,7 @@ void lushLeafGeometry(realitykit::geometry_parameters params)
     float2 shape = params.geometry().uv1();
     float4 data = params.geometry().color(), custom = params.uniforms().custom_parameter();
     float seed = data.x, clock = clockIn(params.textures().specular());
-    float3 at = lushLeaf(root, n, data.z * 0.3, seed, shape, smoothstep(0.0, 0.3, custom.x * 1.3 - seed), lushWind(root, clock, custom.y), clock);
+    float3 at = lushLeaf(root, n, data.z * 0.3, seed, shape, smoothstep(0.0, 0.3, custom.x * 1.3 - seed) * staying(custom.w, data.w), lushWind(root, clock, custom.y), clock);
     float2 light = lightAt(params, root + n * 0.14);
     params.geometry().set_color(plantColor(params, lushLeafColor(paintAt(params, 1.0), n, seed, shape.y, light.x, light.y)));
     params.geometry().set_model_position_offset(at - root);

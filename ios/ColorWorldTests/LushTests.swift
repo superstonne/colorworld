@@ -1,3 +1,4 @@
+import RealityKit
 import XCTest
 import simd
 @testable import ColorWorld
@@ -18,6 +19,7 @@ final class LushTests: XCTestCase {
         XCTAssertEqual(LushLevel.fit(memory: 6 * giga, chip: 8), .high)
         XCTAssertEqual(LushLevel.fit(memory: 15 * giga / 2, chip: 7), .top, "M1，8 GB 实际报 7.5 左右")
         XCTAssertEqual(LushLevel.fit(memory: 12 * giga, chip: 9), .top, "M4")
+        XCTAssertEqual(LushLevel.fit(memory: 11 * giga, chip: 9), .top, "iPad16,8：标称 12 GB，系统报的会略小")
         XCTAssertNil(LushLevel.skyOnly.lower)
         XCTAssertEqual(LushLevel.top.lower, .high)
     }
@@ -111,20 +113,60 @@ final class LushTests: XCTestCase {
         for p in net.points { XCTAssertEqual(simd_length(p), 1, accuracy: 0.005) }
     }
 
-    func testPaceLowersOnlyWhenSlowForAWhile() {
-        func run(_ fps: Float, _ seconds: Float, _ pace: inout LushPace) -> Int {
-            (0..<Int(fps * seconds)).reduce(0) { n, _ in n + (pace.tick(1 / fps) ? 1 : 0) }
+    /// 按每秒 fps 帧走 seconds 秒，返回在第几秒降了档。
+    private func run(_ fps: Float, _ seconds: Float, _ pace: inout LushPace, target: Float = 60, level: LushLevel = .top) -> [Float] {
+        (0..<Int(fps * seconds)).compactMap { pace.tick(1 / fps, target: target, level: level) ? Float($0) / fps : nil }
+    }
+
+    func testPaceForgivesASlowStart() {
+        var pace = LushPace()
+        XCTAssertEqual(run(12, 6, &pace), [], "开头卡 6 秒")
+        XCTAssertEqual(run(60, 60, &pace), [])
+        XCTAssertEqual(pace.recent?.average ?? 0, 60, accuracy: 1)
+        XCTAssertEqual(run(30, 5, &pace) + run(60, 10, &pace) + run(30, 5, &pace) + run(60, 10, &pace), [], "偶尔卡一阵不降")
+    }
+
+    func testPaceFollowsTheCeiling() {
+        var pace = LushPace()
+        XCTAssertEqual(run(30, 120, &pace, target: 30), [], "系统只给 30 帧，跑满就不算慢")
+        XCTAssertEqual(run(18, 20, &pace, target: 30).count, 1, "给 30 只跑到 18 才算慢")
+    }
+
+    func testPaceLowersOneStepAtATime() {
+        var pace = LushPace(), level = LushLevel.top, when: [Float] = []
+        for i in 0..<(25 * 200) where pace.tick(1 / 25, target: 60, level: level) {
+            when.append(Float(i) / 25)
+            level = level.lower ?? level
         }
-        var good = LushPace()
-        XCTAssertEqual(run(60, 60, &good), 0)
-        XCTAssertEqual(good.recent?.average ?? 0, 60, accuracy: 1)
-        var bad = LushPace()
-        XCTAssertEqual(run(30, 9, &bad), 0, "刚打开先歇一会儿")
-        XCTAssertEqual(run(30, 3, &bad), 1)
-        XCTAssertEqual(run(30, 5, &bad), 0, "降完给它时间")
-        var blip = LushPace()
-        XCTAssertEqual(run(60, 10, &blip) + run(30, 2, &blip) + run(60, 10, &blip), 0, "偶尔卡一下不降")
-        XCTAssertFalse(blip.tick(30), "从后台回来不算")
+        XCTAssertEqual(level, .low, "25 帧不会把草和花全收掉")
+        XCTAssertEqual(when.count, 3)
+        for (a, b) in zip([0] + when, when) { XCTAssertGreaterThan(b - a, 17, "每降一档都要等 10 秒，再连着慢 8 秒") }
+        XCTAssertEqual(run(15, 14, &pace, level: .low), [], "低档要连着卡 15 秒")
+        XCTAssertEqual(run(15, 4, &pace, level: .low).count, 1)
+    }
+
+    func testPaceStartsOverAfterABreak() {
+        var pace = LushPace()
+        XCTAssertEqual(run(25, 17, &pace), [])
+        pace.unsettle()                                        // 打开画板、镜头在飞、草在长
+        XCTAssertEqual(run(25, 17, &pace), [])
+        XCTAssertFalse(pace.tick(30, target: 60, level: .top), "从后台回来不算")
+        XCTAssertEqual(run(25, 17, &pace), [])
+    }
+
+    /// 云海：scene.usdz 里的点是 Z 朝上的，换成世界坐标以后，每团云要朝上鼓、开口在底下。
+    @MainActor
+    func testCloudSeaFacesUp() async throws {
+        let folder = try folder(), plan = try XCTUnwrap(LushPlan.load(folder)), pack = try XCTUnwrap(WorldPack.bundled().first { $0.folder == folder })
+        let island = try await Entity(contentsOf: pack.url(pack.scene)), root = Entity()
+        root.addChild(island)
+        var model = try XCTUnwrap(root.findEntity(named: try XCTUnwrap(plan.sea)))
+        while !model.components.has(ModelComponent.self) { model = try XCTUnwrap(model.children.first) }
+        let net = try XCTUnwrap(Lush.net(of: model, in: root)), ups = net.normals.map(\.y)
+        XCTAssertGreaterThan(ups.max() ?? 0, 0.95)
+        XCTAssertGreaterThan(ups.min() ?? -1, -0.3, "没有朝下的面")
+        XCTAssertLessThan(net.points.map(\.y).max() ?? 9, 0, "整片云海都在岛的下面")
+        XCTAssertGreaterThan(net.points.map(\.x).max() ?? 0, 8)
     }
 
     func testOldPictureAfterACrash() throws {

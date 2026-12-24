@@ -377,6 +377,7 @@ final class AppModel: ObservableObject {
             try? await Task.sleep(nanoseconds: Self.warm ? 300_000_000 : 2_500_000_000)
             guard let self, self.world === world else { return }
             Self.warm = true
+            world.isShown = true
             withAnimation(.easeIn(duration: 0.6)) { self.worldVisible = true }
             self.sound.startMusic(pack.id + "-music")
             self.showTitle()

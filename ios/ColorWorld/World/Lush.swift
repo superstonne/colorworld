@@ -50,6 +50,10 @@ final class Lush {
     private var opened: Float = 0
     private var life: Float = -1
     private var pace = LushPace()
+    /// 正在降档：从留几成收到留几成（按种类），收了几成。whole 是全留着，见 Lush.metal 的 staying。
+    private var thinning: (from: [LushKind: Float], to: [LushKind: Float], done: Float)?
+    private var keep: [LushKind: Float] = [:]
+    private static let whole: Float = 1.15, thinTime: Float = 1.5
     private var logged: (average: Float, worst: Float)?
     private var isReady = false, isOver = false
     /// 截图用：风和水停在这一刻。
@@ -79,13 +83,18 @@ final class Lush {
         level = built
         NotificationCenter.default.addObserver(self, selector: #selector(memoryIsLow), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         LushGate.shared.current = self
+        RefreshRate.shared.start()
         LushGate.shared.running(true)
         Task { [weak self] in await self?.open() }
     }
 
     /// 离开这个世界也算正常离开，除非又打开了一个。
     deinit {
-        Task { @MainActor in if LushGate.shared.current == nil { LushGate.shared.running(false) } }
+        Task { @MainActor in
+            guard LushGate.shared.current == nil else { return }
+            LushGate.shared.running(false)
+            RefreshRate.shared.stop()
+        }
     }
 
     /// 内存不够：马上撤掉，退回旧画面；这次打开 App 期间不再用。
@@ -99,6 +108,8 @@ final class Lush {
         guard !isOver else { return }
         isOver = true
         isReady = false
+        thinning = nil
+        RefreshRate.shared.stop()
         world?.lushWatch.canWalk = false
         for bed in beds { bed.entity.removeFromParent() }
         beds = []
@@ -149,12 +160,14 @@ final class Lush {
         if let name = plan.sea, let found = world.root.findEntity(named: name) {
             if plenty.isRich, !Demo.isSolidSea, let parent = found.parent {
                 let copy = found.clone(recursive: true)
-                if Self.smooth(copy), dye(copy, look: .mist) {
+                copy.isEnabled = false
+                parent.addChild(copy)
+                if Self.smooth(copy, in: world.root), dye(copy, look: .mist) {
                     Self.loosen(copy)
-                    copy.isEnabled = false
-                    parent.addChild(copy)
                     mist = copy
                     sea = found
+                } else {
+                    copy.removeFromParent()
                 }
             }
             if mist == nil, dye(found, look: .sea) {
@@ -187,46 +200,45 @@ final class Lush {
         }
     }
 
-    /// 云海的网格粗，近了看得出直边：分细一次，中间的点顺着弧度鼓出去。读不出网格就返回 false。
-    private static func smooth(_ entity: Entity) -> Bool {
-        var done = false
-        models(entity) { model in
-            guard var component = model.components[ModelComponent.self], component.materials.count == 1 else { return }
-            let contents = component.mesh.contents
-            var known: [String: MeshResource.Model] = [:]
-            for one in contents.models { known[one.id] = one }
-            var net = LushNet()
-            for place in contents.instances {
-                guard let one = known[place.model] else { return }
-                for part in one.parts {
-                    guard let normals = part.normals?.elements, let corners = part.triangleIndices?.elements else { return }
-                    let points = part.positions.elements, from = UInt32(net.points.count), m = place.transform
-                    guard points.count == normals.count else { return }
-                    net.points += points.map { p in
-                        let q = m * SIMD4<Float>(p, 1)
-                        return SIMD3<Float>(q.x, q.y, q.z)
-                    }
-                    net.normals += normals.map { n in
-                        let q = m * SIMD4<Float>(n, 0)
-                        return simd_normalize(SIMD3<Float>(q.x, q.y, q.z))
-                    }
-                    net.corners += corners.map { $0 + from }
-                }
+    /// 读出一个模型的网，换成 root 里的坐标。读不出就是 nil。
+    static func net(of model: Entity, in root: Entity) -> LushNet? {
+        guard let contents = model.components[ModelComponent.self]?.mesh.contents else { return nil }
+        var known: [String: MeshResource.Model] = [:]
+        for one in contents.models { known[one.id] = one }
+        let turn = model.transformMatrix(relativeTo: root)
+        var net = LushNet()
+        for place in contents.instances {
+            guard let one = known[place.model] else { return nil }
+            for part in one.parts {
+                guard let normals = part.normals?.elements, let corners = part.triangleIndices?.elements else { return nil }
+                let points = part.positions.elements, from = UInt32(net.points.count)
+                guard points.count == normals.count else { return nil }
+                let here = LushNet(points: points, normals: normals, corners: []).moved(by: turn * place.transform)
+                net.points += here.points
+                net.normals += here.normals
+                net.corners += corners.map { $0 + from }
             }
-            guard !net.corners.isEmpty else { return }
-            let fine = net.rounder()
-            var plan = MeshDescriptor(name: "cloudsea")
-            plan.positions = MeshBuffers.Positions(fine.points)
-            plan.normals = MeshBuffers.Normals(fine.normals)
-            // 云不看贴图，坐标用来记原来朝上几成：每团云是没有底的半球，lushMistSurface 靠它把底边化开
-            plan.textureCoordinates = MeshBuffers.TextureCoordinates(fine.normals.map { SIMD2<Float>($0.y, 0) })
-            plan.primitives = .triangles(fine.corners)
-            guard let mesh = try? MeshResource.generate(from: [plan]) else { return }
-            component.mesh = mesh
-            model.components.set(component)
-            done = true
         }
-        return done
+        return net.corners.isEmpty ? nil : net
+    }
+
+    /// 云海分细一次，中间的点顺着弧度鼓出去；同时把点换成 root 里的坐标（文件里是 Z 朝上，靠外层节点转正）。
+    /// 每团云是没有底的半球，朝上几成记在贴图坐标里，lushMistSurface 靠它把底边化开。entity 要已经在场景里。
+    private static func smooth(_ entity: Entity, in root: Entity) -> Bool {
+        var all: [Entity] = []
+        models(entity) { all.append($0) }
+        guard all.count == 1, let model = all.first, var component = model.components[ModelComponent.self], component.materials.count == 1,
+              let fine = net(of: model, in: root)?.rounder() else { return false }
+        var plan = MeshDescriptor(name: "cloudsea")
+        plan.positions = MeshBuffers.Positions(fine.points)
+        plan.normals = MeshBuffers.Normals(fine.normals)
+        plan.textureCoordinates = MeshBuffers.TextureCoordinates(fine.normals.map { SIMD2<Float>($0.y, 0) })
+        plan.primitives = .triangles(fine.corners)
+        guard let mesh = try? MeshResource.generate(from: [plan]) else { return false }
+        component.mesh = mesh
+        model.components.set(component)
+        model.setTransformMatrix(matrix_identity_float4x4, relativeTo: root)
+        return true
     }
 
     /// 水里的动物脚下原来有一张画着水波的薄片；新画面里由水面自己画，薄片先收起来。
@@ -267,7 +279,7 @@ final class Lush {
         material.emissiveColor = CustomMaterial.EmissiveColor(color: .white, texture: LightVolume.current.map { CustomMaterial.Texture($0) })
         material.specular = CustomMaterial.Specular(scale: 0, texture: CustomMaterial.Texture(air.news))
         material.metallic = CustomMaterial.Metallic(scale: 0, texture: CustomMaterial.Texture(air.shore))
-        material.custom.value = [0, plenty.isRich ? 1 : 0, LushPlenty.of(built).thick, 0]
+        material.custom.value = [0, plenty.isRich ? 1 : 0, LushPlenty.of(built).thick, Self.whole]
         material.faceCulling = .none
         var component = ModelComponent(mesh: resource, materials: [material])
         component.boundsMargin = 0.4                          // 点都在根上，画的时候才伸出去
@@ -295,7 +307,7 @@ final class Lush {
     /// 先在后台把每种画法编译好，画面不会顿一下。退回旧画面用的那种也备着，内存不够时不用再编译。
     private static func warmUp() async {
         guard let library else { return }
-        let all: [(Look, String?)] = [(.plain, nil), (.alive, nil), (.ground, nil), (.water, nil), (.sky, nil), (.sea, "lushSeaGeometry"), (.mist, "lushSeaGeometry")] + shaders.values.map { (.plant, $0) }
+        let all: [(Look, String?)] = [(.plain, nil), (.alive, nil), (.ground, nil), (.water, nil), (.sky, nil), (.sea, "lushSeaGeometry"), (.mist, "lushMistGeometry")] + shaders.values.map { (.plant, $0) }
         for (look, geometry) in all where templates[look.rawValue + (geometry ?? "")] == nil {
             var plan = CustomMaterial.Program.Descriptor()
             plan.lightingModel = .unlit
@@ -358,7 +370,7 @@ final class Lush {
     /// 换一种画法，颜色、贴图、安静的程度都照旧。返回有没有能换的。
     @discardableResult
     private func dye(_ entity: Entity, look: Look, grain: Float = 0) -> Bool {
-        guard let fresh = Self.template(look, geometry: look == .sea || look == .mist ? "lushSeaGeometry" : nil) else { return false }
+        guard let fresh = Self.template(look, geometry: look == .sea ? "lushSeaGeometry" : look == .mist ? "lushMistGeometry" : nil) else { return false }
         var any = false
         Self.change(entity) { m in
             guard !Toon.isInk(m) else { return }
@@ -420,13 +432,14 @@ final class Lush {
         if let frozen { clock = frozen } else if !isCalm { clock += min(dt, 0.1) }
         opened = isCalm ? 1 : min(1, opened + dt / 1.5)
         tell()
-        var done: Float = 0, all: Float = 0
+        var done: Float = 0, all: Float = 0, isGrowing = opened < 1
         for id in Array(parts.keys) {
             guard var part = parts[id] else { continue }
             let isAwake = world.awakeIDs.contains(id)
             // 种好了再一起长出来
             if isReady { part.t = min(1, max(0, part.t + (isCalm ? 1 : dt) * (isAwake ? 1 : -3) / Self.grow)) }
             let v = part.t * part.t * (3 - 2 * part.t)
+            if v != part.shown { isGrowing = true }
             if part.countsForSky {
                 all += 1
                 done += v
@@ -466,8 +479,10 @@ final class Lush {
             }
         }
         guard isReady else { return }
+        thin(dt)
         // 云端的模拟器很慢，截图和录像不降档，不然录到一半草就没了；真机照常
-        if pace.tick(dt), Demo.screen == nil { slowDown() }
+        if isGrowing || thinning != nil || world.isBusy { pace.unsettle() }
+        if pace.tick(dt, target: RefreshRate.shared.target, level: level), Demo.screen == nil { slowDown() }
         if let recent = pace.recent, logged.map({ $0 != recent }) ?? true {
             logged = recent
             report()
@@ -481,28 +496,59 @@ final class Lush {
                  eye: world.camera.position(relativeTo: nil), clock: clock, opened: opened * opened * (3 - 2 * opened))
     }
 
-    /// 太卡：少画一些。最后只剩天空、云和水。
+    /// 现在慢不算数，重新等平稳了再量。
+    func unsettle() { pace.unsettle() }
+
+    /// 太卡：降一档。要少画的先慢慢缩短，缩没了才真的不画；半透明的云也慢慢换回不透明的。
     private func slowDown() {
         guard let next = level.lower else { return }
+        let wasRich = plenty.isRich
         level = next
-        if next == .skyOnly {
-            for bed in beds { bed.entity.removeFromParent() }
-            beds = []
+        var from: [LushKind: Float] = [:], to: [LushKind: Float] = [:]
+        for kind in [LushKind.grass, .bloom, .leaf] {
+            let share = LushPlenty.shown(kind, built: built, now: next)
+            from[kind] = keep[kind] ?? Self.whole
+            to[kind] = share >= 1 ? Self.whole : share
         }
-        for bed in beds { Self.show(bed.sprig, on: bed.mesh, share: LushPlenty.shown(bed.sprig.kind, built: built, now: next)) }
-        let rich: Float = plenty.isRich ? 1 : 0
-        for bed in beds { Self.change(bed.entity) { $0.custom.value.y = rich } }
-        if rich == 0, let mist, let sea {
-            // 半透明的云太费，换回不透明的
-            mist.removeFromParent()
-            self.mist = nil
+        thinning = (from, to, 0)
+        if wasRich, !plenty.isRich, mist != nil, let sea {
+            // 先在底下铺好不透明的
             sea.isEnabled = true
             if dye(sea, look: .sea) {
                 Self.loosen(sea)
                 Self.change(sea) { $0.roughness.scale = life }
             }
         }
-        for part in parts.values { Self.change(part.entity) { if !Toon.isInk($0) { $0.clearcoat.scale = rich } } }
+        report()
+    }
+
+    private func thin(_ dt: Float) {
+        guard var now = thinning else { return }
+        now.done = min(1, now.done + dt / Self.thinTime)
+        thinning = now
+        for kind in now.to.keys { keep[kind] = now.from[kind]! + (now.to[kind]! - now.from[kind]!) * now.done }
+        for bed in beds {
+            let left = keep[bed.sprig.kind] ?? Self.whole
+            Self.change(bed.entity) { $0.custom.value.w = left }
+        }
+        let isRich = plenty.isRich
+        if !isRich, let mist { Self.change(mist) { $0.roughness.scale = life * (1 - now.done) } }
+        guard now.done >= 1 else { return }
+        // 收完了：真的少画
+        thinning = nil
+        if level == .skyOnly {
+            for bed in beds { bed.entity.removeFromParent() }
+            beds = []
+        }
+        for bed in beds {
+            Self.show(bed.sprig, on: bed.mesh, share: LushPlenty.shown(bed.sprig.kind, built: built, now: level))
+            Self.change(bed.entity) { $0.custom.value.y = isRich ? 1 : 0 }
+        }
+        if !isRich, let mist {
+            mist.removeFromParent()
+            self.mist = nil
+        }
+        for part in parts.values { Self.change(part.entity) { if !Toon.isInk($0) { $0.clearcoat.scale = isRich ? 1 : 0 } } }
         report()
     }
 
@@ -513,6 +559,34 @@ final class Lush {
         let line = "\(LushGate.machine)，\(level.name)档，\(speed)，内存 \(LushGate.megabytes()) MB，草花叶 \(share / 1000) 千个三角形"
         LushGate.shared.report = line
         if UserDefaults.standard.bool(forKey: "lushLog") { Self.log.notice("\(line, privacy: .public)") }
+    }
+}
+
+/// 现在屏幕该有每秒几帧。省电、太热时系统会调低，拿它当标准，才不会把「上限变低」当成「画得慢」。
+@MainActor
+final class RefreshRate: NSObject {
+    static let shared = RefreshRate()
+    private var link: CADisplayLink?
+    private var system: Float = 60
+
+    /// 最高按 60 算；低电量模式按 30 算。
+    var target: Float { min(system, ProcessInfo.processInfo.isLowPowerModeEnabled ? 30 : 60) }
+
+    func start() {
+        guard link == nil else { return }
+        let new = CADisplayLink(target: self, selector: #selector(step))
+        new.add(to: .main, forMode: .common)
+        link = new
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        let gap = link.targetTimestamp - link.timestamp
+        if gap > 0.004, gap < 0.2 { system = Float(1 / gap) }
     }
 }
 
@@ -565,8 +639,14 @@ final class LushGate {
         store.running(on)
     }
 
-    @objc private func leave() { store.running(false) }
-    @objc private func comeBack() { if isRunning { store.running(true) } }
+    @objc private func leave() {
+        store.running(false)
+        current?.unsettle()
+    }
+    @objc private func comeBack() {
+        if isRunning { store.running(true) }
+        current?.unsettle()
+    }
 
     /// 苹果显卡第几代；认不出来当最老的。
     private static var chip: Int {

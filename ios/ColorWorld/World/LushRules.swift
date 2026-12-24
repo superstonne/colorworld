@@ -74,26 +74,36 @@ struct LushPlenty {
 
 enum LushKind: String, Decodable { case grass, bloom, leaf }
 
-/// 量每秒几帧。连着几秒都太慢就该降一档。
+/// 量每秒几帧。平稳的时候连着慢好几秒，才降一档。
 struct LushPace {
-    /// 低于这么多帧算慢；连着慢几秒就降；降完歇几秒再量，给它时间缓过来。
-    static let slow: Float = 45, patience = 4, rest: Float = 6
+    /// 平稳了这么久才开始量；降完一档也要重新等这么久。
+    static let settle: Float = 10
+    /// 比该有的帧率慢到这么多才算慢；连着慢这么多秒就降。
+    static let slow: Float = 0.7, patience: Float = 8
+    /// 低档再往下就没有草和花了：真的很卡、卡得更久才降。
+    static let last: (fps: Float, patience: Float) = (20, 15)
     /// 多久记一次。
     static let period: Float = 5
 
     private var second: (time: Float, frames: Int) = (0, 0)
-    private var bad = 0
-    private var wait: Float = LushPace.rest
+    private var bad: Float = 0
+    private var wait: Float = LushPace.settle
     private var span: (time: Float, frames: Int, worst: Float) = (0, 0, 0)
     /// 最近 5 秒：平均每秒几帧，最慢的一帧折合每秒几帧。
     private(set) var recent: (average: Float, worst: Float)?
 
-    /// 每帧叫一次，返回要不要降一档。
-    mutating func tick(_ dt: Float) -> Bool {
-        // 从后台回来、刚打开画板那一下不算
-        guard dt > 0, dt < 0.5 else {
-            second = (0, 0)
-            bad = 0
+    /// 从头等：画板打开、镜头在飞、从后台回来、草还在长，这些时候慢都不算数。
+    mutating func unsettle() {
+        second = (0, 0)
+        span = (0, 0, 0)
+        bad = 0
+        wait = Self.settle
+    }
+
+    /// 每帧叫一次，返回要不要降一档。target 是现在该有每秒几帧：省电时系统只给 30，不能怪画得慢。
+    mutating func tick(_ dt: Float, target: Float, level: LushLevel) -> Bool {
+        guard dt > 0, dt < 2 else {
+            unsettle()
             return false
         }
         span = (span.time + dt, span.frames + 1, max(span.worst, dt))
@@ -107,11 +117,11 @@ struct LushPace {
         }
         second = (second.time + dt, second.frames + 1)
         guard second.time >= 1 else { return false }
-        bad = Float(second.frames) / second.time < Self.slow ? bad + 1 : 0
+        let isLast = level <= .low, line = isLast ? min(Self.last.fps, target * Self.slow) : target * Self.slow
+        bad = Float(second.frames) / second.time < line ? bad + second.time : 0
         second = (0, 0)
-        guard bad >= Self.patience else { return false }
-        bad = 0
-        wait = Self.rest
+        guard bad >= (isLast ? Self.last.patience : Self.patience) else { return false }
+        unsettle()
         return true
     }
 }

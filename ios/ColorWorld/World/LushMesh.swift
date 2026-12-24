@@ -74,8 +74,8 @@ struct LushRoot {
 struct LushVertex {
     var x: Float, y: Float, z: Float
     var nx: Int8, ny: Int8, nz: Int8, nw: Int8 = 0
-    /// 随机数、第几片（÷ 4）、多大。
-    var seed: UInt8, part: UInt8, size: UInt8, spare: UInt8 = 255
+    /// 随机数、第几片（÷ 4）、多大、在这一块里排在第几成（降档时先收后面的）。
+    var seed: UInt8, part: UInt8, size: UInt8, rank: UInt8
     var u: Float, v: Float
     var shapeX: Float, shapeY: Float
 }
@@ -168,19 +168,19 @@ struct LushSprig {
                 sprigs[spot].vertices.reserveCapacity(sprigs[spot].vertices.count + take * shape.points.count)
                 sprigs[spot].indices.reserveCapacity(sprigs[spot].indices.count + take * shape.corners.count)
                 for i in 0..<take {
-                    sprigs[spot].add(LushRoot(raw, at: start + (patch.first + i) * LushRoot.bytes), shape)
+                    sprigs[spot].add(LushRoot(raw, at: start + (patch.first + i) * LushRoot.bytes), shape, rank: UInt8(i * 255 / max(take, 1)))
                 }
             }
         }
         return sprigs.filter { $0.count > 0 }
     }
 
-    private mutating func add(_ root: LushRoot, _ shape: Shape) {
+    private mutating func add(_ root: LushRoot, _ shape: Shape, rank: UInt8) {
         let from = UInt32(vertices.count)
         func small(_ v: Float) -> Int8 { Int8(max(-127, min(127, v * 127))) }
         for p in shape.points {
             vertices.append(LushVertex(x: root.at.x, y: root.at.y, z: root.at.z, nx: small(root.normal.x), ny: small(root.normal.y), nz: small(root.normal.z),
-                                       seed: root.seed, part: UInt8(Float(p.part) / 4 * 255), size: root.size,
+                                       seed: root.seed, part: UInt8(Float(p.part) / 4 * 255), size: root.size, rank: rank,
                                        u: root.paper.x, v: root.paper.y, shapeX: p.x, shapeY: p.y))
         }
         for c in shape.corners { indices.append(from + c) }
@@ -194,6 +194,20 @@ struct LushSprig {
 struct LushNet {
     var points: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = []
     var corners: [UInt32] = []
+
+    /// 换到另一个坐标里（只有转动、挪动和一样的缩放）。
+    func moved(by m: simd_float4x4) -> LushNet {
+        var net = self
+        net.points = points.map { p in
+            let q = m * SIMD4<Float>(p, 1)
+            return SIMD3<Float>(q.x, q.y, q.z)
+        }
+        net.normals = normals.map { n in
+            let q = m * SIMD4<Float>(n, 0), v = SIMD3<Float>(q.x, q.y, q.z), long = simd_length(v)
+            return long > 1e-6 ? v / long : [0, 1, 0]
+        }
+        return net
+    }
 
     /// 每个三角形分成 4 个。新的点不放在直线中间，顺着两头的朝向鼓出去，圆的还是圆的。
     func rounder() -> LushNet {

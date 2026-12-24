@@ -23,6 +23,10 @@ final class World3D {
     private var time: Float = 0
     /// 已经画出第一帧（开场动画等到这时再淡出，中间不露空白）。
     private(set) var hasRendered = false
+    /// 幕布已经揭开。
+    var isShown = false
+    /// 正忙着：还没揭开、在画画、镜头在飞、有东西正在活过来。这时候慢不算数（Lush 的降档）。
+    var isBusy: Bool { !isShown || isResting || driver.isFlying || ceremony != nil }
     private var smoothFrames = 0
     /// 正在画画：镜头在「小摄影棚」拍预览，见 rest(_:)。
     private var isResting = false
@@ -950,11 +954,10 @@ final class World3D {
         guard !isHeld else { return (first, yaw) }
         let a = actor.center
         func target(_ spot: SIMD3<Float>) -> SIMD3<Float> { SIMD3((a.x + spot.x) / 2, spot.y + 0.95, (a.z + spot.z) / 2) }
-        let far = Self.deliveryDistance, around = surroundings, rules = driver.rules
+        let far = Self.deliveryDistance
         /// 镜头真的停得在那里，不会被墙和树挤近（挤近了乌云的脸就出画面了）；beside：东西落在它旁边，不挡在它前面。
         func fits(_ pose: CameraPose, _ spot: SIMD3<Float>, beside: Bool) -> Bool {
-            let real = rules.tamed(pose, on: field), eye = real.eye
-            guard simd_distance(eye, pose.eye) < 0.1, around.room(eye) >= 0, around.sees(from: eye, real.target, slack: 0.8) else { return false }
+            guard canStand(pose, slack: 0.8) else { return false }
             return !beside || Self.gapAcross(spot, a, yaw: pose.yaw) > actor.wide / 2 + 0.3
         }
         // 先平着看，都有东西挡着再抬高一点；再高乌云就挡住下面的了。实在没有能放在旁边的，前后错开也行
@@ -972,18 +975,25 @@ final class World3D {
         return (first, driver.destination.yaw)
     }
 
+    /// 镜头真的停得在 pose，飞过去时不会被换成别的角度和远近。
+    private func canStand(_ pose: CameraPose, slack: Float) -> Bool {
+        let real = driver.rules.tamed(pose, on: field), around = surroundings
+        return simd_distance(real.eye, pose.eye) < 0.1 && around.room(real.eye) >= 0 && around.sees(from: real.eye, real.target, slack: slack)
+    }
+
     /// 它跑过去吃：镜头跟着凑近，小猫小狗吃东西才看得清。大个子本来就看得清，不动远近。要在它跑之前叫。
     func watchEating(_ actor: Actor, at spot: SIMD3<Float>) {
         guard !isHeld else { return }
         let seat = actor.centerEating(at: spot), d = min(Self.deliveryDistance, 1.6 + actor.size * 2.2)
         let target = SIMD3<Float>((seat.x + spot.x) / 2, spot.y + max(actor.height * 0.5, 0.35), (seat.z + spot.z) / 2)
         let seen = [seat, seat + SIMD3<Float>(0, actor.height * 0.35, 0), spot + SIMD3<Float>(0, 0.25, 0)], small = smallBoxes
-        func isBeside(_ pose: CameraPose) -> Bool { Self.gapAcross(spot, seat, yaw: pose.yaw) > simd_distance(SIMD2(spot.x, spot.z), SIMD2(seat.x, seat.z)) * 0.6 }
+        let slack = max(actor.size * 0.6, 0.5)
+        func isBeside(_ pose: CameraPose) -> Bool { canStand(pose, slack: slack) && Self.gapAcross(spot, seat, yaw: pose.yaw) > simd_distance(SIMD2(spot.x, spot.z), SIMD2(seat.x, seat.z)) * 0.6 }
         let free = clearView(seen, target: target, distance: d, pitches: [-0.24, -0.4], where: { isBeside($0) && self.isStar(actor, in: $0) && !Self.isHidden(seen, from: $0.eye, by: small) })
             ?? clearView(seen, target: target, distance: d, pitches: [-0.24, -0.4, -0.6], where: { isBeside($0) && !Self.isHidden(seen, from: $0.eye, by: small) })
             ?? clearView(seen, target: target, distance: d, pitches: [-0.24, -0.4, -0.6], where: isBeside)
         guard let free else { return }      // 哪儿都不合适就不动，原来的角度是看得见的
-        fly(to: free, duration: 1.4, slack: max(actor.size * 0.6, 0.5))
+        fly(to: free, duration: 1.4, slack: slack)
     }
 
     /// 从 pose 看，它是不是主角：画面里没有比它显得大很多的动物。
@@ -1121,6 +1131,7 @@ final class World3D {
     func rest(_ on: Bool) {
         guard on != isResting else { return }
         isResting = on
+        lush?.unsettle()
         camera.camera.fieldOfViewInDegrees = on ? 8 : 40
         if on {
             if preview.holder.parent == nil { root.addChild(preview.holder) }

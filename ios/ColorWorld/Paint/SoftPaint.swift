@@ -11,9 +11,9 @@ enum SoftPaint {
     /// 在很小的格子上算，放大后自然是软的。
     static let width = 80, height = 60
     /// 往左右、上下各晕开多少格。横着晕得远，看起来像天边的云霞。
-    private static let reach = (x: 8, y: 4)
+    private static let reach = (x: 6, y: 3)
     /// 碰到一点就看得出颜色：越大，小小的一笔越明显。
-    private static let gain: Float = 20
+    private static let gain: Float = 30
     /// 颜色按色相分成几种，最后再加一种：黑白灰。
     private static let hues = 12
     /// 混淡了最多补回几倍鲜艳：颜色和颜色之间，颜色和天空之间（太多会冒出荧光色的边）。
@@ -45,7 +45,7 @@ enum SoftPaint {
                     let c: Float = min(ink[i].w / max(room[i].x, 0.001), 1)
                     // 先看得见再比多少，小小一笔旁边有大片颜色时也不会没了
                     let seen: Float = 1 - exp(-gain * c)
-                    let share: Float = seen * seen.squareRoot()
+                    let share: Float = seen * seen
                     sum += color * share
                     weight += share
                     vivid += chroma(color) * share
@@ -53,7 +53,7 @@ enum SoftPaint {
                 }
                 guard weight > 0.000001 else { continue }
                 let color = clean(sum / weight, vivid: vivid / weight, most: revive.inks)
-                let light: Float = layer.lift + 0.5 * (pale[i] - low) / span
+                let light: Float = layer.lift + 0.45 * (pale[i] - low) / span
                 let tint: SIMD4<Float> = color + (white - color) * light
                 let amount: Float = layer.strength * (1 - exp(-gain * min(cover, 1)))
                 let want: Float = chroma(out[i]) * (1 - amount) + chroma(tint) * amount

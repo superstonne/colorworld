@@ -123,7 +123,7 @@ struct RootView: View {
     }
 }
 
-/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|wish|wishrainbow|wishboard|wishsay|gems|skyfew|skymany|skyrainbow|skypink|tour|relay|alive|stories|child（后五个录像用，child 见 DemoChild.swift）。
+/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|wish|wishrainbow|wishboard|wishsay|gems|skyfew|skymany|skyrainbow|skypink|skycastle|tour|relay|alive|stories|child（后五个录像用，child 见 DemoChild.swift）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -147,10 +147,10 @@ enum Demo {
         return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(), progressFile: nil)
     }
 
-    /// 先进哪个世界：gems 和 wishrainbow 去有宝石的彩虹王国。
+    /// 先进哪个世界：gems、wishrainbow 和 skycastle 去有宝石的彩虹王国。
     @MainActor
     static func firstPack(_ model: AppModel) -> WorldPack? {
-        ["gems", "wishrainbow"].contains(screen ?? "") ? model.packs.first { !$0.gems.isEmpty } : model.packs.first
+        ["gems", "wishrainbow", "skycastle"].contains(screen ?? "") ? model.packs.first { !$0.gems.isEmpty } : model.packs.first
     }
 
     /// 按演示要求摆好画面。
@@ -184,8 +184,8 @@ enum Demo {
             model.finishBoard()
         case "door":
             model.refreshDoor()
-        // 看涂过的天空：几道颜色、叠了很多笔、彩虹、整片粉色；打开 26 秒后镜头转到背面、放低，给第二张截图
-        case "skyfew", "skymany", "skyrainbow", "skypink":
+        // 看涂过的天空：几道颜色、叠了很多笔、彩虹、整片粉色，skycastle 是彩虹王国里的几道颜色；打开 36 秒后镜头转到背面、放低，给第二张截图
+        case "skyfew", "skymany", "skyrainbow", "skypink", "skycastle":
             Task { @MainActor in
                 while !model.worldVisible { try? await Task.sleep(nanoseconds: 200_000_000) }
                 paintAll(model)
@@ -194,7 +194,7 @@ enum Demo {
                 paintSky(engine, how: screen)
                 guard let image = engine.textureImage() else { return }
                 world.wakeNow(sky.id, image: image)
-                let rest = max(1, 26 - Date().timeIntervalSince(began))
+                let rest = max(1, 36 - Date().timeIntervalSince(began))
                 try? await Task.sleep(nanoseconds: UInt64(rest * 1_000_000_000))
                 world.setCamera(yaw: world.yaw + 2.2, pitch: world.pitch * 0.5, distance: world.distance)
             }

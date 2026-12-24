@@ -116,10 +116,10 @@ final class PaperEngine {
         // fillImage 没填的块是白的，只取填过的
         let filled = Set(fills.keys.compactMap { Int($0) }).intersection(sheet.inside)
         if !filled.isEmpty, let fill = fillImage(), let inks = SoftPaint.inks(of: fill, mask: sheet.mask(filled)) {
-            layers.append(.init(inks: inks, strength: 1, lift: 0.12))
+            layers.append(.init(inks: inks, strength: 1, lift: 0.08))
         }
         if let brush = brushImage(), let inks = SoftPaint.inks(of: brush) {
-            layers.append(.init(inks: inks, strength: 0.85, lift: 0.35))
+            layers.append(.init(inks: inks, strength: 0.85, lift: 0.3))
         }
         return SoftPaint.image(SoftPaint.blend(base: ground, inside: inside.map(\.x), layers: layers), scale: scale)
     }

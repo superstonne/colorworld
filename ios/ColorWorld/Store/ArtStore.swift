@@ -11,9 +11,9 @@ struct ElementArt: Codable {
     /// 用得最多的颜色，唤醒时念出来。
     var mainColor: String?
     var updated = Date()
-    /// 贴图是用哪一版线稿和画法合成的（3：天空化成柔和的颜色；4：天空的颜色叠多了不发灰）；旧的在打开世界时重新合成一次。
+    /// 贴图是用哪一版线稿和画法合成的（3：天空化成柔和的颜色；4：天空的颜色叠多了不发灰；5：天空的颜色更接近她选的）；旧的在打开世界时重新合成一次。
     var look: Int?
-    static let currentLook = 4
+    static let currentLook = 5
 }
 
 /// 作品存在 App 自己的文件夹：Documents/worlds/<世界>/<元素>/
