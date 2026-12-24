@@ -18,13 +18,12 @@ struct BoardView: View {
     private var engine: PaperEngine { board.engine }
     static let backdrop = Color.hex("#eef0f6")
 
-    /// 纸有多宽：右边颜色 184；上面 88、下面 116 留给按钮。
+    /// 纸有多宽。左右留 244：两边各 20，颜色 184，间隔 20；上下留 256：两边各 14，顶栏 88，工具 116，两条间隔各 12。
     private func paperWidth(_ area: CGSize) -> CGFloat {
-        let sides: CGFloat = 2 * 20 + 184 + 20
-        let rows: CGFloat = 2 * 14 + 88 + 116 + 2 * 12
-        let wide: CGFloat = area.width - sides * u
-        let tall: CGFloat = (area.height - rows * u) * 4 / 3
-        return min(wide, tall)
+        let wide: CGFloat = area.width - 244 * u
+        let tall: CGFloat = area.height - 256 * u
+        let fit: CGFloat = tall * 4 / 3
+        return min(wide, fit)
     }
 
     var body: some View {
