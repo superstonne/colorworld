@@ -376,7 +376,8 @@ export class World {
   /** 现在是不是离全景正面很远，要不要亮出「回家」按钮。 */
   get away() {
     const h = this.rules.home, turn = Math.abs(Math.atan2(Math.sin(this.yaw - h.yaw), Math.cos(this.yaw - h.yaw)))
-    return this.distance < h.distance * 0.9 || turn > 0.35
+    const off = Math.hypot(this.target.x - h.target[0], this.target.z - h.target[2])
+    return this.distance < h.distance * 0.9 || turn > 0.35 || off > 0.6
   }
   rayDir(x, y) { return new THREE.Vector3(...this.rules.ray([x, y], this.pose)) }
 

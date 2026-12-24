@@ -138,7 +138,8 @@ struct CameraDriver {
     /// 现在是不是离全景正面很远，要不要亮出「回家」按钮。
     var isAway: Bool {
         let home = rules.home
-        return pose.distance < home.distance * 0.9 || abs(Geo.difference(home.yaw, pose.yaw)) > 0.35
+        let x = pose.target.x - home.target.x, z = pose.target.z - home.target.z
+        return pose.distance < home.distance * 0.9 || abs(Geo.difference(home.yaw, pose.yaw)) > 0.35 || (x * x + z * z).squareRoot() > 0.6
     }
 
     init(rules: CameraRules) {
