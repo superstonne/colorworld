@@ -84,7 +84,8 @@ export class CameraRules {
 
   /** 天空、远山、整片草地这些：太大或者在岛外面，用平常的视角看。 */
   isWide(look, span) {
-    return span > 6 || Math.abs(look[0]) > C.reach || Math.abs(look[2]) > C.reach || look[1] < 0 || look[1] > C.heights[1]
+    return span > 6 || Math.abs(look[0]) > C.reach || Math.abs(look[2]) > C.reach || look[1] < -0.6 || // 小鱼在水面下一点，不算岛外
+       look[1] > C.heights[1]
   }
   /** look、from：涂色相机看的点和站的点；span：它拍到的高度；close：进画板；keepYaw：不绕着它转（动物会自己转过来）。 */
   facing(look, from, span, close, keepYaw, field) {

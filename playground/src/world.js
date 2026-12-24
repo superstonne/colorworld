@@ -43,7 +43,7 @@ export class World {
   isHero(id) { return this.pack.heroes?.includes(id) ?? this.element(id).kind === 'actor' }
   /** 没涂的背景安静，主角和涂好的醒目。 */
   mood(id) {
-    const T = RULES.tones, base = id.replace(/\d+$/, ''), loud = this.awake.has(id) || this.isHero(id)
+    const T = RULES.tones, base = id.replace(/\d+$/, ''), loud = this.awake.has(id) || this.isHero(id) || this.next === id
     hush(this.entities[id], loud ? null : T[base] ?? T[base.split('_')[0]] ?? T.other, base === 'sky' ? RULES.skyQuiet : 1)
     if (this.glows[id]) this.glows[id].visible = !this.awake.has(id)
   }
@@ -54,13 +54,58 @@ export class World {
     for (const [id, s] of Object.entries(this.glows)) {
       i++
       if (!s.visible) continue
-      const a = this.actors[id], c = a.center, far = c.distanceTo(eye)
-      const least = G.least / this.view.h * 2 * far * Math.tan(this.half), size = Math.max(a.size * G.scale, least)
-      if (a.medium === 'air') s.position.copy(c).add(v.copy(c).sub(eye).normalize().multiplyScalar(a.size * 0.5))
+      const a = this.actors[id], c = this.middle(id), far = c.distanceTo(eye), dim = !this.next || this.next === id ? 1 : G.others
+      const least = G.least / this.view.h * 2 * far * Math.tan(this.half), size = Math.max((a?.size ?? this.sizeOf(id).length()) * G.scale, least)
+      if (!a) s.position.set(c.x, c.y - this.sizeOf(id).y / 2 + G.lift, c.z)
+      else if (a.medium === 'air') s.position.copy(c).add(v.copy(c).sub(eye).normalize().multiplyScalar(a.size * 0.5))
       else s.position.copy(a.entity.position).setY(a.entity.position.y + G.lift)
       s.scale.setScalar(size)
-      s.material.opacity = G.alpha * (0.72 + 0.28 * Math.sin(this.time / G.pulse * 2 * Math.PI + i * 1.7))
+      s.material.opacity = G.alpha * dim * (0.72 + 0.28 * Math.sin(this.time / G.pulse * 2 * Math.PI + i * 1.7))
     }
+  }
+
+  /** 东西的正中间，布景量一次就记住。 */
+  middle(id) {
+    if (this.actors[id]) return this.actors[id].center
+    this.middles ||= {}
+    return (this.middles[id] ||= new THREE.Box3().setFromObject(this.entities[id]).getCenter(new THREE.Vector3())).clone()
+  }
+  /** 花草、石头这种小布景。 */
+  isSmall(e) {
+    if (e.kind !== 'scenery' || isBackdrop(e) || !this.entities[e.id] || /^(star|sun|moon|cloud|mountain|leaves)/.test(e.id)) return false
+    const s = this.sizeOf(e.id)
+    return Math.max(s.x, s.y, s.z) < RULES.pick.smallThing
+  }
+  /** 请孩子来涂这一个：它变白发光，别的主角暗一点。null 是谁也不请。 */
+  invite(id) {
+    const old = this.next
+    this.next = id
+    for (const a of Object.values(this.actors)) a.invited = a.element.id === id
+    if (old && !this.isHero(old) && this.glows[old]) { this.scene.remove(this.glows[old]); delete this.glows[old] }
+    if (id && !this.glows[id] && !this.awake.has(id) && !isBackdrop(this.element(id))) this.scene.add(this.glows[id] = glow(this.actors[id]?.medium !== 'air'))
+    for (const i of [old, id]) if (i) this.mood(i)
+  }
+  /** 从现在的方向往两边找，挑一个没有动物、树、房子挡在前面的角度。spots：要看见的几处。 */
+  clearYaw(spots, target, pitch, distance) {
+    const Y = this.yaw, eye = new THREE.Vector3(), near = new THREE.Vector3(), line = new THREE.Line3()
+    const free = k => {
+      eye.set(Math.cos(pitch) * Math.sin(Y + k), -Math.sin(pitch), Math.cos(pitch) * Math.cos(Y + k)).multiplyScalar(distance).add(target)
+      return spots.every(s => {
+        const dir = eye.clone().sub(s), far = dir.length()
+        if (this.covered(s, Math.atan2(dir.x, dir.z), -Math.asin(dir.y / far), far)) return false
+        line.set(s, eye)
+        return Object.values(this.actors).every(a => a.center.distanceTo(s) < a.size * 0.5 || line.closestPointToPoint(a.center, true, near).distanceTo(a.center) > a.size * 0.5 + 0.1)
+      })
+    }
+    return Y + ([0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.9, -1.9, 2.5, -2.5].find(free) ?? 0)
+  }
+  /** 把两处一起收进画面，方向不变。同一处就是凑近看它。room：里面有大个子时再退几米。 */
+  frame(a, b, seconds, room = 0) {
+    const d = clamp(a.distanceTo(b) * 1.75 + 3.2 + room, 3.2, this.rules.home.distance)
+    // 高处的气球、风筝凑不近，看完整的世界
+    if ([a, b].some(p => this.rules.isWide(p.toArray(), 0))) { this.wholeWorld(seconds); return }
+    const target = a.clone().lerp(b, 0.5), pitch = this.rules.rig.pitchAt(d) - 0.12
+    this.flyTo({ target, distance: d, pitch, yaw: this.clearYaw([a, b], target, pitch, d) }, seconds, 0.8)
   }
 
   element(id) { return this.pack.elements.find(e => e.id === id) }
@@ -180,8 +225,10 @@ export class World {
       const a = this.actors[e.id]
       if (a) { a.inCeremony = false; a.entity.scale.setScalar(1); this.goHome(a); a.wake(false) }
     }
+    this.relay?.begin()
   }
   goHome(a) {
+    a.moveBack()
     a.standStill()
     a.entity.position.copy(a.home)
     a.yaw = a.usualYaw
@@ -280,6 +327,7 @@ export class World {
     const all = Object.values(this.actors)
     for (const a of all) a.eye = this.camera.position
     for (const a of all) a.update(dt, all.filter(b => b !== a).map(b => b.presence))
+    this.relay?.update(dt)
   }
 
   stepCeremony(dt) {
@@ -287,6 +335,7 @@ export class World {
     c.t += dt
     const ease = x => x < 0.5 ? 2 * x * x : 1 - (2 - 2 * x) ** 2 / 2
     const up = c.t < 0.6 ? 1 - (1 - c.t / 0.6) ** 2 : c.t < 1.3 ? 1 : 1 - ease(Math.min(1, (c.t - 1.3) / 0.4))
+    a.turn(Math.atan2(-(this.camera.position.z - a.entity.position.z), this.camera.position.x - a.entity.position.x), dt, RULES.turn.greet) // 活过来的那一刻，脸朝着孩子
     a.entity.position.y = c.y + 0.3 * up
     a.entity.scale.setScalar(1 + 0.15 * up)
     if (c.t >= 0.6 && !c.cheered) { c.cheered = true; a.beHappy() }
@@ -395,7 +444,7 @@ export class World {
     }
     const view = this.rules.facing(look.toArray(), from.toArray(), cam.orthoHeight, close, close || !a ? null : this.yaw, this.field)
     const slack = a ? a.size * 0.6 : this.sizeOf(id).length() * 0.5
-    if (!close) { this.flyTo(view, 0.55, slack); return }
+    if (!close) { if (this.relay) view.yaw = this.clearYaw([look], look, view.pitch, view.distance); this.flyTo(view, 0.55, slack); return }
     const now = this.before ?? this.fly?.to ?? this.pose
     this.startFlight(view, 0.55, slack)
     this.before = now
@@ -458,6 +507,13 @@ export class World {
   }
   /** 点到了哪个元素。手指偏了就算最近的那个；天空不会被点到，要用单独的按钮涂。 */
   pick(x, y) {
+    const e = this.pickPlain(x, y), n = this.next
+    if (!n || e?.id === n || (e && !this.awake.has(e.id))) return e
+    // 请来的下一个被涂好的挡住了一点：离它近就算点它
+    const c = this.circle(n)
+    return c && !isBackdrop(this.element(n)) && Math.hypot(c.x - x, c.y - y) < Math.min(c.r, 90) ? this.element(n) : e
+  }
+  pickPlain(x, y) {
     this.ray.set(this.camera.position, this.rayDir(x, y))
     const list = Object.entries(this.entities).filter(([id]) => !/^sky/.test(id)).map(([, e]) => e), P = RULES.pick
     list.forEach(e => e.traverse(o => { if (o.isSkinnedMesh) o.computeBoundingSphere() }))

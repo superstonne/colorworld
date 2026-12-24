@@ -119,6 +119,11 @@ export class Actor {
     this.near = []
     this.playing = null
     this.awake = false
+    /** 正在带孩子去看下一个：{ spot 看哪, haste 快几倍 }。 */
+    this.guide = null
+    /** 轮到涂它了：在原地等孩子，不走开。 */
+    this.invited = false
+    this.birthplace = { home: this.home.clone(), center: this.planner.center, cruise: this.cruise }
     /** 测试用：每次出门的记录。 */
     this.log = []
     this.journey = null
@@ -147,14 +152,14 @@ export class Actor {
   get center() { return this.entity.position.clone().add(new THREE.Vector3(0, this.middle, 0)) }
   get mood() { return this.awake ? RULES.mood.happy : RULES.mood.calm }
   /** 现在的快慢：走的速度和动作的快慢一起乘这个数，脚才不打滑。 */
-  get vigor() { return this.mood.pace * this.tempo * this.zip }
+  get vigor() { return this.mood.pace * this.tempo * this.zip * (this.guide?.haste ?? 1) }
   /** 现在全速每秒走多少米。 */
   get swift() { return this.speed * this.vigor }
   get mates() { return this.near.map(o => o.actor) }
   get napping() { return this.nap > 0 }
   /** 没有要紧事（闲着，或者只是在地上闲逛），可以和伙伴碰面。 */
   get free() {
-    return this.awake && !this.ceremony && this.medium !== 'air' && !this.leap && !this.hail && !this.date && this.greeting == null &&
+    return this.awake && !this.ceremony && this.medium !== 'air' && !this.leap && !this.hail && !this.date && !this.guide && this.greeting == null &&
       this.happyLeft <= 0 && this.stepping <= 0 && this.squeeze <= 0 && this.social <= 0
   }
   /** 唤醒仪式中，位置由仪式控制。仪式一开始就放下手里的事站好；青蛙跳到一半的，仪式完了接着跳完。 */
@@ -188,6 +193,7 @@ export class Actor {
   get state() {
     if (this.inCeremony) return '唤醒仪式'
     if (this.salute > 0) return '回应你'
+    if (this.guide) return '带你去看下一个'
     if (this.greeting != null) return '转向镜头'
     if (this.hail) return this.hail === 'child' ? '招呼你来涂色' : '和伙伴打招呼'
     if (this.napping) return '打盹'
@@ -241,6 +247,7 @@ export class Actor {
   /** 放下正在做的事（不管走到哪）。 */
   dropAll() {
     this.part()
+    this.guide = null
     this.greeting = null
     this.settle = null
     this.hail = null
@@ -288,6 +295,7 @@ export class Actor {
     if (!eye || this.inCeremony) { this.beHappy(); return }
     if (this.hail) this.happyLeft = 0 // 正在和别人打招呼：马上转过来看孩子
     this.part()
+    this.guide = null
     this.hail = null
     this.settle = null
     this.stepping = 0
@@ -322,6 +330,7 @@ export class Actor {
     this.playing = null
     this.idleLeft = 0
     if (this.inCeremony) { this.idle(0); return }
+    if (hail === 'next' && this.eye) { this.rest = 4; this.greeting = Geo.heading(this.spot, [this.eye.x, this.eye.z]); return } // 看完那边，回头看看孩子
     if (hail === 'child') { this.quiet = 0; this.pause() }
     else if (hail === 'pal') { this.date = null; this.social = this.rng.range(...RULES.meet.every); this.rest = this.rng.range(...RULES.rest.met) }
     else if (!this.awake && !this.path.length) this.rest = RULES.stay
@@ -371,6 +380,83 @@ export class Actor {
     if (this.path.length) { this.path = []; this.endJourney('被点到') }
     if (!this.playing?.startsWith('idle')) { this.idleLeft = 0; this.idle(0) }
     this.rest = Math.max(this.rest, RULES.stay)
+  }
+
+  // ---- 接力（relay.js）
+  /** 带孩子去看 spot 那边：快步过去，朝着它开心一下，再回头看孩子。size：那边那个东西的半径；top：它有多高。 */
+  lead(spot, size, top) {
+    if (this.inCeremony || this.leap) return false
+    this.dropAll()
+    this.path = []
+    this.endJourney('带路')
+    this.opening = false
+    const L = RULES.relay, here = this.spot, to = [spot.x, spot.z], haste = far => Math.min(L.haste, Math.max(1, far / (this.speed * this.vigor * L.trek)))
+    if (this.medium === 'air') {
+      const d = Math.max(Geo.distance(here, to), 0.01), k = Math.max(0, d - size - 0.35) / d
+      this.path = [new THREE.Vector3(here[0] + (to[0] - here[0]) * k, top + 0.25, here[1] + (to[1] - here[1]) * k)]
+      this.hover = 2.5
+      this.guide = { spot: to, haste: haste(d * k) }
+      this.startJourney()
+      this.playMove()
+      return true
+    }
+    const P = this.planner, crowd = this.crowd(this.near), room = size + this.reach + 0.12, far = Geo.distance(here, to)
+    // 站近一点、少绕路，别站到孩子和那个东西中间挡着
+    const eye = this.eye ?? { x: 0, z: 18 }, view = Math.max(Geo.distance([eye.x, eye.z], to), 0.01)
+    const pull = q => Geo.distance(q, to) + Geo.distance(q, here) * 0.15 + 2 * Math.max(0, ((q[0] - to[0]) * (eye.x - to[0]) + (q[1] - to[1]) * (eye.z - to[1])) / view / Geo.distance(q, to) - 0.25)
+    const spots = P.grid && !(this.element.spots?.length > 1) ? P.cells.map(i => P.grid.center(i)).filter(q => Geo.distance(q, to) > room && Geo.distance(q, to) < far - 0.2 && !crowd.some(c => Geo.distance(c.at, q) < c.radius + this.body)) : []
+    spots.sort((a, b) => pull(a) - pull(b))
+    for (const q of spots.slice(0, 4)) {
+      const route = P.route(here, q, crowd)
+      if (!route) continue
+      this.guide = { spot: to, haste: haste(Geo.length(here, route)) }
+      this.follow(route, this.entity.position.y)
+      return true
+    }
+    this.point(to) // 过不去：原地转过去看
+    return true
+  }
+  /** 朝着下一个开心一下。 */
+  point(spot) {
+    this.guide = null
+    this.face(spot, 'next', 'happy')
+  }
+  /** 会飞的搬到新的落脚点，以后就住在那边。from：从哪飞进画面。 */
+  moveIn(spot, from) {
+    this.dropAll()
+    this.path = []
+    if (from) this.entity.position.copy(from)
+    this.opening = false
+    this.home.copy(spot)
+    this.cruise = Math.max(this.birthplace.cruise, spot.y + 0.3)
+    this.planner.center = [spot.x, spot.z]
+    const L = RULES.relay
+    this.guide = { spot: [spot.x, spot.z], haste: Math.min(L.haste * 1.6, Math.max(1, Geo.distance(this.spot, [spot.x, spot.z]) / (this.swift * L.trek * 0.55))) }
+    this.flyHome()
+  }
+  moveBack() {
+    this.home.copy(this.birthplace.home)
+    this.cruise = this.birthplace.cruise
+    this.planner.center = this.birthplace.center
+  }
+  /** 轮到它了：在原地等孩子。 */
+  stayFor(seconds) {
+    this.standStill()
+    if (this.medium === 'air' && !this.perched && !this.inCeremony) { // 正在外面飞：快点回来
+      this.dropAll()
+      this.path = []
+      this.guide = { spot: [this.home.x, this.home.z], haste: 2.5 }
+      this.flyHome()
+    }
+    this.rest = Math.max(this.rest, seconds)
+  }
+  /** 招呼一下孩子：看着她跳一跳。 */
+  wave() {
+    if (this.path.length || this.hover > 0 || this.leap || this.hail || this.greeting != null || this.happyLeft > 0 || this.inCeremony || (this.medium === 'air' && !this.perched)) return
+    this.nap = 0
+    this.stepping = 0
+    const eye = this.eye ?? { x: 0, z: 18 }
+    this.face([eye.x, eye.z], 'child', 'happy')
   }
 
   // ---- 找伙伴
@@ -541,7 +627,7 @@ export class Actor {
     const y = this.entity.position.y, O = RULES.over
     let least = -Infinity
     for (const o of others) {
-      const close = Geo.distance(o.at, this.spot) < o.radius + this.reach + O.near
+      const close = Geo.distance(o.at, this.spot) < o.radius + this.reach + (this.guide ? 0 : O.near) // 被请来时大家都在旁边，只躲正下方的
       if (close && (!o.air || y > o.low || (y === o.low && this.element.id > o.actor.element.id)) && o.high > y - 2) least = Math.max(least, o.high + O.above)
     }
     return least
@@ -559,6 +645,8 @@ export class Actor {
     }
     this.blocked = 0
     this.yields = 0
+    if (this.guide && this.medium !== 'air') { this.point(this.guide.spot); return }
+    this.guide = null
     if (this.date?.going && this.greetPal()) return
     if (this.squeeze > 0) { this.rest = 0.1; this.idleLeft = 0 } // 还挤着就马上再走
     else this.pause()
@@ -699,7 +787,7 @@ export class Actor {
     if (this.leap) { this.stepLeap(dt); return }
     if (this.path.length) {
       if (this.date && (this.date.left -= dt) <= 0) this.part()
-      if (this.awake && this.medium !== 'air' && !this.date && this.squeeze <= 0) { // 走着走着高兴得跳一下
+      if (this.awake && this.medium !== 'air' && !this.date && !this.guide && this.squeeze <= 0) { // 走着走着高兴得跳一下
         this.joy -= dt
         if (this.joy <= 0) { this.joy = this.rng.range(...this.mood.joy); this.beHappy(); return }
       }
@@ -709,7 +797,8 @@ export class Actor {
     if (this.hover > 0) {
       this.hover -= dt
       this.playMove()
-      if (this.hover <= 0 && this.medium === 'air') this.flyHome()
+      if (this.guide) this.turn(Geo.heading(this.spot, this.guide.spot), dt, RULES.turn.greet)
+      if (this.hover <= 0 && this.medium === 'air') { this.guide = null; this.flyHome() }
       return
     }
     if (this.stepping > 0) {
@@ -738,7 +827,7 @@ export class Actor {
     if (this.beckon()) return
     this.idle(dt)
     this.rest -= dt
-    if (this.rest <= 0 && (this.playing == null || this.playing === 'idle')) this.setOut(others)
+    if (this.rest <= 0 && !this.invited && (this.playing == null || this.playing === 'idle')) this.setOut(others)
   }
 }
 

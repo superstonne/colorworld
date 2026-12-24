@@ -12,11 +12,11 @@ export class Board {
     this.size = 44
     $.innerHTML = `<div class="paper"><canvas width="${W}" height="${H}"></canvas></div>
       <div class="tools"><h2></h2>
-      <div class="row" data-tools><button data-tool="fill">油漆桶</button><button data-tool="brush">画笔</button><button data-tool="erase">橡皮</button></div>
-      <label>粗细 <input type="range" min="12" max="140" value="${this.size}"></label>
+      <div class="row" data-tools><button data-tool="fill" aria-label="油漆桶">🎨</button><button data-tool="brush" aria-label="画笔">🖌️</button><button data-tool="erase" aria-label="橡皮">🧽</button></div>
+      <label aria-label="粗细">● <input type="range" min="12" max="140" value="${this.size}"></label>
       <div class="colors">${COLORS.map(c => `<button data-color="${c}" style="background:${c}" aria-label="颜色 ${c}"></button>`).join('')}</div>
-      <div class="row"><button data-do="undo">撤销</button><button data-do="clear">清空</button></div>
-      <button class="main" data-do="done">画好了</button><button data-do="cancel">不画了</button></div>`
+      <div class="row"><button data-do="undo" aria-label="撤销">↩️</button><button data-do="clear" aria-label="清空">🧻</button></div>
+      <button class="main" data-do="done" aria-label="画好了">✓</button><button data-do="cancel" aria-label="不画了">✕</button></div>`
     this.canvas = $.querySelector('canvas')
     this.g = this.canvas.getContext('2d')
     $.querySelector('input').oninput = e => { this.size = +e.target.value }

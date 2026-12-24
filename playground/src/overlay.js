@@ -47,6 +47,11 @@ export class Overlay {
     this.pen.hidden = true
     this.pen.textContent = '🖌️'
     labels.parentElement.append(this.pen)
+    this.finger = document.createElement('span')
+    this.finger.id = 'finger'
+    this.finger.hidden = true
+    this.finger.textContent = '👆'
+    labels.append(this.finger)
   }
 
   /** 点到的东西外面亮一圈金光，跟着它走。 */
@@ -68,6 +73,13 @@ export class Overlay {
     this.pen.setAttribute('aria-label', `涂${name}`)
     this.pen.onclick = act
     this.penTimer = setTimeout(() => { this.pen.hidden = true }, 4000)
+  }
+
+  /** 小手指着下一个；它不在画面里时停在边上。 */
+  pointAt(p) {
+    const s = p && this.world.screen(p), { w, h } = this.world.view
+    this.finger.hidden = !s
+    if (s) Object.assign(this.finger.style, { left: `${Math.min(Math.max(s.x, 40), w - 40)}px`, top: `${Math.min(Math.max(s.y, 20), h - 90)}px` })
   }
 
   /** 能走的格子铺一层颜色，越靠近障碍越淡。 */
@@ -116,6 +128,7 @@ export class Overlay {
       this.halo.hidden = !c
       if (c) Object.assign(this.halo.style, { left: `${c.x}px`, top: `${c.y}px`, width: `${c.r * 2}px`, height: `${c.r * 2}px` }); else this.lit = null
     }
+    this.pointAt(this.world.relay?.hint ? this.world.middle(this.world.next) : null)
     this.nav.visible = show.nav
     this.grid.visible = show.ruler
     for (const m of this.marks) {

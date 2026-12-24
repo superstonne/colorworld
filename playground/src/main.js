@@ -6,6 +6,8 @@ import { World } from './world.js'
 import { Board } from './board.js'
 import { Overlay } from './overlay.js'
 import { Panel } from './panel.js'
+import { Relay } from './relay.js'
+import { unlock } from './sound.js'
 
 const Q = new URLSearchParams(location.search), TEST = Q.has('test')
 const $view = document.getElementById('view'), $loading = document.getElementById('loading'), $tip = document.getElementById('tip')
@@ -28,7 +30,8 @@ async function start() {
   app.dir = dir
   await world.load(t => { $loading.textContent = `${t}…` })
   if (app.painted) { $loading.textContent = '正在涂好…'; await world.paintAll() }
-  app.board = new Board(id => { world.awaken(id); world.focus(id) }, () => world.leaveBoard())
+  if (!TEST || Q.has('relay')) new Relay(world)
+  app.board = new Board(id => { if (world.relay) world.relay.finish(id); else { world.awaken(id); world.focus(id) } }, () => world.leaveBoard())
   app.overlay = new Overlay(world, document.getElementById('labels'))
   app.panel = new Panel(app, { reload })
   resize()
@@ -88,9 +91,11 @@ function input(world) {
     const [a, b] = [...fingers.values()]
     return { mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d: Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]), 1) }
   }
-  const hold = () => { clearTimeout(app.opening); app.overlay.brush(null); return world.grab() }
+  const hold = () => { clearTimeout(app.opening); app.overlay.brush(null); world.relay?.steer(); return world.grab() }
   $view.addEventListener('contextmenu', e => e.preventDefault())
   $view.addEventListener('pointerdown', e => {
+    unlock()
+    world.relay?.touch()
     if (fingers.size >= 2) return // 第三根手指、手掌不管
     $view.setPointerCapture(e.pointerId)
     fingers.set(e.pointerId, at(e))
@@ -154,7 +159,7 @@ function tap(e, at) {
   if (!e) { $tip.hidden = true; return }
   const w = app.world
   // 没涂的主角直接进画板；别的背景、树、房子先冒小画笔，不会误开
-  if (!w.awake.has(e.id) && !w.isHero(e.id)) { $tip.hidden = true; app.overlay.brush(at, e.name, () => paint(e.id)); return }
+  if (!w.awake.has(e.id) && !w.isHero(e.id) && w.next !== e.id) { $tip.hidden = true; app.overlay.brush(at, e.name, () => paint(e.id)); return }
   w.pop(e.id)
   app.overlay.ring(e.id)
   if (e.kind === 'actor' && !w.awake.has(e.id)) w.greet(e.id)
@@ -172,6 +177,7 @@ async function paint(id) {
   $tip.hidden = true
   clearTimeout(app.opening)
   app.overlay.brush(null)
+  app.world.relay?.pause()
   app.world.focus(id, true)
   await app.board.open(app.world.papers[id], `${e.name}${e.word ? ` · ${e.word}` : ''}`)
 }

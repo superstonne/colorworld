@@ -4,6 +4,12 @@ import * as THREE from 'three'
 import { RULES } from './rules.js'
 
 const T = RULES.toon
+/** 地上晕开的颜色盖住岛的哪一块：size 米见方，中心在原点；pixels 是图有多细。 */
+export const FIELD = { size: 15, pixels: 160 }
+const NONE = new THREE.DataTexture(new Uint8Array(4), 1, 1)
+NONE.needsUpdate = true
+/** 所有材质共用的一张晕色图（relay.js 往上画）。 */
+export const field = { value: NONE }
 const v3 = a => new THREE.Vector3(...a)
 
 const VERT = /* glsl */`
@@ -38,6 +44,11 @@ void main() {
 
 const FRAG = /* glsl */`
 #define INKNESS ${T.quietInk.toFixed(2)}
+#define FIELD ${FIELD.size.toFixed(1)}
+#define TINT ${RULES.relay.tint.toFixed(2)}
+#define PALE ${RULES.relay.pale.toFixed(2)}
+#define LOW ${RULES.relay.low[0].toFixed(2)}
+#define HIGH ${RULES.relay.low[1].toFixed(2)}
 varying vec2 vUv2;
 varying vec3 vN;
 varying vec3 vP;
@@ -48,6 +59,7 @@ uniform vec3 dark;
 uniform float opacity;
 uniform vec3 tone;
 uniform float quiet;
+uniform sampler2D field;
 void main() {
   vec4 c = vec4(tint, opacity);
   #ifdef MAP
@@ -56,7 +68,11 @@ void main() {
   // 还没涂的：白纸换成淡灰的底色，墨线跟着变浅；quiet 从 1 到 0 就是颜色活过来
   if (quiet > 0.0) {
     float grey = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-    c.rgb = mix(c.rgb, mix(tone * INKNESS, tone, grey), quiet);
+    // 旁边涂好的东西把颜色染过来一点（贴图是预乘的）
+    vec2 at = vP.xz / FIELD + 0.5;
+    vec4 wash = texture2D(field, at) * TINT * (1.0 - smoothstep(LOW, HIGH, vP.y)) * step(-0.4, vP.y) * step(abs(at.x - 0.5), 0.5) * step(abs(at.y - 0.5), 0.5);
+    vec3 base = tone * (1.0 - wash.a) + mix(wash.rgb, vec3(wash.a), PALE);
+    c.rgb = mix(c.rgb, mix(base * INKNESS, base, grey), quiet);
   }
   #ifdef SHADE
   vec3 n = normalize(vN), v = normalize(cameraPosition - vP);
@@ -75,7 +91,7 @@ function make({ map = null, tint = [1, 1, 1], shade = true, ink = false, ...rest
   if (ink) defines.INK = 1
   return new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, defines, side: THREE.FrontSide, toneMapped: false,
-    uniforms: { map: { value: map }, tint: { value: v3(tint) }, light: { value: v3(T.light) }, dark: { value: v3(T.dark) }, opacity: { value: 1 }, ink: { value: T.line }, tone: { value: v3([1, 1, 1]) }, quiet: { value: 0 } },
+    uniforms: { map: { value: map }, tint: { value: v3(tint) }, light: { value: v3(T.light) }, dark: { value: v3(T.dark) }, opacity: { value: 1 }, ink: { value: T.line }, tone: { value: v3([1, 1, 1]) }, quiet: { value: 0 }, field },
     ...rest,
   })
 }

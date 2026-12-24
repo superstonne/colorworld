@@ -17,6 +17,8 @@ button { border: 0; border-radius: 9px; padding: 6px 11px; background: #fff; box
 button:hover { background: #f3f7ff; }
 button:disabled { opacity: .45; cursor: default; }
 #pen { position: absolute; width: 72px; height: 72px; padding: 0; border-radius: 50%; border: 5px solid #ffc83d; font-size: 32px; translate: -50% -50%; box-shadow: 0 0 18px #ffd36b; animation: pen .35s cubic-bezier(.3, 1.8, .5, 1) both; }
+#finger { position: absolute; font-size: 60px; line-height: 1; translate: -50% 12px; filter: drop-shadow(0 3px 6px #0005); animation: finger 1.1s ease-in-out infinite; }
+@keyframes finger { 50% { transform: translateY(16px) scale(.92); } }
 @keyframes pen { from { scale: .3; } }
 @media (prefers-reduced-motion: reduce) { #labels i { animation: none; } #pen { animation: none; } }
 button.on, button.main { background: #0a84ff; color: #fff; }
@@ -53,3 +55,13 @@ button.on, button.main { background: #0a84ff; color: #fff; }
 #home.show { opacity: 1; scale: 1; pointer-events: auto; }
 #skybtn { right: 24px; }
 #more { right: 14px; top: 14px; width: 40px; height: 40px; opacity: .5; }
+
+/* 画板给孩子用：只有图标，按钮够大 */
+#board .row button { flex: 1; min-width: 62px; height: 62px; font-size: 30px; padding: 0; border-radius: 18px; }
+#board .tools { overflow: visible; }
+#board .colors { grid-template-columns: repeat(4, 1fr); gap: 7px; }
+#board .colors button { width: 46px; justify-self: center; }
+#board button.main { height: 88px; font-size: 52px; line-height: 1; border-radius: 26px; background: #34c759; color: #fff; }
+#board [data-do=cancel] { position: absolute; left: 14px; top: 14px; width: 52px; height: 52px; border-radius: 50%; font-size: 22px; }
+body.bare #board h2 { display: none; }
+body.bare #tip { display: none; }
