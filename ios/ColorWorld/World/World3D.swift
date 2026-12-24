@@ -625,7 +625,7 @@ final class World3D {
     }
 
     /// 屏幕上这一点正好指着的东西，按真实外形算，天空和影子不算。门和宝石中间是空的也要点得中，还用方盒子。
-    private func struck(at point: CGPoint) -> Entity? {
+    func struck(at point: CGPoint) -> Entity? {
         let eye = camera.position(relativeTo: nil), way = simd_normalize(ray(through: point))
         var best: (far: Float, entity: Entity)?
         for (id, entity) in entities where !id.hasPrefix("sky") {
