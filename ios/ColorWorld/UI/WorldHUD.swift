@@ -337,7 +337,7 @@ struct CreationsView: View {
 
     /// 为许愿画的：点一下念它的名字。
     private func card(_ wish: Wish, in pack: WorldPack) -> some View {
-        let name = wish.word ?? pack.element(wish.who)?.spoken ?? "surprise"
+        let name = wish.word ?? (wish.kind == .keepsake ? pack.element(wish.who)?.spoken : nil) ?? "surprise"
         return PressButton(name: name, action: { model.voice.say(name.capitalizedFirst + "!") }) {
             VStack(spacing: 6 * u) {
                 Group {

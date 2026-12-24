@@ -903,22 +903,41 @@ final class World3D {
     /// 去看许愿的那只，挑没有东西挡着它的角度：头和身体两边都要看得见。
     func lookAtWisher(_ id: String) {
         guard let actor = actors[id], !isHeld else { return }
-        let c = actor.center, d = 1.7 + actor.size * 2.2, side = right * actor.wide * 0.4
-        let seen = [c + SIMD3<Float>(0, actor.height * 0.35, 0), c + side, c - side]
+        let c = actor.center, d = 1.1 + actor.size * 2.4, side = right * actor.wide * 0.4
+        let seen = [c, c + SIMD3<Float>(0, actor.height * 0.35, 0), c + side, c - side]
         let target = c + SIMD3<Float>(0, actor.height * 0.3, 0)
-        fly(to: CameraPose(target: target, distance: d, pitch: -0.32, yaw: clearYaw(seen, target: c, pitch: -0.32, distance: d, from: yaw)),
-            duration: 1.1, slack: actor.size * 0.6)
+        let free = clearView(seen, target: target, distance: d, pitches: [-0.32, -0.5, -0.7])
+        fly(to: free ?? CameraPose(target: target, distance: d, pitch: -0.32, yaw: yaw), duration: 1.1, slack: actor.size * 0.6)
     }
 
-    /// 把小动物、掉下来的地方和上面的乌云一起收进画面。返回镜头最后的水平角。
-    func watchDelivery(_ a: SIMD3<Float>, _ spot: SIMD3<Float>) -> Float {
-        guard !isHeld else { return yaw }
-        var target = (a + spot) / 2
-        target.y = spot.y + 0.95
-        let d: Float = 5.4, pitch: Float = -0.2
-        let free = clearYaw([a, spot + SIMD3<Float>(0, 0.35, 0)], target: target, pitch: pitch, distance: d, from: yaw)
-        fly(to: CameraPose(target: target, distance: d, pitch: pitch, yaw: free), duration: 1.1, slack: 0.8)
-        return free
+    /// 东西掉在 spots 里的哪一处：挑一处能找到角度，把小动物（现在和吃的时候）、落点和上面的乌云都看清楚的，镜头飞过去。
+    /// 都不行就用第一处。返回落点和镜头最后的水平角。
+    func watchDelivery(to actor: Actor, spots: [SIMD3<Float>]) -> (spot: SIMD3<Float>, yaw: Float) {
+        let first = spots.first ?? actor.entity.position
+        guard !isHeld else { return (first, yaw) }
+        let a = actor.center
+        func target(_ spot: SIMD3<Float>) -> SIMD3<Float> { SIMD3((a.x + spot.x) / 2, spot.y + 0.95, (a.z + spot.z) / 2) }
+        // 先平着看，都有东西挡着再抬高一点；再高乌云就挡住下面的了
+        for pitch: Float in [-0.2, -0.35] {
+            for spot in spots {
+                let seen = [a, actor.centerEating(at: spot), spot + SIMD3<Float>(0, 0.3, 0), spot + SIMD3<Float>(0, WishScene.high, 0)]
+                guard let free = clearView(seen, target: target(spot), distance: 5.4, pitches: [pitch]) else { continue }
+                fly(to: free, duration: 1.1, slack: 0.8)
+                return (spot, free.yaw)
+            }
+        }
+        fly(to: CameraPose(target: target(first), distance: 5.4, pitch: -0.2, yaw: yaw), duration: 1.1, slack: 0.8)
+        return (first, yaw)
+    }
+
+    /// 从现在的方向往两边找，挑一个看得清 spots 每一处的角度。平着都不行就换下一个高度。
+    private func clearView(_ spots: [SIMD3<Float>], target: SIMD3<Float>, distance: Float, pitches: [Float]) -> CameraPose? {
+        for pitch in pitches {
+            if let free = freeYaw(spots, target: target, pitch: pitch, distance: distance, from: yaw) {
+                return CameraPose(target: target, distance: distance, pitch: pitch, yaw: free)
+            }
+        }
+        return nil
     }
 
     /// 直接设镜头（演示录像绕岛转时用）。
