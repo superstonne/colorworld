@@ -678,7 +678,7 @@ export class Actor {
       // 最后一段是回家降落，其余都在巡航高度
       if (last && goal.distanceTo(this.home) < 0.01) wanted = Flight.height(goal.y, this.cruise, d)
       wanted = Math.max(wanted, this.overOthers(this.near))
-      climb = Flight.climb(y, wanted, this.swift, dt)
+      climb = Flight.climb(y, wanted, this.swift, dt * (this.guide ? 1.7 : 1)) // 被请来的落得干脆一点
     }
     // 一直走到正好落在点上，不跳过去；会飞的还要等高度也到了
     if (last ? d < 1e-4 && (!air || Math.abs(goal.y - y) < 1e-4) : d <= 0.03) {

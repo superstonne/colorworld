@@ -253,7 +253,9 @@ export class Relay {
     chime(7, 0.12)
     this.later(0.7, () => {
       if (this.hands || w.next !== next) return
-      const m = this.meet, now = m.runner ? this.spot(next).lerp(m.runner.center, 0.4) : m.at
+      const m = this.meet, to = this.spot(next)
+      // 带路的在旁边就两个都拍，过不去、离得远的就只看下一个
+      const now = m.runner ? to.lerp(m.runner.center, Math.min(0.4, 0.9 / Math.max(to.distanceTo(m.runner.center), 0.1))) : m.at
       w.frame(now, now, 1, m.room)
     })
   }
