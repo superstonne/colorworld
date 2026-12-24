@@ -1,6 +1,8 @@
 // 右边的调试面板。
 const $ = document.getElementById('panel')
 
+const STORY = { bridge: '排队过桥', water: '玩水', nap: '树下打盹', hello: '互相问好' }
+
 export class Panel {
   constructor(app, { reload }) {
     this.app = app
@@ -18,6 +20,7 @@ export class Panel {
       <div class="row"><label><input type="checkbox" data-show="states">动物状态</label><label><input type="checkbox" data-show="ruler">尺寸标尺</label></div>
       ${w.nav ? '' : '<small>这个版本没有能走的地图，动物只在自己的活动圈里走。</small>'}
       ${w.door ? '<div class="row"><label><input type="checkbox" data-k="door">守护者之门</label></div>' : ''}
+      ${w.stories ? `<h2>小故事（涂好的动物自己演）</h2><div class="row">${w.stories.kinds.map(k => `<button data-story="${k}">${STORY[k] ?? k}</button>`).join('')}</div>` : ''}
       <h2>镜头</h2><div class="row"><button data-do="far">回到全景</button></div>
       <h2>动物（点名字跳到跟前）</h2><table>${Object.keys(w.actors).map(id => `<tr><td><button data-visit="${id}">${w.element(id).name}</button></td><td data-s="${id}"></td></tr>`).join('')}</table>
       <h2>怎么玩</h2><small>拖动：转整个世界，凑近后是挪着看。滚轮或双指：放大缩小，缩到头就是完整的岛。左下角小房子：回到正面。右下角的云：涂天空。点黑白的东西开始涂色，点涂好的动物跟它打招呼。</small>
@@ -36,9 +39,10 @@ export class Panel {
       far: () => w.wholeWorld(),
     }
     $.onclick = e => {
-      const b = e.target, { do: act, visit } = b.dataset
+      const b = e.target, { do: act, visit, story } = b.dataset
       if (act) actions[act](b)
       if (visit) w.visit(visit)
+      if (story && !w.stories.start(story)) { b.textContent = '再等等'; setTimeout(() => { b.textContent = STORY[story] ?? story }, 1200) }
       this.refresh()
     }
     $.oninput = e => {

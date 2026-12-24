@@ -7,6 +7,7 @@ import { Board } from './board.js'
 import { Overlay } from './overlay.js'
 import { Panel } from './panel.js'
 import { Relay } from './relay.js'
+import { Stories } from './stories.js'
 import { unlock } from './sound.js'
 import { Light } from './light.js'
 import { baked, volume } from './toon.js'
@@ -22,6 +23,9 @@ renderer.setPixelRatio(TEST ? 1 : Math.min(devicePixelRatio, 2))
 
 export const app = { paused: false, rate: 1, seed: +(Q.get('seed') ?? 1), painted: Q.has('painted'), selected: null }
 
+/** 内容包里的小故事，改完刷新就生效，不用重新转模型。 */
+const PLANS = import.meta.glob('../../content/worlds/*/stories.json', { eager: true, import: 'default' })
+
 async function start() {
   const index = await fetch('/worlds/index.json').then(r => r.ok && r.headers.get('content-type')?.includes('json') ? r.json() : null).catch(() => null)
   if (!index?.length) { $loading.innerHTML = '<p>还没有转换过的世界。<br>在 playground 文件夹运行 <b>npm run convert</b>，再刷新。</p>'; return }
@@ -33,6 +37,8 @@ async function start() {
   await world.load(t => { $loading.textContent = `${t}…` })
   if (app.painted) { $loading.textContent = '正在涂好…'; await world.paintAll() }
   if (!TEST || Q.has('relay')) new Relay(world)
+  const plan = PLANS[`../../content/worlds/${pack.world}/stories.json`]
+  if (plan && (!TEST || Q.has('stories'))) new Stories(world, plan)
   app.board = new Board(id => { if (world.relay) world.relay.finish(id); else { world.awaken(id); world.focus(id) } }, () => world.leaveBoard())
   app.overlay = new Overlay(world, document.getElementById('labels'))
   app.panel = new Panel(app, { reload })
