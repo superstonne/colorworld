@@ -92,7 +92,7 @@ export class Hand {
     this.distance = clamp(d, C.near, far * (1 + H.over))
     const t = 1 - smooth(this.distance / far, ...H.centre)
     // 近了看着按住的东西那么高，远了看着整座岛的中间
-    this.focus[1] += ((this.home.target[1] * (1 - t) + clamp(level, 0.1, 3) * t) - this.focus[1]) * Math.min(1, Math.abs(Math.log(factor)) * 1.2)
+    this.focus[1] += ((this.home.target[1] * (1 - t) + clamp(level, 0.1, 5) * t) - this.focus[1]) * Math.min(1, Math.abs(Math.log(factor)) * 1.2)
     const after = before && this.rules.under(to, level, this.wish)
     const s = after ? [before[0] - after[0], before[2] - after[2]] : [0, 0], n = Math.hypot(...s), most = this.distance * 0.35
     this.move(n > most ? s.map(v => v * most / n) : s)
@@ -157,10 +157,13 @@ export class Hand {
     floor()
     // 离表面只剩一点点了：不等平滑，直接顶住，绝不钻进去
     let r = Pose.shift(p, this.push)
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 40; i++) {
       const e = Pose.eye(r), room = around.room(e)
       if (room >= -H.touch) break
-      const by = around.outward(e).map(v => v * Math.min(0.1, -H.touch - room + 0.002))
+      let out = around.outward(e)
+      // 已经贴着地面、再往下没地方了：改成往旁边让
+      if (out[1] < 0 && p.target[1] + this.push[1] <= C.heights[0] + 0.001) { const n = Math.hypot(out[0], out[2]); out = n > 0.05 ? [out[0] / n, 0, out[2] / n] : [Math.sin(p.yaw), 0, Math.cos(p.yaw)] }
+      const by = out.map(v => v * Math.min(0.1, -H.touch - room + 0.002))
       this.push = this.push.map((v, j) => v + by[j])
       floor()
       r = Pose.shift(p, this.push)

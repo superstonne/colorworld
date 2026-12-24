@@ -366,7 +366,7 @@ export class World {
   /** 双指或滚轮：放大 factor 倍，手指中点从 from 挪到 to。 */
   pinch(factor, from, to = from) {
     if (!this.hand.held) return
-    if (this.level == null && from) this.level = this.actorNear(...from, 60)?.center.y ?? 0.05
+    if (this.level == null && from) this.level = this.actorNear(...from, 60)?.center.y ?? this.rules.touched(from, this.pose, this.field) ?? 0.05
     this.hand.pinch(factor, from, to, this.level ?? 0.05)
   }
   /** still：停了一会儿才松手，不再滑。 */

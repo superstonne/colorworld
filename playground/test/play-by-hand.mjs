@@ -17,7 +17,8 @@ export async function playByHand(dir, out) {
     await page.waitForTimeout(600)
     await shot('1-打开是黑白的')
 
-    // 镜头
+    // 镜头。动物会走，量镜头时先让世界停住
+    await page.evaluate(() => { app.paused = true })
     let a = await cam(), p = await where(hero)
     await page.mouse.move(p.x, p.y)
     const near = await page.evaluate(i => Math.max(1.5, app.world.actors[i].size * 2.2), hero) // 大动物不凑那么近
@@ -102,6 +103,7 @@ export async function playByHand(dir, out) {
     check('不画了回到原来的镜头', Math.abs(a.d - b.d) < 0.2 && Math.hypot(a.x - b.x, a.z - b.z) < 0.2, `${b.d.toFixed(1)} 米，俯角 ${(-b.pitch * 57.3).toFixed(0)}°`)
 
     // 涂色
+    await page.evaluate(() => { app.paused = false })
     await page.click('[data-do=far]'); await page.waitForTimeout(1100)
     p = await where(hero)
     await page.mouse.click(p.x, p.y)

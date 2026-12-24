@@ -156,7 +156,7 @@ struct Hand {
         distance = Self.clamp(d, CameraRules.distances.lowerBound, limit)
         // 近了看着按住的东西那么高，远了看着整座岛的中间
         let t = 1 - Self.smooth(distance / far, Self.centreRange)
-        let height: Float = home.target.y * (1 - t) + Self.clamp(level, 0.1, 3) * t
+        let height: Float = home.target.y * (1 - t) + Self.clamp(level, 0.1, 5) * t
         focus.y += (height - focus.y) * min(1, abs(log(factor)) * 1.2)
         var step = SIMD2<Float>.zero
         if let before, let to, let after = rules.point(under: to, height: level, from: wish) {
@@ -234,10 +234,16 @@ struct Hand {
         push.y = max(push.y, lowest)
         // 离表面只剩一点点了：不等平滑，直接顶住，绝不钻进去
         var r = p.shifted(push)
-        for _ in 0..<12 {
+        for _ in 0..<40 {
             let e = r.eye, room = around.room(e)
             if room >= -Self.touch { break }
-            push += around.outward(e) * min(0.1, 0.002 - Self.touch - room)
+            var out = around.outward(e)
+            // 已经贴着地面、再往下没地方了：改成往旁边让
+            if out.y < 0, push.y <= lowest + 0.001 {
+                let n = (out.x * out.x + out.z * out.z).squareRoot()
+                out = n > 0.05 ? SIMD3<Float>(out.x / n, 0, out.z / n) : SIMD3<Float>(sin(p.yaw), 0, cos(p.yaw))
+            }
+            push += out * min(0.1, 0.002 - Self.touch - room)
             push.y = max(push.y, lowest)
             r = p.shifted(push)
         }

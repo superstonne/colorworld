@@ -638,9 +638,11 @@ final class World3D {
     /// 双指放大 factor 倍，手指中点从 from 挪到 to。
     func pinch(by factor: Float, from: CGPoint, to: CGPoint) {
         guard driver.hand.isHeld else { return }
-        let level = pinchHeight ?? actor(near: from, within: 60)?.center.y ?? 0.05
+        let finger = SIMD2<Float>(Float(from.x), Float(from.y))
+        // 对着城堡放大就是看城堡，不穿过它去看后面的地面
+        let level = pinchHeight ?? actor(near: from, within: 60)?.center.y ?? driver.rules.touched(under: finger, from: driver.pose, on: field) ?? 0.05
         pinchHeight = level
-        driver.pinch(by: factor, from: SIMD2<Float>(Float(from.x), Float(from.y)), to: SIMD2<Float>(Float(to.x), Float(to.y)), level: level)
+        driver.pinch(by: factor, from: finger, to: SIMD2<Float>(Float(to.x), Float(to.y)), level: level)
     }
 
     /// 松手。still：停了一会儿才松，不再滑。

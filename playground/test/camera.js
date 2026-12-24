@@ -26,9 +26,9 @@ export function cameraTour(world) {
       for (let i = 0; i < 20; i++) { w.stepCamera(DT); look(id, `${when}${name}松手后`) }
     }
     for (const [dx, dy] of [[60, 0], [0, 60], [-60, -60], [0, -60]]) step('拖动', 12, () => w.drag(dx, dy, DT))
-    step('放大', 26, () => w.pinch(1.14, [W * 0.45, H * 0.6]))
+    step('放大', 50, () => w.pinch(1.07, [W * 0.45, H * 0.6]))
     step('放大后拖动', 20, () => w.drag(-40, 40, DT))
-    step('缩小', 40, () => w.pinch(0.88, [W * 0.6, H * 0.4]))
+    step('缩小', 70, () => w.pinch(0.93, [W * 0.6, H * 0.4]))
     step('缩小后拖动', 12, () => w.drag(50, -30, DT))
   }
   for (const e of w.pack.elements) {

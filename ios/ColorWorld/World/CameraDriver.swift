@@ -84,6 +84,19 @@ struct CameraRules {
         return t > 0 && t < 40 ? from + dir * t : nil
     }
 
+    /// 手指真正碰到的东西有多高：沿着手指的方向往前走，碰到表面为止；什么也没碰到（天空）时是 nil。
+    func touched(under finger: SIMD2<Float>, from p: CameraPose, on field: CameraField?) -> Float? {
+        guard let field else { return nil }
+        let from = p.eye, dir = ray(through: finger, from: p)
+        var t: Float = 0.1
+        while t < 40 {
+            let at = from + dir * t, room = field.distance(at)
+            if room < 0.04 { return at.y }
+            t += max(room * 0.9, 0.04)
+        }
+        return nil
+    }
+
     // MARK: 凑近一个元素
 
     /// 天空、远山、整片草地这些：太大或者在岛外面，凑近没有意义，用平常的视角看。

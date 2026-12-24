@@ -68,6 +68,18 @@ export class CameraRules {
     return t > 0 && t < 40 ? e.map((v, i) => v + d[i] * t) : null
   }
 
+  /** 手指真正碰到的东西有多高：沿着手指的方向往前走，碰到表面为止；什么也没碰到（天空）时是 null。 */
+  touched(finger, p, field) {
+    if (!field) return null
+    const e = Pose.eye(p), d = this.ray(finger, p)
+    for (let t = 0.1; t < 40;) {
+      const q = e.map((v, i) => v + d[i] * t), room = field.distance(...q)
+      if (room < 0.04) return q[1]
+      t += Math.max(room * 0.9, 0.04)
+    }
+    return null
+  }
+
   // ---- 凑近一个元素
 
   /** 天空、远山、整片草地这些：太大或者在岛外面，用平常的视角看。 */
