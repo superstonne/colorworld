@@ -8,6 +8,8 @@ import simd
 final class Role {
     /// 走不过去时试几秒；等一个信号最多几秒；排队时两只之间多留几米。
     static let tries: Float = 26, patience: Float = 30, gap: Float = 0.08
+    /// 旁边站着等的队友，离它平时要让开的几成远就能过。
+    static let slim: Float = 0.8
     /// 小鱼跳多高、几秒。
     static let leapHigh: Float = 0.62, leapTime: Float = 1.05
 
@@ -38,6 +40,8 @@ final class Role {
     var isLeaping = false
     /// 沿着路走到头、站定了：后面的不用再排队等它，它可能正停在路边等大家到齐。
     var isParked = false
+    /// 过桥时从这头到对岸停的地方整条路，散场时沿它倒着走回来。
+    var track: [SIMD3<Float>] = []
     /// 演着演着被孩子点到了。
     var isTouched = false
     /// 来不了，退出了；演完了，已经接着过日子。
@@ -81,6 +85,14 @@ final class Role {
         isOver = true
         steps = []
         actor.leaveStage()
+    }
+
+    /// 手上的和后面的都不做了，重新安排。
+    func restart() {
+        steps = []
+        memo = Memo()
+        // 马上要走了：后面的要排队等它
+        isParked = false
     }
 
     /// 后面的都不演了，这一步完了就走。

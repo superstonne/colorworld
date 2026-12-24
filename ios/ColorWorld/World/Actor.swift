@@ -1312,7 +1312,10 @@ extension Actor {
         let next = here + (there - here) * (0.05 / d)
         let isBlocked = others.contains { c in
             let after = Geo.distance(c.at, next)
-            return after < c.radius + body && after < Geo.distance(c.at, here)
+            // 队友停好了、或者正站着让我：身子不碰着就能过。按转一圈那么大的圆躲，桥头太窄，会互相等
+            let mate = near.first { $0.at == c.at }?.actor?.script
+            let isCalm = mate.map { $0.isParked || $0.memo.isHalted } ?? false
+            return after < (c.radius + body) * (isCalm ? Role.slim : 1) && after < Geo.distance(c.at, here)
         }
         var isQueuing = false
         if let ahead {

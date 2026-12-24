@@ -59,6 +59,15 @@ final class StoryTests: XCTestCase {
         }
     }
 
+    /// 散场时从桥上任何地方都能沿原路倒着走回来。
+    func testWayBackStartsWhereItStands() {
+        let way = BridgeWay(points: [[0, 0, 0], [1, 0.5, 0], [2, 0, 0], [2, 0, 1]])
+        XCTAssertEqual(way.wayBack(from: [-0.5, 0.2]), [], "还没到桥头")
+        XCTAssertEqual(way.wayBack(from: [0.4, 0]), [[0, 0, 0]])
+        XCTAssertEqual(way.wayBack(from: [1.5, 0]), [[1, 0.5, 0], [0, 0, 0]])
+        XCTAssertEqual(way.wayBack(from: [2, 0.6]), [[2, 0, 0], [1, 0.5, 0], [0, 0, 0]])
+    }
+
     func testStoriesTakeTurns() {
         var bag = StoryBag(), seen: [StoryPlan.Kind] = []
         let all = StoryPlan.Kind.allCases
@@ -175,8 +184,8 @@ final class StoryTests: XCTestCase {
         var isReady = false
         world.wishes.onEvent = { if case .ready = $0 { isReady = true } }
         world.stories.isWishWaiting = { true }
-        // 刚上桥就散场，也要走到对岸再回来，试玩版里最慢 83 秒
-        for _ in 0..<Int(110 / Self.step) where !isReady {
+        // 桥上的就地掉头，试玩版里最慢 22 秒
+        for _ in 0..<Int(45 / Self.step) where !isReady {
             world.update(dt: Self.step)
             if isReady { XCTAssertFalse(world.stories.isPlaying, "还在演就去许愿，会抢同一只动物") }
         }
@@ -188,7 +197,7 @@ final class StoryTests: XCTestCase {
         XCTAssertFalse(world.stories.isPlaying, "许愿时不演小故事")
     }
 
-    /// 散场时最后一只在桥上一直被点，走得很慢：先到对岸的要等它，不能掉头和它堵死。
+    /// 散场时最后一只在桥上一直被点，走得很慢：掉头以后是它带头，别的排在后面等，不能堵死。
     func testSlowOneOnTheBridgeIsWaitedFor() async throws {
         let world = try await load()
         XCTAssertTrue(begin(.bridge, in: world))

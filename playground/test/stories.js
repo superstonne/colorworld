@@ -6,6 +6,7 @@ const LIMITS = {
   overlap: 0.03, // 两只身体插进去多少米算撞上（排队时靠得近，比平时宽一点）
   step: 1.05, // 走一步最多是全速的几倍
   long: 150, // 一个故事最多演几秒
+  close: 30, // 早点散场最多要几秒
   tap: 0.97, // 演的时候，看得见的动物直接点它身子中间，至少这么多次点得中
 }
 const f = (x, n = 2) => x.toFixed(n)
@@ -90,6 +91,25 @@ export async function stories(world, seeds = [1, 2, 3, 4, 5, 6, 7, 8]) {
       if (a.entity.rotation.z || a.script) broken.push(`${kind} 演完${name(id)}没恢复`)
     }
   }
+  // 早点散场（App 里有愿望等着时）：桥上的就地掉头
+  const stay = []
+  let slowest = 0
+  for (const seed of [1, 2]) for (const kind of s.kinds) for (let at = 5; at < 62; at += 7) {
+    if (!begin(seed, kind)) continue
+    for (let t = 0; t < at && s.now; t += DT) world.update(DT)
+    if (!s.now) break
+    s.close()
+    let t = 0
+    for (; s.now && t < 120; t += DT) {
+      world.update(DT)
+      const live = s.roles.filter(r => !r.left && !r.leaping && r.a.medium === 'land').map(r => r.a)
+      live.forEach((a, i) => { for (const b of live.slice(i + 1)) if (pierce(a, b) > LIMITS.overlap) stay.push(`${kind} 第 ${at} 秒散场时${name(a.element.id)}和${name(b.element.id)}撞上了`) })
+    }
+    slowest = Math.max(slowest, t)
+    if (t > LIMITS.close) stay.push(`${kind} 种子 ${seed} 第 ${at} 秒散场用了 ${f(t, 0)} 秒`)
+    for (const [id, a] of actors) if (a.medium !== 'air' && !a.leap && Math.abs(a.entity.position.y - a.home.y) > 0.02 && !a.element.spots) stay.push(`${kind} 散场后${name(id)}没站在地上`)
+  }
+  add('随时能早点散场', stay, `最慢 ${f(slowest, 0)} 秒`)
   begin(6, s.kinds[0])
   for (let n = 0; n < 1500; n++) world.update(DT)
   world.clearAll()

@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 /// 小故事的内容：谁来演、站在哪。写在内容包的 stories.json 里，没有这个文件的世界就没有小故事。
 /// 平面坐标是世界的 (x, z)。
@@ -151,6 +152,19 @@ struct BridgeWay {
             k -= 1
         }
         return stop
+    }
+
+    /// 现在站在 spot，沿原路倒着走回第一个点要经过哪些点。还没走到第一个点时是空的。
+    func wayBack(from spot: SIMD2<Float>) -> [SIMD3<Float>] {
+        var best = (miss: Float.infinity, index: 0, share: Float(0))
+        for k in points.indices.dropLast() {
+            let a = SIMD2<Float>(points[k].x, points[k].z), b = SIMD2<Float>(points[k + 1].x, points[k + 1].z)
+            let line = b - a, share = min(1, max(0, simd_dot(spot - a, line) / max(simd_length_squared(line), 0.00001)))
+            let miss = Geo.distance(a + line * share, spot)
+            if miss < best.miss - 0.0001 { best = (miss, k, share) }
+        }
+        guard best.index > 0 || best.share > 0 else { return [] }
+        return Array(points[...best.index].reversed())
     }
 
     /// 桥上每只停在哪：第一只在 deck，后面的往回数，前后不碰。reaches 是每只的 reach。

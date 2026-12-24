@@ -33,7 +33,7 @@ final class Stories {
     var mayStart: (() -> Bool)?
     /// 有小动物等着许愿、界面那边也方便：正在演的早点散场。
     var isWishWaiting: (() -> Bool)?
-    /// 早点散场：地上的马上接着过日子，桥上的不停留，直接走回来。
+    /// 早点散场：地上的马上接着过日子，桥上的就地掉头走回来。
     private(set) var isClosing = false
     private(set) var now: Kind?
     /// 正在演的。排在最前面的 teamSize 个是一队，后面是来帮忙的。
@@ -105,7 +105,10 @@ final class Stories {
     /// 演到哪了。
     private func follow(_ dt: Float) {
         age += dt
-        if !isClosing, age > Self.limit || isWished && world.relay.isQuiet { isClosing = true }
+        if !isClosing, age > Self.limit || isWished && world.relay.isQuiet {
+            isClosing = true
+            turnBack()
+        }
         for role in roles where !role.isOver {
             // 会飞的被孩子点到就自己飞回家，不拉着它演；散场时也马上飞走，不去追走开了的那只；桥上的走下来再散
             let isFlyer = role.actor.medium == .air
@@ -117,6 +120,19 @@ final class Stories {
         roles = []
         teamSize = 0
         gap = .random(in: Self.every)
+    }
+
+    /// 桥上的就地掉头，沿原路走回来，不用先走到对岸：排在最后的变成带头的。还没走到桥头的本来就在草地上，直接散。
+    private func turnBack() {
+        for (i, role) in team.enumerated() where !role.isOver && role.isAway && !role.track.isEmpty {
+            let back = BridgeWay(points: role.track).wayBack(from: role.actor.spot)
+            role.restart()
+            if !back.isEmpty { role.then(.along(back) { $0.stories.behind(i) }) }
+            role.then(.run {
+                $0.isAway = false
+                $0.isParked = false
+            })
+        }
     }
 
     /// 刚涂好桥、河、树：下一个就演在那里的故事。
@@ -207,6 +223,7 @@ final class Stories {
         for (i, role) in roles.enumerated() {
             let stop = stops[i], wait = Float(i), last = Float(roles.count - 1 - i)
             let park = (plan.parks[role.actor.element.id] ?? []).map { SIMD3<Float>($0[0], ground, $0[1]) }
+            role.track = way.points + park
             let up = Array(way.points[..<stop.next]) + [stop.at]
             let down = Array(way.points[stop.next...]) + park
             let back = Array(park.dropLast().reversed()) + Array(way.points.reversed())
@@ -215,7 +232,7 @@ final class Stories {
             role.then(.along(up) { $0.stories.ahead(of: i) }, .face(plan.look.vec2), .run { _ in act.top += 1 },
                       .until(seen), .wait(wait * 0.18), .hop(), .wait(0.4 + wait * 0.3))
             role.then(.along(down) { $0.stories.ahead(of: i) }, .face(nil), .run { _ in act.over += 1 },
-                      // 早点散场也要等齐了、排好队再往回走：先到的马上掉头，会和还在过来的头对头堵在桥上
+                      // 一定等齐了、排好队再往回走：先到的马上掉头，会和还在过来的头对头堵在桥上
                       .until(always: true) { act.over >= $0.stories.present }, .wait(wait * 0.22), .hop(aloud: i == 0), .wait(0.6 + last * 1.6, always: true))
             role.then(.along(back) { $0.stories.behind(i) }, .run {
                 $0.isAway = false

@@ -8,8 +8,8 @@ import { Geo } from './nav.js'
 import { chime, play } from './sound.js'
 
 // first、every：打开后、两个故事之间歇几秒；brisk：过桥时脚步快几倍；dart：小鱼赶过来时快几倍；gap：排队时两只之间多留几米；
-// tries：走不过去时试几秒；patience：等一个信号最多几秒；leap：小鱼跳多高、几秒；nap：大家睡几秒；limit：一个故事最多几秒
-const R = { first: [5, 8], every: [7, 14], brisk: 1.45, dart: 2.2, gap: 0.08, tries: 26, patience: 30, leap: { high: 0.62, last: 1.05 }, nap: [7, 10], limit: 150, bits: 60, hearts: 24, rings: 6, voice: 0.22 }
+// tries：走不过去时试几秒；patience：等一个信号最多几秒；leap：小鱼跳多高、几秒；slim：旁边站着等的队友，离它几成远就能过；nap：大家睡几秒；limit：一个故事最多几秒
+const R = { first: [5, 8], every: [7, 14], brisk: 1.45, dart: 2.2, gap: 0.08, tries: 26, patience: 30, leap: { high: 0.62, last: 1.05 }, slim: 0.8, nap: [7, 10], limit: 150, bits: 60, hearts: 24, rings: 6, voice: 0.22 }
 const UP = new THREE.Vector3(0, 1, 0), flat = p => p.length > 2 ? [p[0], p[2]] : p
 
 /** 一颗小爱心，正面朝 +Z。 */
@@ -205,7 +205,9 @@ class Role {
       const h = d < 0.02 ? a.yaw : Geo.heading(here, there)
       // 前面的还没走开，或者路上有别的动物：等一等
       const next = [here[0] + (there[0] - here[0]) / d * 0.05, here[1] + (there[1] - here[1]) / d * 0.05]
-      const bump = others.some(c => { const x = Geo.distance(c.at, next); return x < c.radius + a.body && x < Geo.distance(c.at, here) })
+      // 队友停好了、或者正站着让我：身子不碰着就能过。按转一圈那么大的圆躲，桥头太窄，会互相等
+      const calm = c => { const s = a.near.find(o => o.at[0] === c.at[0] && o.at[1] === c.at[1])?.actor.script; return s && (s.parked || s.halted) }
+      const bump = others.some(c => { const x = Geo.distance(c.at, next); return x < (c.radius + a.body) * (calm(c) ? R.slim : 1) && x < Geo.distance(c.at, here) })
       const queue = f && far < room + (this.halted ? 0.12 : 0) && Geo.distance(next, f.spot) < far
       if (queue || (bump && held < 25)) {
         this.halted = true
@@ -315,6 +317,7 @@ export class Stories {
   reset() {
     for (const r of this.roles || []) if (!r.left) { if (r.a.script === r) r.a.script = null; r.a.zip = r.zip; r.a.entity.rotation.z = 0 }
     this.now = null
+    this.closing = false
     this.roles = []
     this.bits.clear()
     this.gap = this.world.rng.range(...R.first)
@@ -344,6 +347,12 @@ export class Stories {
     this.roles.push(r)
     return r
   }
+  /** 早点散场：地上的马上接着过日子，桥上的就地掉头走回来，不用先走到对岸。 */
+  close() {
+    if (!this.now || this.closing) return
+    this.closing = true
+    for (const r of this.roles) if (!r.left && r.away) r.turnBack?.()
+  }
   /** 有一只来不了：别的照演。 */
   drop(role) { role.steps.length = 1; role.missing = role.quit = true; return true }
 
@@ -363,8 +372,9 @@ export class Stories {
       if (this.roles.some(r => !r.left && r.a.script !== r)) { this.reset(); return }
       // 会飞的被孩子点到就自己飞回家，不拉着它演
       for (const r of this.roles) if (r.a.medium === 'air' && r.touched) r.leave()
-      if (this.age > R.limit) for (const r of this.roles) if (!r.away) r.leave()
-      if (this.roles.every(r => r.left)) { this.now = null; this.roles = []; this.gap = w.rng.range(...R.every) }
+      if (this.age > R.limit) this.close()
+      if (this.closing) for (const r of this.roles) if (r.a.medium === 'air' || !r.away) r.leave()
+      if (this.roles.every(r => r.left)) { this.now = null; this.closing = false; this.roles = []; this.gap = w.rng.range(...R.every) }
       return
     }
     // 刚涂好桥、河、树：下一个就演在那里的故事
@@ -423,6 +433,24 @@ export class Stories {
         r.along([...park.slice(0, -1).reverse(), ...[...way].reverse()], after(i)),
         r.do(() => { r.away = r.parked = false }), r.go(() => [r.a.home.x, r.a.home.z]),
       )
+    })
+    // 散场时就地掉头：从现在站的地方沿原路倒着走，后面的变成带头的。还没走到桥头的本来就在草地上，直接散
+    roles.forEach((r, i) => {
+      const track = [...way, ...P.parks[r.a.element.id].map(([x, z]) => [x, y, z])]
+      r.turnBack = () => {
+        const [x, z] = r.a.spot
+        let best = { d: Infinity }
+        for (let k = 0; k + 1 < track.length; k++) {
+          const [ax, , az] = track[k], [bx, , bz] = track[k + 1], dx = bx - ax, dz = bz - az
+          const s = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))), d = Math.hypot(ax + dx * s - x, az + dz * s - z)
+          if (d < best.d - 1e-4) best = { d, k, s }
+        }
+        r.steps = []
+        r.t = 0
+        r.parked = false // 马上要走了：后面的要排队等它
+        if (best.k > 0 || best.s > 0) r.then(r.along(track.slice(0, best.k + 1).reverse(), after(i)))
+        r.then(r.do(() => { r.away = r.parked = false }))
+      }
     })
     const show = fish && this.cast(fish, '跳给大家看')
     if (show) fish.zip *= R.dart
