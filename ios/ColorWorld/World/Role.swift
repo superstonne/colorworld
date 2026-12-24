@@ -36,6 +36,8 @@ final class Role {
     /// 站在桥上、跳在半空、飞在外面：不能随便放它走。
     var isAway = false
     var isLeaping = false
+    /// 沿着路走到头、站定了：后面的不用再排队等它，它可能正停在路边等大家到齐。
+    var isParked = false
     /// 演着演着被孩子点到了。
     var isTouched = false
     /// 来不了，退出了；演完了，已经接着过日子。
@@ -170,7 +172,10 @@ struct Step {
 
     /// 沿着写好的路走（桥上没有能走的地图）。front：排在谁后面。
     static func along(_ way: [SIMD3<Float>], behind front: @escaping @MainActor (Role) -> Actor?) -> Step {
-        Step { role, dt, others in role.actor.tread(way, behind: front(role), memo: &role.memo, dt: dt, among: others) }
+        Step { role, dt, others in
+            role.isParked = role.actor.tread(way, behind: front(role), memo: &role.memo, dt: dt, among: others)
+            return role.isParked
+        }
     }
 
     // MARK: 水里

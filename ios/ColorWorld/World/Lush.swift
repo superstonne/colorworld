@@ -466,7 +466,8 @@ final class Lush {
             }
         }
         guard isReady else { return }
-        if pace.tick(dt), !Demo.isShot { slowDown() }
+        // 云端的模拟器很慢，截图和录像不降档，不然录到一半草就没了；真机照常
+        if pace.tick(dt), Demo.screen == nil { slowDown() }
         if let recent = pace.recent, logged.map({ $0 != recent }) ?? true {
             logged = recent
             report()

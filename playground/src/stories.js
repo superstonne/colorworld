@@ -199,7 +199,8 @@ class Role {
     let k = 0, held = 0
     return (dt, others) => {
       const a = this.a, here = a.spot, p = a.entity.position, goal = way[k], there = [goal[0], goal[2]], d = Geo.distance(here, there), last = k === way.length - 1
-      if (d < (last ? 0.004 : 0.02)) { if (!last) { k++; return false } p.set(...goal); return true }
+      if (d < (last ? 0.004 : 0.02)) { if (!last) { k++; return false } p.set(...goal); this.parked = true; return true }
+      this.parked = false
       const f = front(), room = f ? a.reach + f.reach + R.gap : 0, far = f ? Geo.distance(here, f.spot) : 9
       const h = d < 0.02 ? a.yaw : Geo.heading(here, there)
       // 前面的还没走开，或者路上有别的动物：等一等
@@ -407,8 +408,8 @@ export class Stories {
     const back = (from, len) => { let k = from.k, p = from.p; for (;;) { const q = way[k - 1], d = Math.hypot(p[0] - q[0], p[2] - q[2]); if (d >= len || k === 1) { const t = Math.min(1, len / d); return { k, p: p.map((v, i) => v + (q[i] - v) * t) } } len -= d; p = q; k-- } }
     let at = back({ k: cut[0], p: way[cut[0]] }, 0.001)
     const stops = team.map((a, i) => i ? (at = back(at, a.reach + team[i - 1].reach + R.gap + 0.06)) : at)
-    const before = i => () => { for (let j = i - 1; j >= 0; j--) if (!still(roles[j])) return team[j]; return null }
-    const after = i => () => { for (let j = i + 1; j < n; j++) if (!still(roles[j])) return team[j]; return null }
+    const before = i => () => { for (let j = i - 1; j >= 0; j--) if (!still(roles[j])) return roles[j].parked ? null : team[j]; return null } // 已经站定的不用排队等它
+    const after = i => () => { for (let j = i + 1; j < n; j++) if (!still(roles[j])) return roles[j].parked ? null : team[j]; return null }
     roles.forEach((r, i) => {
       const park = P.parks[r.a.element.id].map(([x, z]) => [x, y, z]), stop = stops[i]
       r.a.zip = r.zip * R.brisk
@@ -420,7 +421,7 @@ export class Stories {
         r.along([...way.slice(stop.k), ...park], before(i)), r.face(() => { const e = this.world.camera.position; return [e.x, e.z] }), r.do(() => S.over++),
         r.wait(all('over')), r.wait(i * 0.22), r.hop(i === 0), r.wait(0.6 + (n - 1 - i) * 1.6),
         r.along([...park.slice(0, -1).reverse(), ...[...way].reverse()], after(i)),
-        r.do(() => { r.away = false }), r.go(() => [r.a.home.x, r.a.home.z]),
+        r.do(() => { r.away = r.parked = false }), r.go(() => [r.a.home.x, r.a.home.z]),
       )
     })
     const show = fish && this.cast(fish, '跳给大家看')

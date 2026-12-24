@@ -175,7 +175,8 @@ final class StoryTests: XCTestCase {
         var isReady = false
         world.wishes.onEvent = { if case .ready = $0 { isReady = true } }
         world.stories.isWishWaiting = { true }
-        for _ in 0..<Int(80 / Self.step) where !isReady {
+        // 刚上桥就散场，也要走到对岸再回来，试玩版里最慢 83 秒
+        for _ in 0..<Int(110 / Self.step) where !isReady {
             world.update(dt: Self.step)
             if isReady { XCTAssertFalse(world.stories.isPlaying, "还在演就去许愿，会抢同一只动物") }
         }
@@ -202,6 +203,25 @@ final class StoryTests: XCTestCase {
         for _ in 0..<Int(120 / Self.step) where world.stories.isPlaying { world.update(dt: Self.step) }
         XCTAssertFalse(world.stories.isPlaying, "在桥上堵死了")
         checkEveryoneIsDown(world, "等最后一只")
+    }
+
+    /// 小狗已经在对岸桥头边上停好，兔子才下桥：不能跟停好的小狗排队，要走得过去。
+    func testParkedOneDoesNotBlockTheBridge() async throws {
+        let world = try await load()
+        XCTAssertTrue(begin(.bridge, in: world))
+        let first = world.stories.roles[0], second = world.stories.roles[1]
+        for _ in 0..<Int(60 / Self.step) where !second.isParked { world.update(dt: Self.step) }
+        XCTAssertTrue(second.isParked, "第二只没有走到桥上")
+        let stop = second.actor.entity.position
+        func isAcross() -> Bool { first.isParked && first.actor.spot.x > 3.9 }
+        for _ in 0..<Int(90 / Self.step) where !isAcross() {
+            world.update(dt: Self.step)
+            second.actor.entity.position = stop
+        }
+        XCTAssertTrue(isAcross(), "第一只没有走到对岸")
+        for _ in 0..<Int(150 / Self.step) where world.stories.isPlaying { world.update(dt: Self.step) }
+        XCTAssertFalse(world.stories.isPlaying, "第二只在桥上堵住了")
+        checkEveryoneIsDown(world, "第一只先停好")
     }
 
     /// 散场时蝴蝶正飞去停在它头上：马上飞走，不追着走开了的那只。

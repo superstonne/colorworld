@@ -162,9 +162,11 @@ final class Stories {
     /// 过来帮忙的（小鱼、蝴蝶）还在不在。
     private var hasGuest: Bool { roles.dropFirst(teamSize).contains { !$0.isGone } }
 
-    /// 排在第 i 只前面（后面）的、还在演的那只。
-    private func ahead(of i: Int) -> Actor? { team.prefix(i).last { !$0.isGone }?.actor }
-    private func behind(_ i: Int) -> Actor? { team.dropFirst(i + 1).first { !$0.isGone }?.actor }
+    /// 排在第 i 只前面（后面）的、还在演的那只。它已经站定了就是 nil：
+    /// 小狗停在对岸桥头边上等大家，兔子要是还跟它排队，就永远过不去。
+    private func ahead(of i: Int) -> Actor? { walking(team.prefix(i).last { !$0.isGone }) }
+    private func behind(_ i: Int) -> Actor? { walking(team.dropFirst(i + 1).first { !$0.isGone }) }
+    private func walking(_ role: Role?) -> Actor? { role?.isParked == true ? nil : role?.actor }
 
     // MARK: 小东西
 
@@ -215,7 +217,10 @@ final class Stories {
             role.then(.along(down) { $0.stories.ahead(of: i) }, .face(nil), .run { _ in act.over += 1 },
                       // 早点散场也要等齐了、排好队再往回走：先到的马上掉头，会和还在过来的头对头堵在桥上
                       .until(always: true) { act.over >= $0.stories.present }, .wait(wait * 0.22), .hop(aloud: i == 0), .wait(0.6 + last * 1.6, always: true))
-            role.then(.along(back) { $0.stories.behind(i) }, .run { $0.isAway = false }, .goHome())
+            role.then(.along(back) { $0.stories.behind(i) }, .run {
+                $0.isAway = false
+                $0.isParked = false
+            }, .goHome())
         }
         if let fish = free([plan.jumper]).first {
             let show = cast(fish, haste: Self.dart)

@@ -247,12 +247,13 @@ final class World3D {
         freeYaw(spots, target: target, pitch: pitch, distance: distance, from: base) ?? base
     }
 
-    /// 哪个角度都有东西挡着时是 nil。
-    private func freeYaw(_ spots: [SIMD3<Float>], target: SIMD3<Float>, pitch: Float, distance: Float, from base: Float) -> Float? {
+    /// 哪个角度都有东西挡着时是 nil。fits：这个角度还要满足什么。
+    private func freeYaw(_ spots: [SIMD3<Float>], target: SIMD3<Float>, pitch: Float, distance: Float, from base: Float,
+                         where fits: (CameraPose) -> Bool = { _ in true }) -> Float? {
         let ground = Surroundings(field: field)
         func isFree(_ turn: Float) -> Bool {
-            let eye = CameraPose(target: target, distance: distance, pitch: pitch, yaw: base + turn).eye
-            return spots.allSatisfy { spot in
+            let pose = CameraPose(target: target, distance: distance, pitch: pitch, yaw: base + turn), eye = pose.eye
+            return fits(pose) && spots.allSatisfy { spot in
                 guard ground.sees(from: eye, spot, slack: 0.5) else { return false }
                 let way = eye - spot, long = max(simd_length_squared(way), 0.0001)
                 return actors.values.allSatisfy { actor in
@@ -943,17 +944,38 @@ final class World3D {
         guard !isHeld else { return (first, yaw) }
         let a = actor.center
         func target(_ spot: SIMD3<Float>) -> SIMD3<Float> { SIMD3((a.x + spot.x) / 2, spot.y + 0.95, (a.z + spot.z) / 2) }
-        // 先平着看，都有东西挡着再抬高一点；再高乌云就挡住下面的了
-        for pitch: Float in [-0.2, -0.35] {
-            for spot in spots {
-                let seen = [a, actor.centerEating(at: spot), spot + SIMD3<Float>(0, 0.3, 0), spot + SIMD3<Float>(0, WishScene.high, 0)]
-                guard let free = clearView(seen, target: target(spot), distance: 5.4, pitches: [pitch]) else { continue }
-                fly(to: free, duration: 1.1, slack: 0.8)
-                return (spot, free.yaw)
+        let far = Self.deliveryDistance, around = surroundings, rules = driver.rules
+        /// 镜头真的停得在那里，不会被墙和树挤近（挤近了乌云的脸就出画面了）；beside：东西落在它旁边，不挡在它前面。
+        func fits(_ pose: CameraPose, _ spot: SIMD3<Float>, beside: Bool) -> Bool {
+            let real = rules.tamed(pose, on: field), eye = real.eye
+            guard simd_distance(eye, pose.eye) < 0.1, around.room(eye) >= 0, around.sees(from: eye, real.target, slack: 0.8) else { return false }
+            return !beside || Self.gapAcross(spot, a, yaw: pose.yaw) > actor.wide / 2 + 0.3
+        }
+        // 先平着看，都有东西挡着再抬高一点；再高乌云就挡住下面的了。实在没有能放在旁边的，前后错开也行
+        for beside in [true, false] {
+            for pitch: Float in [-0.2, -0.35] {
+                for spot in spots {
+                    let seen = [a, actor.centerEating(at: spot), spot + SIMD3<Float>(0, 0.3, 0), spot + SIMD3<Float>(0, WishScene.high, 0)]
+                    guard let free = freeYaw(seen, target: target(spot), pitch: pitch, distance: far, from: yaw, where: { fits($0, spot, beside: beside) }) else { continue }
+                    fly(to: CameraPose(target: target(spot), distance: far, pitch: pitch, yaw: free), duration: 1.1, slack: 0.8)
+                    return (spot, driver.destination.yaw)
+                }
             }
         }
-        fly(to: CameraPose(target: target(first), distance: 5.4, pitch: -0.2, yaw: yaw), duration: 1.1, slack: 0.8)
-        return (first, yaw)
+        fly(to: CameraPose(target: target(first), distance: far, pitch: -0.2, yaw: yaw), duration: 1.1, slack: 0.8)
+        return (first, driver.destination.yaw)
+    }
+
+    /// 看乌云送东西时离多远：近了乌云的脸会出画面。
+    static let deliveryDistance: Float = 5.4
+    /// 镜头要去的地方，测试用。
+    var destination: CameraPose { driver.destination }
+    /// 量好了镜头能去哪。
+    var isMeasured: Bool { field != nil }
+
+    /// 从 yaw 这个方向看，两处左右错开多少米。
+    static func gapAcross(_ p: SIMD3<Float>, _ q: SIMD3<Float>, yaw: Float) -> Float {
+        abs((p.x - q.x) * cos(yaw) - (p.z - q.z) * sin(yaw))
     }
 
     /// 从现在的方向往两边找，挑一个看得清 spots 每一处的角度。平着都不行就换下一个高度。

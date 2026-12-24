@@ -1,3 +1,4 @@
+import RealityKit
 import XCTest
 @testable import ColorWorld
 
@@ -118,6 +119,25 @@ final class WishTests: XCTestCase {
         XCTAssertNotNil(wishes.picture(of: old))
         XCTAssertEqual(ArtStore(root: store.root.appendingPathComponent("_wishes")).art(world: "forest", element: old.id)?.log.count, 1, "收起来的是重新涂之前的样子")
         XCTAssertEqual(store.art(world: "forest", element: "rabbit")?.log.count, 2)
+    }
+
+    /// 乌云送东西时：镜头不被挤近（乌云的脸在画面里），东西落在小动物旁边，不挡着它。
+    func testDeliveryIsInFullView() async throws {
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil || World3D.unsupportedSimulator, "没有 GPU")
+        for pack in WorldPack.bundled() {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            let world = World3D(pack: pack, store: ArtStore(root: root))
+            try await world.load()
+            for _ in 0..<200 where !world.isMeasured { try await Task.sleep(nanoseconds: 100_000_000) }
+            XCTAssertTrue(world.isMeasured, "\(pack.id) 没量好镜头能去哪")
+            for (id, actor) in world.actors.sorted(by: { $0.key < $1.key }) where actor.medium == .land {
+                let (spot, yaw) = world.watchDelivery(to: actor, spots: actor.landings(right: world.right))
+                let far = world.destination.distance, gap = World3D.gapAcross(spot, actor.center, yaw: yaw)
+                print("送吃的 \(pack.id) \(id)：镜头 \(far) 米，左右错开 \(gap) 米，身体宽 \(actor.wide) 米")
+                XCTAssertGreaterThan(far, World3D.deliveryDistance - 0.2, "\(pack.id) \(id)：镜头被挤近了")
+                XCTAssertGreaterThan(gap, actor.wide / 2 + 0.2, "\(pack.id) \(id)：东西挡在它前面")
+            }
+        }
     }
 
     func testClearingEverythingClearsWishes() {

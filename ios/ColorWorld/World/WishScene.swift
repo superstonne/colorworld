@@ -254,9 +254,9 @@ final class WishScene {
             ball([side * 0.15, 0.1, 0.45], 0.045, ink)
             ball([side * 0.27, 0, 0.41], 0.06, blush, depth: 0.4)
         }
-        for k in 0...8 {      // 嘴：一串小点连成一个笑
-            let a = Float.pi * (1 + Float(k) / 8)
-            ball([cos(a) * 0.065, 0.05 + sin(a) * 0.065, 0.47], 0.014, ink)
+        for k in 0...24 {      // 嘴：一串挨得很紧的小点连成一条笑的弧线
+            let a = Float.pi * (1 + Float(k) / 24)
+            ball([cos(a) * 0.065, 0.05 + sin(a) * 0.065, 0.47], 0.013, ink)
         }
         return cloud
     }
