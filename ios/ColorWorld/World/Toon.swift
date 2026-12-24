@@ -16,6 +16,7 @@ enum Toon {
         guard let shader,
               var m = try? CustomMaterial(surfaceShader: shader, geometryModifier: nil, lightingModel: .unlit) else { return nil }
         m.baseColor = CustomMaterial.BaseColor(tint: tint, texture: texture.map { CustomMaterial.Texture($0) })
+        if let wash = Wash.resource { m.custom.texture = CustomMaterial.Texture(wash) }      // 地上晕开的颜色
         return m
     }
 

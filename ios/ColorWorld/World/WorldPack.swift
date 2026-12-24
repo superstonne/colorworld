@@ -22,6 +22,9 @@ struct WorldPack: Decodable {
     let nav: NavMap?
     /// 主角：一进来就又白又亮、点一下就能涂的那几个，按推荐的先后排。别的东西画得淡，点一下先冒小画笔。
     let heroIDs: [String]
+    /// 一打开先请孩子涂哪个；涂好这个以后带到哪个。没写的就近找，见 Relay。
+    let first: String?
+    let leads: [String: String]
     var heroes: [Element] { heroIDs.compactMap(element) }
     func isHero(_ id: String) -> Bool { heroIDs.contains(id) }
 
@@ -110,11 +113,16 @@ struct WorldPack: Decodable {
             if let backdrop { return backdrop }
             return ["sky", "grass", "sand", "cloud_base", "river", "pond", "sea", "hill"].contains(id.trimmingCharacters(in: .decimalDigits))
         }
+
+        /// 天上的和远山：在岛外面，不主动请孩子去涂。
+        var isInTheSky: Bool {
+            ["sky", "star", "sun", "moon", "mountain"].contains { id.hasPrefix($0) } || (id.hasPrefix("cloud") && !id.hasPrefix("cloud_base"))
+        }
     }
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, heroIDs = "heroes" }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, heroIDs = "heroes" }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -131,6 +139,8 @@ struct WorldPack: Decodable {
         nav = try c.decodeIfPresent(NavMap.self, forKey: .nav)
         // 旧内容包没写时，会动的都算主角
         heroIDs = try c.decodeIfPresent([String].self, forKey: .heroIDs) ?? elements.filter { $0.kind == .actor }.map(\.id)
+        first = try c.decodeIfPresent(String.self, forKey: .first)
+        leads = try c.decodeIfPresent([String: String].self, forKey: .leads) ?? [:]
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 
@@ -153,6 +163,7 @@ struct WorldPack: Decodable {
         guard !elements.isEmpty else { try fail("没有元素") }
         guard Set(elements.map(\.id)).count == elements.count else { try fail("元素 id 重复") }
         guard camera.target.count == 3 else { try fail("camera.target") }
+        for id in [first].compactMap({ $0 }) + leads.keys + leads.values where element(id) == nil { try fail("接力里没有这个元素：\(id)") }
         for e in elements {
             for file in ["labels.bin", "lines.png"] where !exists("\(e.sheet)/\(file)") { try fail("\(e.id) 缺少 \(file)") }
             guard e.paintCamera.position.count == 3, e.paintCamera.lookAt.count == 3 else { try fail("\(e.id) 涂色相机") }

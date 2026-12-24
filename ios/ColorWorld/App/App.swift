@@ -99,6 +99,7 @@ struct RootView: View {
                 model.world?.preview.refresh(engine)
             }
             .demoFrame("root")
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in model.sound.resume() }
             .sheet(isPresented: $model.showParent) {
                 ParentView(book: model.book, progress: model.progress)
                     .presentationSizing(.page)
@@ -117,6 +118,7 @@ struct RootView: View {
                 if model.world == nil, let first = model.packs.first { await model.enter(first) }
                 Demo.afterLaunch(model)
                 if Demo.screen == "tour" { await Demo.tour(model) }
+                if Demo.screen == "relay" { await Demo.relay(model) }
                 if Demo.screen == "alive" { await Demo.alive(model) }
                 if Demo.screen == "child" { await Demo.child(model) }
             }
@@ -125,7 +127,7 @@ struct RootView: View {
     }
 }
 
-/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|tour|alive|child（后三个录像用，child 见 DemoChild.swift）。
+/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|tour|relay|alive|child（后四个录像用，child 见 DemoChild.swift）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -217,6 +219,26 @@ enum Demo {
         model.showParent = true
         await wait(5)
         model.showParent = false
+    }
+
+    /// 录像用：跟着接力一个接一个涂，直到主角全都活过来、大家庆祝。
+    @MainActor
+    static func relay(_ model: AppModel) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        while !model.worldVisible { await wait(0.5) }
+        await wait(7)
+        let palette = ["#ff8fa3", "#5ac8fa", "#ffd60a", "#a259e6", "#34c759", "#ff9f0a", "#ff3b30", "#0a84ff"]
+        for k in 0..<10 {
+            guard let id = model.world?.invited, let element = model.pack?.element(id) else { break }
+            model.open(element)
+            await wait(1.8)
+            if let engine = model.board?.engine { paint(engine, colors: Array(palette[(k % 8)...] + palette[..<(k % 8)]), scribble: false) }
+            await wait(1.2)
+            model.finishBoard()
+            while model.awakening { await wait(0.2) }
+            await wait(k < 3 ? 9 : 6)
+        }
+        await wait(30)
     }
 
     /// 录像用：整个世界一下子全涂上颜色、全活过来，镜头慢慢绕岛转，看「涂完以后」的整体样子。

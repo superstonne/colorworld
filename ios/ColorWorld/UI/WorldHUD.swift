@@ -52,7 +52,7 @@ struct WorldControls: View {
                         .padding(.bottom, 18 * u)
                 }
                 Spacer()
-                BrushButton(showHint: model.created == 0, action: model.suggest)
+                BrushButton(showHint: false, action: model.suggest)
             }
         }
         .padding(Style.margin * u)
@@ -140,7 +140,7 @@ struct StarCount: View {
     }
 }
 
-/// 右下发光的画笔：点一下，镜头飞到一个还没涂的东西，自己进画板。还没涂过任何东西时，旁边的小手一下一下地点。
+/// 右下发光的画笔：点一下，镜头飞到一个还没涂的东西，自己进画板。小手只指着世界里要涂的那个（HeroHint），这里不再放第二只。
 struct BrushButton: View {
     @Environment(\.unit) private var u
     let showHint: Bool

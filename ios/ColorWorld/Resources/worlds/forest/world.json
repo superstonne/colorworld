@@ -14,6 +14,11 @@
   "frog",
   "butterfly"
  ],
+ "first": "rabbit",
+ "leads": {
+  "rabbit": "flower3",
+  "flower3": "butterfly"
+ },
  "scene": "scene.usdz",
  "camera": {
   "target": [

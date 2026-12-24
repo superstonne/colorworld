@@ -54,9 +54,10 @@ struct Presence {
     }
 
     /// 会飞的从别的动物头顶上过：返回至少要飞多高。两只都在飞时，高的那只让。
-    func clearing(_ others: [Presence]) -> Float {
+    /// near：多近才升高。
+    func clearing(_ others: [Presence], near: Float = 0.9) -> Float {
         var least = -Float.infinity
-        for o in others where Geo.distance(o.at, at) < o.reach + reach + 0.9 && o.high > low - 2 {
+        for o in others where Geo.distance(o.at, at) < o.reach + reach + near && o.high > low - 2 {
             if !o.isAir || low > o.low || (low == o.low && id > o.id) { least = max(least, o.high + 0.12) }
         }
         return least
@@ -357,7 +358,8 @@ struct TripPlanner {
     /// 走得到的格子；没有地图时为空，在活动圈里挑。
     let cells: [Int]
     let grid: NavGrid?
-    let center: SIMD2<Float>
+    /// 蝴蝶搬到涂好的花上住时会变。
+    var center: SIMD2<Float>
     let radius: Float
     let body: Float
 

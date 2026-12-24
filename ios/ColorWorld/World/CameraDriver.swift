@@ -128,6 +128,8 @@ struct CameraDriver {
     /// 演示录像直接摆的镜头：在手指碰到或者飞走之前不动它。
     private var isPosed = false
     var isFlying: Bool { flight != nil }
+    /// 飞完停在哪；没在飞就是现在。
+    var destination: CameraPose { flight?.to ?? pose }
     var isPainting: Bool { before != nil }
 
     var rules: CameraRules {

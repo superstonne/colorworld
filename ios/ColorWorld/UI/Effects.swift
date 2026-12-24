@@ -119,7 +119,7 @@ struct TapHand: View {
     }
 }
 
-/// 还什么都没涂时：第一个主角外面隔一会儿亮一圈柔光，小手点着它，跟着它走。
+/// 等着孩子涂的那个外面隔一会儿亮一圈柔光，小手点着它，跟着它走。
 struct HeroHint: View {
     @Environment(\.unit) private var u
     let world: World3D
@@ -137,7 +137,9 @@ struct HeroHint: View {
                         .frame(width: circle.radius * 2, height: circle.radius * 2)
                         .position(circle.center)
                     TapHand(size: 64 * u)
-                        .position(x: circle.center.x + circle.radius * 0.6 + 20 * u, y: circle.center.y + circle.radius * 0.6 + 20 * u)
+                        // 它在画面外面时，小手停在边上
+                        .position(x: min(max(circle.center.x + circle.radius * 0.6 + 20 * u, 60 * u), world.viewSize.width - 60 * u),
+                                  y: min(max(circle.center.y + circle.radius * 0.6 + 20 * u, 60 * u), world.viewSize.height - 60 * u))
                 }
                 .opacity(glow)
             }

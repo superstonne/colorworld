@@ -3,12 +3,59 @@ import AVFoundation
 /// 点按和完成时的提示音，用代码合成，不需要音频文件。iPad 静音时不出声。
 @MainActor
 final class Sound {
-    var enabled = true
+    var enabled = true { didSet { if enabled { music?.play() } else { music?.pause() } } }
     private let engine = AVAudioEngine()
     private let players = (0..<6).map { _ in AVAudioPlayerNode() }
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)
     private var next = 0
     private var ready = false
+    /// 录好的声音：安装包里 sounds 文件夹下的 <名字>.m4a，用过的留着。没有这个文件就不响。
+    private var clips: [String: AVAudioPlayer] = [:]
+    private var music: AVAudioPlayer?
+    private static let musicVolume: Float = 0.16
+
+    private static func file(_ name: String) -> URL? { Bundle.main.url(forResource: name, withExtension: "m4a", subdirectory: "sounds") }
+    func has(_ name: String) -> Bool { Self.file(name) != nil }
+
+    /// 放一个录好的声音，音乐让一让。
+    func play(_ name: String, volume: Float, after delay: Double = 0) {
+        if Demo.isOn {
+            if DemoLog.on, enabled { DemoLog.sound(name) }
+            return
+        }
+        guard enabled, let url = Self.file(name) else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: .mixWithOthers)
+        guard let player = clips[name] ?? (try? AVAudioPlayer(contentsOf: url)) else { return }
+        clips[name] = player
+        player.volume = volume
+        player.currentTime = 0
+        player.play(atTime: player.deviceCurrentTime + delay)
+        music?.setVolume(Self.musicVolume * 0.4, fadeDuration: 0.2)
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64((delay + player.duration) * 1_000_000_000))
+            self?.music?.setVolume(Self.musicVolume, fadeDuration: 1)
+        }
+    }
+
+    /// 世界的背景音乐，很轻，一直循环。换世界时换掉，没有就安静。
+    func startMusic(_ name: String) {
+        music?.stop()
+        music = nil
+        guard !Demo.isOn, let url = Self.file(name), let player = try? AVAudioPlayer(contentsOf: url) else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: .mixWithOthers)
+        player.numberOfLoops = -1
+        player.volume = 0
+        music = player
+        if enabled {
+            player.play()
+            player.setVolume(Self.musicVolume, fadeDuration: 3)
+        } else {
+            player.volume = Self.musicVolume
+        }
+    }
+
+    /// 从别的 App 回来：接着放。
+    func resume() { if enabled { music?.play() } }
 
     private func start() -> Bool {
         if !ready {

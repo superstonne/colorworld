@@ -12,7 +12,7 @@ final class World3D {
     private let store: ArtStore
     /// 每个元素的实体：环境元素是岛里的 el_<id>，角色是各自的模型。
     private(set) var entities: [String: Entity] = [:]
-    private var actors: [String: Actor] = [:]
+    private(set) var actors: [String: Actor] = [:]
     private var door: Entity?
     /// 内容包里的门模型（door.usdz）；没有就用简单的发光拱门。
     private var doorModel: Entity?
@@ -32,11 +32,17 @@ final class World3D {
     /// 预览的圆在画面上的位置（点）。
     var previewSlot: CGRect? { didSet { if isResting { aimAtPreview() } } }
     /// 已经活过来的元素。
-    private var awakeIDs: Set<String> = []
+    private(set) var awakeIDs: Set<String> = []
     /// 画过几笔、还没画完的：也要看得见她的颜色。
     private var drafts: Set<String> = []
     /// 主角脚下的光；背景的灰调见 hush(_:)。
     private let mood = Mood()
+    /// 涂好一个带出下一个。
+    private(set) lazy var relay = Relay(world: self)
+    /// 正在请孩子涂的那个。
+    private(set) var invited: String?
+    /// 正在醒来的背景，之前就是白的（请她涂的那个），颜色直接换上，不从灰色里回来。
+    private var wasInvited = false
     /// 等她发现：没涂过的东西轮流轻轻「呼吸」一下。元素 → 开始的时间和原来的姿态。
     private var hints: [String: (start: Float, rest: Transform)] = [:]
     private var nextHint: Float = 3
@@ -69,6 +75,8 @@ final class World3D {
     private let watch = CameraWatch()
     /// 离全景正面很远：亮出「回家」按钮。SwiftUI 里读它，只在值变了时刷新。
     var away: Bool { watch.away }
+    /// 孩子停了一会儿没动：小手该指着谁。
+    var hint: String? { watch.hint }
     /// 每样东西的外框，量一次就记住：中心相对它自己位置的偏移，和三边长。
     private var boxes: [ObjectIdentifier: (offset: SIMD3<Float>, extents: SIMD3<Float>)] = [:]
     /// 镜头能去的地方，加载后在后台算好。
@@ -124,6 +132,7 @@ final class World3D {
             gems[ObjectIdentifier(e)] = gem
             gemEntities.append(e)
         }
+        var painted: [String: CGImage] = [:]
         for element in pack.elements {
             let entity: Entity
             switch element.kind {
@@ -155,11 +164,15 @@ final class World3D {
                 paint(element.id, with: image)
             }
             actors[element.id]?.wake(saved?.isAwake == true)
-            if saved?.isAwake == true { awakeIDs.insert(element.id) }
+            if saved?.isAwake == true {
+                awakeIDs.insert(element.id)
+                painted[element.id] = drawn
+            }
             hush(element.id)
         }
         hushScenery(island)
         measureField()
+        relay.begin(painted: painted)
     }
 
     /// 没涂过时的贴图：白纸 + 线稿。
@@ -174,9 +187,72 @@ final class World3D {
     private func hush(_ id: String, fade: Float = 0) {
         guard let entity = entities[id] else { return }
         let awake = awakeIDs.contains(id), hero = pack.isHero(id), quiet = Mood.quiet(id)
-        Toon.hush(entity, tone: quiet.tone, amount: hero ? 0 : awake || drafts.contains(id) ? quiet.amount * fade : quiet.amount)
-        guard hero, let actor = actors[id] else { return }
-        if awake { mood.putOut(id) } else { mood.lightUp(actor, in: root) }
+        Toon.hush(entity, tone: quiet.tone, amount: hero || invited == id ? 0 : awake || drafts.contains(id) ? quiet.amount * fade : quiet.amount)
+        let glows = actors[id] != nil && hero || invited == id && pack.element(id)?.isBackdrop != true
+        if glows, !awake { mood.lightUp(id, isAir: actors[id]?.medium == .air, in: root) } else { mood.putOut(id) }
+    }
+
+    /// 请孩子来涂这一个：它变白发光，别的主角暗一点。nil 是谁也不请。
+    func invite(_ id: String?) {
+        let old = invited
+        invited = id
+        for (key, actor) in actors { actor.isInvited = key == id }
+        for one in [old, id].compactMap({ $0 }) { hush(one) }
+    }
+
+    func showHint(_ id: String?) { if watch.hint != id { watch.hint = id } }
+
+    // MARK: 接力要量的
+
+    /// 东西的正中间，会动的跟着它走。
+    func middle(of id: String) -> SIMD3<Float> { actors[id]?.center ?? box(id).center }
+    /// 它待会儿会在哪：正在天上飞的会回落脚点。
+    func resting(of id: String) -> SIMD3<Float> {
+        guard let actor = actors[id], actor.medium == .air else { return middle(of: id) }
+        return actor.home + SIMD3<Float>(0, actor.middle, 0)
+    }
+    func box(_ id: String) -> (center: SIMD3<Float>, extents: SIMD3<Float>) { entities[id].map { box(of: $0) } ?? (.zero, .zero) }
+    func length(of id: String) -> Float { actors[id]?.size ?? box(id).extents.max() }
+    /// 花草、石头这种小布景。
+    func isSmall(_ element: WorldPack.Element) -> Bool {
+        element.kind == .scenery && !element.isBackdrop && !element.isInTheSky && !element.id.hasPrefix("leaves")
+            && entities[element.id] != nil && box(element.id).extents.max() < Self.smallThing
+    }
+    func isOnScreen(_ p: SIMD3<Float>) -> Bool {
+        guard let s = screenPoint(p, in: viewSize) else { return false }
+        return s.x > -30 && s.y > -30 && s.x < viewSize.width + 30 && s.y < viewSize.height + 30
+    }
+
+    /// 从 base 往两边找，挑一个没有动物、树、房子挡在前面的角度。spots：要看见的几处。
+    private func clearYaw(_ spots: [SIMD3<Float>], target: SIMD3<Float>, pitch: Float, distance: Float, from base: Float) -> Float {
+        let ground = Surroundings(field: field)
+        func isFree(_ turn: Float) -> Bool {
+            let eye = CameraPose(target: target, distance: distance, pitch: pitch, yaw: base + turn).eye
+            return spots.allSatisfy { spot in
+                guard ground.sees(from: eye, spot, slack: 0.5) else { return false }
+                let way = eye - spot, long = max(simd_length_squared(way), 0.0001)
+                return actors.values.allSatisfy { actor in
+                    let c = actor.center
+                    if simd_distance(c, spot) < actor.size * 0.5 { return true }
+                    let k = min(max(simd_dot(c - spot, way) / long, 0), 1)
+                    return simd_distance(spot + way * k, c) > actor.size * 0.5 + 0.1
+                }
+            }
+        }
+        let turns: [Float] = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.9, -1.9, 2.5, -2.5]
+        return base + (turns.first(where: isFree) ?? 0)
+    }
+
+    /// 把两处一起收进画面，方向尽量不变。同一处就是凑近看它。room：里面有大个子时再退几米。
+    func frame(_ a: SIMD3<Float>, _ b: SIMD3<Float>, duration: Float, room: Float) {
+        // 高处的气球、风筝凑不近，看完整的世界
+        if [a, b].contains(where: { driver.rules.isWide(look: $0, span: 0) }) {
+            overview(around: nil, duration: duration)
+            return
+        }
+        let d = min(max(simd_distance(a, b) * 1.75 + 3.2 + room, 3.2), driver.rules.home.distance)
+        let target = (a + b) / 2, pitch = driver.rules.rig.pitch(at: d) - 0.12
+        fly(to: CameraPose(target: target, distance: d, pitch: pitch, yaw: clearYaw([a, b], target: target, pitch: pitch, distance: d, from: yaw)), duration: duration, slack: 0.8)
     }
 
     /// 画了几笔就退出：先换上她画的样子，还没活过来。
@@ -220,11 +296,14 @@ final class World3D {
         guard let element = pack.element(id), let entity = entities[id] else { return }
         settleAwakening()
         endHint(id)
+        let isFirst = !awakeIDs.contains(id)
+        wasInvited = invited == id
         actors[id]?.standStill()
         if let pop = pops.removeValue(forKey: id) { entity.scale = pop.rest }
         awakeIDs.insert(id)
         ceremony = (id, image, entity.transform)
-        hush(id, fade: actors[id] == nil ? 1 : 0)
+        relay.wakeUp(id, image: image, isFirst: isFirst)
+        hush(id, fade: actors[id] == nil && !wasInvited ? 1 : 0)
         guard !UIAccessibility.isReduceMotionEnabled else {
             settleAwakening()
             return
@@ -273,8 +352,9 @@ final class World3D {
         if let actor = actors[current.id] {
             actor.inCeremony = false
             actor.wake(true)
-            if !steered { overview(around: current.id) }
         }
+        relay.hands = steered
+        if !relay.finish(current.id), actors[current.id] != nil, !steered { overview(around: current.id) }
         steered = false
     }
 
@@ -318,22 +398,29 @@ final class World3D {
             ctx.clip()
             ctx.draw(new, in: all)
             if let frame = ctx.makeImage() { paint(id, with: frame) }
-            hush(id, fade: Float(1 - t))
+            hush(id, fade: wasInvited ? 0 : Float(1 - t))
             try? await Task.sleep(nanoseconds: 130_000_000)
         }
     }
 
     /// 一团小光点，唤醒和落地时用。
-    private func sparkle(at entity: Entity, size: Float) {
+    private func sparkle(at entity: Entity, size: Float) { sparkle(at: entity.visualBounds(relativeTo: nil).center, size: size, colors: []) }
+
+    /// colors：孩子用的颜色，空的就用原来的金光。
+    func sparkle(at center: SIMD3<Float>, size: Float, colors: [SIMD3<Float>]) {
         var particles = ParticleEmitterComponent.Presets.magic
         particles.emitterShape = .sphere
         particles.emitterShapeSize = SIMD3(repeating: min(size, 2) * 0.5)
         particles.burstCount = 90
         particles.isEmitting = false
+        if let a = colors.first, let b = colors.last {
+            func color(_ c: SIMD3<Float>) -> UIColor { UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1) }
+            particles.mainEmitter.color = .constant(.random(a: color(a), b: color(b)))
+        }
         let spark = Entity()
         spark.components.set(particles)
         root.addChild(spark)
-        spark.setPosition(entity.visualBounds(relativeTo: nil).center, relativeTo: nil)
+        spark.setPosition(center, relativeTo: nil)
         if var p = spark.components[ParticleEmitterComponent.self] {
             p.burst()
             spark.components.set(p)
@@ -434,6 +521,17 @@ final class World3D {
 
     /// 手指点在 point，点到了什么。偏了一点就算最近的那个；天空不会被点到，要用单独的按钮涂。
     func pick(at point: CGPoint) -> Entity? {
+        relay.touch()
+        let hit = plainPick(at: point), id = hit.flatMap { element(for: $0) }?.id
+        guard let next = invited, id != next, pack.element(next)?.isBackdrop != true else { return hit }
+        // 正好点中门、宝石、别的没涂的，就听她的
+        if let hit, id == nil || !awakeIDs.contains(id ?? "") { return hit }
+        // 请来的下一个被涂好的挡住了一点：离它近就算点它
+        guard let c = circle(around: next), hypot(c.center.x - point.x, c.center.y - point.y) < min(c.radius, 90) else { return hit }
+        return entities[next]
+    }
+
+    private func plainPick(at point: CGPoint) -> Entity? {
         let hit = struck(at: point)
         if let hit, isDoor(hit) || gem(for: hit) != nil { return hit }
         let element = hit.flatMap { self.element(for: $0) }
@@ -474,7 +572,7 @@ final class World3D {
     }
 
     /// 一样东西现在的外框（世界坐标）。大小只量一次，位置跟着它走。
-    private func box(of entity: Entity) -> (center: SIMD3<Float>, extents: SIMD3<Float>) {
+    func box(of entity: Entity) -> (center: SIMD3<Float>, extents: SIMD3<Float>) {
         let at = entity.position(relativeTo: nil), key = ObjectIdentifier(entity)
         if let known = boxes[key] { return (at + known.offset, known.extents) }
         let bounds = entity.visualBounds(relativeTo: nil)
@@ -637,6 +735,7 @@ final class World3D {
         scriptEnds = nil
         guard driver.grab(around: surroundings) else { return }
         if ceremony != nil { steered = true }
+        relay.steer()
         if isNew { onGrab?() }
     }
 
@@ -660,7 +759,10 @@ final class World3D {
     }
 
     /// 回到完整的世界，正面朝前。
-    func wholeWorld() { fly(to: driver.rules.home, duration: 0.8, slack: 100) }
+    func wholeWorld() {
+        relay.steer()
+        fly(to: driver.rules.home, duration: 0.8, slack: 100)
+    }
 
     /// 演示脚本拖镜头前先拿住；停下来一小会儿没有下一步就算松手（见 updateCamera）。
     private func holdForScript() {
@@ -702,9 +804,12 @@ final class World3D {
         let face = actor.entity.orientation.act([1, 0, 0])
         let front = simd_normalize(SIMD3<Float>(face.x, 0, face.z) + SIMD3(0, 0, 0.0001))
         let side = simd_quatf(angle: 0.55, axis: [0, 1, 0]).act(front)
+        let usual = atan2(side.x, side.z), yaw = clearYaw([bounds.center], target: bounds.center, pitch: -0.2, distance: size * 2.6, from: usual)
         fly(to: CameraPose(target: bounds.center + SIMD3<Float>(0, size * 0.15, 0),
                            distance: size * 2.6,
-                           pitch: -0.2, yaw: atan2(side.x, side.z)), duration: duration, slack: size * 0.6)
+                           pitch: -0.2, yaw: yaw), duration: duration, slack: size * 0.6)
+        // 换了角度就让它也转过来：活过来的那一刻，脸朝着孩子
+        if yaw != usual { actor.turnNow(to: driver.destination.eye) }
     }
 
     /// 仪式完了：镜头平滑地退回世界的视角。退到这么远时世界总在画面正中，整座岛连同那个角色（id）都看得见。
@@ -734,8 +839,9 @@ final class World3D {
         // 会动的角色点到后自己转过来看孩子，镜头就不绕着它转了
         let keep: Float? = close || actors[element.id] == nil ? nil : yaw
         let size = actors[element.id].map { $0.size * 0.6 } ?? entities[element.id].map { simd_length($0.visualBounds(relativeTo: nil).extents) * 0.5 } ?? 0.6
-        let view = driver.rules.facing(look: look, from: from, span: element.paintCamera.orthoHeight, close: close, keepYaw: keep, on: field)
+        var view = driver.rules.facing(look: look, from: from, span: element.paintCamera.orthoHeight, close: close, keepYaw: keep, on: field)
         guard close else {
+            view.yaw = clearYaw([look], target: view.target, pitch: view.pitch, distance: view.distance, from: view.yaw)
             fly(to: view, duration: 0.55, slack: size)
             return
         }
@@ -851,10 +957,18 @@ final class World3D {
             actor.eye = driver.pose.eye
             actor.update(dt: dt, among: others)
         }
-        mood.step(time: time, actors: actors, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
+        relay.update(dt: dt)
+        mood.step(time: time, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {
             glow.scale = SIMD3(repeating: 1 + sin(time * 2.4) * 0.04)
         }
+    }
+
+    private func glowSpot(_ id: String) -> Mood.Spot? {
+        if let actor = actors[id] { return Mood.Spot(center: actor.center, size: actor.size, foot: actor.entity.position, isAir: actor.medium == .air) }
+        guard entities[id] != nil else { return nil }
+        let b = box(id)
+        return Mood.Spot(center: b.center, size: simd_length(b.extents), foot: SIMD3(b.center.x, b.center.y - b.extents.y / 2, b.center.z), isAir: false)
     }
 
     // MARK: 点到了
@@ -938,4 +1052,5 @@ final class World3D {
 @Observable
 final class CameraWatch {
     var away = false
+    var hint: String?
 }

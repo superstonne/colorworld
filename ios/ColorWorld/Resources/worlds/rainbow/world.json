@@ -14,6 +14,8 @@
   "balloon_big1",
   "kite_long"
  ],
+ "first": null,
+ "leads": {},
  "scene": "scene.usdz",
  "camera": {
   "target": [

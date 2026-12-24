@@ -177,10 +177,10 @@ final class AppModel: ObservableObject {
         return blank.first { $0.word != nil } ?? blank.first
     }
 
-    /// 还什么都没涂时，小手指着的那个主角。
+    /// 小手指着谁：还什么都没涂时马上指着第一个；之后她停了几秒没动，就指着下一个。
     var hintHero: String? {
-        guard worldVisible, !showUniverse, !showCreations, created == 0, board == nil, quest == nil, !awakening, pen == nil, lit == nil else { return nil }
-        return pack?.heroes.first?.id
+        guard worldVisible, !showUniverse, !showCreations, board == nil, quest == nil, !awakening, pen == nil, lit == nil else { return nil }
+        return created == 0 ? world?.invited : world?.hint
     }
 
     /// 天空点不到（它在所有东西后面），给它一个小按钮。涂过三个主角再出现，一开始画面简单些。
@@ -198,7 +198,7 @@ final class AppModel: ObservableObject {
     /// 右下角的画笔按钮：挑一个还没涂的东西，镜头飞过去、念名字，然后自己进画板。
     func suggest() {
         guard board == nil, quest == nil, !awakening, let world else { return }
-        guard let element = Self.next(in: world.pack, awake: awakeIDs) else { return }
+        guard let element = world.invited.flatMap(world.pack.element) ?? Self.next(in: world.pack, awake: awakeIDs) else { return }
         autoOpen?.cancel()
         hidePen()
         if let word = element.spoken { voice.say(word.capitalizedFirst + "!") }
@@ -275,6 +275,11 @@ final class AppModel: ObservableObject {
         // 加载时家长重置了：这个不要了
         guard loading?.id == pack.id else { return }
         world.onGrab = { [weak self] in self?.worldTouched() }
+        world.relay.play = { [weak self] name, volume, delay in self?.sound.play(name, volume: volume, after: delay) }
+        world.relay.onInvite = { [weak self] id in
+            guard let self, self.board == nil, self.quest == nil, !self.showUniverse, !self.showCreations, let word = pack.element(id)?.spoken else { return }
+            self.voice.say("Color the \(word)!")
+        }
         self.world = world
         Task { [weak self] in
             while !world.hasRendered { try? await Task.sleep(nanoseconds: 50_000_000) }
@@ -283,6 +288,7 @@ final class AppModel: ObservableObject {
             guard let self, self.world === world else { return }
             Self.warm = true
             withAnimation(.easeIn(duration: 0.6)) { self.worldVisible = true }
+            self.sound.startMusic(pack.id + "-music")
             self.loading = nil
         }
         updateCreated()
@@ -331,7 +337,8 @@ final class AppModel: ObservableObject {
         autoOpen?.cancel()
         let saved = store.art(world: world.pack.id, element: element.id)
         let awake = saved?.isAwake == true
-        let hero = world.pack.isHero(element.id)
+        // 正在请她涂的那个也直接进画板
+        let hero = world.pack.isHero(element.id) || world.invited == element.id
         if !element.isBackdrop { light(element, in: world) }
         // 草地、树这些不是主角的：镜头不动，手指旁边冒出小画笔，点它才进画板
         if !awake, !hero {
@@ -413,6 +420,7 @@ final class AppModel: ObservableObject {
         hidePen()
         guard board == nil, let world, let sheet = world.pack.sheet(for: element) else { return }
         let pack = world.pack
+        world.relay.pause()
         world.focus(on: element, close: true)
         let engine = store.open(world: pack.id, element: element.id, sheet: sheet)
         engine.stayInside = stayInside
@@ -447,7 +455,7 @@ final class AppModel: ObservableObject {
         // 0–0.4 秒：画板化成光点
         sparkles = UUID()
         withAnimation(.easeInOut(duration: 0.35)) { self.board = nil }
-        sound.fanfare()
+        if !sound.has("awaken") { sound.fanfare() }      // 有录好的声音时，由接力在活过来那一刻放
         awakening = true
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 380_000_000)

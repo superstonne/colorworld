@@ -19,7 +19,14 @@ void toonSurface(realitykit::surface_parameters params)
     if (quiet.w > 0.0) {
         float3 seen = pow(max(float3(base), 0.0), 1.0 / 2.2);
         float grey = dot(seen, float3(0.299, 0.587, 0.114));
-        seen = mix(seen, mix(quiet.xyz * 0.66, quiet.xyz, grey), saturate(quiet.w));
+        // 旁边涂好的东西把颜色染过来一点（贴图是预乘的，15 米见方，中心在原点）；树和房子只染到根，岛外不染
+        float3 at = params.geometry().world_position();
+        float2 spot = at.xz / 15.0 + 0.5;
+        constexpr sampler field(filter::linear, address::clamp_to_edge);
+        float4 wash = float4(params.textures().custom().sample(field, spot));
+        wash *= 0.62 * (1.0 - smoothstep(0.25, 1.3, at.y)) * step(-0.4, at.y) * step(abs(spot.x - 0.5), 0.5) * step(abs(spot.y - 0.5), 0.5);
+        float3 tone = quiet.xyz * (1.0 - wash.a) + mix(wash.rgb, float3(wash.a), 0.4);
+        seen = mix(seen, mix(tone * 0.66, tone, grey), saturate(quiet.w));
         base = half3(pow(seen, 2.2));
     }
 

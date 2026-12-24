@@ -1,0 +1,87 @@
+import RealityKit
+import XCTest
+@testable import ColorWorld
+
+/// 涂色接力：颜色怎么散、从画里取什么颜色、一个带出下一个。
+@MainActor
+final class RelayTests: XCTestCase {
+    func testWashSpreadsFromTheCenterInHerColors() {
+        var wash = WashInk()
+        let red = SIMD3<Float>(1, 0, 0)
+        wash.spread(at: SIMD2(1, 2), reach: 2, colors: [red])
+        for _ in 0..<10 { _ = wash.step(1.0 / 30) }
+        XCTAssertGreaterThan(wash.sample(SIMD2(1, 2)).w, 0.2)
+        XCTAssertLessThan(wash.sample(SIMD2(1, 3.8)).w, 0.05, "波还没到那么远")
+        for _ in 0..<120 { _ = wash.step(1.0 / 30) }
+        XCTAssertGreaterThan(wash.sample(SIMD2(1, 3.8)).w, 0.1)
+        XCTAssertEqual(wash.sample(SIMD2(-6, -6)).w, 0, "远处不染")
+        let c = wash.sample(SIMD2(1, 2))
+        XCTAssertGreaterThan(c.x, 0.5)
+        XCTAssertEqual(c.y, 0, accuracy: 0.001, "只有她用的颜色")
+        XCTAssertFalse(wash.step(1.0 / 30), "散完就停，不再每帧算")
+    }
+
+    func testColorsComeFromThePainting() throws {
+        func picture(_ colors: [UIColor]) throws -> CGImage {
+            let size = CGSize(width: 400, height: 300)
+            let image = UIGraphicsImageRenderer(size: size).image { context in
+                UIColor.white.setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+                for (i, color) in colors.enumerated() {
+                    color.setFill()
+                    context.fill(CGRect(x: 20, y: 20 + i * 90, width: 300 - i * 100, height: 80))
+                }
+            }
+            return try XCTUnwrap(image.cgImage)
+        }
+        let found = WashInk.colors(of: try picture([UIColor(hex: "#0a84ff"), UIColor(hex: "#ff3b30")]))
+        XCTAssertEqual(found, [WashInk.rgb("#0a84ff"), WashInk.rgb("#ff3b30")])
+        XCTAssertEqual(WashInk.colors(of: try picture([])).count, 1, "全白的画也有一种颜色可以散")
+    }
+
+    func testLeadsPointAtRealElements() throws {
+        let packs = WorldPack.bundled()
+        XCTAssertEqual(packs.count, 2)
+        let forest = try XCTUnwrap(packs.first { $0.id == "forest" })
+        XCTAssertEqual(forest.first, "rabbit")
+        XCTAssertEqual(forest.leads["rabbit"], "flower3")
+        XCTAssertEqual(forest.leads["flower3"], "butterfly")
+    }
+
+    /// 兔子 → 花 → 蝴蝶，再一直带到主角全都涂完；中途去点别的也不断。
+    func testEachPaintingLeadsToTheNext() async throws {
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil || World3D.unsupportedSimulator, "没有 GPU")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" })
+        let world = World3D(pack: pack, store: ArtStore(root: root))
+        try await world.load()
+        func run(_ seconds: Float) { for _ in 0..<Int(seconds * 60) { world.update(dt: 1.0 / 60) } }
+        func paint(_ id: String) async throws {
+            let element = try XCTUnwrap(pack.element(id))
+            let engine = PaperEngine(artID: id, sheet: try XCTUnwrap(pack.sheet(for: element)))
+            Demo.paint(engine, scribble: false)
+            let image = try XCTUnwrap(engine.textureImage())
+            world.relay.pause()
+            let ritual = Task { await world.awaken(id, image: image, old: nil, from: nil) }
+            try await Task.sleep(nanoseconds: 100_000_000)
+            world.settleAwakening()
+            await ritual.value
+        }
+        run(1)
+        XCTAssertEqual(world.invited, "rabbit")
+        var order: [String] = []
+        for _ in 0..<9 {
+            let id = try XCTUnwrap(world.invited, "第 \(order.count + 1) 棒断了，已经涂了 \(order)")
+            order.append(id)
+            try await paint(id)
+            XCTAssertNil(world.invited)
+            if order.count == 4 { world.relay.pause() }      // 交棒的时候孩子去点了别的
+            run(order.count == 9 ? 9 : 4)
+        }
+        XCTAssertEqual(Array(order.prefix(3)), ["rabbit", "flower3", "butterfly"])
+        XCTAssertTrue(pack.heroIDs.allSatisfy(world.awakeIDs.contains), "\(order)")
+        XCTAssertNotNil(world.invited, "主角涂完还有别的可涂")
+        let butterfly = try XCTUnwrap(world.actors["butterfly"]), flower = world.middle(of: "flower3")
+        XCTAssertLessThan(simd_distance(butterfly.home, flower), 1, "蝴蝶搬到花上住了")
+    }
+}
