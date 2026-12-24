@@ -272,10 +272,18 @@ struct Surroundings {
     /// 从 a 飞到 b 要抬多高才不穿过东西。
     func arch(from a: CameraPose, to b: CameraPose) -> Float {
         let floor = min(0, room(a.eye), room(b.eye)) - 0.001
-        for h: Float in [0, 0.8, 1.6, 2.6, 4, 6, 9] {
-            if (1..<40).allSatisfy({ room(a.flying(to: b, arch: h, Float($0) / 40).eye) >= floor }) { return h }
+        // 近处飞一小段别抬太高，不然半路上只看得到天空；都绕不开就挑碰得最少的，剩下的从旁边让过去（见 escape）
+        let most = max(0.8, Self.length(a.eye - b.eye) * 0.6)
+        var best: Float = 0, clear = -Float.infinity
+        for h: Float in [0, 0.8, 1.6, 2.6, 4, 6, 9, 14] where h <= most {
+            let least = (1..<40).map { room(a.flying(to: b, arch: h, Float($0) / 40).eye) }.min() ?? 0
+            if least >= floor { return h }
+            if least > clear {
+                clear = least
+                best = h
+            }
         }
-        return 14
+        return best
     }
 
     private static func length(_ v: SIMD3<Float>) -> Float { (v * v).sum().squareRoot() }

@@ -73,6 +73,19 @@ final class CameraFieldTests: XCTestCase {
         for k in 0...40 { XCTAssertGreaterThanOrEqual(around.room(from.flying(to: to, arch: arch, Float(k) / 40).eye), -0.002) }
     }
 
+    /// 近处飞一小段，旁边挤着动物也不许抬很高：抬高了半路上只看得到天空。
+    func testShortFlightsStayLow() {
+        let crowd = (0..<8).map { k in
+            Surroundings.Body(x: 4 + cos(Float(k)) * 0.8, z: sin(Float(k)) * 0.8, low: 0, high: 3, radius: 0.4)
+        }
+        let around = Surroundings(field: Self.field, bodies: crowd)
+        let from = CameraPose(target: [4, 0.3, 0], distance: 1.5, pitch: -0.15, yaw: 0)
+        for turn in stride(from: Float(-3), to: 3, by: 0.5) {
+            let to = CameraPose(target: [4, 0.3, 0], distance: 1.5, pitch: -0.2, yaw: turn)
+            XCTAssertLessThanOrEqual(around.arch(from: from, to: to), 1.8)
+        }
+    }
+
     private enum Geo3 {
         static func length(_ v: SIMD3<Float>) -> Float { (v * v).sum().squareRoot() }
     }

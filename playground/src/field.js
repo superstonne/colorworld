@@ -194,15 +194,18 @@ export class Surroundings {
 
   /** 从 a 飞到 b 要抬多高才不穿过东西。 */
   arch(a, b) {
+    // 近处飞一小段别抬太高，不然半路上只看得到天空；都绕不开就挑碰得最少的，剩下的从旁边让过去（见 escape）
+    const A = Pose.eye(a), B = Pose.eye(b), most = Math.max(0.8, Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]) * 0.6)
+    const floor = Math.min(0, this.room(A), this.room(B)) - 0.001
+    let best = 0, clear = -Infinity
     for (const h of F.arches) {
-      let ok = true
-      for (let k = 1; k < 40 && ok; k++) {
-        const e = Pose.eye(flight(a, b, h, k / 40))
-        ok = this.room(e) >= Math.min(0, this.room(Pose.eye(a)), this.room(Pose.eye(b))) - 0.001
-      }
-      if (ok) return h
+      if (h > most) break
+      let least = Infinity
+      for (let k = 1; k < 40; k++) least = Math.min(least, this.room(Pose.eye(flight(a, b, h, k / 40))))
+      if (least >= floor) return h
+      if (least > clear) { clear = least; best = h }
     }
-    return F.arches[F.arches.length - 1]
+    return best
   }
 }
 
