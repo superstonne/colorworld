@@ -7,6 +7,16 @@ struct PaintColor: Identifiable, Equatable {
     var en: String? = nil
     var id: String { hex }
 
+    /// 没教过英文名的颜色，看起来像哪些教过的。冰蓝的鸟孩子也会当成 blue，问「找蓝色的鸟」时要避开。
+    private static let near: [String: Set<String>] = [
+        "肤色": ["orange", "pink"], "浅红": ["red", "pink"], "蜜桃": ["orange", "pink"], "奶油黄": ["yellow"], "嫩绿": ["green", "yellow"],
+        "薄荷": ["green", "blue"], "冰蓝": ["blue"], "雾蓝": ["blue", "purple"], "淡紫": ["purple"], "珊瑚": ["red", "orange", "pink"],
+        "湖绿": ["green", "blue"], "奶茶": ["brown"], "孔雀绿": ["green", "blue"], "酒红": ["red", "purple", "pink"],
+        "沙色": ["orange", "brown", "yellow"], "深灰": ["black"], "银灰": ["white"],
+    ]
+    /// 孩子可能会怎么叫它（英文）。
+    var looksLike: Set<String> { en.map { [$0] } ?? Self.near[name] ?? [] }
+
     /// 打开就看到的那一盒。
     static var all: [PaintColor] { ColorBox.all[0].colors }
 

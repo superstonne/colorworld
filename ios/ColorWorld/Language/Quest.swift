@@ -68,8 +68,10 @@ final class Quest: ObservableObject {
 
     private static func basePlan(for record: WordRecord?, kind: Kind) -> [(after: Double, help: Help)] {
         let known = (record?.level ?? .m0) >= .m4, tried = (record?.successes ?? 0) > 0
+        // 挑战不限时：慢慢想也算自己会，过很久还没点才给提示
+        if kind == .challenge { return [(5, .slowly), (16, .picture), (22, .glow), (28, .finger)] }
         if known { return [(5, .slowly), (10, .picture), (14, .glow), (18, .finger)] }
-        if tried || kind == .challenge { return [(4, .slowly), (7, .picture), (11, .glow), (15, .finger)] }
+        if tried { return [(4, .slowly), (7, .picture), (11, .glow), (15, .finger)] }
         return [(0, .picture), (4, .slowly), (8, .glow), (12, .finger)]
     }
 

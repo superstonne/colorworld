@@ -66,16 +66,28 @@ struct Wish: Codable, Identifiable, Equatable {
         let key: String
     }
 
-    /// 许愿的那句。knows：句子里的词都会了才说整句，不会就只说那个词（语言阶梯第 7 级）。
+    /// 句式，和里面的词分开记听过几遍。惊喜那句没有要换的词。
+    var frame: String? {
+        switch kind {
+        case .food: return "wish:want"
+        case .color: return "wish:paint"
+        case .surprise, .keepsake: return nil
+        }
+    }
+
+    /// 许愿的那句。knows：能说整句，不能就只说那个词（语言阶梯第 7 级，见 Ladder.canHearSentence）。
+    /// newFrame：这个句式还没听熟，中文跟着句式走；不然 apple 早会了，第一次听到整句时就没有中文。
     @MainActor
-    func asking(knows: Bool) -> Line {
+    func asking(knows: Bool, newFrame: Bool = false) -> Line {
         switch kind {
         case .food:
             let word = word ?? "", name = Food.find(word)?.zh ?? word
-            return Line(en: knows ? "I want \(Voice.article(word))!" : word.capitalizedFirst + "!", zh: "我想吃\(name)！", key: word)
+            return Line(en: knows ? "I want \(Voice.article(word))!" : word.capitalizedFirst + "!", zh: "我想吃\(name)！",
+                        key: knows && newFrame ? frame ?? word : word)
         case .color:
             let word = word ?? "", name = tint?.spokenName ?? word
-            return Line(en: knows ? "Paint me \(word), please!" : word.capitalizedFirst + "!", zh: "把我涂成\(name)吧！", key: key ?? word)
+            return Line(en: knows ? "Paint me \(word), please!" : word.capitalizedFirst + "!", zh: "把我涂成\(name)吧！",
+                        key: knows && newFrame ? frame ?? word : key ?? word)
         case .surprise, .keepsake:
             return Line(en: "Surprise me!", zh: "给我一个惊喜吧，画什么都行！", key: "wish:surprise")
         }

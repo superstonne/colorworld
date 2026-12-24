@@ -232,7 +232,8 @@
     ],
     "orthoHeight": 4.75713
    },
-   "zh": "塔"
+   "zh": "塔",
+   "also": "castle"
   },
   {
    "id": "tower_short",
@@ -261,7 +262,8 @@
     ],
     "orthoHeight": 4.27487
    },
-   "zh": "塔"
+   "zh": "塔",
+   "also": "castle"
   },
   {
    "id": "castle_wall",
@@ -318,7 +320,8 @@
      -0.36002
     ],
     "orthoHeight": 2.54294
-   }
+   },
+   "also": "castle"
   },
   {
    "id": "castle_hall",
