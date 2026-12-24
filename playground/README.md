@@ -40,7 +40,7 @@ npm run convert
 随时可以点它们、重新涂或清空，故事会自己接着演或者散场。右边面板的「小故事」一排按钮可以马上看某一个。
 
 - 谁来演、站哪里写在 `content/worlds/<世界>/stories.json`，没有这个文件的世界就没有小故事。
-- 怎么演写在 `src/stories.js`，每只动物一串步骤，方便以后搬到 Swift。**目前只在试玩版里，App 还没有。**
+- 怎么演写在 `src/stories.js`，每只动物一串步骤，方便以后搬到 Swift。App 里的在 `ios/ColorWorld/World/Stories.swift`，数字两边一致。
 
 ## 美术更新以后
 

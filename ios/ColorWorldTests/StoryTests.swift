@@ -1,0 +1,199 @@
+import RealityKit
+import XCTest
+@testable import ColorWorld
+
+/// 小故事：站的地方走得到、顺序轮着来；有 GPU 时把四个故事真的演一遍，逐步查不重叠、不飘、不下水。
+@MainActor
+final class StoryTests: XCTestCase {
+    private func forest() throws -> WorldPack { try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" }) }
+
+    // MARK: 不用 GPU
+
+    func testForestPlanIsComplete() throws {
+        let pack = try forest(), plan = try XCTUnwrap(StoryPlan.load(folder: pack.folder))
+        XCTAssertEqual(plan.kinds, [.bridge, .water, .nap, .hello])
+        let bridge = try XCTUnwrap(plan.bridge), water = try XCTUnwrap(plan.water), nap = try XCTUnwrap(plan.nap), hello = try XCTUnwrap(plan.hello)
+        var actors: [String] = [bridge.jumper, water.jumper, water.diver, nap.guest]
+        actors += bridge.cast
+        actors += hello.cast
+        actors += Array(water.spots.keys)
+        actors += Array(nap.spots.keys)
+        for id in actors { XCTAssertEqual(pack.element(id)?.kind, .actor, id) }
+        let places: [String] = [bridge.spark, water.spark, nap.spark, [bridge.rail]].flatMap { $0 }
+        for id in places { XCTAssertNotNil(pack.element(id), id) }
+        for id in nap.spots.keys { XCTAssertNotNil(nap.crown[id], "蝴蝶停在\(id)头上哪里") }
+        XCTAssertEqual(plan.sparked(by: "bridge"), .bridge)
+        XCTAssertNil(plan.sparked(by: "rabbit"))
+    }
+
+    /// 每只要站的地方，从它家走得过去。
+    func testEverySpotCanBeReached() throws {
+        let pack = try forest(), plan = try XCTUnwrap(StoryPlan.load(folder: pack.folder)), nav = try XCTUnwrap(pack.nav)
+        func check(_ id: String, _ spots: [[Float]], _ grid: NavGrid) throws {
+            let home = try XCTUnwrap(pack.element(id)?.home).vec3
+            let cells = Set(grid.reachable(from: SIMD2(home.x, home.z), radius: 0.08))
+            for spot in spots {
+                let cell = grid.index(spot.vec2) ?? -1
+                XCTAssertTrue(cells.contains(cell), "\(id) 走不到 \(spot)")
+            }
+        }
+        let bridge = try XCTUnwrap(plan.bridge), water = try XCTUnwrap(plan.water), nap = try XCTUnwrap(plan.nap)
+        for id in bridge.cast { try check(id, bridge.gate, nav.land) }
+        for (id, spot) in water.spots { try check(id, [spot], nav.land) }
+        for (id, spot) in nap.spots { try check(id, [spot], nav.land) }
+        try check(bridge.jumper, bridge.leap, nav.water)
+        for pair in water.leaps.values { try check(water.jumper, pair, nav.water) }
+        try check(water.diver, [water.duck], nav.water)
+    }
+
+    func testAnimalsStopOnTheBridgeWithoutTouching() throws {
+        let bridge = try XCTUnwrap(StoryPlan.load(folder: try forest().folder)?.bridge)
+        let way = BridgeWay(points: bridge.way.map(\.vec3)), reaches: [Float] = [0.35, 0.4, 0.3]
+        let stops = way.stops(deck: bridge.deck, reaches: reaches, gap: 0.1)
+        XCTAssertEqual(stops.count, 3)
+        for i in 1..<3 {
+            let a = stops[i - 1], b = stops[i]
+            XCTAssertLessThan(b.at.x, a.at.x)
+            XCTAssertLessThanOrEqual(b.next, a.next)
+            XCTAssertGreaterThan(Geo.distance(SIMD2(a.at.x, a.at.z), SIMD2(b.at.x, b.at.z)), reaches[i - 1] + reaches[i])
+        }
+    }
+
+    func testStoriesTakeTurns() {
+        var bag = StoryBag(), seen: [StoryPlan.Kind] = []
+        let all = StoryPlan.Kind.allCases
+        for _ in 0..<40 { seen.append(bag.pick(from: all) { _ in true }!) }
+        for i in 1..<seen.count { XCTAssertNotEqual(seen[i], seen[i - 1], "不连着演同一个") }
+        for i in stride(from: 0, to: 40, by: 4) { XCTAssertEqual(Set(seen[i..<(i + 4)]).count, 4, "一轮每个都演到") }
+        XCTAssertNil(bag.pick(from: all) { _ in false })
+    }
+
+    func testBrokenPlanIsIgnored() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        XCTAssertNil(StoryPlan.load(folder: folder), "没有这个文件的世界就没有小故事")
+        try Data(#"{"nap":{"spark":[],"spots":{"cat":[1]},"guest":"butterfly","crown":{}}}"#.utf8).write(to: folder.appendingPathComponent("stories.json"))
+        XCTAssertNil(StoryPlan.load(folder: folder))
+    }
+
+    // MARK: 真的演一遍
+
+    private static let step: Float = 1.0 / 60
+
+    private func load() async throws -> World3D {
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil || World3D.unsupportedSimulator, "没有 GPU")
+        let pack = try forest(), root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let world = World3D(pack: pack, store: ArtStore(root: root))
+        try await world.load()
+        for id in world.actors.keys {
+            let element = try XCTUnwrap(pack.element(id)), sheet = try XCTUnwrap(pack.sheet(for: element))
+            let image = try XCTUnwrap(PaperEngine(artID: id, sheet: sheet).textureImage())
+            world.wakeNow(id, image: image)
+        }
+        run(world, 5)
+        return world
+    }
+
+    private func run(_ world: World3D, _ seconds: Float) { for _ in 0..<Int(seconds / Self.step) { world.update(dt: Self.step) } }
+
+    private func begin(_ kind: StoryPlan.Kind, in world: World3D) -> Bool {
+        for _ in 0..<3600 {
+            if world.stories.start(kind) { return true }
+            world.update(dt: Self.step)
+        }
+        return false
+    }
+
+    private func checkEveryoneIsDown(_ world: World3D, _ note: String) {
+        for (id, actor) in world.actors {
+            XCTAssertNil(actor.script, "\(note)：\(id) 还在演")
+            let up = actor.entity.orientation.act(SIMD3<Float>(0, 1, 0))
+            XCTAssertGreaterThan(up.y, 0.999, "\(note)：\(id) 歪着")
+            if actor.medium != .air, actor.element.spots == nil {
+                XCTAssertEqual(actor.entity.position.y, actor.home.y, accuracy: 0.02, "\(note)：\(id) 没站在地上")
+            }
+        }
+    }
+
+    func testEveryStoryPlaysToTheEnd() async throws {
+        let world = try await load(), nav = try XCTUnwrap(world.pack.nav)
+        for kind in world.stories.kinds {
+            XCTAssertTrue(begin(kind, in: world), "\(kind) 等了一分钟也没开始")
+            var time: Float = 0, crash: Float = 0, jump: Float = 0, lost = Set<String>(), old = world.actors.mapValues { $0.spot }
+            while world.stories.isPlaying, time < 170 {
+                world.update(dt: Self.step)
+                time += Self.step
+                let actors = Array(world.actors.values)
+                for (i, a) in actors.enumerated() where a.medium != .air && a.script?.isLeaping != true {
+                    if a.element.spots == nil {
+                        jump = max(jump, Geo.distance(a.spot, old[a.element.id] ?? a.spot))
+                        let grid = a.medium == .water ? nav.water : nav.land
+                        if a.script?.isAway != true, grid.clearance(a.spot) <= 0 { lost.insert(a.element.id) }
+                    }
+                    for b in actors.dropFirst(i + 1) where b.medium == a.medium && b.script?.isLeaping != true && (a.script != nil || b.script != nil) {
+                        // 按身体宽度的一半粗略算，真正的外形更瘦
+                        crash = max(crash, (a.wide + b.wide) * 0.35 - Geo.distance(a.spot, b.spot))
+                    }
+                }
+                old = world.actors.mapValues { $0.spot }
+            }
+            print("小故事 \(kind)：\(time) 秒，最多重叠 \(crash)，一步最远 \(jump)")
+            XCTAssertLessThan(time, 170, "\(kind) 没有演完")
+            XCTAssertLessThan(crash, 0.05, "\(kind) 里有两只插在一起")
+            XCTAssertLessThan(jump, 0.08, "\(kind) 里有一只瞬移了")
+            XCTAssertTrue(lost.isEmpty, "\(kind) 里 \(lost) 到了不能走的地方")
+            checkEveryoneIsDown(world, "\(kind)")
+        }
+    }
+
+    /// 演到一半点它：转过来开心一下，再接着演。
+    func testTappedAnimalsAnswerAndTheStoryGoesOn() async throws {
+        let world = try await load()
+        for kind in world.stories.kinds {
+            XCTAssertTrue(begin(kind, in: world))
+            run(world, 12)
+            for role in world.stories.roles where !role.isOver {
+                world.greet(role.actor.element.id)
+                var isAnswered = role.actor.isAnswering
+                for _ in 0..<240 where !isAnswered {
+                    world.update(dt: Self.step)
+                    isAnswered = role.actor.isAnswering
+                }
+                XCTAssertTrue(isAnswered, "\(kind) 里点 \(role.actor.element.id) 没反应")
+            }
+            for _ in 0..<Int(170 / Self.step) where world.stories.isPlaying { world.update(dt: Self.step) }
+            XCTAssertFalse(world.stories.isPlaying, "\(kind) 被点过以后没有演完")
+            checkEveryoneIsDown(world, "\(kind) 被点过")
+        }
+    }
+
+    /// 有愿望等着：正在演的早点散场，把动物让出来。
+    func testWishesComeFirst() async throws {
+        let world = try await load()
+        XCTAssertTrue(begin(.bridge, in: world))
+        run(world, 25)
+        var isReady = false
+        world.wishes.onEvent = { if case .ready = $0 { isReady = true } }
+        world.stories.isWishWaiting = { true }
+        for _ in 0..<Int(80 / Self.step) where !isReady {
+            world.update(dt: Self.step)
+            if isReady { XCTAssertFalse(world.stories.isPlaying, "还在演就去许愿，会抢同一只动物") }
+        }
+        XCTAssertTrue(isReady, "小故事一直占着，许不了愿")
+        checkEveryoneIsDown(world, "让给许愿")
+        world.wishes.begin("rabbit")
+        world.stories.isOn = true
+        run(world, 20)
+        XCTAssertFalse(world.stories.isPlaying, "许愿时不演小故事")
+    }
+
+    func testSwitchedOffMeansNoStories() async throws {
+        let world = try await load()
+        run(world, 40)
+        XCTAssertFalse(world.stories.isPlaying, "没打开就不演")
+        world.wishes.onEvent = { _ in }
+        world.stories.isOn = true
+        for _ in 0..<Int(60 / Self.step) where !world.stories.isPlaying { world.update(dt: Self.step) }
+        XCTAssertTrue(world.stories.isPlaying)
+    }
+}

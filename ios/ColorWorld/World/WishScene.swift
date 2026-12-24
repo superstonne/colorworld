@@ -42,6 +42,8 @@ final class WishScene {
     init(world: World3D) { self.world = world }
 
     var isActive: Bool { phase != .none }
+    /// 歇够了，该许下一个愿了：小故事先不开始。
+    var isDue: Bool { !isActive && left <= 0 }
     /// 乌云来了到吃完：这时不进画板，免得把小动物叫走。
     var isDelivering: Bool { [.cloud, .fall, .landed, .run, .eat].contains(phase) }
     private var actor: Actor? { who.flatMap { world.actors[$0] } }
@@ -176,7 +178,7 @@ final class WishScene {
         leave(dt)
         guard phase != .none else {
             left -= dt
-            if left <= 0, world.relay.isQuiet, !world.isAwakening, !world.isHeld {
+            if left <= 0, world.relay.isQuiet, !world.stories.isPlaying, !world.isAwakening, !world.isHeld {
                 left = 3      // 这会儿不方便就过几秒再问
                 onEvent?(.ready)
             }

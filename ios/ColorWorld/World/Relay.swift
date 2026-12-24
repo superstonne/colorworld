@@ -82,6 +82,9 @@ final class Relay {
     /// 没有事在忙，孩子也歇了几秒：小动物可以开口许愿了。
     var isQuiet: Bool { waits.isEmpty && flight == nil && fresh == nil && leader == nil && idle > 4 }
 
+    /// 正在庆祝、交棒：小故事先不开始。
+    var isBusy: Bool { !waits.isEmpty || flight != nil || fresh != nil || leader != nil }
+
     /// 许愿的东西吃完了，颜色在那块地上散开。
     func splash(at p: SIMD3<Float>, colors: [SIMD3<Float>]) {
         wash.spread(at: SIMD2(p.x, p.z), reach: Self.reach * 0.75, colors: colors)

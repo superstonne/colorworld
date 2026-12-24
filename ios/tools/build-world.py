@@ -128,6 +128,8 @@ def build(world_id: str, export_name: str = "export") -> Path:
     if (base / "light.png").exists():  # 提前算好的光，由 playground/tools/bake-light.mjs 生成
         shutil.copy2(base / "light.png", out / "light.png")
 
+    stories(world_id)
+
     elements = []
     missing_words = []
     skipped = []
@@ -195,6 +197,14 @@ def build(world_id: str, export_name: str = "export") -> Path:
     return out
 
 
+def stories(world_id: str) -> None:
+    """小故事：谁来演、站在哪。没有这个文件的世界就没有小故事。"""
+    source = ROOT / "content" / "worlds" / world_id / "stories.json"
+    if source.exists():
+        shutil.copy2(source, ROOT / "ios" / "ColorWorld" / "Resources" / "worlds" / world_id / "stories.json")
+        print(f"  {world_id} 的小故事")
+
+
 def refresh_words(world_id: str) -> None:
     """只把 world.src.json 里的名字和词写进已有的 world.json，模型和涂色纸不动。"""
     src = json.loads((ROOT / "content" / "worlds" / world_id / "world.src.json").read_text(encoding="utf-8"))
@@ -216,6 +226,10 @@ if __name__ == "__main__":
     if "--words" in args:
         args.remove("--words")
         refresh_words(args[0] if args else "forest")
+        sys.exit()
+    if "--stories" in args:
+        args.remove("--stories")
+        stories(args[0] if args else "forest")
         sys.exit()
     if "--bases" in args:
         args.remove("--bases")

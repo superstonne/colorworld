@@ -114,6 +114,7 @@ struct RootView: View {
                 if Demo.screen == "preview" { await Demo.preview(model) }
                 if Demo.screen == "relay" { await Demo.relay(model) }
                 if Demo.screen == "alive" { await Demo.alive(model) }
+                if Demo.screen == "stories" { await Demo.stories(model) }
                 if Demo.screen == "child" { await Demo.child(model) }
             }
         }
@@ -121,7 +122,7 @@ struct RootView: View {
     }
 }
 
-/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|wish|wishboard|tour|relay|alive|child（后四个录像用，child 见 DemoChild.swift）。
+/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|wish|wishboard|tour|relay|alive|stories|child（后五个录像用，child 见 DemoChild.swift）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -284,6 +285,29 @@ enum Demo {
         while model.world?.pack.id != "rainbow" { await wait(0.5) }
         paintAll(model)
         await orbit(model, seconds: 40)
+    }
+
+    /// 录像用：全涂好，四个小故事各演一遍，镜头对着演的地方。
+    @MainActor
+    static func stories(_ model: AppModel) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        while !model.worldVisible { await wait(0.5) }
+        paintAll(model)
+        guard let world = model.world else { return }
+        await wait(6)
+        for kind in [StoryPlan.Kind.nap, .water, .hello, .bridge] where world.stories.kinds.contains(kind) {
+            while !world.stories.start(kind) { await wait(0.3) }
+            while world.stories.isPlaying {
+                let stage = world.stories.roles.filter { !$0.isOver }.map { $0.actor.center }
+                if !stage.isEmpty {
+                    let middle = stage.reduce(SIMD3<Float>.zero, +) / Float(stage.count)
+                    let target = world.target + (middle - world.target) * 0.04
+                    world.setCamera(yaw: 0.05, pitch: -0.4, distance: kind == .hello ? 11 : 8, target: target)
+                }
+                await wait(1.0 / 30)
+            }
+            await wait(1)
+        }
     }
 
     /// 每个元素都涂上随机的鲜艳颜色、画一笔，直接活过来。
