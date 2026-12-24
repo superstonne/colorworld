@@ -10,6 +10,10 @@ final class Role {
     static let tries: Float = 26, patience: Float = 30, gap: Float = 0.08
     /// 旁边站着等的队友，离它平时要让开的几成远就能过。
     static let slim: Float = 0.8
+    /// 在草地上绕过站好的队友，要留几成远（再近转身时会碰到）。
+    static let still: Float = 0.92
+    /// 被挡住让开时，走偏几秒就回头。
+    static let stray: Float = 1
     /// 小鱼跳多高、几秒。
     static let leapHigh: Float = 0.62, leapTime: Float = 1.05
 
@@ -24,6 +28,8 @@ final class Role {
         var trips = 0
         var nextTry: Float = 0
         var isRound = false
+        /// 这条路不是去要去的地方，走了多久了。
+        var astray: Float = 0
         /// 起跳的地方。
         var from: SIMD3<Float>?
         /// 还过多久冒一个泡泡。
@@ -40,6 +46,8 @@ final class Role {
     var isLeaping = false
     /// 沿着路走到头、站定了：后面的不用再排队等它，它可能正停在路边等大家到齐。
     var isParked = false
+    /// 走到自己的位置站好了：别人身子不碰着它就能过。
+    var isStill = false
     /// 过桥时从这头到对岸停的地方整条路，散场时沿它倒着走回来。
     var track: [SIMD3<Float>] = []
     /// 演着演着被孩子点到了。
@@ -165,13 +173,14 @@ struct Step {
 
     /// 在能走的地方自己找路过去，和平时出门一样会让路、绕路。去不了就退出这个故事。
     static func go(_ spot: SIMD2<Float>) -> Step {
-        Step { role, dt, others in
+        Step { role, dt, _ in
             if role.memo.time > Role.tries, Geo.distance(role.actor.spot, spot) > 0.06 {
                 role.actor.stop()
                 role.giveUp()
                 return true
             }
-            return role.actor.travel(to: spot, memo: &role.memo, dt: dt, among: others)
+            role.isStill = role.actor.travel(to: spot, memo: &role.memo, dt: dt)
+            return role.isStill
         }
     }
 
@@ -185,6 +194,7 @@ struct Step {
     /// 沿着写好的路走（桥上没有能走的地图）。front：排在谁后面。
     static func along(_ way: [SIMD3<Float>], behind front: @escaping @MainActor (Role) -> Actor?) -> Step {
         Step { role, dt, others in
+            role.isStill = false
             role.isParked = role.actor.tread(way, behind: front(role), memo: &role.memo, dt: dt, among: others)
             return role.isParked
         }

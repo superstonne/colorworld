@@ -68,7 +68,7 @@ final class WishScene {
         world.relay.hands = false
         actor?.halt()
         world.lookAtWisher(id)
-        actor?.cheer(lookingAt: world.eye)
+        actor?.cheer(lookingAt: world.destination.eye)      // 镜头正在飞过去：看它要停的地方，不然会背对着孩子
         go(.coming)
     }
 

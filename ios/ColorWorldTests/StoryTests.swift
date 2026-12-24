@@ -214,6 +214,19 @@ final class StoryTests: XCTestCase {
         checkEveryoneIsDown(world, "等最后一只")
     }
 
+    /// 不管从哪儿走过来，三只都到得齐：先站好的不能把后来的挡在外面。
+    func testEveryoneReachesTheBridge() async throws {
+        let world = try await load()
+        for round in 0..<4 {
+            run(world, 8 + Float(round) * 5)
+            XCTAssertTrue(begin(.bridge, in: world))
+            let team = Array(world.stories.roles.prefix(3))
+            for _ in 0..<Int(40 / Self.step) where !team.allSatisfy({ $0.isAway }) { world.update(dt: Self.step) }
+            XCTAssertTrue(team.allSatisfy { $0.isAway }, "第 \(round) 次没到齐：\(team.map { "\($0.actor.element.id) \($0.actor.spot)" })")
+            for _ in 0..<Int(150 / Self.step) where world.stories.isPlaying { world.update(dt: Self.step) }
+        }
+    }
+
     /// 小狗已经在对岸桥头边上停好，兔子才下桥：不能跟停好的小狗排队，要走得过去。
     func testParkedOneDoesNotBlockTheBridge() async throws {
         let world = try await load()

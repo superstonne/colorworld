@@ -960,12 +960,13 @@ final class World3D {
             guard canStand(pose, slack: 0.8) else { return false }
             return !beside || Self.gapAcross(spot, a, yaw: pose.yaw) > actor.wide / 2 + 0.3
         }
-        // 先平着看，都有东西挡着再抬高一点；再高乌云就挡住下面的了。实在没有能放在旁边的，前后错开也行
-        for beside in [true, false] {
+        // 先平着看，都有东西挡着再抬高一点；再高乌云就挡住下面的了。最好花坛也不挡着；实在没有能放在旁边的，前后错开也行
+        let small = smallBoxes
+        for (beside, clear) in [(true, true), (true, false), (false, false)] {
             for pitch: Float in [-0.2, -0.35] {
                 for spot in spots {
                     let seen = [a, actor.centerEating(at: spot), spot + SIMD3<Float>(0, 0.3, 0), spot + SIMD3<Float>(0, WishScene.high, 0)]
-                    guard let free = freeYaw(seen, target: target(spot), pitch: pitch, distance: far, from: yaw, where: { fits($0, spot, beside: beside) }) else { continue }
+                    guard let free = freeYaw(seen, target: target(spot), pitch: pitch, distance: far, from: yaw, where: { fits($0, spot, beside: beside) && (!clear || !Self.isHidden(Array(seen.prefix(3)), from: $0.eye, by: small)) }) else { continue }
                     fly(to: CameraPose(target: target(spot), distance: far, pitch: pitch, yaw: free), duration: 1.1, slack: 0.8)
                     return (spot, driver.destination.yaw)
                 }

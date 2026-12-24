@@ -8,8 +8,8 @@ import { Geo } from './nav.js'
 import { chime, play } from './sound.js'
 
 // first、every：打开后、两个故事之间歇几秒；brisk：过桥时脚步快几倍；dart：小鱼赶过来时快几倍；gap：排队时两只之间多留几米；
-// tries：走不过去时试几秒；patience：等一个信号最多几秒；leap：小鱼跳多高、几秒；slim：旁边站着等的队友，离它几成远就能过；nap：大家睡几秒；limit：一个故事最多几秒
-const R = { first: [5, 8], every: [7, 14], brisk: 1.45, dart: 2.2, gap: 0.08, tries: 26, patience: 30, leap: { high: 0.62, last: 1.05 }, slim: 0.8, nap: [7, 10], limit: 150, bits: 60, hearts: 24, rings: 6, voice: 0.22 }
+// tries：走不过去时试几秒；patience：等一个信号最多几秒；leap：小鱼跳多高、几秒；slim：旁边站着等的队友，离它几成远就能过；still：在草地上绕过站好的队友，要留几成远；stray：被挡住让开时，走偏几秒就回头；nap：大家睡几秒；limit：一个故事最多几秒
+const R = { first: [5, 8], every: [7, 14], brisk: 1.45, dart: 2.2, gap: 0.08, tries: 26, patience: 30, leap: { high: 0.62, last: 1.05 }, slim: 0.8, still: 0.92, stray: 1, nap: [7, 10], limit: 150, bits: 60, hearts: 24, rings: 6, voice: 0.22 }
 const UP = new THREE.Vector3(0, 1, 0), flat = p => p.length > 2 ? [p[0], p[2]] : p
 
 /** 一颗小爱心，正面朝 +Z。 */
@@ -173,16 +173,23 @@ class Role {
   }
   /** 在能走的地方自己找路过去，和平时出门一样会让路、绕路。去不了就退出这个故事。 */
   go(spot) {
-    return (dt, others) => {
-      const a = this.a, crowd = a.crowd(a.near), to = flat(typeof spot === 'function' ? spot() : spot)
+    return dt => {
+      const a = this.a, to = flat(typeof spot === 'function' ? spot() : spot)
+      // 队友已经在自己的位置站好了：身子不碰着就能过，不然桥头那么窄，后来的过不去
+      const crowd = a.near.flatMap(o => a.crowd([o]).map(c => o.actor?.script?.still ? { ...c, radius: (c.radius + a.body) * R.still - a.body } : c))
+      this.still = false
       if (this.t > R.tries && Geo.distance(a.spot, to) > 0.06) { a.path = []; a.endJourney('去不了'); return this.story.drop(this) }
+      // 被挡住时 Actor.advance 会随便挑个地方散步，能一直走到岛的另一头：让开一小会儿就回来，重新找路
+      const end = a.path[a.path.length - 1]
+      this.astray = end && Geo.distance([end.x, end.z], to) > 0.06 ? (this.astray || 0) + dt : 0
+      if (this.astray > R.stray) { this.astray = 0; this.gone = null; a.path = [] }
       if (a.path.length) {
         // 绕着走的路紧贴着别人，差一两厘米就过不去：稍微挤一下
         if (this.round && a.trapped > 1.5) { a.trapped = 0; a.squeeze = 1 }
-        a.advance(dt, others)
+        a.advance(dt, crowd)
         return false
       }
-      if (Geo.distance(a.spot, to) < 0.06) return true
+      if (Geo.distance(a.spot, to) < 0.06) return this.still = true
       a.idle(dt)
       if (this.t < (this.gone ?? 0)) return false
       this.gone = this.t + 0.6
@@ -200,7 +207,7 @@ class Role {
     return (dt, others) => {
       const a = this.a, here = a.spot, p = a.entity.position, goal = way[k], there = [goal[0], goal[2]], d = Geo.distance(here, there), last = k === way.length - 1
       if (d < (last ? 0.004 : 0.02)) { if (!last) { k++; return false } p.set(...goal); this.parked = true; return true }
-      this.parked = false
+      this.parked = this.still = false
       const f = front(), room = f ? a.reach + f.reach + R.gap : 0, far = f ? Geo.distance(here, f.spot) : 9
       const h = d < 0.02 ? a.yaw : Geo.heading(here, there)
       // 前面的还没走开，或者路上有别的动物：等一等

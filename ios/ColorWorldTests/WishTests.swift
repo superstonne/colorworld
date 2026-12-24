@@ -130,7 +130,7 @@ final class WishTests: XCTestCase {
             try await world.load()
             for _ in 0..<200 where !world.isMeasured { try await Task.sleep(nanoseconds: 100_000_000) }
             XCTAssertTrue(world.isMeasured, "\(pack.id) 没量好镜头能去哪")
-            for (id, actor) in world.actors.sorted(by: { $0.key < $1.key }) where actor.medium == .land {
+            for (id, actor) in world.actors.sorted(by: { $0.key < $1.key }) where actor.medium == .land && !actor.staysOnSpots {      // 青蛙只在荷叶上跳，不许愿
                 let (spot, yaw) = world.watchDelivery(to: actor, spots: actor.landings(right: world.right))
                 let far = world.destination.distance, gap = World3D.gapAcross(spot, actor.center, yaw: yaw)
                 print("送吃的 \(pack.id) \(id)：镜头 \(far) 米，左右错开 \(gap) 米，身体宽 \(actor.wide) 米")

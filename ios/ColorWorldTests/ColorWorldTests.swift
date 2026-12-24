@@ -579,6 +579,7 @@ final class LanguageTests: XCTestCase {
             for w in rainbow.coreWords { for c in ["tap", "paint", "wake"] { book.heard(w, in: c) } }
             let painted: [String: Ladder.Painted] = paints
                 ? ["bird_big": .init(main: "blue", used: ["blue"]), "balloon_big1": .init(main: "red", used: ["red"])] : [:]
+            if paints { learn(["bird", "balloon"]) }      // 涂过的两样先认得，颜色才问得出来
             var asked: [Ladder.Rung] = [], days = 0, variant = 0
             while !Ladder.isReadyForChallenge(rainbow, book: book), days < 60 {
                 for _ in 0..<9 { // 玩半小时

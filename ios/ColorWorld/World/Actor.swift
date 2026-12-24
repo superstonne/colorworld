@@ -889,6 +889,9 @@ final class Actor {
         return nil
     }
 
+    /// 只在几个地方之间跳（青蛙在荷叶上），跑不到别处。
+    var staysOnSpots: Bool { !spots.isEmpty }
+
     private var spots: [SIMD3<Float>] {
         guard let list = element.spots, list.count > 1 else { return [] }
         return list.filter { $0.count == 3 }.map(\.vec3)
@@ -1280,7 +1283,21 @@ extension Actor {
     }
 
     /// 自己找路走到 point，到了返回 true。
-    func travel(to point: SIMD2<Float>, memo: inout Role.Memo, dt: Float, among others: [Crowd]) -> Bool {
+    func travel(to point: SIMD2<Float>, memo: inout Role.Memo, dt: Float) -> Bool {
+        // 队友已经在自己的位置站好了：身子不碰着就能过，不然桥头那么窄，后来的过不去
+        let others = near.flatMap { one in
+            presence.crowd([one], body: body).map { c in
+                one.actor?.script?.isStill == true ? Crowd(at: c.at, radius: (c.radius + body) * Role.still - body) : c
+            }
+        }
+        // 被挡住时 advance 会随便挑个地方散步，能一直走到岛的另一头：让开一小会儿就回来，重新找路
+        let isAstray = path.last.map { Geo.distance(SIMD2($0.x, $0.z), point) > 0.06 } ?? false
+        memo.astray = isAstray ? memo.astray + dt : 0
+        if memo.astray > Role.stray {
+            memo.astray = 0
+            memo.nextTry = 0
+            path = []
+        }
         if !path.isEmpty {
             // 绕着走的路紧贴着别人，差一两厘米就过不去：稍微挤一下
             if memo.isRound, trapped > 1.5 {
@@ -1296,7 +1313,7 @@ extension Actor {
         memo.nextTry = memo.time + 0.6
         memo.trips += 1
         // 几次都被别的动物堵着：先朝那边走，碰上了 advance 会让路、换路，大家就散开了
-        let round = planner.route(from: spot, to: point, avoiding: presence.crowd(near, body: body))
+        let round = planner.route(from: spot, to: point, avoiding: others)
         memo.isRound = round != nil
         if let route = round ?? (memo.trips > 3 ? planner.route(from: spot, to: point, avoiding: []) : nil) {
             follow(route, y: entity.position.y)
