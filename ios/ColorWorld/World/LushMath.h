@@ -4,6 +4,15 @@
 #ifndef LUSH_MATH
 #define LUSH_MATH
 
+// ---- 颜色 ----
+/// 系统的曝光会把亮的压暗、中间的抬高（白云发灰、蓝天发青）。先反着调一遍，屏幕上看到的才是 c。
+/// 数字是拿模拟器截图和电脑上同一画面逐点比出来的，误差从 6~8 级降到 1~2 级（一共 255 级）。
+static float3 lushTrue(float3 c)
+{
+    float3 y = pow(clamp(c, 0.0, 1.0), float3(2.2));
+    return pow(y / (1.104 + 0.274 * y - 0.57 * y * y), float3(1.0 / 2.2));
+}
+
 // ---- 噪声 ----
 static float lushHash(float3 p)
 {
@@ -228,7 +237,7 @@ static float3 lushSea(float3 at, float3 n, float3 v, float3 back, float clock, f
 {
     float3 q = at * 0.9 + float3(clock * 0.05, 0.0, 0.0);
     float3 bump = float3(lushFbm(q * 1.7), lushFbm(q * 1.7 + 9.0), lushFbm(q * 1.7 + 21.0)) - 0.5;
-    float body = clamp(dot(n, v), 0.0, 1.0), a = smoothstep(0.05, 0.85, body + (lushFbm(q * 1.5) - 0.5) * 0.7 * smoothstep(0.0, 0.3, body));
+    float body = clamp(dot(n, v), 0.0, 1.0), a = smoothstep(0.28, 0.95, body + (lushFbm(q * 1.5) - 0.5) * 0.8 * smoothstep(0.15, 0.5, body)); // 网格粗，边上一圈看得出折角，所以从里面一点就开始化
     float3 c = mix(float3(0.78, 0.85, 0.955), float3(1.0, 0.985, 0.965), smoothstep(-0.6, 0.7, dot(normalize(n + bump * 2.4), normalize(float3(-0.62, 0.8, 0.42)))));
     float3 rim = mix(back, float3(0.93, 0.95, 0.985), smoothstep(0.1, 0.45, v.y) * 0.7);
     return mix(rim, mix(c, back, smoothstep(14.0, 40.0, far) * 0.4), a);

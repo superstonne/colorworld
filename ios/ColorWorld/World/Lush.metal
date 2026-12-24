@@ -19,6 +19,9 @@ static float4 cloudIn(texture2d<half> clouds, float3 d, float clock)
     return float4(clouds.sample(s, lushCloudSpot(d, clock), level(0.0)));
 }
 
+/// 新画面的颜色要准；life 是 0 时和 toonOutput 一样，没涂的地方不变。
+static void lushOutput(realitykit::surface_parameters params, float3 seen, float life) { toonOutput(params, mix(seen, lushTrue(seen), life)); }
+
 static bool onStage(float3 at) { return at.y < -100.0; } // 画板的小预览，见 toonLight
 
 // ---- 原来的模型 ----
@@ -30,7 +33,7 @@ void lushSurface(realitykit::surface_parameters params)
     float3 seen = toonPaper(params), at = params.geometry().world_position();
     float alive = onStage(at) ? 0.0 : params.material_constants().roughness_scale();
     if (alive > 0.0) { seen = lushGrain(seen, at, params.material_constants().metallic_scale() * alive, params.material_constants().clearcoat_scale()); }
-    toonOutput(params, toonLight(params, seen, 0.0));
+    lushOutput(params, toonLight(params, seen, 0.0), alive);
 }
 
 /// 河和池塘：波纹、映着天、岸边白沫。
@@ -50,7 +53,7 @@ void lushWaterSurface(realitykit::surface_parameters params)
         seen = mix(paint, water.rgb, alive);
         glint = water.w * alive;
     }
-    toonOutput(params, toonLight(params, seen, glint));
+    lushOutput(params, toonLight(params, seen, glint), alive);
 }
 
 /// 天空：直接画在原来的天空球上，跟着涂好的多少慢慢亮起来。
@@ -68,7 +71,7 @@ void lushSkySurface(realitykit::surface_parameters params)
         texture2d<half> news = params.textures().specular();
         seen = lushSky(seen, d, cloudIn(params.textures().roughness(), d, clockIn(news)), her, newsAt(news, 18), life);
     }
-    toonOutput(params, seen);
+    lushOutput(params, seen, life);
 }
 
 /// 岛底下的云海鼓成蓬松的云。
@@ -95,7 +98,7 @@ void lushSeaSurface(realitykit::surface_parameters params)
         float3 cloud = lushSea(at, normalize(params.geometry().normal()), v, back, clock, distance(eye, at));
         seen = mix(seen, lushWarm(cloud, mine.rgb, mine.a), life);
     }
-    toonOutput(params, seen);
+    lushOutput(params, seen, life);
 }
 
 // ---- 草、花、叶 ----
@@ -178,5 +181,5 @@ void lushLeafGeometry(realitykit::geometry_parameters params)
 [[visible]]
 void lushPlantSurface(realitykit::surface_parameters params)
 {
-    toonOutput(params, params.geometry().color().rgb);
+    lushOutput(params, float3(params.geometry().color().rgb), 1.0);
 }
