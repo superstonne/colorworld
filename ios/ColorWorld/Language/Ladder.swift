@@ -46,7 +46,8 @@ enum Ladder {
     static func size(_ s: String) -> String { "size:" + s }
     static func color(_ c: String) -> String { "color:" + c }
     static func shape(_ s: String) -> String { "shape:" + s }
-    static let pairKey = "phrase:2", trioKey = "phrase:3"
+    /// 几个特征一起说的，每种说法各记各的："phrase:red heart"。
+    static func phrase(_ p: String) -> String { "phrase:" + p }
 
     // MARK: 哪几级开了
 
@@ -58,7 +59,7 @@ enum Ladder {
         case .color: return world.level >= 2 && share(keys(.size, in: world), of: .m3, book) >= 0.5
         case .shape: return !world.gems.isEmpty && share(keys(.size, in: world), of: .m3, book) >= 0.5
         case .pair: return !world.gems.isEmpty && share(keys(.shape, in: world), of: .m3, book) >= 0.6
-        case .trio: return !world.gems.isEmpty && book.level(pairKey) >= .m3
+        case .trio: return keys(.pair, in: world).filter(book.didAlone).count >= 3
         }
     }
 
@@ -69,23 +70,31 @@ enum Ladder {
         case .size: return Set(sizePairs(in: world).map(\.size)).sorted().map(size)
         case .color: return Set(world.gems.map(\.color)).sorted().map(color)
         case .shape: return Set(world.gems.map(\.shape)).sorted().map(shape)
-        case .pair: return world.gems.isEmpty ? [] : [pairKey]
-        case .trio: return world.gems.isEmpty ? [] : [trioKey]
+        case .pair: return Set(world.gems.map { "\($0.color) \($0.shape)" }).sorted().map(phrase)
+        case .trio: return world.gems.map(\.phrase).sorted().map(phrase)
         }
     }
 
-    /// 守护者之门开不开：名字有八成能独立听懂；有宝石的世界，挑战要考的大小、颜色、形状也都练过，三个一起听也答对过。
+    /// 守护者之门开不开：名字有八成能独立听懂；有宝石的世界，挑战要考的大小、颜色、形状也都练过，三个一起听的也自己答对过一半。
     static func isReadyForChallenge(_ world: WorldPack, book: LanguageBook) -> Bool {
         guard book.shareIndependent(world.coreWords) >= 0.8 else { return false }
         guard !world.gems.isEmpty else { return true }
+        let trios = keys(.trio, in: world)
         let tested = Set(world.gems.map { size($0.size) }).sorted() + keys(.color, in: world) + keys(.shape, in: world)
-        return share(tested, of: .m3, book) >= 0.8 && book.level(trioKey) >= .m3
+        return share(tested, of: .m3, book) >= 0.8 && trios.filter(book.didAlone).count * 2 >= trios.count
     }
 
-    /// 小动物许愿这类短句（"I want an apple!"）：句子里的词都先会了才说，孩子只需要听懂句子。
-    static func canHearSentence(with words: [String], book: LanguageBook) -> Bool {
-        words.allSatisfy { book.level($0) >= .m3 }
+    /// 小动物许愿这类短句（"I want an apple!"）能不能说整句。一次只加一个新东西：
+    /// 句式还新时，里面的词要先会；句式听熟了，就可以带出新词（"I want a cake!"）。
+    /// 这个世界不会拿来问的词（森林里的颜色、蛋糕）没有机会答对，在不同情境里听熟了就算。
+    static func canHearSentence(with words: [String], frame: String, in world: WorldPack, book: LanguageBook) -> Bool {
+        if knowsFrame(frame, book: book) { return true }
+        let asked = Set(Rung.allCases.flatMap { keys($0, in: world) })
+        return words.allSatisfy { book.level($0) >= (asked.contains($0) ? .m3 : .m2) }
     }
+
+    /// 这个句式听过几遍了。
+    static func knowsFrame(_ frame: String, book: LanguageBook) -> Bool { (book.words[frame]?.heard ?? 0) >= 3 }
 
     /// 家长页：每一级听懂了几个。
     static func report(_ world: WorldPack, book: LanguageBook) -> [(rung: Rung, done: Int, total: Int)] {
@@ -101,12 +110,19 @@ enum Ladder {
 
     // MARK: 出题
 
-    /// 下一题。三题里两题往上走，一题复习名字；这边没有可问的就换另一边。
+    /// 下一题，三种轮着来：最高一级里还没自己答对过的、大小颜色这些的复习、名字的复习。轮到的没有可问的就往下换。
+    /// 往上走的要单独留位置：隔几天才玩一次的孩子，到期的复习永远排不完，会把新的一级一直挤掉。
     static func next(in world: WorldPack, book: LanguageBook, painted: [String: Painted], variant: Int) -> Quest.Question? {
         let words = pick(questions(.word, in: world, book: book, painted: painted, variant: variant), book)
-        let steps = pick(Rung.allCases.dropFirst().filter { isOpen($0, in: world, book: book) }
-            .flatMap { questions($0, in: world, book: book, painted: painted, variant: variant) }, book)
-        return variant % 3 == 2 ? words ?? steps : steps ?? words
+        let open = Rung.allCases.dropFirst().filter { isOpen($0, in: world, book: book) }
+            .map { questions($0, in: world, book: book, painted: painted, variant: variant) }
+        let review = pick(open.flatMap { $0 }, book)
+        let fresh = open.reversed().lazy.compactMap { list in pick(list.filter { !book.didAlone($0.word) }, book) }.first
+        switch variant % 3 {
+        case 0: return fresh ?? review ?? words
+        case 1: return review ?? words
+        default: return words ?? review
+        }
     }
 
     /// 先到期最久的，再看最不熟的，再从低的一级开始。今天答对过、还没到复习日子的不再问。
@@ -159,13 +175,13 @@ enum Ladder {
             }
         case .pair:
             return Dictionary(grouping: world.gems) { "\($0.color) \($0.shape)" }.sorted { $0.key < $1.key }.map { phrase, gems in
-                Quest.Question(word: pairKey, prompt: ask(phrase), targets: Set(gems.map(\.id)), phrase: phrase,
+                Quest.Question(word: Self.phrase(phrase), prompt: ask(phrase), targets: Set(gems.map(\.id)), phrase: phrase,
                                skills: [color(gems[0].color), shape(gems[0].shape)], rung: .pair,
                                chinese: colorName(gems[0].color) + "的" + (shapeNames[gems[0].shape] ?? ""))
             }
         case .trio:
             return world.gems.map { gem in
-                Quest.Question(word: trioKey, prompt: ask(gem.phrase), targets: [gem.id], phrase: gem.phrase,
+                Quest.Question(word: phrase(gem.phrase), prompt: ask(gem.phrase), targets: [gem.id], phrase: gem.phrase,
                                skills: [size(gem.size), color(gem.color), shape(gem.shape)], rung: .trio,
                                chinese: (sizeNames[gem.size] ?? "") + "的" + colorName(gem.color) + (shapeNames[gem.shape] ?? ""))
             }

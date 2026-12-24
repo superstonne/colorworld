@@ -108,7 +108,7 @@ struct RootView: View {
                 guard Demo.isOn else { return }
                 Demo.beforeWorld(model)
                 if Demo.screen == "universe" { return }
-                if model.world == nil, let first = model.packs.first { await model.enter(first) }
+                if model.world == nil, let first = Demo.firstPack(model) { await model.enter(first) }
                 Demo.afterLaunch(model)
                 if Demo.screen == "tour" { await Demo.tour(model) }
                 if Demo.screen == "preview" { await Demo.preview(model) }
@@ -121,7 +121,7 @@ struct RootView: View {
     }
 }
 
-/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|wish|wishboard|tour|relay|alive|child（后四个录像用，child 见 DemoChild.swift）。
+/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|wish|wishboard|wishsay|gems|tour|relay|alive|child（后四个录像用，child 见 DemoChild.swift）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -134,6 +134,12 @@ enum Demo {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("demo-worlds", isDirectory: true)
         try? FileManager.default.removeItem(at: root)
         return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(), progressFile: nil)
+    }
+
+    /// 先进哪个世界：宝石只在彩虹王国有。
+    @MainActor
+    static func firstPack(_ model: AppModel) -> WorldPack? {
+        screen == "gems" ? model.packs.first { !$0.gems.isEmpty } : model.packs.first
     }
 
     /// 按演示要求摆好画面。
@@ -167,6 +173,25 @@ enum Demo {
             model.finishBoard()
         case "door":
             model.refreshDoor()
+        case "gems":
+            // 宝石小任务：先凑近看一样东西，再出题，镜头要自己退回来，宝石都看得见。题目一直留着
+            Task { @MainActor in
+                while !model.worldVisible { try? await Task.sleep(nanoseconds: 200_000_000) }
+                if let near = pack.heroes.first { model.world?.focus(on: near, close: false) }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                let asks = Ladder.questions(.shape, in: pack, book: model.book, painted: [:])
+                if let heart = asks.first(where: { $0.phrase == "heart" }) ?? asks.first { model.demoTask(heart) }
+            }
+        case "wishsay":
+            // 许愿说整句 "I want an apple!"：先让她会这几个词，停在泡泡亮着的时候（40 秒后它自己走开）
+            for word in Food.all.map(\.word) {
+                model.book.answered(word, correct: true, firstTry: true, hinted: true, picked: nil, inChallenge: false)
+            }
+            Task { @MainActor in
+                while !model.worldVisible { try? await Task.sleep(nanoseconds: 200_000_000) }
+                paintAll(model)
+                while !model.offerWish() { try? await Task.sleep(nanoseconds: 500_000_000) }
+            }
         case "wish", "wishboard":
             // 全涂好，请一只来许愿；wish 再自动画好，拍乌云投下来
             Task { @MainActor in

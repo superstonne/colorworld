@@ -117,7 +117,7 @@ final class LanguageBook: ObservableObject {
         r.trials.append(Trial(day: day, hinted: hinted, correct: correct, picked: picked, inChallenge: inChallenge))
         if r.trials.count > 30 { r.trials.removeFirst(r.trials.count - 30) }
         if correct {
-            r.misses = 0
+            if firstTry { r.misses = 0 }
             if hinted || !firstTry {
                 r.level = max(r.level, .m3)
             } else if day != r.firstDay {
@@ -128,8 +128,15 @@ final class LanguageBook: ObservableObject {
                 // 第一次接触的当天就独立点对，只算有提示能认，免得当天记忆被当成掌握
                 r.level = max(r.level, .m3)
             }
-            r.successes += 1
-            r.nextDue = day + Self.gaps[min(r.successes, Self.gaps.count - 1)]
+            if firstTry, !hinted {
+                r.successes += 1
+                r.nextDue = day + Self.gaps[min(r.successes, Self.gaps.count - 1)]
+            } else if firstTry {
+                // 靠提示点对的：明天再问，间隔不拉长
+                r.successes = max(r.successes, 1)
+                r.nextDue = day + 1
+            }
+            // 点错以后再点对的，不抵消刚才那次错，今天还会再遇到
         } else if firstTry {
             r.misses += 1
             if r.misses >= 2 {
@@ -158,9 +165,14 @@ final class LanguageBook: ObservableObject {
     /// 今天还值不值得问：到了复习的日子，或者还没学会、今天也还没问过。
     func isWorthAsking(_ word: String) -> Bool {
         guard let r = words[word] else { return true }
-        if let due = r.nextDue, due <= today() { return true }
-        return r.level < .m4 && r.trials.last?.day != today()
+        // 每一题最后都会点对，所以点对几次就是今天问过几次。同一个一天最多两次，不追着问
+        let asked = r.trials.filter { $0.day == today() && $0.correct }.count
+        if let due = r.nextDue, due <= today() { return asked < 2 }
+        return r.level < .m4 && asked == 0
     }
+
+    /// 没靠提示、第一下就点对过。
+    func didAlone(_ word: String) -> Bool { words[word]?.trials.contains { $0.correct && !$0.hinted } ?? false }
 
     /// 最该练的词：先到期最久的，再看等级低的。只挑听过的词。
     func mostDue(among candidates: [String]) -> [String] {

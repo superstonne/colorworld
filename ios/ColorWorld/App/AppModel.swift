@@ -628,7 +628,9 @@ final class AppModel: ObservableObject {
         case .asks:
             guard let wish else { return }
             sound.play(wish.who, volume: 0.6)
-            say(wish.asking(knows: knows(wish)), as: wish.who)
+            let whole = canSayWhole(wish), newFrame = wish.frame.map { !Ladder.knowsFrame($0, book: book) } ?? false
+            say(wish.asking(knows: whole, newFrame: newFrame), as: wish.who)
+            if whole, let frame = wish.frame { book.heard(frame, in: "wish") }
             if let key = wish.key { book.heard(key, in: "wish") }
             withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { wishShown = true }
         case .ignored, .over:
@@ -659,8 +661,11 @@ final class AppModel: ObservableObject {
         say(line.en, word: line.key, chinese: line.zh, tone: .animal(who))
     }
 
-    /// 句子里的词都会了才说整句。
-    private func knows(_ wish: Wish) -> Bool { Ladder.canHearSentence(with: wish.key.map { [$0] } ?? [], book: book) }
+    /// 说整句还是只说那个词。
+    private func canSayWhole(_ wish: Wish) -> Bool {
+        guard let pack, let frame = wish.frame else { return true }
+        return Ladder.canHearSentence(with: wish.key.map { [$0] } ?? [], frame: frame, in: pack, book: book)
+    }
 
     /// 许一个愿：上次没实现的接着许。主角涂好几个以后才开始，刚来时先涂色。
     @discardableResult
@@ -792,14 +797,23 @@ final class AppModel: ObservableObject {
         taskTimer = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64.random(in: 60...90) * 1_000_000_000)
-                guard let self, !Task.isCancelled else { return }
+                // 正在涂色、许愿：等她忙完就问。不能又等一分多钟，不然许愿一个接一个，小任务永远插不进来
+                while !Task.isCancelled, self?.isFreeForTask == false {
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                }
+                guard !Task.isCancelled, let self else { return }
                 self.offerTask()
             }
         }
     }
 
+    /// 手上没有别的事：没在涂色、许愿、答题，也没打开别的页面。
+    private var isFreeForTask: Bool {
+        quest == nil && wish == nil && board == nil && !awakening && worldVisible && !showUniverse && !showCreations && !showParent && !resting
+    }
+
     func offerTask() {
-        guard quest == nil, wish == nil, board == nil, !awakening, worldVisible, !showUniverse, !showCreations, pace.allows(Date()), let pack,
+        guard isFreeForTask, pace.allows(Date()), let pack,
               let q = Quest.task(world: pack, book: book, painted: paintedColors(in: pack), variant: taskVariant) else { return }
         taskVariant += 1
         pace.ask(Date())
@@ -816,17 +830,23 @@ final class AppModel: ObservableObject {
     /// 涂好的东西各用了哪些颜色，问「找蓝色的鸟」时用。
     private func paintedColors(in pack: WorldPack) -> [String: Ladder.Painted] {
         var all: [String: Ladder.Painted] = [:]
-        for id in awakeIDs {
+        // 涂了一半的也算：世界里已经看得到她的颜色
+        for id in pack.elements.map(\.id) {
             guard let art = store.art(world: pack.id, element: id) else { continue }
             let used = Array(art.fills.values) + art.log.filter { $0.tool != Tool.eraser.rawValue }.map(\.color)
-            all[id] = Ladder.Painted(main: Voice.english(art.mainColor), used: Set(used.compactMap { Voice.english($0) }))
+            all[id] = Ladder.Painted(main: art.isAwake ? Voice.english(art.mainColor) : nil,
+                                         used: Set(used.compactMap(PaintColor.find).flatMap(\.looksLike)))
         }
         return all
     }
 
     private func start(_ q: Quest) {
         // 问宝石的题，宝石先摆出来
-        if q.questions.contains(where: \.usesGems) { world?.showGems(true) }
+        if q.questions.contains(where: \.usesGems) {
+            world?.showGems(true)
+            // 宝石散在岛的前面一圈，镜头凑得很近时看不见，先退回来
+            world?.overview(around: nil)
+        }
         withAnimation { quest = q }
         ask()
         startHelp()
@@ -852,8 +872,7 @@ final class AppModel: ObservableObject {
 
     private func give(_ help: Quest.Help, for question: Quest.Question, in q: Quest) {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { q.give(help) }
-        // 森林里有好几棵树：提示离得最近的那个就行，先挑涂过的
-        let target = question.targets.sorted().min { awakeIDs.contains($0) && !awakeIDs.contains($1) }
+        let target = example(of: question)
         switch help {
         case .slowly:
             voice.saySlowly(question.phrase)
@@ -881,15 +900,20 @@ final class AppModel: ObservableObject {
 
     /// 题目的小图，帮到这一层才有。宝石没有画，不出图。
     func picture(for q: Quest) -> UIImage? {
-        guard q.help >= .picture, let targets = q.current?.targets.sorted() else { return nil }
-        guard let id = targets.first(where: { awakeIDs.contains($0) }) ?? targets.first else { return nil }
-        return picture(of: id)
+        guard q.help >= .picture, let question = q.current else { return nil }
+        return example(of: question).flatMap { picture(of: $0) }
+    }
+
+    /// 算对的有好几个时拿哪个做提示：问树就给树，不给苹果树；再挑涂过的。
+    private func example(of question: Quest.Question) -> String? {
+        func rank(_ id: String) -> Int { (pack?.element(id)?.also == nil ? 0 : 2) + (awakeIDs.contains(id) ? 0 : 1) }
+        return question.targets.sorted().min { rank($0) < rank($1) }
     }
 
     /// 帮到最后一层：小手指着谁。
     var questHint: String? {
         guard let q = quest, q.help >= .finger, board == nil else { return nil }
-        return q.current?.targets.sorted().first { pack?.element($0) != nil }
+        return q.current.flatMap { example(of: $0) }.flatMap { pack?.element($0) }?.id
     }
 
     /// 念题（也是「再听一遍」按钮）。
@@ -986,6 +1010,12 @@ final class AppModel: ObservableObject {
         let ready = Ladder.isReadyForChallenge(world.pack, book: book) || progress.progress.guarded.contains(world.pack.id)
             || progress.progress.attempts[world.pack.id, default: 0] > 0
         world.showDoor(ready || ["door", "tour", "child"].contains(Demo.screen ?? ""))
+    }
+
+    /// 截图用：出这一题。
+    func demoTask(_ question: Quest.Question) {
+        guard quest == nil, let pack else { return }
+        start(Quest(kind: .task, world: pack.id, questions: [question], book: book))
     }
 
     /// 演示录像用：出一个指定的小任务（平常按掌握度挑词）。

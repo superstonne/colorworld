@@ -61,6 +61,8 @@ final class WishTests: XCTestCase {
         XCTAssertEqual(apple.asking(knows: true).en, "I want an apple!")
         let blue = Wish(world: "forest", who: "cat", kind: .color, word: "blue")
         XCTAssertEqual(blue.key, Ladder.color("blue"), "颜色和东西分开记")
+        XCTAssertEqual(apple.asking(knows: true, newFrame: true).key, "wish:want", "第一次听整句，中文按句式补，不按 apple")
+        XCTAssertEqual(apple.asking(knows: true).key, "apple")
         XCTAssertEqual(blue.asking(knows: true).zh, "把我涂成蓝色吧！")
     }
 

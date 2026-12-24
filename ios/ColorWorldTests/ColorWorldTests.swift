@@ -337,6 +337,7 @@ final class LanguageTests: XCTestCase {
         known.level = .m4
         let first = Quest.plan(for: known, kind: .task).first { $0.help == .picture }?.after ?? 0
         XCTAssertGreaterThanOrEqual(first, 10)
+        XCTAssertGreaterThan(Quest.plan(for: nil, kind: .challenge).first { $0.help == .picture }?.after ?? 0, 15, "挑战不限时，想久一点也算自己会")
         for plan in [Quest.plan(for: nil, kind: .task), Quest.plan(for: known, kind: .task)] {
             XCTAssertEqual(plan.last?.help, .finger, "最后总能找到")
             XCTAssertEqual(plan.map(\.after), plan.map(\.after).sorted())
@@ -453,7 +454,7 @@ final class LanguageTests: XCTestCase {
         XCTAssertEqual(open(), [.word, .size, .color, .shape])
         learn(["shape:heart", "shape:star", "shape:circle"])
         XCTAssertEqual(open(), [.word, .size, .color, .shape, .pair])
-        learn([Ladder.pairKey])
+        learn(Ladder.keys(.pair, in: rainbow).suffix(3))
         XCTAssertEqual(open(), Ladder.Rung.allCases)
     }
 
@@ -481,6 +482,9 @@ final class LanguageTests: XCTestCase {
         XCTAssertEqual(phrases(["bird_big": blue]), ["blue bird"], "另一只还是白的，分得清")
         XCTAssertEqual(phrases(["bird_big": blue, "bird_small": blue]), [], "两只都是蓝的")
         XCTAssertEqual(phrases(["bird_big": blue, "bird_small": .init(main: "red", used: ["red", "blue"])]), ["red bird"], "小鸟身上也有蓝色，不问蓝的")
+        XCTAssertEqual(phrases(["bird_big": blue, "bird_small": .init(main: nil, used: ["blue"])]), [], "小鸟涂了一半，已经看得到蓝色")
+        XCTAssertEqual(PaintColor.find("#b5e8f7")?.looksLike, ["blue"], "冰蓝没有英文名，看着也是蓝的")
+        for c in ColorBox.all.flatMap(\.colors) where c.name != "灰" { XCTAssertFalse(c.looksLike.isEmpty, c.name) }
         XCTAssertEqual(phrases(["bird_big": .init(main: "white", used: ["white"])]), [], "没涂的也是白的")
     }
 
@@ -494,7 +498,7 @@ final class LanguageTests: XCTestCase {
         }
         try answer(hinted: true)
         XCTAssertEqual(book.level("color:red"), .m0)
-        XCTAssertEqual(book.level(Ladder.pairKey), .m3)
+        XCTAssertFalse(book.didAlone(Ladder.phrase("red heart")))
         try answer(hinted: false)
         XCTAssertEqual(book.level("color:red"), .m3)
         XCTAssertEqual(book.level("shape:heart"), .m3)
@@ -506,7 +510,7 @@ final class LanguageTests: XCTestCase {
         let plan = q.helpPlan(chinese: .needed)
         XCTAssertFalse(plan.contains { $0.help == .picture || $0.help == .chinese })
         XCTAssertEqual(plan.first { $0.help > .slowly }?.help, .glow, "第一个真提示是宝石发光")
-        for step in plan where step.after < 11 { q.give(step.help) }
+        for step in plan where step.after < 20 { q.give(step.help) }
         XCTAssertFalse(q.hinted)
         let word = quest(["rabbit"])
         XCTAssertTrue(word.helpPlan(chinese: .off).contains { $0.help == .picture }, "有画的东西照旧出小图")
@@ -520,7 +524,7 @@ final class LanguageTests: XCTestCase {
         XCTAssertFalse(Ladder.isReadyForChallenge(rainbow, book: book))
         learn(Ladder.keys(.size, in: rainbow) + Ladder.keys(.color, in: rainbow) + Ladder.keys(.shape, in: rainbow))
         XCTAssertFalse(Ladder.isReadyForChallenge(rainbow, book: book), "三个一起听还没练过")
-        learn([Ladder.trioKey])
+        learn(Ladder.keys(.trio, in: rainbow).suffix(5))
         XCTAssertTrue(Ladder.isReadyForChallenge(rainbow, book: book))
     }
 
@@ -552,6 +556,24 @@ final class LanguageTests: XCTestCase {
             XCTAssertLessThan(try XCTUnwrap(asked.firstIndex(of: .size)), try XCTUnwrap(asked.firstIndex(of: .pair)))
             XCTAssertLessThan(try XCTUnwrap(asked.firstIndex(of: .pair)), try XCTUnwrap(asked.firstIndex(of: .trio)))
         }
+    }
+
+    /// 隔四天才玩一次、每次只问几题：到期的复习再多，也要能走到最后一级。
+    func testRarePlayStillMovesUp() throws {
+        let rainbow = try pack("rainbow")
+        for w in rainbow.coreWords { for c in ["tap", "paint", "wake"] { book.heard(w, in: c) } }
+        var visits = 0, variant = 0
+        while !Ladder.isReadyForChallenge(rainbow, book: book), visits < 60 {
+            for _ in 0..<6 {
+                guard let q = Quest.task(world: rainbow, book: book, variant: variant), let now = q.current else { break }
+                variant += 1
+                if !book.didAlone(now.word), variant % 2 == 0 { q.give(.glow) }
+                _ = q.answer(element: try XCTUnwrap(now.targets.first), word: nil)
+            }
+            day += 4
+            visits += 1
+        }
+        XCTAssertLessThan(visits, 30)
     }
 
     /// 平时先把大小说给她听，一次只加一个新东西。
@@ -593,10 +615,41 @@ final class LanguageTests: XCTestCase {
         XCTAssertTrue(book.isWorthAsking("never"))
     }
 
-    func testSentencesWaitForTheirWords() {
-        XCTAssertFalse(Ladder.canHearSentence(with: ["apple"], book: book))
+    func testSentencesWaitForTheirWords() throws {
+        let forest = try pack("forest")
+        func whole(_ word: String) -> Bool { Ladder.canHearSentence(with: [word], frame: "wish:want", in: forest, book: book) }
+        for c in ["tap", "paint", "wake"] { for w in ["apple", "color:blue"] { book.heard(w, in: c) } }
+        XCTAssertFalse(whole("apple"), "森林会问 apple，答对过才算")
+        XCTAssertTrue(whole("color:blue"), "森林不问颜色，听熟了就行")
+        XCTAssertFalse(whole("cake"))
         learn(["apple"])
-        XCTAssertTrue(Ladder.canHearSentence(with: ["apple"], book: book))
+        XCTAssertTrue(whole("apple"))
+        for _ in 0..<3 { book.heard("wish:want", in: "wish") }
+        XCTAssertTrue(whole("cake"), "句式熟了，可以带出新词")
+    }
+
+    /// 点错以后再点对，不能抵消那次错：今天还会再问一次，连错两次降一级；同一个一天最多问两次。
+    func testMissesAreNotErasedByTheSecondTap() {
+        learn(["bird"])
+        day += 5
+        func miss() {
+            book.answered("bird", correct: false, firstTry: true, hinted: false, picked: "duck", inChallenge: false)
+            book.answered("bird", correct: true, firstTry: false, hinted: true, picked: nil, inChallenge: false)
+        }
+        miss()
+        XCTAssertEqual(book.level("bird"), .m4)
+        XCTAssertTrue(book.isWorthAsking("bird"))
+        miss()
+        XCTAssertEqual(book.level("bird"), .m3)
+        XCTAssertFalse(book.isWorthAsking("bird"), "不追着问")
+        day += 1
+        XCTAssertTrue(book.isWorthAsking("bird"))
+    }
+
+    /// 塔和城门也是城堡的一部分，点了不算错。
+    func testPartsOfTheCastleCount() throws {
+        XCTAssertEqual(try pack("rainbow").elements(for: "castle"), ["castle_hall", "castle_wall", "tower_tall", "tower_short", "gate"])
+        XCTAssertEqual(try pack("rainbow").elements(for: "tower"), ["tower_tall", "tower_short"])
     }
 
     func testChallengePassesAtEightyPercent() {
