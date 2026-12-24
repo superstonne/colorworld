@@ -212,7 +212,8 @@ final class Stories {
             role.then(.along(up) { $0.stories.ahead(of: i) }, .face(plan.look.vec2), .run { _ in act.top += 1 },
                       .until(seen), .wait(wait * 0.18), .hop(), .wait(0.4 + wait * 0.3))
             role.then(.along(down) { $0.stories.ahead(of: i) }, .face(nil), .run { _ in act.over += 1 },
-                      .until { act.over >= $0.stories.present }, .wait(wait * 0.22), .hop(aloud: i == 0), .wait(0.6 + last * 1.6))
+                      // 早点散场也要等齐了、排好队再往回走：先到的马上掉头，会和还在过来的头对头堵在桥上
+                      .until(always: true) { act.over >= $0.stories.present }, .wait(wait * 0.22), .hop(aloud: i == 0), .wait(0.6 + last * 1.6, always: true))
             role.then(.along(back) { $0.stories.behind(i) }, .run { $0.isAway = false }, .goHome())
         }
         if let fish = free([plan.jumper]).first {

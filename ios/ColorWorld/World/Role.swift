@@ -108,18 +108,19 @@ struct Step {
 
     // MARK: 等
 
-    static func wait(_ seconds: Float) -> Step {
+    /// always：早点散场时也要等（桥上排队的次序乱了，会头对头堵住）。
+    static func wait(_ seconds: Float, always: Bool = false) -> Step {
         Step { role, dt, _ in
             role.actor.stand(dt: dt)
-            return role.memo.time >= seconds || role.stories.isClosing
+            return role.memo.time >= seconds || !always && role.stories.isClosing
         }
     }
 
     /// 等到一件事发生；太久没等到就不等了。
-    static func until(_ isReady: @escaping @MainActor (Role) -> Bool) -> Step {
+    static func until(always: Bool = false, _ isReady: @escaping @MainActor (Role) -> Bool) -> Step {
         Step { role, dt, _ in
             role.actor.stand(dt: dt)
-            return isReady(role) || role.memo.time > Role.patience || role.stories.isClosing
+            return isReady(role) || role.memo.time > Role.patience || !always && role.stories.isClosing
         }
     }
 
