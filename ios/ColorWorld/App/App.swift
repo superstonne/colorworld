@@ -87,14 +87,6 @@ struct RootView: View {
                     FingerOverlay()
                 }
             }
-            .overlayPreferenceValue(PreviewSlot.self) { slot in
-                GeometryReader { area in
-                    Color.clear.onChange(of: slot.map { area[$0] }, initial: true) { _, rect in
-                        if let rect { model.world?.previewSlot = rect }
-                    }
-                }
-                .allowsHitTesting(false)
-            }
             .onReceive(NotificationCenter.default.publisher(for: .paintChanged)) { note in
                 guard let engine = model.board?.engine, (note.object as AnyObject?) === engine else { return }
                 model.world?.preview.refresh(engine)

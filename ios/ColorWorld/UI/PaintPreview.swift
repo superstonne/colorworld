@@ -1,12 +1,6 @@
 import RealityKit
 import SwiftUI
 
-/// 画板上给小 3D 预览留的位置。预览是世界自己的镜头拍的，见 World3D.rest(_:)。
-struct PreviewSlot: PreferenceKey {
-    static let defaultValue: Anchor<CGRect>? = nil
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
-}
-
 /// 画板旁边的小 3D 预览：正在画的那个元素慢慢转，停笔后就出现在它身上。
 /// 它站在世界很远的下方，画画时世界的镜头转过来拍它，不另开一个 3D 画面。
 @MainActor
@@ -40,6 +34,7 @@ final class PreviewStage {
         // 先把模型的中心挪到原点，再整体缩放，镜头对准原点
         fit.addChild(copy)
         let bounds = copy.visualBounds(relativeTo: fit)
+        guard !bounds.isEmpty, simd_length(bounds.extents).isFinite else { return }
         copy.position -= bounds.center
         fit.scale = SIMD3(repeating: 1 / max(simd_length(bounds.extents), 0.01))
         holder.addChild(fit)

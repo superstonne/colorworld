@@ -48,6 +48,33 @@ final class RelayTests: XCTestCase {
         XCTAssertEqual(forest.leads["flower3"], "butterfly")
     }
 
+    /// 画板的小预览：每样东西都看得见，怎么转都在圆圈里。
+    func testEveryPreviewFitsTheCircle() async throws {
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil || World3D.unsupportedSimulator, "没有 GPU")
+        let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" })
+        let world = World3D(pack: pack, store: ArtStore(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
+        try await world.load()
+        world.viewSize = CGSize(width: 1194, height: 834)
+        let slot = CGRect(x: 90, y: 700, width: 116, height: 116)
+        for _ in 0..<120 { world.update(dt: 1.0 / 60) }      // 动物都在动
+        for element in pack.elements {
+            let engine = PaperEngine(artID: element.id, sheet: try XCTUnwrap(pack.sheet(for: element)))
+            world.preview.show(try XCTUnwrap(world.model(of: element.id)), engine: engine)
+            world.previewSlot = slot
+            world.rest(true)
+            let holder = world.preview.holder
+            XCTAssertTrue(holder.isEnabled, element.id)
+            let bounds = holder.visualBounds(relativeTo: holder)
+            XCTAssertFalse(bounds.isEmpty, "\(element.id) 的预览是空的")
+            XCTAssertLessThan(simd_length(bounds.extents), 1.05, "\(element.id) 的预览会出圈")
+            XCTAssertGreaterThan(simd_length(bounds.extents), 0.9, "\(element.id) 的预览太小")
+            XCTAssertLessThan(simd_length(bounds.center), 0.05, "\(element.id) 的预览没在圆心")
+            let at = try XCTUnwrap(world.screenPoint(of: holder, in: world.viewSize), "\(element.id) 的预览不在画面里")
+            XCTAssertLessThan(hypot(at.x - slot.midX, at.y - slot.midY), 6, "\(element.id) 的预览偏了")
+            world.rest(false)
+        }
+    }
+
     /// 兔子 → 花 → 蝴蝶，再一直带到主角全都涂完；中途去点别的也不断。
     func testEachPaintingLeadsToTheNext() async throws {
         try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil || World3D.unsupportedSimulator, "没有 GPU")

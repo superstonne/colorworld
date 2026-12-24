@@ -94,7 +94,9 @@ struct BoardView: View {
             // 小 3D 预览从这个圆里透出来，所以里面不能有底色
             Circle().stroke(Color.white, lineWidth: 4 * u)
                 .frame(width: 116 * u, height: 116 * u)
-                .anchorPreference(key: PreviewSlot.self, value: .bounds) { $0 }
+                .background(GeometryReader { spot in
+                    Color.clear.onChange(of: spot.frame(in: .global), initial: true) { _, rect in model.world?.previewSlot = rect }
+                })
             Spacer(minLength: 0)
             tools
         }
