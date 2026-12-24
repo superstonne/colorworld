@@ -16,11 +16,11 @@ struct WorldControls: View {
                 }
                 Spacer()
                 if model.titleShown, let pack = model.pack {
-                    TitlePlate(pack: pack).transition(.move(edge: .top).combined(with: .opacity))
+                    TitlePlate(pack: pack).allowsHitTesting(false).transition(.move(edge: .top).combined(with: .opacity))
                 }
                 Spacer()
                 HStack(spacing: 12 * u) {
-                    StarCount(done: model.paintedCount.done, total: model.paintedCount.total)
+                    StarCount(done: model.paintedCount.done, total: model.paintedCount.total).allowsHitTesting(false)
                     RoundButton(name: "我的创作", symbol: "book.fill", tint: Style.violet) {
                         withAnimation { model.showCreations = true }
                     }
@@ -41,7 +41,8 @@ struct WorldControls: View {
             }
             .padding(.bottom, 20 * u)
             HStack(alignment: .bottom, spacing: 14 * u) {
-                GuideAvatar(size: 104)
+                // 引导角色和气泡只是看的，点它们等于点后面的世界，不然左下角的花草点不到
+                GuideAvatar(size: 104).allowsHitTesting(false)
                 Group {
                     if let s = model.speech {
                         SpeechBubble(text: s.text, symbols: s.symbols, picture: s.picture)
@@ -49,6 +50,7 @@ struct WorldControls: View {
                         SpeechBubble(text: "Find something to give it color.", symbols: SpeechBubble.findAndColor)
                     }
                 }
+                .allowsHitTesting(false)
                 .transition(.scale(scale: 0.85, anchor: .leading).combined(with: .opacity))
                 .padding(.bottom, 18 * u)
                 Spacer()
@@ -205,6 +207,7 @@ struct QuestOverlay: View {
                     .padding(.horizontal, 20 * u)
                     .frame(height: Style.secondary * u)
                     .glass(Capsule())
+                    .allowsHitTesting(false)
                 }
                 Spacer()
                 Color.clear.frame(width: Style.secondary * u, height: 1)
@@ -216,9 +219,9 @@ struct QuestOverlay: View {
             }
             .padding(.bottom, 20 * u)
             HStack(alignment: .bottom, spacing: 14 * u) {
-                GuideAvatar(size: 104)
+                GuideAvatar(size: 104).allowsHitTesting(false)
                 if let prompt = quest.current?.prompt {
-                    if let image = model.picture(for: quest) { HelpPicture(image: image) }
+                    if let image = model.picture(for: quest) { HelpPicture(image: image).allowsHitTesting(false) }
                     PressButton(name: "再听一遍", action: model.ask) {
                         SpeechBubble(text: prompt, symbols: ["magnifyingglass", "questionmark"])
                     }
