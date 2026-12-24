@@ -8,6 +8,7 @@ import { Overlay } from './overlay.js'
 import { Panel } from './panel.js'
 import { Relay } from './relay.js'
 import { unlock } from './sound.js'
+import { Light } from './light.js'
 
 const Q = new URLSearchParams(location.search), TEST = Q.has('test')
 const $view = document.getElementById('view'), $loading = document.getElementById('loading'), $tip = document.getElementById('tip')
@@ -34,6 +35,7 @@ async function start() {
   app.board = new Board(id => { if (world.relay) world.relay.finish(id); else { world.awaken(id); world.focus(id) } }, () => world.leaveBoard())
   app.overlay = new Overlay(world, document.getElementById('labels'))
   app.panel = new Panel(app, { reload })
+  app.light = new Light(renderer, world)
   resize()
   new ResizeObserver(resize).observe(stage)
   input(world)
@@ -76,7 +78,7 @@ function loop(now) {
 function render() {
   app.overlay.update()
   $home.classList.toggle('show', app.world.away && !app.world.before)
-  renderer.render(app.world.scene, app.world.camera)
+  app.light.render()
 }
 
 // ---- 鼠标和触屏
