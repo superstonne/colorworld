@@ -5,11 +5,11 @@
 //
 // 每个材质的几个空位这样用（和 Lush.swift 的 dress、LushAir 对应）：
 //   roughness：scale 活过来几成；贴图是云图（颜色已乘厚度，a 是厚度）
-//   metallic：scale 颜色深浅变化有多明显；贴图是水面离岸多远
-//   specular：scale 天空是不是孩子自己涂的；贴图是每帧的消息（小动物、眼睛、时间）
+//   metallic：scale 颜色深浅变化有多明显；贴图是水面离岸多远，天空上换成她涂了哪里（颜色已乘涂了几成，a 是几成）
+//   specular：scale 不用；贴图是每帧的消息（小动物、眼睛、时间）
 //   clearcoat：scale 1 是完整的画法，0 是省着画（慢的机器）
 
-/// 每帧的消息：一行 18 个点。0~15 是 8 只小动物，每只两个点（位置和宽，再加多高）；16 是眼睛；17 是时间（整数、小数、过了几个 1024 秒）。
+/// 每帧的消息：一行 19 个点。0~15 是 8 只小动物，每只两个点（位置和宽，再加多高）；16 是眼睛；17 是时间（整数、小数、过了几个 1024 秒）；18 是她涂的天空的平均颜色和涂了几成。
 static float4 newsAt(texture2d<half> news, uint i) { return float4(news.read(uint2(i, 0))); }
 static float clockIn(texture2d<half> news) { float4 t = newsAt(news, 17); return t.z * 1024.0 + t.x + t.y; }
 
@@ -60,8 +60,13 @@ void lushSkySurface(realitykit::surface_parameters params)
     float3 at = params.geometry().world_position(), seen = toonLight(params, toonPaper(params), 0.0);
     float life = onStage(at) ? 0.0 : params.material_constants().roughness_scale();
     if (life > 0.0) {
+        constexpr sampler s(filter::linear, address::clamp_to_edge);
+        float2 uv = params.geometry().uv0();
+        float4 ink = float4(params.textures().metallic().sample(s, float2(uv.x, 1.0 - uv.y), level(0.0)));
+        float4 her = float4(toonLight(params, ink.rgb / max(ink.a, 0.004), 0.0), ink.a);
         float3 d = normalize(at);
-        seen = lushSky(seen, d, cloudIn(params.textures().roughness(), d, clockIn(params.textures().specular())), params.material_constants().specular_scale(), life);
+        texture2d<half> news = params.textures().specular();
+        seen = lushSky(seen, d, cloudIn(params.textures().roughness(), d, clockIn(news)), her, newsAt(news, 18), life);
     }
     toonOutput(params, seen);
 }
@@ -85,8 +90,10 @@ void lushSeaSurface(realitykit::surface_parameters params)
         float3 eye = newsAt(params.textures().specular(), 16).xyz, at = params.geometry().world_position();
         float3 v = normalize(params.geometry().view_direction()), d = lushBehind(at, v);
         float clock = clockIn(params.textures().specular());
-        float3 cloud = lushSea(at, normalize(params.geometry().normal()), v, lushHeaven(d, cloudIn(params.textures().roughness(), d, clock)), clock, distance(eye, at));
-        seen = mix(seen, cloud, life);
+        float4 mine = newsAt(params.textures().specular(), 18), high = cloudIn(params.textures().roughness(), d, clock);
+        float3 back = mix(lushBlue(d), mine.rgb, mine.a) * (1.0 - high.a) + lushWarm(high.rgb, mine.rgb, mine.a);
+        float3 cloud = lushSea(at, normalize(params.geometry().normal()), v, back, clock, distance(eye, at));
+        seen = mix(seen, lushWarm(cloud, mine.rgb, mine.a), life);
     }
     toonOutput(params, seen);
 }

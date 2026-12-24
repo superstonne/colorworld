@@ -114,6 +114,25 @@ final class LushTests: XCTestCase {
         XCTAssertFalse(one.isWanted)
     }
 
+    /// 天空只涂一块：别处还是蓝天；涂过的地方取得出她的颜色。
+    func testSkyInkIsOnlyWhereShePainted() {
+        let blue = SIMD4<Float>(0.6, 0.8, 1, 1), red = SIMD4<Float>(1, 0.2, 0.2, 1)
+        let base = [SIMD4<Float>](repeating: blue, count: 100)
+        var painted = base
+        for i in 0..<20 { painted[i] = red }
+        painted[20] = blue + (red - blue) * 0.1                 // 边上薄薄一层
+        let ink = LushSkyInk(painted: painted, base: base)
+        XCTAssertEqual(ink.cells[50], .zero)
+        XCTAssertEqual(ink.cells[0].w, 1)
+        XCTAssertEqual(ink.cells[0].x, 1, accuracy: 0.01)
+        XCTAssertEqual(ink.cells[0].y, 0.2, accuracy: 0.01)
+        XCTAssertGreaterThan(ink.cells[20].w, 0)
+        XCTAssertLessThan(ink.cells[20].z / ink.cells[20].w, 0.8, "边上也是她的颜色，不是发白的底色")
+        XCTAssertEqual(ink.mine.w, 0.2, accuracy: 0.02)
+        XCTAssertEqual(ink.bytes.count, 400)
+        XCTAssertEqual(LushSkyInk(painted: base, base: base).mine, .zero, "没涂过")
+    }
+
     func testRiverNeverRisesAboveItsRest() {
         let all = (0..<20_000).map { Waves.river(Float($0) * 0.01) }
         XCTAssertLessThanOrEqual(all.max() ?? 1, 0)

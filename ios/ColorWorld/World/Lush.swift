@@ -44,7 +44,7 @@ final class Lush {
     private let field = Entity()
     private var sea: Entity?
     private var clock: Float = 0
-    private var life: Float = -1, ownSky: Float = 0
+    private var life: Float = -1
     private var pace = LushPace()
     private var logged: (average: Float, worst: Float)?
     private var isReady = false, isOver = false
@@ -127,6 +127,7 @@ final class Lush {
         await Self.warmUp()
         guard !isOver else { return }
         self.air = air
+        readSky()
         tell()
         for element in world.pack.elements {
             guard let entity = world.entities[element.id] else { continue }
@@ -276,7 +277,7 @@ final class Lush {
             n.faceCulling = m.faceCulling
             if look != .plain, let air {
                 n.roughness = CustomMaterial.Roughness(scale: 0, texture: CustomMaterial.Texture(air.clouds))
-                n.metallic = CustomMaterial.Metallic(scale: grain, texture: CustomMaterial.Texture(air.shore))
+                n.metallic = CustomMaterial.Metallic(scale: grain, texture: CustomMaterial.Texture(look == .sky ? air.ink : air.shore))
                 n.specular = CustomMaterial.Specular(scale: 0, texture: CustomMaterial.Texture(air.news))
                 n.clearcoat = CustomMaterial.Clearcoat(scale: plenty.isRich ? 1 : 0, texture: nil)
             }
@@ -298,8 +299,16 @@ final class Lush {
 
     // MARK: World3D 里发生了什么
 
+    /// 她在天空上涂了哪里。没涂过、擦干净了就是没有。
+    private func readSky() {
+        guard let air, let world, let sky = plan.sky, let painted = world.skyCells, let folder = world.pack.element(sky)?.sheet,
+              let image = UIImage(contentsOfFile: world.pack.url(folder + "/base.png").path)?.cgImage, let base = SoftPaint.cells(of: image) else { return }
+        air.dye(LushSkyInk(painted: painted, base: base))
+    }
+
     /// 换了贴图：草、花、叶跟着换。
     func repaint(_ id: String) {
+        if id == plan.sky { readSky() }
         guard let paper = world?.entities[id].flatMap(Self.paper) else { return }
         for bed in beds where bed.sprig.paper == id { Self.change(bed.entity) { $0.baseColor = paper } }
     }
@@ -341,16 +350,12 @@ final class Lush {
             parts[id] = part
         }
         // 天空跟着涂好的多少慢慢亮起来：涂到六成就全活了
-        let life = min(1, done / max(all, 1) / 0.6), own: Float = plan.sky.map { world.hasPaint($0) } == true ? 1 : 0
-        if life != self.life || own != ownSky {
+        let life = min(1, done / max(all, 1) / 0.6)
+        if life != self.life {
             self.life = life
-            ownSky = own
             let sky = plan.sky.flatMap { parts[$0]?.entity }
             for entity in [sky, sea].compactMap({ $0 }) {
-                Self.change(entity) { m in
-                    m.roughness.scale = life
-                    m.specular.scale = own
-                }
+                Self.change(entity) { $0.roughness.scale = life }
             }
         }
         for i in beds.indices {

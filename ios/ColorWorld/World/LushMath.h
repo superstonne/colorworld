@@ -169,12 +169,20 @@ static float2 lushCloudSpot(float3 d, float clock)
 /// 蓝天盖上云。cloud 是云图的颜色（已经乘过厚度）和厚度。
 static float3 lushHeaven(float3 d, float4 cloud) { return lushBlue(d) * (1.0 - cloud.a) + cloud.rgb; }
 
-/// 天空：old 是原来的样子。孩子自己涂了天空（own）就留着她的颜色，只加云，而且云薄得看得见她画的每一笔。
-static float3 lushSky(float3 old, float3 d, float4 cloud, float own, float life)
+/// 云跟着她涂的天空偏一点那个色：越灰的地方（云影）越跟着，白的地方还是白的。mine 是她涂的平均颜色，own 是涂了几成天空。
+static float3 lushWarm(float3 c, float3 mine, float own)
 {
-    float3 back = mix(lushBlue(d), old, own);
-    cloud *= 1.0 - own * 0.6;
-    return mix(old, back * (1.0 - cloud.a) + cloud.rgb, life);
+    float top = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
+    float shade = clamp((top - low) / max(top, 0.001) * 4.0, 0.0, 1.0);
+    return mix(c, mix(float3(1.0), mine / max(max(mine.r, max(mine.g, mine.b)), 0.001), 0.45) * top, own * shade);
+}
+
+/// 天空：old 是原来的样子。her 是她涂的颜色，a 是这里涂了几成：涂过的地方是她的颜色，没涂的还是蓝天；云在她画的地方薄一些，每一笔都看得见。
+static float3 lushSky(float3 old, float3 d, float4 cloud, float4 her, float4 mine, float life)
+{
+    float3 back = mix(lushBlue(d), her.rgb, her.a);
+    float thin = 1.0 - her.a * 0.6;
+    return mix(old, back * (1.0 - cloud.a * thin) + lushWarm(cloud.rgb, mine.rgb, mine.a) * thin, life);
 }
 
 // ---- 水 ----
@@ -220,9 +228,9 @@ static float3 lushSea(float3 at, float3 n, float3 v, float3 back, float clock, f
 {
     float3 q = at * 0.9 + float3(clock * 0.05, 0.0, 0.0);
     float3 bump = float3(lushFbm(q * 1.7), lushFbm(q * 1.7 + 9.0), lushFbm(q * 1.7 + 21.0)) - 0.5;
-    float body = clamp(dot(n, v), 0.0, 1.0), a = smoothstep(0.12, 0.8, body + (lushFbm(q * 1.5) - 0.5) * 0.7 * smoothstep(0.0, 0.3, body));
-    float3 c = mix(float3(0.70, 0.79, 0.93), float3(1.0, 0.985, 0.965), smoothstep(-0.35, 0.75, dot(normalize(n + bump * 1.5), normalize(float3(-0.62, 0.8, 0.42)))));
-    float3 rim = mix(back, float3(0.93, 0.95, 0.985), smoothstep(0.1, 0.45, v.y) * 0.8);
+    float body = clamp(dot(n, v), 0.0, 1.0), a = smoothstep(0.05, 0.85, body + (lushFbm(q * 1.5) - 0.5) * 0.7 * smoothstep(0.0, 0.3, body));
+    float3 c = mix(float3(0.78, 0.85, 0.955), float3(1.0, 0.985, 0.965), smoothstep(-0.6, 0.7, dot(normalize(n + bump * 2.4), normalize(float3(-0.62, 0.8, 0.42)))));
+    float3 rim = mix(back, float3(0.93, 0.95, 0.985), smoothstep(0.1, 0.45, v.y) * 0.7);
     return mix(rim, mix(c, back, smoothstep(14.0, 40.0, far) * 0.4), a);
 }
 

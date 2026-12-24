@@ -8,7 +8,8 @@ const text = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.t
 const g3 = a => `vec3(${a.map(v => v.toFixed(4)).join(', ')})`
 const FEET = 8
 
-export async function lush(world, files, clock = 4) {
+/** skyInk：假装她把左边半片天涂成了橙红色。 */
+export async function lush(world, files, clock = 4, skyInk = false) {
   const math = (await text(files.math)).replace(/^\s*#(ifndef|define|endif).*$/gm, '').replace(/\bstatic /g, '')
     .replace(/float([234])\b/g, 'vec$1').replace(/\batan2\(/g, 'atan(')
   const plan = JSON.parse(await text(files.plan)), bin = new Uint8Array(await fetch(files.bin).then(r => r.arrayBuffer()))
@@ -111,7 +112,7 @@ void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, 
   for (const id of Object.keys(world.entities)) {
     const isWater = plan.water.includes(id)
     if (id === plan.sky) {
-      visit(id, o => patch(o, s => s.replace('void main() {', `${lib}\nvoid main() {`).replace(/gl_FragColor = c;\s*}\s*$/, `vec3 d = normalize(vP); c.rgb = lushSky(c.rgb, d, cloudIn(d), ${world.awake.has(id) ? '1.0' : '0.0'}, ${Math.min(1, done / sum / 0.6).toFixed(3)}); gl_FragColor = c; }`)))
+      visit(id, o => patch(o, s => s.replace('void main() {', `${lib}\nvoid main() {`).replace(/gl_FragColor = c;\s*}\s*$/, `vec3 d = normalize(vP); vec4 her = ${skyInk ? 'vec4(1.0, 0.35, 0.25, 1.0) * vec4(vec3(1.0), smoothstep(0.1, -0.1, d.x))' : 'vec4(0.0)'}; c.rgb = lushSky(c.rgb, d, cloudIn(d), her, ${skyInk ? 'vec4(1.0, 0.35, 0.25, 0.5)' : 'vec4(0.0)'}, ${Math.min(1, done / sum / 0.6).toFixed(3)}); gl_FragColor = c; }`)))
       continue
     }
     if (!world.awake.has(id)) continue
@@ -125,7 +126,7 @@ void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, 
   const sea = plan.sea && world.scene.getObjectByName(plan.sea)
   sea?.traverse(o => {
     if (!o.isMesh || !o.material.uniforms || o.userData.material === 'ink' || o.userData.material?.startsWith('shadow_')) return
-    patch(o, s => s.replace('void main() {', `${lib}\nvoid main() {`).replace(/gl_FragColor = c;\s*}\s*$/, 'vec3 V1 = normalize(cameraPosition - vP), D1 = lushBehind(vP, V1); c.rgb = lushSea(vP, normalize(vN), V1, lushHeaven(D1, cloudIn(D1)), clock, distance(cameraPosition, vP)); gl_FragColor = c; }'))
+    patch(o, s => s.replace('void main() {', `${lib}\nvoid main() {`).replace(/gl_FragColor = c;\s*}\s*$/, `vec3 V1 = normalize(cameraPosition - vP), D1 = lushBehind(vP, V1); vec4 M1 = ${skyInk ? 'vec4(1.0, 0.35, 0.25, 0.5)' : 'vec4(0.0)'}, H1 = cloudIn(D1); c.rgb = lushWarm(lushSea(vP, normalize(vN), V1, mix(lushBlue(D1), M1.rgb, M1.a) * (1.0 - H1.a) + lushWarm(H1.rgb, M1.rgb, M1.a), clock, distance(cameraPosition, vP)), M1.rgb, M1.a); gl_FragColor = c; }`))
     o.material.vertexShader = o.material.vertexShader.replace('void main() {', `${math}\nvoid main() {`).replace('vN = n;', 'w.xyz += n * lushPuff(w.xyz); vN = n;')
   })
   world.scene.traverse(o => { if (o.isMesh && o.userData.material === 'ink') { let e = o; while (e && !e.userData.element) e = e.parent; if (e && world.awake.has(e.userData.element.id)) { o.material = o.material.clone(); o.material.uniforms.ink.value = 0.0007 } } })

@@ -30,6 +30,8 @@ final class World3D {
     /// 森林新画面（Lush.swift）；没有或者关掉时是 nil，和以前一样。
     var lush: Lush?
     let lushWatch = LushWatch()
+    /// 天空现在的样子，缩得很小；新画面用来分清她涂了哪里。
+    private(set) var skyCells: [SIMD4<Float>]?
     /// 每只动物站好不动的样子，画板的小预览用。正在跳的那只直接复制过去，会定在半空、跑出圆圈。
     private var standing: [String: Entity] = [:]
     func model(of id: String) -> Entity? { standing[id] ?? entities[id] }
@@ -298,6 +300,7 @@ final class World3D {
             component.materials = component.materials.map { Toon.retexture($0, texture: texture) }
             model.components.set(component)
         }
+        if pack.element(id)?.blank == "model" { skyCells = SoftPaint.cells(of: image) }
         lush?.repaint(id)
     }
 
@@ -838,9 +841,6 @@ final class World3D {
         let rest = motions.first { $0.0 === entity }?.2 ?? entity.transform
         return (entity.parent?.transformMatrix(relativeTo: nil) ?? matrix_identity_float4x4) * rest.matrix
     }
-
-    /// 她在上面画过（涂好了，或者画到一半）。
-    func hasPaint(_ id: String) -> Bool { awakeIDs.contains(id) || drafts.contains(id) }
 
     /// 飞到一个写好的镜头（走进草里看）。
     func wander(to pose: CameraPose) {

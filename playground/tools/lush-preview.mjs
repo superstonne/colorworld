@@ -1,4 +1,4 @@
-// 不用 iPad 先看森林新画面：node tools/lush-preview.mjs [存到哪个文件夹]
+// 不用 iPad 先看森林新画面：node tools/lush-preview.mjs [存到哪个文件夹] [sky：左半边天空涂成橙红]
 // 用 App 的 LushMath.h 和内容包数据在本机浏览器里画三张图（全景、水边、走进草里），和样张对照。真正的 iPad 画面仍以云端截图为准。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -11,12 +11,12 @@ await withPage('world=forest-v4_1&seed=1&painted=1&test=1&play=1&baked=1', async
   await page.route(`${from}*`, r => r.fulfill({ body: fs.readFileSync(FILES[r.request().url().slice(from.length)]), headers: { 'access-control-allow-origin': '*' } }))
   const files = Object.fromEntries(Object.keys(FILES).map(k => [k, from + k]))
   const info = await page.evaluate(async files => {
-    const { lush } = await import('/tools/lush-page.js'), w = app.world
+    const { lush } = await import('/tools/lush-page.js'), w = app.world, own = files.own
     w.restart?.(1); w.resetCamera(); w.place()
-    const r = await lush(w, files)
+    const r = await lush(w, files, 4, own)
     window.plan = r.plan
     return r.triangles
-  }, files)
+  }, { ...files, own: process.argv.includes('sky') })
   console.log('新增三角形', info)
   for (const [name, view] of [['home', null], ['water', 'water'], ['walk', 'walk']]) {
     const data = await page.evaluate(view => {

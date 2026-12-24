@@ -136,6 +136,34 @@ struct LushSwitch {
     }
 }
 
+/// 她在天空上涂了哪里、什么颜色。天空涂好以后是柔柔的色带（SoftPaint），和没涂时的底图比一比就知道。
+struct LushSkyInk {
+    /// 每格她的颜色（已经乘过涂了几成），w 是涂了几成。没涂的地方是 0。
+    let cells: [SIMD4<Float>]
+    /// 涂过的地方平均是什么颜色，w 是整片天涂了几成。
+    let mine: SIMD4<Float>
+    /// 和底图差这么多就算涂满了；差不到 least 的是缩放的误差。
+    private static let full: Float = 0.25, least: Float = 0.012
+
+    init(painted: [SIMD4<Float>], base: [SIMD4<Float>]) {
+        var sum = SIMD4<Float>.zero
+        cells = zip(painted, base).map { now, was in
+            let d = now - was, far = max(abs(d.x), max(abs(d.y), abs(d.z)))
+            guard far > Self.least else { return .zero }
+            let a = min((far - Self.least) / (Self.full - Self.least), 1)
+            // 只盖了薄薄一层时，把底图的浅色去掉，剩下她用的颜色：边上才不会有一圈发白
+            var c = (was + d / max(a, 0.05)).clamped(lowerBound: .zero, upperBound: SIMD4<Float>(repeating: 1)) * a
+            c.w = a
+            sum += c
+            return c
+        }
+        let share = sum.w / Float(max(cells.count, 1))
+        mine = sum.w > 0 ? SIMD4<Float>(sum.x / sum.w, sum.y / sum.w, sum.z / sum.w, share) : .zero
+    }
+
+    var bytes: [UInt8] { cells.flatMap { c in [c.x, c.y, c.z, c.w].map { UInt8($0 * 255 + 0.5) } } }
+}
+
 enum Waves {
     /// 河面上下起伏多少米：只往下沉，不高过静止时。不然会和旁边的池塘抢着盖住对方，颜色来回闪。
     static func river(_ time: Float) -> Float { (sin(time * 1.4) - 1) * 0.008 }

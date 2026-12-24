@@ -6,11 +6,13 @@ import UIKit
 /// 都是原始数值，不经过颜色空间转换。
 @MainActor
 final class LushAir {
-    let clouds: TextureResource, shore: TextureResource, news: TextureResource
-    private let live: LowLevelTexture
+    let clouds: TextureResource, shore: TextureResource, news: TextureResource, ink: TextureResource
+    private let live: LowLevelTexture, inkLive: LowLevelTexture
+    /// 她涂的天空的平均颜色，和涂了几成。
+    private var mine = SIMD4<Float>.zero
     private let queue: MTLCommandQueue
     /// 消息有几个点，每个点 4 个数，见 Lush.metal 的 newsAt。
-    static let points = 18, animals = 8
+    static let points = 19, animals = 8
     /// 新增贴图一共多大（字节）。
     let bytes: Int
 
@@ -23,13 +25,16 @@ final class LushAir {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
               let clouds = Self.texture(raw.clouds, width: raw.wide, height: raw.wide / 2, format: .rgba8Unorm, pixel: 4, queue: queue),
               let shore = Self.texture(raw.shore, width: raw.side, height: raw.side, format: .r8Unorm, pixel: 1, queue: queue),
-              let news = Self.texture([UInt8](repeating: 0, count: Self.points * 16), width: Self.points, height: 1, format: .rgba32Float, pixel: 16, queue: queue)
+              let news = Self.texture([UInt8](repeating: 0, count: Self.points * 16), width: Self.points, height: 1, format: .rgba32Float, pixel: 16, queue: queue),
+              let ink = Self.texture([UInt8](repeating: 0, count: SoftPaint.width * SoftPaint.height * 4), width: SoftPaint.width, height: SoftPaint.height, format: .rgba8Unorm, pixel: 4, queue: queue)
         else { return nil }
         self.queue = queue
         self.clouds = clouds.resource
         self.shore = shore.resource
         self.news = news.resource
+        self.ink = ink.resource
         live = news.texture
+        inkLive = ink.texture
         bytes = raw.clouds.count + raw.shore.count
     }
 
@@ -60,6 +65,12 @@ final class LushAir {
         commands.commit()
     }
 
+    /// 她改了天空。
+    func dye(_ sky: LushSkyInk) {
+        mine = sky.mine
+        sky.bytes.withUnsafeBytes { Self.upload($0, to: inkLive, width: SoftPaint.width, height: SoftPaint.height, row: SoftPaint.width * 4, queue: queue) }
+    }
+
     /// 每帧告诉着色器：小动物在哪（xyz、w 半个身子宽）、多高，眼睛在哪，过了多久。
     func tell(animals: [(at: SIMD3<Float>, radius: Float, height: Float)], eye: SIMD3<Float>, clock: Float) {
         var list = [SIMD4<Float>](repeating: .zero, count: Self.points)
@@ -75,6 +86,7 @@ final class LushAir {
         // 着色器里读出来只有半精度，2048 以上就不准：拆成三份给，时间久了也不会一顿一顿
         let whole = clock.rounded(.down), block = (whole / 1024).rounded(.down)
         list[17] = SIMD4<Float>(whole - block * 1024, clock - whole, block, 0)
+        list[18] = mine
         list.withUnsafeBytes { Self.upload($0, to: live, width: Self.points, height: 1, row: Self.points * 16, queue: queue) }
     }
 
