@@ -26,7 +26,8 @@ final class Mood {
     static func quiet(_ id: String) -> (tone: RGB, amount: Float) {
         let base = id.trimmingCharacters(in: .decimalDigits)
         let first = base.split(separator: "_").first.map(String.init) ?? base
-        return (tones[base] ?? tones[first] ?? other, base == "sky" ? skyQuiet : 1)
+        // App 里的明暗是按线性光算的，比试玩版亮一点，压暗半成，主角才同样跳得出来
+        return base == "sky" ? (tones[base] ?? other, skyQuiet) : ((tones[base] ?? tones[first] ?? other) * 0.95, 1)
     }
 
     // MARK: 主角脚下的柔光
@@ -69,13 +70,14 @@ final class Mood {
               let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let stops: [(at: CGFloat, alpha: CGFloat)] = [(0, 1), (0.45, 0.75), (0.7, 0.3), (1, 0)]
-        let colors = stops.map { UIColor(red: 1, green: 0.94, blue: 0.66, alpha: $0.alpha).cgColor }
+        let colors = stops.map { UIColor(red: 1, green: 0.97, blue: 0.8, alpha: $0.alpha).cgColor }
         guard let gradient = CGGradient(colorsSpace: space, colors: colors as CFArray, locations: stops.map(\.at)) else { return nil }
         let middle = CGPoint(x: side / 2, y: side / 2)
         context.drawRadialGradient(gradient, startCenter: middle, startRadius: 0, endCenter: middle, endRadius: CGFloat(side) / 2, options: [])
         guard let image = context.makeImage(),
               let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return nil }
-        var material = UnlitMaterial()
+        // 不过曝光那一道，光才比地面亮，不会发黄发脏
+        var material = UnlitMaterial(applyPostProcessToneMap: false)
         material.color = UnlitMaterial.BaseColor(tint: .white, texture: UnlitMaterial.Texture(texture))
         material.blending = .transparent(opacity: 1.0)
         return material

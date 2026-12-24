@@ -85,12 +85,10 @@ struct BoardView: View {
     private var palette: some View {
         let colors = ColorBox.all[box].colors
         return VStack(spacing: 10 * u) {
-            if let model = model.world?.entities[board.element.id] {
-                PaintPreview(model: model, engine: engine)
-                    .frame(width: 124 * u, height: 124 * u)
-                    .background(Circle().fill(Color.white.opacity(0.35)))
-                    .clipShape(Circle())
-            }
+            // 小 3D 预览会盖在这个圆上，见 RootView
+            Circle().fill(Color.white.opacity(0.35))
+                .frame(width: 124 * u, height: 124 * u)
+                .anchorPreference(key: PreviewSlot.self, value: .bounds) { $0 }
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(60 * u), spacing: 6 * u), count: 3), spacing: 6 * u) {
                 ForEach(colors) { c in
                     PressButton(name: c.name, isSelected: c.hex == color, action: {

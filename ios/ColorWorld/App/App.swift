@@ -85,6 +85,19 @@ struct RootView: View {
                     FingerOverlay()
                 }
             }
+            .overlayPreferenceValue(PreviewSlot.self) { slot in
+                GeometryReader { area in
+                    if model.world != nil {
+                        let r = slot.map { area[$0] }
+                        PaintPreview(board: model.board, world: model.world)
+                            .frame(width: 124 * u, height: 124 * u)
+                            .clipShape(Circle())
+                            .position(x: r?.midX ?? area.size.width / 2, y: r?.midY ?? area.size.height / 2)
+                            .opacity(r == nil ? 0 : 1)
+                    }
+                }
+                .allowsHitTesting(false)
+            }
             .demoFrame("root")
             .sheet(isPresented: $model.showParent) {
                 ParentView(book: model.book, progress: model.progress)

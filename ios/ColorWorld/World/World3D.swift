@@ -23,6 +23,7 @@ final class World3D {
     private var time: Float = 0
     /// 已经画出第一帧（开场动画等到这时再淡出，中间不露空白）。
     private(set) var hasRendered = false
+    private var smoothFrames = 0
     /// 已经活过来的元素。
     private var awakeIDs: Set<String> = []
     /// 画过几笔、还没画完的：也要看得见她的颜色。
@@ -772,8 +773,10 @@ final class World3D {
     // MARK: 每帧
 
     func update(dt: Float) {
-        hasRendered = true
         time += dt
+        // 着色器和贴图是陆续准备好的：连着十几帧都不卡了，画面才算完整，不露出半成品；最多等 6 秒
+        smoothFrames = dt < 0.1 ? smoothFrames + 1 : 0
+        if smoothFrames >= 15 || time > 6 { hasRendered = true }
         updateCamera(dt: dt)
         updateHints()
         for (entity, motion, rest) in motions {
