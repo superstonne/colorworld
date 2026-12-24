@@ -44,12 +44,25 @@ export const RULES = {
   twitch: { first: [2, 6], every: [4, 8] },
   blend: { normal: 0.25, sleep: 0.6, happy: 0.15 },
   // World3D：镜头
-  camera: { fov: 40, near: 0.8, far: 26, nearPitch: -0.14, above: 0.3, reach: 7, heights: [0.05, 5.5], pitches: [-1.309, -0.14], back: 0.6 },
+  camera: { fov: 40, near: 1.2, far: 26, nearPitch: -0.3, above: 0.3, reach: 7, heights: [0.05, 5.5], pitches: [-1.309, -0.14], back: 0.6 },
   // 上面 reach 起是 CameraRules：看着的地方离岛中心最远多少米、高度范围、俯角范围（弧度）；back 是退出画板后飞回去的时间
   // CameraField：镜头离表面至少 margin 米，离动物至少 bodyMargin 米；origin、size 是地图的范围（米）
   field: { cell: 0.1, origin: [-7.5, -1, -7.5], size: [15, 7, 15], margin: 0.18, bodyMargin: 0.15, step: 0.06, slide: 0.9, arches: [0, 0.8, 1.6, 2.6, 4, 6, 9, 14], drift: 1.5 },
-  // World3D.pick：点在动物附近多少点以内算点中
-  pick: { near: 30, nearSmall: 18, smallThing: 1.2 },
+  // Hand：手里拿着整个小世界（hand.js）。距离都用「现在的距离 ÷ 全景的距离」来说
+  hand: {
+    whole: [0.45, 0.8],     // 比 0.8 远：拖动是转；比 0.45 近：拖动是挪；中间慢慢过渡
+    centre: [0.5, 1],       // 从 0.5 往外缩，世界慢慢回到画面正中
+    reach: 6,               // 凑近时最远能看到离岛中心几米的地方
+    turn: 3.0,              // 手指划过整个屏幕宽，世界转多少弧度
+    tilt: 1.1, tiltMost: 0.45, // 手指划过整个屏幕高，俯角变多少；最多偏多少
+    memory: 0.06, friction: 3.4, spinMost: 3.5, slideMost: 1.6, // 松手后滑多久、最快多快
+    upright: 4, spring: 9,  // 俯角摆正、缩过头弹回来有多快
+    gather: 5,              // 往外缩时，世界回到正中有多快
+    over: 0.12,             // 最多缩过头多少
+    slack: 0.6, backs: [1, 1.35, 1.8, 2.4], rise: 12, fall: 2.2, push: 16, touch: 0.1, quick: 2.2, ahead: [0, 0.15, 0.3, 0.45], // 被挡住时抬高、退后，抬得快、落得慢；每秒最多抬多少；提前看几秒
+  },
+  // World3D.pick：点在动物附近多少点以内算点中；手指偏了时，离边多少点以内的东西也算（天空上宽松，草地上只算小东西）
+  pick: { near: 44, nearSmall: 24, smallThing: 1.2, sky: 40, ground: 22 },
   // Toon.metal
   toon: { light: [-0.45, 0.82, 0.55], dark: [0.76, 0.78, 0.86], edge: 0.13, edgePower: 2.2, line: 0.0029 },
 }

@@ -55,6 +55,7 @@ for (const dir of dirs) {
     for (const m of merged.values()) rows.push({ name: m.name, ok: m.ok, note: (m.ok ? m.notes.slice(0, 1) : m.notes.filter(n => !n[0])).map(n => n[1].replace(m.ok ? /^种子 \d+：/ : /^$/, '')).join('<br>') })
     // 镜头：每个元素都进一次画板、醒来一次
     rows.push(...await page.evaluate(async () => { const { cameraTour } = await import('/test/camera.js'); app.world.restart(1); return cameraTour(app.world) }))
+    rows.push(...await page.evaluate(async () => { const { feel } = await import('/test/feel.js'); app.world.restart(1); return feel(app.world) }))
     rows.push(...await page.evaluate(async () => { const { taps } = await import('/test/taps.js'); return taps(app.world) }))
     // 录像：固定步长一帧一帧渲，先全景，再依次凑近每只动物
     if (!quick) {

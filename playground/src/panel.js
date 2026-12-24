@@ -20,7 +20,7 @@ export class Panel {
       ${w.door ? '<div class="row"><label><input type="checkbox" data-k="door">守护者之门</label></div>' : ''}
       <h2>镜头</h2><div class="row"><button data-do="far">回到全景</button></div>
       <h2>动物（点名字跳到跟前）</h2><table>${Object.keys(w.actors).map(id => `<tr><td><button data-visit="${id}">${w.element(id).name}</button></td><td data-s="${id}"></td></tr>`).join('')}</table>
-      <h2>怎么玩</h2><small>左键拖动：移动。滚轮：放大鼠标指着的地方，越近越平视。右键拖动：转镜头。触屏：单指移动，双指放大和转。点黑白的东西开始涂色，点涂好的动物跟它打招呼。</small>
+      <h2>怎么玩</h2><small>拖动：转整个世界，凑近后是挪着看。滚轮或双指：放大缩小，缩到头就是完整的岛。左下角小房子：回到正面。右下角的云：涂天空。点黑白的东西开始涂色，点涂好的动物跟它打招呼。</small>
       <small data-t="fps"></small>`
     const RATES = [0.1, 0.5, 1, 2, 4, 8]
     this.text('rate', '1×')
@@ -33,7 +33,7 @@ export class Panel {
       step: () => { this.hold(); app.step(1) },
       step10: () => { this.hold(); app.step(10) },
       restart: () => { app.seed = Math.abs(Math.trunc(+$.querySelector('[data-k=seed]').value)) || 0; w.restart(app.seed) },
-      far: () => { const c = w.pack.camera, rad = Math.PI / 180; w.flyTo({ target: w.target.clone().set(...c.target), distance: c.distance, pitch: c.pitch * rad, yaw: c.yaw * rad }, 0.8) },
+      far: () => w.wholeWorld(),
     }
     $.onclick = e => {
       const b = e.target, { do: act, visit } = b.dataset

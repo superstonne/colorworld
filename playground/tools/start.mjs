@@ -10,6 +10,8 @@ const run = (cmd, args, shell = false) => { if (spawnSync(cmd, args, { stdio: 'i
 if (!fs.existsSync('node_modules/vite')) { console.log('第一次使用，正在安装依赖，要几分钟…'); run('npm install', [], true) }
 if (!fs.existsSync('public/worlds/index.json')) { console.log('第一次使用，正在转换模型…'); run(process.execPath, ['tools/convert.mjs']) }
 const { createServer } = await import('vite')
-const server = await createServer({ root: APP, logLevel: 'warn', server: { open: process.env.BROWSER !== 'none' } })
+const lan = process.argv.includes('--ipad') // 同一个 Wi-Fi 里的 iPad 也能打开
+const server = await createServer({ root: APP, logLevel: 'warn', server: { open: process.env.BROWSER !== 'none' && !lan, ...(lan && { host: '0.0.0.0' }) } })
 await server.listen()
 console.log(`\n试玩版已打开：${server.resolvedUrls.local[0]}\n关掉这个窗口就停止。`)
+if (lan) console.log(`iPad 上用 Safari 打开（和电脑连同一个 Wi-Fi）：\n${server.resolvedUrls.network.join('\n')}`)

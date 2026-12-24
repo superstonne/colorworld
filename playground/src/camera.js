@@ -1,5 +1,5 @@
 // 镜头的规矩：移植自 ios/ColorWorld/World/CameraDriver.swift 的 CameraRules，两边保持一致。
-// 拖动、缩放、旋转、凑近一个元素都在这里算出「想去哪」，结果总在正常范围里。
+// 这里管正常范围、屏幕和世界的换算、凑近一个元素；手势在 hand.js。
 // 姿态是 { target: [x, y, z], distance, pitch, yaw }，见 field.js 的 Pose。
 import { RULES } from './rules.js'
 import { ZoomRig } from './nav.js'
@@ -48,27 +48,11 @@ export class CameraRules {
 
   // ---- 手势
 
-  panned(p, dx, dy) {
+  /** 手指挪了 dx、dy 点，看着的地方要挪多少米，手指下的东西才跟得上。 */
+  metres(p, dx, dy) {
     const k = 2 * Math.tan(this.half) * p.distance / Math.max(this.view.h, 1), y = dy * k / Math.max(Math.sin(-p.pitch), 0.35)
-    const s = Math.sin(p.yaw), c = Math.cos(p.yaw), t = p.target
-    return { ...p, target: [clamp(t[0] - c * dx * k - s * y, -C.reach, C.reach), t[1], clamp(t[2] + s * dx * k - c * y, -C.reach, C.reach)] }
-  }
-  /** 指着的地方（高度 level 米）留在指头下面，越近镜头越低。 */
-  zoomed(p, factor, finger, level, field) {
-    const now = clamp(p.distance / factor, C.near, C.far)
-    if (now === p.distance) return p
-    const before = finger && this.under(finger, level, p)
-    const far = this.rig.amount(now), wanted = Math.max(level, 0.1) * (1 - far) + this.home.target[1] * far, t = p.target
-    let q = this.tamed({
-      target: [t[0], t[1] + (wanted - t[1]) * Math.min(1, Math.abs(Math.log(now / p.distance)) * 1.2), t[2]],
-      distance: now, pitch: this.rig.pitchFrom(p.pitch, p.distance, now), yaw: p.yaw,
-    }, field)
-    const after = before && this.under(finger, level, q)
-    if (after) {
-      const s = [before[0] - after[0], 0, before[2] - after[2]], n = Math.hypot(s[0], s[2]), k = Math.min(1, Math.max(p.distance, 1) * 0.5 / (n || 1))
-      q = Pose.shift(q, s.map(x => x * k))
-    }
-    return this.tamed(q, field)
+    const s = Math.sin(p.yaw), c = Math.cos(p.yaw)
+    return [-c * dx * k - s * y, s * dx * k - c * y]
   }
   /** 屏幕上的一点往世界里看的方向。 */
   ray([x, y], p) {

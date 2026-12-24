@@ -19,15 +19,17 @@ export function cameraTour(world) {
   }
   const settle = (id, when, steps = 200) => { for (let i = 0; i < steps && w.fly; i++) { w.stepCamera(DT); look(id, when) } }
   const play = (id, when) => {
-    const { w: W, h: H } = w.view, step = (name, n, act) => { for (let i = 0; i < n; i++) { const from = w.pose; act(i); if (apart(from, w.pose) > 0.5 + from.distance * 0.25) fail('jump', id, `${when}${name}跳了 ${apart(from, w.pose).toFixed(1)} 米`); look(id, when + name) } }
-    for (const [dx, dy] of [[60, 0], [0, 60], [-60, -60], [0, -60]]) step('拖动', 12, () => w.pan(dx, dy))
-    step('放大', 26, () => w.zoom(1.14, W * 0.45, H * 0.6))
-    w.endPinch()
-    step('放大后拖动', 8, () => w.pan(-40, 40))
-    step('旋转', 40, () => w.turnBy(0.16))
-    step('缩小', 40, () => w.zoom(0.88, W * 0.6, H * 0.4))
-    w.endPinch()
-    step('再旋转', 12, () => w.turnBy(-0.2))
+    const { w: W, h: H } = w.view, step = (name, n, act) => {
+      w.grab()
+      for (let i = 0; i < n; i++) { const from = w.pose; act(i); w.stepCamera(DT); if (apart(from, w.pose) > 0.5 + from.distance * 0.25) fail('jump', id, `${when}${name}跳了 ${apart(from, w.pose).toFixed(1)} 米`); look(id, when + name) }
+      w.release()
+      for (let i = 0; i < 20; i++) { w.stepCamera(DT); look(id, `${when}${name}松手后`) }
+    }
+    for (const [dx, dy] of [[60, 0], [0, 60], [-60, -60], [0, -60]]) step('拖动', 12, () => w.drag(dx, dy, DT))
+    step('放大', 26, () => w.pinch(1.14, [W * 0.45, H * 0.6]))
+    step('放大后拖动', 20, () => w.drag(-40, 40, DT))
+    step('缩小', 40, () => w.pinch(0.88, [W * 0.6, H * 0.4]))
+    step('缩小后拖动', 12, () => w.drag(50, -30, DT))
   }
   for (const e of w.pack.elements) {
     const id = e.id
@@ -46,7 +48,9 @@ export function cameraTour(world) {
     const far = w.pose
     w.focus(id, true)
     for (let i = 0; i < 12; i++) w.stepCamera(DT)
-    w.pan(30, 30)
+    w.grab()
+    w.drag(30, 30, DT)
+    w.release()
     w.leaveBoard()
     for (let i = 0; i < 6; i++) w.stepCamera(DT)
     settle(id, '匆忙退出')
@@ -67,7 +71,7 @@ export function cameraTour(world) {
     row('镜头不跑到岛底、岛外，俯角正常', 'range', `${n} 个元素都走了一遍画板和醒来，查了 ${seen.n} 次`),
     row('画面不会上下翻过来', 'flip', '正上方画的草地、荷叶也查了'),
     row('退出画板回到原来的镜头', 'back', '包括飞到一半就退出'),
-    row('画板和醒来前后镜头不进东西里', 'inside', '拖动、放大、旋转都查了'),
+    row('画板和醒来前后镜头不进东西里', 'inside', '拖动、放大、缩小都查了'),
     row('手势不让镜头跳动', 'jump', '每次手势挪动的距离都和远近相称'),
   ]
 }

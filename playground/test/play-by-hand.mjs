@@ -9,7 +9,7 @@ export async function playByHand(dir, out) {
   fs.mkdirSync(out, { recursive: true })
   const checks = [], shots = []
   const check = (name, ok, note = '') => { checks.push({ name, ok: !!ok, note }); console.log(`${ok ? '过  ' : '不过'} ${name} ${note}`) }
-  await withPage(`world=${dir}&seed=1`, async (page, errors) => {
+  await withPage(`world=${dir}&seed=1&panel=1`, async (page, errors) => {
     const shot = async n => { const f = path.join(out, n + '.png'); await page.screenshot({ path: f }); shots.push(f) }
     const cam = () => page.evaluate(() => { const w = app.world; return { d: w.distance, pitch: w.pitch, yaw: w.yaw, x: w.target.x, z: w.target.z } })
     const where = id => page.evaluate(i => { const a = app.world.actors[i]; return app.world.screen(a.center) }, id)
@@ -25,16 +25,23 @@ export async function playByHand(dir, out) {
     let b = await cam(), q = await where(hero)
     check('滚轮放大', b.d < a.d * 0.5, `${a.d.toFixed(1)} → ${b.d.toFixed(1)} 米`)
     check('放大时指着的东西留在鼠标下', Math.hypot(p.x - q.x, p.y - q.y) < 60, `挪了 ${Math.hypot(p.x - q.x, p.y - q.y).toFixed(0)} 像素`)
-    check('越近越平视', b.pitch > a.pitch + 0.1, `俯角 ${(-a.pitch * 57.3).toFixed(0)}° → ${(-b.pitch * 57.3).toFixed(0)}°`)
+    check('越近越平视', b.pitch > a.pitch + 0.08, `俯角 ${(-a.pitch * 57.3).toFixed(0)}° → ${(-b.pitch * 57.3).toFixed(0)}°`)
     await shot('2-滚轮放大到动物')
+    await page.waitForTimeout(400)
     a = await cam()
     await page.mouse.move(500, 500); await page.mouse.down(); await page.mouse.move(620, 540, { steps: 6 }); await page.mouse.up()
     b = await cam()
-    check('左键拖动移动画面', Math.hypot(a.x - b.x, a.z - b.z) > 0.1)
-    await page.mouse.down({ button: 'right' }); await page.mouse.move(420, 540, { steps: 6 }); await page.mouse.up({ button: 'right' })
+    check('凑近后拖动是挪着看', Math.hypot(a.x - b.x, a.z - b.z) > 0.1 && Math.abs(a.yaw - b.yaw) < 0.1)
+    await page.waitForTimeout(600)
+    const button = await page.locator('#home').boundingBox()
+    check('离开全景时出现回家按钮', await page.evaluate(() => document.getElementById('home').classList.contains('show')) && button.width >= 60)
+    await page.click('#home'); await page.waitForTimeout(1200)
+    a = await cam()
+    check('点回家按钮回到整个世界', a.d > 15 && Math.hypot(a.x, a.z) < 0.05 && Math.abs(a.yaw) < 0.02)
+    await page.mouse.move(400, 560); await page.mouse.down(); await page.mouse.move(700, 560, { steps: 12 }); await page.mouse.up()
     const c = await cam()
-    check('右键拖动转镜头', Math.abs(c.yaw - b.yaw) > 0.3)
-    check('拖动和转镜头不会误开画板', await page.evaluate(() => document.getElementById('board').hidden))
+    check('全景时拖动是转整个世界', Math.abs(c.yaw - a.yaw) > 0.3 && Math.hypot(c.x, c.z) < 0.1, `转了 ${(Math.abs(c.yaw - a.yaw) * 57.3).toFixed(0)}°`)
+    check('拖动不会误开画板', await page.evaluate(() => document.getElementById('board').hidden))
 
     // 双指（触屏）
     await page.click('[data-do=far]'); await page.waitForTimeout(1100)
@@ -53,18 +60,20 @@ export async function playByHand(dir, out) {
       const r = await page.evaluate(i => {
         const w = app.world
         w.resetCamera()
+        w.grab()
         const s = w.sizeOf(i), e = w.entities[i], c = e.position.clone().setY(e.position.y + s.y * 0.55), p = w.screen(c)
         if (!p) return null
         let worst = 0, at = 0
         for (let k = 0; k < 30; k++) {
-          w.zoom(1.12, p.x, p.y)
+          w.pinch(1.12, [p.x, p.y])
+          w.stepCamera(1 / 60)
           app.render()
           const g = app.renderer.getContext(), W = g.drawingBufferWidth, H = g.drawingBufferHeight, q = new Uint8Array(4)
           let n = 0
           for (let y = 1; y < 8; y++) for (let x = 1; x < 8; x++) { g.readPixels(W * x / 8, H * y / 8, 1, 1, g.RGBA, g.UNSIGNED_BYTE, q); if (q[0] + q[1] + q[2] < 110) n++ }
           if (n / 49 > worst) { worst = n / 49; at = w.distance }
         }
-        w.endPinch()
+        w.release(true)
         return { worst, at }
       }, id)
       if (r && r.worst > 0.7) dark.push(`${await page.evaluate(i => app.world.element(i).name, id)}（${r.at.toFixed(1)} 米时 ${Math.round(r.worst * 100)}% 是黑的）`)

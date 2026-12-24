@@ -4,10 +4,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RULES, Rng } from './rules.js'
 import { NavGrid } from './nav.js'
 import { CameraRules } from './camera.js'
+import { Hand } from './hand.js'
 import { Actor, isShadow } from './actor.js'
 import { Paper } from './paper.js'
 import { setMap, toon } from './toon.js'
-import { CameraField, Pose, Surroundings, flight } from './field.js'
+import { CameraField, Surroundings, flight } from './field.js'
 
 const C = RULES.camera, clamp = (x, a, b) => Math.min(Math.max(x, a), b)
 const GROUND = /^(grass|sand|cloud_base|path)/
@@ -271,7 +272,8 @@ export class World {
     this.yaw = c.yaw * Math.PI / 180
     this.rules = new CameraRules(this.pose, this.view)
     this.rig = this.rules.rig
-    this.pinch = null
+    this.hand = new Hand(this.rules)
+    this.level = null
     this.fly = null
     this.before = null
     this.place()
@@ -302,49 +304,44 @@ export class World {
     to.yaw = from.yaw + Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw))
     this.fly = { from, to, t: 0, seconds, arch: around.arch(from, to) }
   }
-  /** 手指动了：按碰撞走过去，也不出正常范围。 */
-  go(to) {
-    // 正在看涂色视角时手指碰到，或者不知怎么跑到了范围外面：先平滑回来，不从那里开始动
-    if (this.rules.faults(this.pose, this.field).length) { if (!this.fly) this.flyTo(this.pose, 0.4, 100); return }
-    this.fly = null
-    const around = this.around, now = this.pose
-    const next = this.rules.tamed(around.travel(now, this.rules.tamed(to, this.field)), this.field)
-    if (around.room(Pose.eye(next)) >= Math.min(0, around.room(Pose.eye(now))) - 0.02) this.pose = next
-    this.place()
-  }
-  /** 动物走到镜头上时慢慢让开。 */
-  nudge(dt) {
-    if (this.fly || this.ceremony || !this.field) return
-    const around = this.around, eye = Pose.eye(this.pose), r = around.room(eye)
-    if (r > -0.005) return
-    const g = around.outward(eye), k = Math.min(-r, RULES.field.drift * dt)
-    this.pose = Pose.shift(this.pose, g.map(x => x * k))
-    this.place()
-  }
+  /** 每帧：飞行中按路线走，否则由手里的姿态决定。 */
   stepCamera(dt) {
     const f = this.fly
-    if (!f) {
-      if (!this.before && this.rules.faults(this.pose, this.field).length) this.flyTo(this.pose, 0.4, 100)
-      else this.nudge(dt)
-      return
-    }
-    f.t = Math.min(1, f.t + dt / f.seconds)
-    this.pose = this.around.escape(flight(f.from, f.to, f.arch, f.t)) // 实在绕不开时从旁边让过去
-    if (f.t >= 1) this.fly = null
+    if (f) {
+      f.t = Math.min(1, f.t + dt / f.seconds)
+      this.pose = this.around.escape(flight(f.from, f.to, f.arch, f.t)) // 实在绕不开时从旁边让过去
+      if (f.t >= 1) { this.fly = null; this.hand.take(this.pose) }
+    } else if (this.before || (this.ceremony && !this.hand.held)) return // 正在涂色、正在醒来：镜头对着它不动
+    else this.pose = this.hand.step(dt, this.around)
     this.place()
   }
 
-  pan(dx, dy) { this.go(this.rules.panned(this.pose, dx, dy)) }
-  turnBy(radians) { this.go({ ...this.pose, yaw: this.yaw - radians }) }
-  /** 双指或滚轮缩放：指着的地方留在指头下面，越近镜头越低。 */
-  zoom(factor, x, y) {
-    if (!(factor > 0) || !isFinite(factor)) return
-    const has = x != null
-    if (this.pinch == null && has) this.pinch = this.actorNear(x, y, 60)?.center.y ?? 0.05
-    this.go(this.rules.zoomed(this.pose, factor, has ? [x, y] : null, this.pinch ?? 0.05, this.field))
+  // ---- 手势（规矩在 hand.js）
+
+  /** 手指按下：正在飞就停下来，从现在的画面接着动。 */
+  grab() {
+    if (this.before) return false
+    if (this.fly) { this.fly = null; this.hand.take(this.rules.tamed(this.pose, this.field)) }
+    this.hand.grab()
+    return true
+  }
+  drag(dx, dy, dt = 1 / 60) { if (this.hand.held) this.hand.drag(dx, dy, dt) }
+  /** 双指或滚轮：放大 factor 倍，手指中点从 from 挪到 to。 */
+  pinch(factor, from, to = from) {
+    if (!this.hand.held) return
+    if (this.level == null && from) this.level = this.actorNear(...from, 60)?.center.y ?? 0.05
+    this.hand.pinch(factor, from, to, this.level ?? 0.05)
+  }
+  /** still：停了一会儿才松手，不再滑。 */
+  release(still = false) { this.level = null; if (this.hand.held) this.hand.release(still) }
+  /** 回到完整的世界，正面朝前。 */
+  wholeWorld(seconds = 0.8) { this.flyTo(this.rules.home, seconds, 100) }
+  /** 现在是不是离全景正面很远，要不要亮出「回家」按钮。 */
+  get away() {
+    const h = this.rules.home, turn = Math.abs(Math.atan2(Math.sin(this.yaw - h.yaw), Math.cos(this.yaw - h.yaw)))
+    return this.distance < h.distance * 0.9 || turn > 0.35
   }
   rayDir(x, y) { return new THREE.Vector3(...this.rules.ray([x, y], this.pose)) }
-  endPinch() { this.pinch = null }
 
   /** 把现在的姿态收进正常范围。 */
   lift() { this.pose = this.rules.tamed(this.pose, this.field) }
@@ -421,10 +418,10 @@ export class World {
     this.ray.far = Infinity
     return hit
   }
-  /** 点到了哪个元素。 */
+  /** 点到了哪个元素。手指偏了就算最近的那个；天空不会被点到，要用单独的按钮涂。 */
   pick(x, y) {
     this.ray.set(this.camera.position, this.rayDir(x, y))
-    const list = Object.values(this.entities)
+    const list = Object.entries(this.entities).filter(([id]) => !/^sky/.test(id)).map(([, e]) => e), P = RULES.pick
     list.forEach(e => e.traverse(o => { if (o.isSkinnedMesh) o.computeBoundingSphere() }))
     let hit = null
     for (const h of this.ray.intersectObjects(list, true)) {
@@ -434,8 +431,33 @@ export class World {
       if (o) { hit = o.userData.element; break }
     }
     if (hit?.kind === 'actor') return hit
-    let small = false
-    if (hit) { const s = this.sizeOf(hit.id); small = Math.max(s.x, s.y, s.z) < RULES.pick.smallThing }
-    return this.actorNear(x, y, small ? RULES.pick.nearSmall : RULES.pick.near)?.element ?? hit
+    const solid = hit && !isBackdrop(hit)
+    const s = solid && this.sizeOf(hit.id), small = solid && Math.max(s.x, s.y, s.z) < P.smallThing
+    const animal = this.actorNear(x, y, small ? P.nearSmall : P.near)?.element
+    if (animal || solid) return animal ?? hit
+    return this.thingNear(x, y, hit ? P.ground : P.sky, !!hit) ?? hit
+  }
+  /** 屏幕上离手指最近的东西，按它在画面里的方框算。onlySmall：点在草地上时大房子大树不抢。 */
+  thingNear(x, y, reach, onlySmall) {
+    let best = null
+    const box = new THREE.Box3(), v = new THREE.Vector3()
+    for (const [id, e] of Object.entries(this.entities)) {
+      const el = e.userData.element
+      if (el.kind === 'actor' || isBackdrop(el)) continue
+      const s = this.sizeOf(id)
+      if (onlySmall && Math.max(s.x, s.y, s.z) >= RULES.pick.smallThing) continue
+      box.setFromObject(e)
+      let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity, seen = true
+      for (let i = 0; i < 8 && seen; i++) {
+        const p = this.screen(v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z))
+        if (!p) { seen = false; break }
+        l = Math.min(l, p.x); r = Math.max(r, p.x); t = Math.min(t, p.y); b = Math.max(b, p.y)
+      }
+      const d = Math.hypot(Math.max(l - x, 0, x - r), Math.max(t - y, 0, y - b))
+      if (!seen || d > reach) continue
+      const score = d + Math.hypot((l + r) / 2 - x, (t + b) / 2 - y) * 0.3 // 一样近时挑中心近的
+      if (!best || score < best.score) best = { score, el }
+    }
+    return best?.el ?? null
   }
 }

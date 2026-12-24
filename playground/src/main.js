@@ -9,7 +9,9 @@ import { Panel } from './panel.js'
 
 const Q = new URLSearchParams(location.search), TEST = Q.has('test')
 const $view = document.getElementById('view'), $loading = document.getElementById('loading'), $tip = document.getElementById('tip')
-const stage = document.getElementById('stage')
+const stage = document.getElementById('stage'), $home = document.getElementById('home'), $sky = document.getElementById('skybtn')
+// 触屏上默认只看世界，不显示调试面板
+if (Q.has('play') || (!TEST && !Q.has('panel') && matchMedia('(pointer: coarse)').matches)) document.body.classList.add('bare')
 
 const renderer = new THREE.WebGLRenderer({ canvas: $view, antialias: true, preserveDrawingBuffer: TEST, powerPreference: 'high-performance' })
 renderer.setPixelRatio(TEST ? 1 : Math.min(devicePixelRatio, 2))
@@ -70,60 +72,76 @@ function loop(now) {
 }
 function render() {
   app.overlay.update()
+  $home.classList.toggle('show', app.world.away && !app.world.before)
   renderer.render(app.world.scene, app.world.camera)
 }
 
 // ---- 鼠标和触屏
 
+const SLOP = 12 // 手指挪动不到这么多点还算「点一下」，孩子的手指会抖
+
 function input(world) {
   const fingers = new Map()
-  let moved = 0, press = null, gesture = null
+  let press = null, pair = null, last = 0
   const at = e => { const r = $view.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
-  const pair = () => {
+  const measure = () => {
     const [a, b] = [...fingers.values()]
-    return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.hypot(a[0] - b[0], a[1] - b[1]), r: Math.atan2(b[1] - a[1], b[0] - a[0]) }
+    return { mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d: Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]), 1) }
   }
+  const hold = () => { clearTimeout(app.opening); app.overlay.brush(null); return world.grab() }
   $view.addEventListener('contextmenu', e => e.preventDefault())
   $view.addEventListener('pointerdown', e => {
+    if (fingers.size >= 2) return // 第三根手指、手掌不管
     $view.setPointerCapture(e.pointerId)
     fingers.set(e.pointerId, at(e))
-    if (fingers.size === 1) { moved = 0; press = { button: e.button, t: performance.now() } }
-    if (fingers.size === 2) { gesture = pair(); gesture.x0 = gesture.x; gesture.y0 = gesture.y; press = null }
+    if (fingers.size === 1) { press = { from: at(e), dragging: false }; pair = null }
+    else { hold(); pair = measure() }
+    last = e.timeStamp
     $view.classList.add('drag')
   })
   $view.addEventListener('pointermove', e => {
     const old = fingers.get(e.pointerId)
     if (!old) return
-    const now = at(e), dx = now[0] - old[0], dy = now[1] - old[1]
+    const now = at(e), dt = Math.max(0.001, (e.timeStamp - last) / 1000)
     fingers.set(e.pointerId, now)
-    if (fingers.size === 2) {
-      const g = pair()
-      if (gesture.d > 0) world.zoom(g.d / gesture.d, gesture.x0, gesture.y0)
-      world.turnBy(Math.atan2(Math.sin(g.r - gesture.r), Math.cos(g.r - gesture.r)))
-      gesture = { ...g, x0: gesture.x0, y0: gesture.y0 }
+    if (pair) {
+      if (fingers.size < 2) return // 双指先抬起一根：剩下那根不会把世界带歪
+      const p = measure()
+      world.pinch(p.d / pair.d, pair.mid, p.mid)
+      pair = p
       return
     }
-    moved += Math.hypot(dx, dy)
-    if (moved < 6) return
-    if (press?.button === 2 || press?.button === 1) world.turnBy(dx * 0.006)
-    else world.pan(dx, dy)
+    if (!press.dragging) {
+      if (Math.hypot(now[0] - press.from[0], now[1] - press.from[1]) < SLOP) return
+      press.dragging = hold() // 从这里开始跟手，前面攒的 12 点不一下跳过去
+      last = e.timeStamp
+      return
+    }
+    world.drag(now[0] - old[0], now[1] - old[1], dt)
+    last = e.timeStamp
   })
   const up = e => {
-    const p = fingers.get(e.pointerId)
-    fingers.delete(e.pointerId)
-    if (!fingers.size) $view.classList.remove('drag')
-    if (gesture) { if (!fingers.size) gesture = null; world.endPinch(); return }
-    if (e.type === 'pointerup' && press?.button === 0 && moved < 6 && p) tap(world.pick(...p), p)
+    if (!fingers.delete(e.pointerId) || fingers.size) return
+    $view.classList.remove('drag')
+    if (pair) { pair = null; world.release(true); return }
+    if (press.dragging) { world.release(e.timeStamp - last > 80); return }
+    if (e.type === 'pointerup') tap(world.pick(...at(e)), at(e))
   }
   $view.addEventListener('pointerup', up)
   $view.addEventListener('pointercancel', up)
   let wheel = 0
   $view.addEventListener('wheel', e => {
     e.preventDefault()
-    world.zoom(Math.exp(-clampWheel(e) * 0.0014), ...at(e))
+    if (!world.hand.held) hold()
+    world.pinch(Math.exp(-clampWheel(e) * 0.0014), at(e))
     clearTimeout(wheel)
-    wheel = setTimeout(() => world.endPinch(), 250)
+    wheel = setTimeout(() => { if (!fingers.size) world.release(true) }, 160)
   }, { passive: false })
+  $home.onclick = () => { clearTimeout(app.opening); app.overlay.brush(null); world.wholeWorld() }
+  const sky = world.pack.elements.find(e => /^sky/.test(e.id))
+  $sky.hidden = !sky
+  $sky.onclick = () => paint(sky.id)
+  document.getElementById('more').onclick = () => document.body.classList.toggle('bare')
 }
 const clampWheel = e => Math.max(-240, Math.min(240, e.deltaY * (e.deltaMode ? 30 : 1)))
 
