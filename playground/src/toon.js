@@ -3,6 +3,7 @@
 import * as THREE from 'three'
 import { RULES } from './rules.js'
 import { sun } from './light.js'
+import { VOLUME as V } from './volume.js'
 
 const T = RULES.toon, L = RULES.light
 const glsl = a => `vec3(${a.map(v => v.toFixed(3)).join(', ')})`
@@ -12,6 +13,8 @@ const NONE = new THREE.DataTexture(new Uint8Array(4), 1, 1)
 NONE.needsUpdate = true
 /** 所有材质共用的一张晕色图（relay.js 往上画）。 */
 export const field = { value: NONE }
+/** 提前算好的光（volume.js）；baked 是 1 时用它，画面和 App 一样。 */
+export const volume = { value: NONE }, baked = { value: 0 }
 const v3 = a => new THREE.Vector3(...a)
 
 const VERT = /* glsl */`
@@ -61,6 +64,20 @@ uniform vec3 tone;
 uniform float quiet;
 uniform sampler2D field;
 uniform float mist;
+uniform float baked;
+uniform sampler2D volume;
+/** 查提前算好的光：x 是晒不晒得到太阳，y 是看得到多少天。App 的 Toon.metal 里是同一段。 */
+vec2 stored(vec3 p) {
+  const vec3 res = vec3(${V.res.map(v => v.toFixed(1)).join(', ')});
+  const vec2 tiles = vec2(${V.tiles.map(v => v.toFixed(1)).join(', ')});
+  vec3 q = (p - vec3(${V.origin.map(v => v.toFixed(2)).join(', ')})) / vec3(${V.size.map(v => v.toFixed(2)).join(', ')}) * res;
+  if (any(lessThan(q, vec3(0.0))) || any(greaterThan(q, res))) return vec2(1.0);
+  vec2 cell = clamp(q.xz, vec2(0.5), res.xz - 0.5);
+  float y = clamp(q.y - 0.5, 0.0, res.y - 1.0), low = floor(y), high = min(low + 1.0, res.y - 1.0);
+  vec2 a = textureLod(volume, (vec2(mod(low, tiles.x), floor(low / tiles.x)) * res.xz + cell) / (tiles * res.xz), 0.0).rg;
+  vec2 b = textureLod(volume, (vec2(mod(high, tiles.x), floor(high / tiles.x)) * res.xz + cell) / (tiles * res.xz), 0.0).rg;
+  return mix(a, b, y - low);
+}
 uniform highp sampler2DShadow sunMap;
 uniform mat4 sunMatrix;
 /** 这里晒不晒得到太阳，1 是全晒到。在影子图上看一圈，边缘才软。 */
@@ -90,13 +107,16 @@ void main() {
   }
   #ifdef SHADE
   vec3 n = normalize(vN), v = normalize(cameraPosition - vP);
-  float up = n.y * 0.5 + 0.5, sun = smoothstep(-0.15, 0.75, dot(n, normalize(${glsl(L.sun)}))) * sunny(n);
+  vec2 light = baked > 0.5 ? stored(vP + n * 0.14) : vec2(1.0);
+  float up = n.y * 0.5 + 0.5, sun = smoothstep(-0.15, 0.75, dot(n, normalize(${glsl(L.sun)}))) * (baked > 0.5 ? smoothstep(0.08, 0.92, light.x) : sunny(n));
   vec3 shade = mix(mix(${glsl(T.shadeDown)}, ${glsl(T.shadeUp)}, up), ${glsl(T.lit)}, sun);
   shade += ${T.rim.toFixed(3)} * up * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
   c.rgb *= shade;
+  if (baked > 0.5) c.rgb *= mix(vec3(0.62, 0.56, 0.68), vec3(1.0), smoothstep(0.05, 0.72, light.y));
   #endif
   // 远处和岛底下的云慢慢化进空气里，近景才跳得出来
-  float far = smoothstep(${L.mist[0].toFixed(1)}, ${L.mist[1].toFixed(1)}, distance(cameraPosition, vP)) * ${L.mist[2].toFixed(2)};
+  float round = smoothstep(8.0, 17.0, length(vP.xz)) * 0.3;
+  float far = baked > 0.5 ? round : smoothstep(${L.mist[0].toFixed(1)}, ${L.mist[1].toFixed(1)}, distance(cameraPosition, vP)) * ${L.mist[2].toFixed(2)};
   c.rgb = mix(c.rgb, ${glsl(L.haze)}, max(far, (1.0 - smoothstep(-3.2, -0.5, vP.y)) * 0.7) * mist * mix(${L.proud.toFixed(2)}, 1.0, quiet));
   gl_FragColor = c;
 }`
@@ -108,7 +128,7 @@ function make({ map = null, tint = [1, 1, 1], shade = true, ink = false, ...rest
   if (ink) defines.INK = 1
   return new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, defines, side: THREE.FrontSide, toneMapped: false,
-    uniforms: { map: { value: map }, tint: { value: v3(tint) }, opacity: { value: 1 }, ink: { value: T.line }, tone: { value: v3([1, 1, 1]) }, quiet: { value: 0 }, field, mist: { value: 1 }, sunMap: sun.map, sunMatrix: sun.matrix },
+    uniforms: { map: { value: map }, tint: { value: v3(tint) }, opacity: { value: 1 }, ink: { value: T.line }, tone: { value: v3([1, 1, 1]) }, quiet: { value: 0 }, field, volume, baked, mist: { value: 1 }, sunMap: sun.map, sunMatrix: sun.matrix },
     ...rest,
   })
 }

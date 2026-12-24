@@ -9,6 +9,7 @@ import { Panel } from './panel.js'
 import { Relay } from './relay.js'
 import { unlock } from './sound.js'
 import { Light } from './light.js'
+import { baked, volume } from './toon.js'
 
 const Q = new URLSearchParams(location.search), TEST = Q.has('test')
 const $view = document.getElementById('view'), $loading = document.getElementById('loading'), $tip = document.getElementById('tip')
@@ -36,6 +37,13 @@ async function start() {
   app.overlay = new Overlay(world, document.getElementById('labels'))
   app.panel = new Panel(app, { reload })
   app.light = new Light(renderer, world)
+  if (Q.has('baked')) {
+    const t = await new THREE.TextureLoader().loadAsync(`${base}/light.png`)
+    Object.assign(t, { flipY: false, generateMipmaps: false, minFilter: THREE.LinearFilter, colorSpace: THREE.NoColorSpace })
+    volume.value = t
+    baked.value = 1
+    app.light.plain = true
+  }
   resize()
   new ResizeObserver(resize).observe(stage)
   input(world)

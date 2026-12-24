@@ -48,6 +48,20 @@ final class RelayTests: XCTestCase {
         XCTAssertEqual(forest.leads["flower3"], "butterfly")
     }
 
+    /// 提前算好的光：天上是亮的；离地半米处有一部分晒不到太阳，但不会大半个岛都是暗的。读法和 Toon.metal 一样。
+    func testStoredLightHasShade() throws {
+        for pack in WorldPack.bundled() {
+            let bytes = try XCTUnwrap(LightVolume.bytes(of: pack.url("light.png")), "\(pack.id) 缺光照图")
+            func sun(_ x: Int, _ y: Int, _ z: Int) -> UInt8 { bytes[((y / 8 * 120 + z) * LightVolume.width + y % 8 * 120 + x) * 4] }
+            XCTAssertGreaterThan(sun(60, 54, 60), 200, "\(pack.id) 的天上应该是亮的")
+            var shaded = 0
+            for z in 20..<100 { for x in 20..<100 where sun(x, 12, z) < 60 { shaded += 1 } }
+            let share = Double(shaded) / 6400
+            XCTAssertGreaterThan(share, 0.05, "\(pack.id) 没有树荫")
+            XCTAssertLessThan(share, 0.5, "\(pack.id) 太暗")
+        }
+    }
+
     /// 画板的小预览：每样东西都看得见，怎么转都在圆圈里。
     func testEveryPreviewFitsTheCircle() async throws {
         try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil || World3D.unsupportedSimulator, "没有 GPU")

@@ -124,6 +124,7 @@ final class World3D {
             // 门保留原来的发光材质，不转卡通着色，门里的光才是亮的
             doorModel = try? await Entity(contentsOf: pack.url("door.usdz"))
         }
+        LightVolume.use(pack.url("light.png"))
         let island = try await Entity(contentsOf: pack.url(pack.scene))
         Toon.apply(to: island)
         root.addChild(island)
@@ -161,6 +162,7 @@ final class World3D {
             entity.generateCollisionShapes(recursive: true)
             entity.components.set(InputTargetComponent())
             entities[element.id] = entity
+            if element.isInTheSky, !element.id.hasPrefix("mountain") { Toon.keepClear(entity) }
             // 没画过的是黑白的：白底加墨线
             let saved = store.art(world: pack.id, element: element.id)
             let drawn = saved == nil ? nil : store.freshTexture(world: pack.id, element: element.id, sheet: { pack.sheet(for: element) })

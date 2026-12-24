@@ -16,6 +16,8 @@ enum Toon {
         guard let shader,
               var m = try? CustomMaterial(surfaceShader: shader, geometryModifier: nil, lightingModel: .unlit) else { return nil }
         m.baseColor = CustomMaterial.BaseColor(tint: tint, texture: texture.map { CustomMaterial.Texture($0) })
+        // 提前算好的光；颜色是记号：白的在远处会化进空气里，黑的不会（天空、太阳这些）
+        m.emissiveColor = CustomMaterial.EmissiveColor(color: .white, texture: LightVolume.current.map { CustomMaterial.Texture($0) })
         if let wash = Wash.resource { m.custom.texture = CustomMaterial.Texture(wash) }      // 地上晕开的颜色
         return m
     }
@@ -59,7 +61,7 @@ enum Toon {
         return m
     }()
     private static let inkMark: Float = 7
-    private static let inkLine: Float = 0.0026, softLine: Float = 0.0015
+    private static let inkLine: Float = 0.0014, softLine: Float = 0.0012
 
     private static func inkMaterial() -> any Material {
         if let inkShader { return inkShader }
@@ -100,6 +102,10 @@ enum Toon {
                 m.roughness = 1.0
                 m.metallic = 0.0
                 m.clearcoat = 0.0
+                // 地上的大片影子淡一点，树荫由提前算好的光管；动物脚下的留着
+                if entity.name.hasPrefix("shadow_ground"), case .transparent(let opacity) = m.blending {
+                    m.blending = .transparent(opacity: .init(scale: opacity.scale * 0.6, texture: opacity.texture))
+                }
                 return m
             }
             entity.components.set(component)
@@ -118,6 +124,19 @@ enum Toon {
             entity.components.set(component)
         }
         for child in entity.children { apply(to: child) }
+    }
+
+    /// 天空、太阳、月亮、星星、云本来就在远处，不再加空气感。
+    static func keepClear(_ entity: Entity) {
+        if var component = entity.components[ModelComponent.self] {
+            component.materials = component.materials.map { old in
+                guard var m = old as? CustomMaterial, m.custom.value.w != inkMark else { return old }
+                m.emissiveColor.color = .black
+                return m
+            }
+            entity.components.set(component)
+        }
+        for child in entity.children { keepClear(child) }
     }
 
     /// 让一个东西安静下来（没涂的背景：淡灰底、细浅线）或者恢复醒目。

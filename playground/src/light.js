@@ -20,7 +20,7 @@ shade.depthTexture = new THREE.DepthTexture(L.pixels, L.pixels)
 shade.depthTexture.compareFunction = THREE.LessEqualCompare // 硬件比较，影子边缘才是顺滑的
 shade.depthTexture.minFilter = shade.depthTexture.magFilter = THREE.LinearFilter
 sun.map.value = shade.depthTexture
-const solid = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide })
+export const solid = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide })
 
 const VERT = 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
 const screen = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, toneMapped: false, depthTest: false, depthWrite: false })
@@ -80,7 +80,7 @@ stage.add(sheet)
 
 /** 不投影子的：描边外壳、原来的影子片、柔光，还有天上的和远山。 */
 const NO_SHADOW = /^(sky|sun|moon|star|cloud|mountain)/
-const casts = o => {
+export const casts = o => {
   if (!o.isMesh || !o.userData.material || o.userData.material === 'ink' || o.userData.material.startsWith('shadow_') || o.userData.material.startsWith('door_glow')) return false
   while (o && !o.userData.element) o = o.parent
   return !o || !NO_SHADOW.test(o.userData.element.id)
@@ -121,6 +121,7 @@ export class Light {
   }
 
   render() {
+    if (this.plain) { if (!this.once) { this.once = true; this.shadow() } this.renderer.setRenderTarget(null); this.renderer.render(this.world.scene, this.world.camera); return } // 网址加 baked=1：用提前算好的光，和 App 一样
     const { renderer: r, picture, dark, world: { scene, camera } } = this, { width: w, height: h } = r.domElement
     if (picture.width !== w || picture.height !== h) {
       picture.setSize(w, h)

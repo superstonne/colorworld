@@ -103,6 +103,9 @@ def build(world_id: str, export_name: str = "export") -> Path:
             shutil.copy2(door, out / "door.usdz")
             break
 
+    if (base / "light.png").exists():  # 提前算好的光，由 playground/tools/bake-light.mjs 生成
+        shutil.copy2(base / "light.png", out / "light.png")
+
     elements = []
     missing_words = []
     skipped = []

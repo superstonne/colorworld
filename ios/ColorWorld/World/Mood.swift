@@ -1,24 +1,24 @@
 import RealityKit
 import UIKit
 
-/// 画面的主次：还没涂的背景是淡灰的、线又细又浅；主角纯白、描边清楚，脚下有一圈柔光。
-/// 涂过的东西恢复原色，在灰色的世界里一下就跳出来。
+/// 画面的主次：还没涂的背景是奶白的、线又细又浅；主角纯白、描边清楚，脚下有一圈柔光。
+/// 涂过的东西恢复原色，在奶白的世界里一下就跳出来。
 /// 数字和浏览器试玩版 playground/src/rules.js 的 tones、glow 一致。
 @MainActor
 final class Mood {
     typealias RGB = SIMD3<Float>
 
-    /// 没涂的背景是什么灰（sRGB），按元素 id 去掉数字找，再按下划线前面的部分找。
+    /// 没涂的背景是什么颜色（sRGB）：奶白黏土，各种东西只差一点点。按元素 id 去掉数字找，再按下划线前面的部分找。
     private static let tones: [String: RGB] = [
-        "sky": [0.95, 0.93, 0.98], "cloud": [0.95, 0.95, 0.99], "cloud_base": [0.88, 0.89, 0.96], "mountain": [0.8, 0.82, 0.91],
-        "grass": [0.84, 0.86, 0.91], "sand": [0.88, 0.88, 0.93], "path": [0.93, 0.93, 0.96], "river": [0.71, 0.78, 0.89],
-        "pond": [0.71, 0.78, 0.89], "lily": [0.8, 0.84, 0.89], "tree": [0.74, 0.77, 0.84], "apple": [0.76, 0.79, 0.86],
-        "orange": [0.76, 0.79, 0.86], "banana": [0.76, 0.79, 0.86], "tuft": [0.73, 0.76, 0.83], "flower": [0.86, 0.86, 0.92],
-        "sun": [0.92, 0.92, 0.95], "moon": [0.92, 0.92, 0.95], "star": [0.92, 0.92, 0.95],
+        "sky": [0.95, 0.93, 0.98], "cloud": [0.98, 0.975, 0.97], "cloud_base": [0.95, 0.95, 0.97], "mountain": [0.92, 0.92, 0.93],
+        "grass": [0.945, 0.935, 0.91], "sand": [0.96, 0.945, 0.915], "path": [0.985, 0.97, 0.94], "river": [0.8, 0.87, 0.9],
+        "pond": [0.8, 0.87, 0.9], "lily": [0.93, 0.93, 0.88], "tree": [0.945, 0.935, 0.905], "apple": [0.945, 0.935, 0.905],
+        "orange": [0.945, 0.935, 0.905], "banana": [0.945, 0.935, 0.905], "tuft": [0.93, 0.915, 0.87], "stone": [0.9, 0.885, 0.86],
+        "flower": [0.97, 0.95, 0.92], "sun": [0.98, 0.965, 0.93], "moon": [0.98, 0.965, 0.93], "star": [0.98, 0.965, 0.93],
     ]
-    private static let other: RGB = [0.85, 0.86, 0.93]
+    private static let other: RGB = [0.965, 0.95, 0.925]
     /// 岛底下的云、泥土这些不能涂的布景。
-    static let rest: RGB = [0.9, 0.91, 0.97]
+    static let rest: RGB = [0.95, 0.945, 0.94]
     /// 天空只褪掉这么多颜色，留一点淡淡的蓝，不阴沉。
     private static let skyQuiet: Float = 0.62
 
@@ -26,8 +26,7 @@ final class Mood {
     static func quiet(_ id: String) -> (tone: RGB, amount: Float) {
         let base = id.trimmingCharacters(in: .decimalDigits)
         let first = base.split(separator: "_").first.map(String.init) ?? base
-        // App 里的明暗是按线性光算的，比试玩版亮一点，压暗半成，主角才同样跳得出来
-        return base == "sky" ? (tones[base] ?? other, skyQuiet) : ((tones[base] ?? tones[first] ?? other) * 0.95, 1)
+        return (tones[base] ?? tones[first] ?? other, base == "sky" ? skyQuiet : 1)
     }
 
     // MARK: 主角脚下的柔光
