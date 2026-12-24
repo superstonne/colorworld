@@ -24,6 +24,9 @@ final class WishScene {
     static let first: Float = 12, gap: Float = 25, ignoredGap: Float = 75, patience: Float = 40
     /// 乌云停在落点上面多高。
     static let high: Float = 2.15
+    private static let raising: Float = 0.6
+    /// 小猫小狗个子小：乌云也小一点、飞低一点，镜头就能近一点。
+    static func scale(for actor: Actor) -> Float { actor.size < 1.2 ? 0.8 : 1 }
     private static let bites = 4
 
     private unowned let world: World3D
@@ -37,12 +40,16 @@ final class WishScene {
     private var colors: [SIMD3<Float>] = []
     private var spot = SIMD3<Float>.zero
     private var from = SIMD3<Float>.zero, over = SIMD3<Float>.zero, away = SIMD3<Float>.zero
+    /// 这一次的乌云多大。
+    private var size: Float = 1
     private var drop: (y: Float, speed: Float, hits: Int) = (0, 0, 0)
     private var bitten = 0
     private var thanked = false, danced = false
     /// 转过去等着了没有；吃的还剩多大。
     private var faced = false
     private var leftover: Float = 1
+    /// 大个子够不着地上的：吃之前先把东西举到嘴边，举多高（米）、举到几成了。
+    private var lift: Float = 0, raised: Float = 0
 
     init(world: World3D) { self.world = world }
 
@@ -102,7 +109,8 @@ final class WishScene {
         (spot, yaw) = world.watchDelivery(to: actor, spots: actor.landings(right: world.right))
         let right = SIMD3<Float>(cos(yaw), 0, -sin(yaw)), turned = simd_quatf(angle: yaw, axis: [0, 1, 0])
         away = right
-        over = SIMD3(spot.x, spot.y + Self.high, spot.z)
+        size = Self.scale(for: actor)
+        over = SIMD3(spot.x, spot.y + Self.high * size, spot.z)
         from = over - right * 6 + SIMD3<Float>(0, 0.35, 0)      // 从画面左边飘进来
         cloud.orientation = turned
         cloud.position = from
@@ -114,9 +122,9 @@ final class WishScene {
     private func stepCloud() {
         let k = min(1, clock / 2.2), push = clock > 2.4 && clock < 3.1 ? sin((clock - 2.4) / 0.7 * .pi) : 0
         cloud.position = from + (over - from) * (k * k * (3 - 2 * k)) + SIMD3<Float>(0, sin(clock * 4) * 0.04, 0)
-        cloud.scale = [1 + push * 0.18, 1 - push * 0.22, 1 + push * 0.18]      // 使劲一挤
+        cloud.scale = SIMD3<Float>(1 + push * 0.18, 1 - push * 0.22, 1 + push * 0.18) * size      // 使劲一挤
         guard clock >= 2.75, let toy else { return }
-        drop = (over.y - 0.75, 0, 0)
+        drop = (over.y - 0.75 * size, 0, 0)
         toy.position = SIMD3(spot.x, drop.y, spot.z)
         world.root.addChild(toy)
         go(.fall)
@@ -147,7 +155,7 @@ final class WishScene {
     /// 送完慢慢飘走。
     private func leave(_ dt: Float) {
         guard cloud.parent != nil, phase != .cloud, phase != .fall else { return }
-        cloud.scale = .one
+        cloud.scale = SIMD3(repeating: size)
         cloud.position += (away * 1.6 + SIMD3<Float>(0, 0.25, 0)) * dt
         if simd_distance(cloud.position, over) > 8 { cloud.removeFromParent() }
     }
@@ -155,19 +163,24 @@ final class WishScene {
     // MARK: 吃掉
 
     private func stepEat(_ dt: Float) {
+        if clock < 0 { raised = min(1, 1 + clock / Self.raising) }      // 先举起来，还没开始咬
         if bitten < Self.bites, let actor, let toy {
             // 每咬一口低一下头；吃的一点点变小，往它嘴边挪，不会越吃离得越远
-            actor.munch(max(0, cos(clock / 0.55 * 2 * .pi)), dt: dt)
+            actor.munch(clock < 0 ? 0 : max(0, cos(clock / 0.55 * 2 * .pi)), dt: dt)
             leftover += (1 - Float(bitten) / Float(Self.bites) - leftover) * min(1, dt * 12)
             let way = actor.entity.position - spot, long = max(simd_length(SIMD2(way.x, way.z)), 0.01)
             toy.scale = SIMD3(repeating: max(leftover, 0.02))
-            toy.position = spot + SIMD3<Float>(way.x, 0, way.z) / long * (1 - leftover) * 0.22
+            let up = raised * raised * (3 - 2 * raised)
+            toy.position = spot + SIMD3<Float>(way.x, 0, way.z) / long * max(1 - leftover, lift > 0 ? up : 0) * 0.22
+            // 咬小了就再往上挪一点，中间一直在嘴边
+            toy.position.y += up * lift * (1 + (1 - leftover) * 0.35)
         }
+        guard clock >= 0 else { return }
         let n = min(Self.bites, Int(clock / 0.55) + 1)
         if n != bitten, bitten < Self.bites {
             bitten = n
             onEvent?(.bite)
-            world.sparkle(at: spot + SIMD3<Float>(0, 0.3, 0), size: 0.25, colors: colors)
+            world.sparkle(at: spot + SIMD3<Float>(0, 0.3 + lift, 0), size: 0.25, colors: colors)
             if n == Self.bites {
                 actor?.munch(0, dt: .infinity)
                 toy?.removeFromParent()
@@ -242,6 +255,9 @@ final class WishScene {
                 danced = false
                 leftover = 1
                 go(.eat)
+                lift = actor.size > 1.2 ? actor.height * 0.32 : 0
+                raised = 0
+                if lift > 0 { clock = -Self.raising }
             }
         case .eat:
             stepEat(dt)

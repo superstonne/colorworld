@@ -134,7 +134,7 @@ final class WishTests: XCTestCase {
                 let (spot, yaw) = world.watchDelivery(to: actor, spots: actor.landings(right: world.right))
                 let far = world.destination.distance, gap = World3D.gapAcross(spot, actor.center, yaw: yaw)
                 print("送吃的 \(pack.id) \(id)：镜头 \(far) 米，左右错开 \(gap) 米，身体宽 \(actor.wide) 米")
-                XCTAssertGreaterThan(far, World3D.deliveryDistance - 0.2, "\(pack.id) \(id)：镜头被挤近了")
+                XCTAssertGreaterThan(far, World3D.deliveryDistance * WishScene.scale(for: actor) - 0.2, "\(pack.id) \(id)：镜头被挤近了")
                 XCTAssertGreaterThan(gap, actor.wide / 2 + 0.2, "\(pack.id) \(id)：东西挡在它前面")
                 // 跑过去吃时镜头跟着凑近，个子越小凑得越近
                 world.watchEating(actor, at: spot)

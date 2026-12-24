@@ -686,11 +686,11 @@ final class AppModel: ObservableObject {
         return true
     }
 
-    /// 许一个愿：上次没实现的接着许。主角涂好几个以后才开始，刚来时先涂色。
+    /// 许一个愿：上次没实现的接着许。only 是录像时指定哪一只。主角涂好几个以后才开始，刚来时先涂色。
     @discardableResult
-    func offerWish() -> Bool {
+    func offerWish(only one: String? = nil) -> Bool {
         guard canOfferWish, let world, !world.stories.isPlaying, let pack else { return false }
-        let walkers = world.wishes.walkers
+        let walkers = world.wishes.walkers.filter { one == nil || $0 == one }
         var next = wishes.pending(in: pack.id).flatMap { walkers.contains($0.who) ? $0 : nil }
         if next == nil {
             next = Wish.next(in: pack.id, words: pack.coreWords, walkers: walkers, past: wishes.all(in: pack.id)) {

@@ -953,20 +953,20 @@ final class World3D {
         let first = spots.first ?? actor.entity.position
         guard !isHeld else { return (first, yaw) }
         let a = actor.center
-        func target(_ spot: SIMD3<Float>) -> SIMD3<Float> { SIMD3((a.x + spot.x) / 2, spot.y + 0.95, (a.z + spot.z) / 2) }
-        let far = Self.deliveryDistance
+        let near = WishScene.scale(for: actor), far = Self.deliveryDistance * near
+        func target(_ spot: SIMD3<Float>) -> SIMD3<Float> { SIMD3((a.x + spot.x) / 2, spot.y + 0.35 + 0.6 * near, (a.z + spot.z) / 2) }
         /// 镜头真的停得在那里，不会被墙和树挤近（挤近了乌云的脸就出画面了）；beside：东西落在它旁边，不挡在它前面。
         func fits(_ pose: CameraPose, _ spot: SIMD3<Float>, beside: Bool) -> Bool {
             guard canStand(pose, slack: 0.8) else { return false }
             return !beside || Self.gapAcross(spot, a, yaw: pose.yaw) > actor.wide / 2 + 0.3
         }
-        // 先平着看，都有东西挡着再抬高一点；再高乌云就挡住下面的了。最好花坛也不挡着；实在没有能放在旁边的，前后错开也行
+        // 先平着看，都有东西挡着再抬高一点；再高乌云就挡住下面的了。最好看得到它的脸，别的动物不和它叠在一起，花坛也不挡着；实在没有能放在旁边的，前后错开也行
         let small = smallBoxes
-        for (beside, clear) in [(true, true), (true, false), (false, false)] {
+        for (beside, clear, apart) in [(true, true, true), (true, true, false), (true, false, false), (false, false, false)] {
             for pitch: Float in [-0.2, -0.35] {
                 for spot in spots {
-                    let seen = [a, actor.centerEating(at: spot), spot + SIMD3<Float>(0, 0.3, 0), spot + SIMD3<Float>(0, WishScene.high, 0)]
-                    guard let free = freeYaw(seen, target: target(spot), pitch: pitch, distance: far, from: yaw, where: { fits($0, spot, beside: beside) && (!clear || !Self.isHidden(Array(seen.prefix(3)), from: $0.eye, by: small)) }) else { continue }
+                    let seen = [a, actor.centerEating(at: spot), spot + SIMD3<Float>(0, 0.3, 0), spot + SIMD3<Float>(0, WishScene.high * near, 0)]
+                    guard let free = freeYaw(seen, target: target(spot), pitch: pitch, distance: far, from: yaw, where: { fits($0, spot, beside: beside) && (!apart || isApart(actor, in: $0) && Self.showsFace(from: a, to: spot, in: $0)) && (!clear || !Self.isHidden(Array(seen.prefix(3)), from: $0.eye, by: small)) }) else { continue }
                     fly(to: CameraPose(target: target(spot), distance: far, pitch: pitch, yaw: free), duration: 1.1, slack: 0.8)
                     return (spot, driver.destination.yaw)
                 }
@@ -990,7 +990,11 @@ final class World3D {
         let seen = [seat, seat + SIMD3<Float>(0, actor.height * 0.35, 0), spot + SIMD3<Float>(0, 0.25, 0)], small = smallBoxes
         let slack = max(actor.size * 0.6, 0.5)
         func isBeside(_ pose: CameraPose) -> Bool { canStand(pose, slack: slack) && Self.gapAcross(spot, seat, yaw: pose.yaw) > simd_distance(SIMD2(spot.x, spot.z), SIMD2(seat.x, seat.z)) * 0.6 }
-        let free = clearView(seen, target: target, distance: d, pitches: [-0.24, -0.4], where: { isBeside($0) && self.isStar(actor, in: $0) && !Self.isHidden(seen, from: $0.eye, by: small) })
+        func isFacing(_ pose: CameraPose) -> Bool {
+            isBeside(pose) && Self.showsFace(from: seat, to: spot, in: pose)
+        }
+        let free = clearView(seen, target: target, distance: d, pitches: [-0.24, -0.4], where: { isFacing($0) && self.isStar(actor, in: $0) && !Self.isHidden(seen, from: $0.eye, by: small) })
+            ?? clearView(seen, target: target, distance: d, pitches: [-0.24, -0.4], where: { isFacing($0) && !Self.isHidden(seen, from: $0.eye, by: small) })
             ?? clearView(seen, target: target, distance: d, pitches: [-0.24, -0.4, -0.6], where: { isBeside($0) && !Self.isHidden(seen, from: $0.eye, by: small) })
             ?? clearView(seen, target: target, distance: d, pitches: [-0.24, -0.4, -0.6], where: isBeside)
         guard let free else { return }      // 哪儿都不合适就不动，原来的角度是看得见的
@@ -1006,6 +1010,26 @@ final class World3D {
             let to = other.center - eye, far = simd_dot(to, ahead)
             guard far > 0.1, other.size / far > own * 1.5 else { return true }
             return (abs(simd_dot(to, side)) - other.size * 0.3) / far > edge
+        }
+    }
+
+    /// 它从 a 看向 b 时，镜头看得到它的脸：侧对着或者正对着，不是背对着。
+    static func showsFace(from a: SIMD3<Float>, to b: SIMD3<Float>, in pose: CameraPose) -> Bool {
+        let way = simd_normalize(SIMD2(b.x - a.x + 1e-4, b.z - a.z)), ahead = pose.target - pose.eye
+        return simd_dot(way, simd_normalize(SIMD2(ahead.x, ahead.z))) < 0.15
+    }
+
+    /// 从 pose 看，别的动物是不是都没和它叠在一起。
+    func isApart(_ actor: Actor, in pose: CameraPose) -> Bool {
+        let eye = pose.eye, ahead = simd_normalize(pose.target - eye), side = SIMD3<Float>(cos(pose.yaw), 0, -sin(pose.yaw))
+        func across(_ one: Actor) -> (at: Float, half: Float)? {
+            let to = one.center - eye, far = simd_dot(to, ahead)
+            return far > 0.1 ? (simd_dot(to, side) / far, one.wide * 0.5 / far) : nil
+        }
+        guard let own = across(actor) else { return true }
+        return actors.values.allSatisfy { other in
+            guard other !== actor, other.medium == .land, let its = across(other) else { return true }
+            return abs(its.at - own.at) > its.half + own.half + 0.02
         }
     }
 
@@ -1039,7 +1063,10 @@ final class World3D {
     }
 
     /// 看乌云送东西时离多远：近了乌云的脸会出画面。
+    /// 大个子的；小个子按 WishScene.scale 近一点。
     static let deliveryDistance: Float = 5.4
+    /// 会来许愿的里面个子最大的，录像用。
+    var biggestWalker: String? { wishes.walkers.max { (actors[$0]?.size ?? 0) < (actors[$1]?.size ?? 0) } }
     /// 镜头要去的地方，测试用。
     var destination: CameraPose { driver.destination }
     /// 量好了镜头能去哪。
