@@ -112,6 +112,7 @@ struct RootView: View {
                 if Demo.screen == "relay" { await Demo.relay(model) }
                 if Demo.screen == "alive" { await Demo.alive(model) }
                 if Demo.screen == "child" { await Demo.child(model) }
+                if Demo.screen?.hasPrefix("lush") == true { await Demo.lush(model) }
             }
         }
         .ignoresSafeArea()
@@ -123,6 +124,8 @@ struct RootView: View {
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
     static var isOn: Bool { screen != nil || isTesting }
+    /// 云端给森林新画面拍照（DemoLush.swift）。
+    static var isShot: Bool { screen?.hasPrefix("lush-") == true }
     /// 单元测试时 App 只当宿主，不自动打开 3D 世界（云端的模拟器可能没有 GPU）。
     static var isTesting: Bool { NSClassFromString("XCTestCase") != nil }
 

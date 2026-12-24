@@ -44,6 +44,7 @@ struct ParentView: View {
                         Text("每次都说").tag(ChineseHelp.always)
                     }
                     Toggle("涂色不出线", isOn: $model.stayInside)
+                    LushToggle(world: model.world)
                     Picker("休息提醒", selection: $model.restMinutes) {
                         Text("关").tag(0)
                         Text("10 分钟").tag(10)

@@ -61,6 +61,7 @@ enum Toon {
         return m
     }()
     private static let inkMark: Float = 7
+    static func isInk(_ m: CustomMaterial) -> Bool { m.custom.value.w == inkMark }
     private static let inkLine: Float = 0.0014, softLine: Float = 0.0012
 
     private static func inkMaterial() -> any Material {

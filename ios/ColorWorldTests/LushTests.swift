@@ -1,0 +1,122 @@
+import XCTest
+import simd
+@testable import ColorWorld
+
+/// 森林新画面：分档、降档、出事后退回旧画面、长在哪、河面不高过静止时。
+final class LushTests: XCTestCase {
+    private let giga: UInt64 = 1_073_741_824
+
+    private func folder() throws -> URL {
+        let packs = WorldPack.bundled().map(\.folder)
+        return try XCTUnwrap(packs.first { LushPlan.load($0) != nil }, "内容包里要有一个世界带 lush.json")
+    }
+
+    func testLevelFitsTheMachine() {
+        XCTAssertEqual(LushLevel.fit(memory: 2 * giga, chip: 4), .low, "iPad 6")
+        XCTAssertEqual(LushLevel.fit(memory: 3 * giga, chip: 6), .low)
+        XCTAssertEqual(LushLevel.fit(memory: 4 * giga, chip: 7), .middle)
+        XCTAssertEqual(LushLevel.fit(memory: 6 * giga, chip: 8), .high)
+        XCTAssertEqual(LushLevel.fit(memory: 15 * giga / 2, chip: 7), .top, "M1，8 GB 实际报 7.5 左右")
+        XCTAssertEqual(LushLevel.fit(memory: 12 * giga, chip: 9), .top, "M4")
+        XCTAssertNil(LushLevel.skyOnly.lower)
+        XCTAssertEqual(LushLevel.top.lower, .high)
+    }
+
+    func testEveryLevelStaysWithinItsLimit() throws {
+        let folder = try folder(), plan = try XCTUnwrap(LushPlan.load(folder)), bin = try Data(contentsOf: folder.appendingPathComponent("lush.bin"))
+        var last = -1
+        for level in LushLevel.allCases {
+            let plenty = LushPlenty.of(level), sprigs = LushSprig.grow(plan, bin: bin, level: level)
+            let triangles = sprigs.reduce(0) { $0 + $1.indices.count / 3 }
+            XCTAssertLessThanOrEqual(triangles, plenty.triangles, level.name)
+            XCTAssertLessThanOrEqual(sprigs.count, plenty.draws, level.name)
+            XCTAssertGreaterThan(triangles, last, "越高档越密")
+            last = triangles
+            for s in sprigs {
+                XCTAssertEqual(s.indices.count, s.count * s.stride)
+                XCTAssertLessThan(Int(try XCTUnwrap(s.indices.max())), s.vertices.count)
+                XCTAssertEqual(s.indexCount(share: 1), s.indices.count)
+                XCTAssertEqual(s.indexCount(share: 0), 0)
+                XCTAssertLessThan(simd_length(s.high - s.low), 20)
+            }
+        }
+        XCTAssertGreaterThan(last, 500_000, "最高档和样张一样密")
+        XCTAssertEqual(MemoryLayout<LushVertex>.stride, 36, "和报给显卡的排法一致")
+    }
+
+    func testBrokenFilesMeanNoPlants() throws {
+        let plan = try XCTUnwrap(LushPlan.load(try folder()))
+        XCTAssertTrue(LushSprig.grow(plan, bin: Data(count: 10), level: .top).isEmpty)
+    }
+
+    func testLoweringOnlyThinsWhatIsThere() {
+        for kind in [LushKind.grass, .bloom, .leaf] {
+            for built in LushLevel.allCases where built > .skyOnly {
+                XCTAssertEqual(LushPlenty.shown(kind, built: built, now: built), 1)
+                XCTAssertEqual(LushPlenty.shown(kind, built: built, now: .skyOnly), 0)
+                var last: Float = 1, level = built
+                while let next = level.lower {
+                    let share = LushPlenty.shown(kind, built: built, now: next)
+                    XCTAssertLessThanOrEqual(share, last)
+                    last = share
+                    level = next
+                }
+            }
+        }
+    }
+
+    /// 草不长在水里：水面上离岸远的地方没有草。
+    func testNoGrassInTheWater() throws {
+        let folder = try folder(), plan = try XCTUnwrap(LushPlan.load(folder)), bin = try Data(contentsOf: folder.appendingPathComponent("lush.bin"))
+        let side = plan.shorePixels
+        var wet = 0, all = 0
+        for s in LushSprig.grow(plan, bin: bin, level: .top) where s.kind != .leaf {
+            for v in stride(from: 0, to: s.vertices.count, by: s.vertices.count / s.count) {
+                let p = s.vertices[v], x = Int((p.x / 15 + 0.5) * Float(side)), z = Int((p.z / 15 + 0.5) * Float(side))
+                guard (0..<side).contains(x), (0..<side).contains(z) else { continue }
+                all += 1
+                if bin[z * side + x] > 170 { wet += 1 }
+            }
+        }
+        XCTAssertGreaterThan(all, 30_000)
+        XCTAssertEqual(wet, 0, "有草长在水中间")
+    }
+
+    func testPaceLowersOnlyWhenSlowForAWhile() {
+        func run(_ fps: Float, _ seconds: Float, _ pace: inout LushPace) -> Int {
+            (0..<Int(fps * seconds)).reduce(0) { n, _ in n + (pace.tick(1 / fps) ? 1 : 0) }
+        }
+        var good = LushPace()
+        XCTAssertEqual(run(60, 60, &good), 0)
+        XCTAssertEqual(good.recent?.average ?? 0, 60, accuracy: 1)
+        var bad = LushPace()
+        XCTAssertEqual(run(30, 9, &bad), 0, "刚打开先歇一会儿")
+        XCTAssertEqual(run(30, 3, &bad), 1)
+        XCTAssertEqual(run(30, 5, &bad), 0, "降完给它时间")
+        var blip = LushPace()
+        XCTAssertEqual(run(60, 10, &blip) + run(30, 2, &blip) + run(60, 10, &blip), 0, "偶尔卡一下不降")
+        XCTAssertFalse(blip.tick(30), "从后台回来不算")
+    }
+
+    func testOldPictureAfterACrash() throws {
+        let name = "lush-test-\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let one = LushSwitch(defaults: defaults)
+        XCTAssertTrue(one.isWanted, "默认开")
+        XCTAssertFalse(one.crashedLastTime())
+        one.running(true)
+        XCTAssertTrue(one.crashedLastTime(), "没有正常离开")
+        XCTAssertFalse(one.crashedLastTime(), "只退回一次")
+        one.running(true)
+        one.running(false)
+        XCTAssertFalse(one.crashedLastTime())
+        defaults.set(false, forKey: LushSwitch.key)
+        XCTAssertFalse(one.isWanted)
+    }
+
+    func testRiverNeverRisesAboveItsRest() {
+        let all = (0..<20_000).map { Waves.river(Float($0) * 0.01) }
+        XCTAssertLessThanOrEqual(all.max() ?? 1, 0)
+        XCTAssertEqual((all.max() ?? 0) - (all.min() ?? 0), 0.016, accuracy: 0.0001, "起伏的幅度不变")
+    }
+}

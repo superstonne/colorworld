@@ -1,0 +1,237 @@
+// 给森林新画面算好草、小花、树叶长在哪，水面离岸多远：node tools/bake-lush.mjs [世界]
+// 读 content/worlds/<世界>/lush.src.json 和 public/worlds/<目录>/scene.glb（和 App 里的 scene.usdz 是同一份模型），
+// 写出 lush.json、lush.bin、lush-demo.json，存到 content/worlds/<世界>/（build-world.py 打包时会带上），并直接放进 App 的内容包。
+// 模型挪了位置以后要重算。怎么撒和样张 lush.js 一样；随机数的种子固定，每次算出来都一样。
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import * as THREE from 'three'
+import { Rng } from '../src/rules.js'
+import { VOLUME } from '../src/volume.js'
+
+const APP = path.dirname(path.dirname(fileURLToPath(import.meta.url))), ROOT = path.dirname(APP)
+const world = process.argv[2] ?? 'forest', dir = process.argv[3] ?? `${world}-v4_1`
+const HOME = path.join(ROOT, 'content/worlds', world), PACK = path.join(ROOT, 'ios/ColorWorld/Resources/worlds', world), SOURCE = path.join(APP, 'public/worlds', dir)
+const S = JSON.parse(fs.readFileSync(path.join(HOME, 'lush.src.json'), 'utf8'))
+const rng = new Rng(S.seed)
+const SIZE = 15, CELL = 4.5 // 岛的范围（米，中心在原点）；草一块多大，看不见的整块不画
+
+/** 图片的原始像素。 */
+function pixels(file, format, bytes) {
+  const p = spawnSync('ffmpeg', ['-loglevel', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', format, '-'], { maxBuffer: 1e9 })
+  if (p.status || p.stdout.length % bytes) throw new Error(`读不出 ${file}：${p.stderr}`)
+  return p.stdout
+}
+
+// ---- 模型：每个元素可涂的那部分，换算成世界坐标 ----
+function readModel(file) {
+  const b = fs.readFileSync(file), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)), bin = b.subarray(28 + n)
+  const read = i => {
+    const a = j.accessors[i], v = j.bufferViews[a.bufferView], w = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type], T = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5121: Uint8Array }[a.componentType]
+    const step = v.byteStride ?? w * T.BYTES_PER_ELEMENT, from = (v.byteOffset ?? 0) + (a.byteOffset ?? 0), out = new T(a.count * w)
+    for (let k = 0; k < a.count; k++) out.set(new T(bin.buffer.slice(bin.byteOffset + from + k * step, bin.byteOffset + from + k * step + w * T.BYTES_PER_ELEMENT)), k * w)
+    return a.normalized ? Float32Array.from(out, x => x / (T === Uint16Array ? 65535 : 255)) : out
+  }
+  const things = {}
+  const visit = (i, parent) => {
+    const o = j.nodes[i], m = new THREE.Matrix4()
+    if (o.matrix) m.fromArray(o.matrix); else m.compose(new THREE.Vector3(...(o.translation ?? [0, 0, 0])), new THREE.Quaternion(...(o.rotation ?? [0, 0, 0, 1])), new THREE.Vector3(...(o.scale ?? [1, 1, 1])))
+    m.premultiply(parent)
+    if (o.mesh !== undefined) for (const p of j.meshes[o.mesh].primitives) {
+      const name = j.materials[p.material].name.replace(/\.\d+$/, '')
+      if (name === 'ink' || name.startsWith('shadow')) continue
+      const id = name.replace(/^paint_/, ''), q = { P: read(p.attributes.POSITION).slice(), N: read(p.attributes.NORMAL).slice(), uv: read(p.attributes.TEXCOORD_0), I: read(p.indices) }, v = new THREE.Vector3(), turn = new THREE.Matrix3().getNormalMatrix(m)
+      for (let k = 0; k < q.P.length; k += 3) {
+        v.fromArray(q.P, k).applyMatrix4(m).toArray(q.P, k)
+        v.fromArray(q.N, k).applyMatrix3(turn).normalize().toArray(q.N, k)
+      }
+      if (things[id]) throw new Error(`${id} 有两块网格`)
+      things[id] = q
+    }
+    for (const c of o.children ?? []) visit(c, m)
+  }
+  for (const i of j.scenes[j.scene ?? 0].nodes) visit(i, new THREE.Matrix4())
+  return things
+}
+const things = readModel(path.join(SOURCE, 'scene.glb'))
+const need = id => things[id] ?? (() => { throw new Error(`模型里没有 ${id}`) })()
+
+// ---- 从正上方看的地面：多高、哪里不能种 ----
+const N = 1536
+/** 把一块网格的三角形画到格子上，touch(格子, 高度)。grow：边上多画几格。 */
+function raster(q, n, grow, touch, skip = () => false) {
+  const at = v => (v / SIZE + 0.5) * n
+  for (let f = 0; f < q.I.length; f += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => { const i = q.I[f + k] * 3; return [at(q.P[i]), q.P[i + 1], at(q.P[i + 2])] })
+    if (skip(a[1], b[1], c[1])) continue
+    const area = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])
+    const long = Math.max(Math.hypot(b[0] - a[0], b[2] - a[2]), Math.hypot(c[0] - b[0], c[2] - b[2]), Math.hypot(a[0] - c[0], a[2] - c[2]), 1e-6), slack = (grow + 0.5) * long / Math.max(Math.abs(area), 1e-6)
+    const [x0, x1] = [Math.min(a[0], b[0], c[0]), Math.max(a[0], b[0], c[0])], [z0, z1] = [Math.min(a[2], b[2], c[2]), Math.max(a[2], b[2], c[2])]
+    for (let z = Math.max(0, Math.floor(z0 - grow)); z <= Math.min(n - 1, Math.ceil(z1 + grow)); z++) for (let x = Math.max(0, Math.floor(x0 - grow)); x <= Math.min(n - 1, Math.ceil(x1 + grow)); x++) {
+      const px = Math.min(Math.max(x + 0.5, x0 - grow), x1 + grow), pz = Math.min(Math.max(z + 0.5, z0 - grow), z1 + grow)
+      if (Math.abs(px - x - 0.5) > 0.5 || Math.abs(pz - z - 0.5) > 0.5) continue
+      let u, v
+      if (Math.abs(area) < 1e-6) { u = v = 1 / 3 } else {
+        u = ((px - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (pz - a[2])) / area
+        v = ((b[0] - a[0]) * (pz - a[2]) - (px - a[0]) * (b[2] - a[2])) / area
+        const edge = Math.min(slack, grow ? 2 : slack)
+        if (u < -edge || v < -edge || u + v > 1 + edge) continue
+        u = Math.min(Math.max(u, 0), 1); v = Math.min(Math.max(v, 0), 1 - u)
+      }
+      touch(z * n + x, a[1] + (b[1] - a[1]) * u + (c[1] - a[1]) * v)
+    }
+  }
+}
+const grasses = S.grass.on, high = new Float32Array(N * N).fill(-99), solid = new Uint8Array(N * N), taken = new Uint8Array(N * N)
+for (const id of grasses) raster(need(id), N, 0, (i, y) => { high[i] = Math.max(high[i], y) })
+for (const id of S.clear) raster(need(id), N, N / SIZE * 0.025, i => { taken[i] = 1 })
+for (const [id, q] of Object.entries(things)) { // 房子、石头、树干：从地面到半米高有东西就不种
+  if (grasses.includes(id) || S.clear.includes(id) || [S.sky, S.sea, 'sand'].includes(id)) continue
+  raster(q, N, 0, (i, y) => { if (y > high[i] - 0.02 && y < high[i] + 0.5) solid[i] = 1 })
+}
+const cell = v => Math.min(Math.max(Math.floor((v / SIZE + 0.5) * N), 0), N - 1), spot = (x, z) => cell(z) * N + cell(x)
+
+// 提前算好的光里有「看得到多少天」：屋檐底下、树根边上太暗的地方不种
+const VW = VOLUME.res[0] * VOLUME.tiles[0], light = pixels(path.join(HOME, 'light.png'), 'rgb24', 3)
+const open = (x, y, z) => {
+  const [i, j, k] = [x, y, z].map((v, a) => Math.min(Math.max(Math.floor((v - VOLUME.origin[a]) / VOLUME.size[a] * VOLUME.res[a]), 0), VOLUME.res[a] - 1))
+  return light[((Math.floor(j / VOLUME.tiles[0]) * VOLUME.res[2] + k) * VW + (j % VOLUME.tiles[0]) * VOLUME.res[0] + i) * 3 + 1] / 255
+}
+
+// ---- 撒 ----
+/** 在一块网格上均匀撒点。 */
+function scatter(q, each, keep, faces) {
+  const out = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
+  for (let f = 0; f < q.I.length; f += 3) {
+    if (faces && !faces.has(f)) continue
+    const i = [q.I[f], q.I[f + 1], q.I[f + 2]]
+    a.fromArray(q.P, i[0] * 3); b.fromArray(q.P, i[1] * 3); c.fromArray(q.P, i[2] * 3)
+    let owed = b.clone().sub(a).cross(c.clone().sub(a)).length() / 2 * each
+    for (; owed > 0; owed--) {
+      if (owed < 1 && rng.next() > owed) break
+      let u = rng.next(), v = rng.next()
+      if (u + v > 1) { u = 1 - u; v = 1 - v }
+      const w = [1 - u - v, u, v], mix = (t, k, size) => i.reduce((s, x, m) => s + t[x * size + k] * w[m], 0)
+      const s = { p: [0, 1, 2].map(k => mix(q.P, k, 3)), n: new THREE.Vector3(...[0, 1, 2].map(k => mix(q.N, k, 3))).normalize().toArray(), uv: [mix(q.uv, 0, 2), mix(q.uv, 1, 2)] }
+      if (keep(s)) out.push(s)
+    }
+  }
+  return out
+}
+/** 树冠：连在一起的三角形里，面积大又在上面的那几块。苹果、树干不算。 */
+function crown(q) {
+  const up = new Map(), key = i => [0, 1, 2].map(k => q.P[i * 3 + k].toFixed(4)).join(), ids = Array.from({ length: q.P.length / 3 }, (_, i) => key(i))
+  const root = k => { while (up.get(k) !== k) { up.set(k, up.get(up.get(k))); k = up.get(k) } return k }
+  for (const k of ids) up.set(k, k)
+  for (let f = 0; f < q.I.length; f += 3) for (const k of [1, 2]) { const r = root(ids[q.I[f]]), s = root(ids[q.I[f + k]]); if (s !== r) up.set(s, r) }
+  const groups = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
+  let low = Infinity, top = -Infinity
+  for (let k = 1; k < q.P.length; k += 3) { low = Math.min(low, q.P[k]); top = Math.max(top, q.P[k]) }
+  for (let f = 0; f < q.I.length; f += 3) {
+    const r = root(ids[q.I[f]])
+    if (!groups.has(r)) groups.set(r, { faces: new Set(), area: 0, y: 0 })
+    a.fromArray(q.P, q.I[f] * 3); b.fromArray(q.P, q.I[f + 1] * 3); c.fromArray(q.P, q.I[f + 2] * 3)
+    const area = b.clone().sub(a).cross(c.clone().sub(a)).length(), g = groups.get(r)
+    g.faces.add(f); g.area += area; g.y += area * (a.y + b.y + c.y) / 3
+  }
+  const all = [...groups.values()], most = Math.max(...all.map(g => g.area)), line = (low + top) / 2 * 0.75 + low * 0.25
+  return new Set(all.filter(g => g.area > most * 0.4 && g.y / g.area > line).flatMap(g => [...g.faces]))
+}
+const wide = (x, z) => Math.sin(x * 1.7 + 1) * Math.cos(z * 1.3 + 2) * 0.5 + Math.sin(x * 0.7 - z * 0.9) * 0.5 // 高高低低、成片成片
+const near = (s, r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].map(([x, z]) => spot(s.p[0] + x, s.p[2] + z))
+const clear = s => {
+  if (s.n[1] < 0.3) return false
+  const slope = Math.sqrt(1 - s.n[1] ** 2) / s.n[1], around = near(s, 0.045)
+  return !taken[around[0]] && around.every(i => !solid[i]) && Math.abs(high[around[0]] - s.p[1]) < 0.03 + slope * 0.06 && open(s.p[0], s.p[1] + 0.12, s.p[2]) > 0.12
+}
+
+const patches = [], records = []
+/** 存一批。先打乱：慢的机器只取前面几成，还是匀的。 */
+function store(kind, paper, follow, list) {
+  if (!list.length) return
+  const order = list.map(s => [rng.next(), s]).sort((a, b) => a[0] - b[0]).map(o => o[1])
+  patches.push({ kind, paper, ...(follow && { follow }), first: records.length, count: order.length })
+  for (const s of order) records.push(s)
+}
+const buds = []
+for (const id of grasses) {
+  const cells = new Map()
+  for (const s of scatter(need(id), S.grass.each, clear)) {
+    s.size = S.grass.tall[0] + (S.grass.tall[1] - S.grass.tall[0]) * (Math.max(0, wide(s.p[0], s.p[2])) * 0.65 + rng.next() * 0.35)
+    s.seed = rng.next()
+    const k = `${Math.round(s.p[0] / CELL)},${Math.round(s.p[2] / CELL)}`
+    if (!cells.has(k)) cells.set(k, [])
+    cells.get(k).push(s)
+  }
+  for (const list of cells.values()) store('grass', id, null, list)
+  const patch = (x, z) => Math.sin(x * 2.3 + 0.7) * Math.sin(z * 2.1 + x * 0.8) + 0.35 * Math.sin(x * 6.1) * Math.cos(z * 5.3)
+  buds.push(...scatter(need(id), S.bloom.each, s => clear(s) && near(s, 0.12).every(i => !taken[i]) && patch(s.p[0], s.p[2]) > 0.42 - rng.next() * 0.3))
+}
+{ // 小花：颜色从孩子涂的花上取，涂好了哪丛花，那种颜色的就开
+  const kinds = S.bloom.like, heap = Object.fromEntries(kinds.map(k => [k, []]))
+  for (const s of buds) heap[kinds[Math.floor((Math.sin(s.p[0] * 0.9 + 4) * Math.cos(s.p[2] * 0.8) * 0.5 + 0.5) * kinds.length + rng.next() * 0.9) % kinds.length]].push(s)
+  for (const [id, list] of Object.entries(heap)) {
+    const q = need(id), ys = q.P.filter((_, k) => k % 3 === 1), low = Math.min(...ys), top = Math.max(...ys), tops = [...ys.keys()].filter(i => ys[i] > low + (top - low) * 0.72)
+    for (const s of list) { const i = tops[Math.floor(rng.next() * tops.length)]; s.uv = [q.uv[i * 2], q.uv[i * 2 + 1]]; s.size = 0.1 + rng.next() * 0.13; s.seed = rng.next() }
+    store('bloom', id, null, list)
+  }
+}
+for (const [id, more] of Object.entries(S.leaf.on)) {
+  const list = scatter(need(id), S.leaf.each * more, () => true, crown(need(id)))
+  for (const s of list) { s.size = (S.leaf.size[0] + (S.leaf.size[1] - S.leaf.size[0]) * rng.next()) * (S.leaf.small[id] ?? 1); s.seed = rng.next() }
+  store('leaf', id, id, list)
+}
+
+// ---- 水面离岸多远：0.5 在岸边，1 在水中间 ----
+const M = 512, water = new Float32Array(M * M).fill(-99), land = new Float32Array(M * M).fill(-99)
+for (const id of S.water) raster(need(id), M, 0.5, (i, y) => { water[i] = Math.max(water[i], y) }, (a, b, c) => Math.max(a, b, c) - Math.min(a, b, c) > 0.2) // 从岛边流下去的那一段不算
+for (const id of [...grasses, 'sand', 'path']) if (things[id]) raster(things[id], M, 0, (i, y) => { land[i] = Math.max(land[i], y) })
+const r = Math.round(S.shore / SIZE * M)
+let shore = Float32Array.from(water, (y, i) => y > -90 && !(land[i] - y > 0.03 && land[i] - y < 0.3) ? 255 : 0)
+for (const [step, line] of [[1, M], [M, 1], [1, M], [M, 1]]) { // 横竖各抹两遍
+  const to = new Float32Array(M * M)
+  for (let k = 0; k < M; k++) for (let i = r, sum = 0; i < M - r; i++) {
+    if (i === r) for (let q = 0; q <= 2 * r; q++) sum += shore[k * line + q * step]
+    else sum += shore[k * line + (i + r) * step] - shore[k * line + (i - r - 1) * step]
+    to[k * line + i * step] = sum / (2 * r + 1)
+  }
+  shore = to
+}
+
+// ---- 存 ----
+// lush.bin：先是 M×M 个字节的岸边图，然后每份 16 字节：x y z u v seed（各 2 字节，0~65535）、size（1 字节，÷ 255 × 0.3 米）、朝向（3 个有符号字节）
+const bin = Buffer.alloc(M * M + records.length * 16), unit = v => Math.min(Math.max(Math.round(v * 65535), 0), 65535)
+Buffer.from(Uint8Array.from(shore, v => Math.round(v))).copy(bin)
+records.forEach((s, i) => {
+  const o = M * M + i * 16
+  ;[...s.p.map(v => v / 16 + 0.5), ...s.uv, s.seed].forEach((v, k) => bin.writeUInt16LE(unit(v), o + k * 2))
+  bin.writeUInt8(Math.min(255, Math.max(1, Math.round(s.size / 0.3 * 255))), o + 12)
+  s.n.forEach((v, k) => bin.writeInt8(Math.round(v * 127), o + 13 + k))
+})
+const json = { version: 1, shorePixels: M, records: records.length, patches, water: S.water, sky: S.sky, sea: S.sea, grain: S.grain, walk: S.walk, demoViews: S.demoViews }
+
+// 演示用的两套颜色：每块色块里取一个点，写明涂什么颜色。seed 和试玩版 ?seed=1&painted=1 一样
+const COLORS = ['#ff3b30', '#ff9f0a', '#ffd60a', '#8fd14f', '#34c759', '#5ac8fa', '#0a84ff', '#a259e6', '#ff8fa3', '#ffd9b8', '#a2845e', '#ffb3ba', '#ffcba4', '#fff3a3', '#a8e6cf', '#c9b6f2', '#ff6fae', '#ff7f6b', '#40d0c2', '#1e7a3c', '#6b4226']
+const pack = JSON.parse(fs.readFileSync(path.join(SOURCE, 'world.json'), 'utf8')), dice = new Rng(1 ^ 0x5eed), demo = { seed: {}, nice: {} }
+for (const e of pack.elements) {
+  if (e.blank === 'model') continue
+  const W = 1600, d = pixels(path.join(SOURCE, 'paint', e.id, 'regions.png'), 'rgb24', 3), runs = new Map()
+  for (let i = 0, from = 0; i < d.length / 3; i++) {
+    const key = d.readUIntBE(i * 3, 3), end = (i + 1) % W === 0 || d.readUIntBE(i * 3 + 3, 3) !== key
+    if (!end) continue
+    if (key) { const q = runs.get(key) ?? { n: 0, long: 0 }; q.n += i - from + 1; if (i - from + 1 > q.long) { q.long = i - from + 1; q.at = [((from + i) / 2 % W + 0.5) / W, (Math.floor(i / W) + 0.5) / 1200] } runs.set(key, q) }
+    from = i + 1
+  }
+  const list = [...runs.values()].sort((a, b) => b.n - a.n), set = S.demoColors[e.id.replace(/\d+$/, '')] ?? ['#ffcba4'], point = q => q.at.map(v => +v.toFixed(4))
+  demo.seed[e.id] = list.map(q => ({ at: point(q), color: dice.pick(COLORS) }))
+  demo.nice[e.id] = list.map((q, i) => ({ at: point(q), color: set[Math.min(i, set.length - 1)] }))
+}
+for (const to of [HOME, PACK]) {
+  fs.writeFileSync(path.join(to, 'lush.bin'), bin)
+  fs.writeFileSync(path.join(to, 'lush.json'), JSON.stringify(json) + '\n')
+  fs.writeFileSync(path.join(to, 'lush-demo.json'), JSON.stringify(demo) + '\n')
+  if (to !== HOME) fs.copyFileSync(path.join(HOME, 'lush-clouds.jpg'), path.join(to, 'lush-clouds.jpg'))
+}
+const total = k => patches.filter(p => p.kind === k).reduce((s, p) => s + p.count, 0)
+console.log(world, `草 ${total('grass')} 丛，${patches.filter(p => p.kind === 'grass').length} 块；花 ${total('bloom')} 朵；叶子 ${total('leaf')} 片；${(bin.length / 1024).toFixed(0)} KB`)

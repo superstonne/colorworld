@@ -127,6 +127,9 @@ def build(world_id: str, export_name: str = "export") -> Path:
 
     if (base / "light.png").exists():  # 提前算好的光，由 playground/tools/bake-light.mjs 生成
         shutil.copy2(base / "light.png", out / "light.png")
+    for name in ("lush.json", "lush.bin", "lush-clouds.jpg", "lush-demo.json"):  # 森林新画面，由 playground/tools/bake-lush.mjs 生成
+        if (base / name).exists():
+            shutil.copy2(base / name, out / name)
 
     elements = []
     missing_words = []
