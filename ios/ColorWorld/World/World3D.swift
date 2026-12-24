@@ -42,6 +42,8 @@ final class World3D {
     private let mood = Mood()
     /// 涂好一个带出下一个。
     private(set) lazy var relay = Relay(world: self)
+    /// 小动物许愿，乌云送东西。
+    private(set) lazy var wishes = WishScene(world: self)
     /// 正在请孩子涂的那个。
     private(set) var invited: String?
     /// 正在醒来的背景，之前就是白的（请她涂的那个），颜色直接换上，不从灰色里回来。
@@ -538,6 +540,8 @@ final class World3D {
     func pick(at point: CGPoint) -> Entity? {
         relay.touch()
         let hit = plainPick(at: point), id = hit.flatMap { element(for: $0) }?.id
+        // 点的就是正在许愿的那只：不让给旁边请来的
+        if let id, id == wishes.who { return hit }
         guard let next = invited, id != next, pack.element(next)?.isBackdrop != true else { return hit }
         // 正好点中门、宝石、别的没涂的，就听她的
         if let hit, id == nil || !awakeIDs.contains(id ?? "") { return hit }
@@ -889,6 +893,34 @@ final class World3D {
         fly(to: driver.rules.home, duration: duration, slack: 100)
     }
 
+    // MARK: 许愿（WishScene.swift）
+
+    var isHeld: Bool { driver.hand.isHeld }
+    var eye: SIMD3<Float> { driver.pose.eye }
+    /// 画面的右边朝哪。
+    var right: SIMD3<Float> { [cos(driver.destination.yaw), 0, -sin(driver.destination.yaw)] }
+
+    /// 去看许愿的那只，挑没有东西挡着它的角度：头和身体两边都要看得见。
+    func lookAtWisher(_ id: String) {
+        guard let actor = actors[id], !isHeld else { return }
+        let c = actor.center, d = 1.7 + actor.size * 2.2, side = right * actor.wide * 0.4
+        let seen = [c + SIMD3<Float>(0, actor.height * 0.35, 0), c + side, c - side]
+        let target = c + SIMD3<Float>(0, actor.height * 0.3, 0)
+        fly(to: CameraPose(target: target, distance: d, pitch: -0.32, yaw: clearYaw(seen, target: c, pitch: -0.32, distance: d, from: yaw)),
+            duration: 1.1, slack: actor.size * 0.6)
+    }
+
+    /// 把小动物、掉下来的地方和上面的乌云一起收进画面。返回镜头最后的水平角。
+    func watchDelivery(_ a: SIMD3<Float>, _ spot: SIMD3<Float>) -> Float {
+        guard !isHeld else { return yaw }
+        var target = (a + spot) / 2
+        target.y = spot.y + 0.95
+        let d: Float = 5.4, pitch: Float = -0.2
+        let free = clearYaw([a, spot + SIMD3<Float>(0, 0.35, 0)], target: target, pitch: pitch, distance: d, from: yaw)
+        fly(to: CameraPose(target: target, distance: d, pitch: pitch, yaw: free), duration: 1.1, slack: 0.8)
+        return free
+    }
+
     /// 直接设镜头（演示录像绕岛转时用）。
     func setCamera(yaw: Float, pitch: Float, distance: Float, target: SIMD3<Float>? = nil) {
         let wanted = CameraPose(target: target ?? self.target, distance: distance, pitch: pitch, yaw: yaw)
@@ -1029,6 +1061,7 @@ final class World3D {
             actor.update(dt: dt, among: others)
         }
         relay.update(dt: dt)
+        wishes.update(dt: dt)
         mood.step(time: time, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {
             glow.scale = SIMD3(repeating: 1 + sin(time * 2.4) * 0.04)

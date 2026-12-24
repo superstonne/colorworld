@@ -1,0 +1,128 @@
+import XCTest
+@testable import ColorWorld
+
+/// 小动物许愿：许什么、说什么，和「旧画不会被盖掉」。不加载模型，不用 GPU。
+@MainActor
+final class WishTests: XCTestCase {
+    private var store: ArtStore!
+
+    override func setUp() async throws {
+        store = ArtStore(root: FileManager.default.temporaryDirectory.appendingPathComponent("wish-\(UUID().uuidString)"))
+    }
+
+    private func next(_ past: [Wish], walkers: [String] = ["cat", "dog", "rabbit"], color: String? = nil) -> Wish? {
+        Wish.next(in: "forest", words: ["orange", "apple"], walkers: walkers, past: past, colorOf: { _ in color })
+    }
+
+    private func scribble(_ engine: PaperEngine, y: CGFloat = 300) {
+        engine.tool = .pen
+        engine.begin(at: CGPoint(x: 300, y: y))
+        engine.move(to: CGPoint(x: 500, y: y))
+        engine.end()
+    }
+
+    // MARK: 许什么
+
+    func testFirstWishIsAFoodSheAlreadyMetHere() throws {
+        let first = try XCTUnwrap(next([]))
+        XCTAssertEqual(first.kind, .food)
+        XCTAssertTrue(["apple", "orange"].contains(first.word ?? ""))
+        XCTAssertNil(next([], walkers: []), "还没有涂好的动物就不许愿")
+    }
+
+    func testWishesTakeTurns() throws {
+        var past: [Wish] = []
+        for k in 0..<12 {
+            var wish = try XCTUnwrap(next(past))
+            wish.made = Date(timeIntervalSince1970: Double(k))
+            if let last = past.last { XCTAssertNotEqual(wish.who, last.who, "同一只不连着许愿") }
+            past.append(wish)
+        }
+        XCTAssertEqual(Set(past.map(\.kind)), [.food, .color, .surprise])
+        XCTAssertEqual(Set(past.map(\.who)).count, 3)
+        XCTAssertGreaterThan(Set(past.filter { $0.kind == .food }.map(\.word)).count, 4)
+    }
+
+    func testNobodyAsksForTheColorItAlreadyIs() throws {
+        let food = try XCTUnwrap(next([]))
+        for color in Wish.colors {
+            let wish = try XCTUnwrap(next([food], color: color))
+            XCTAssertEqual(wish.kind, .color)
+            XCTAssertNotEqual(wish.word, color)
+            XCTAssertNotNil(wish.tint)
+        }
+    }
+
+    // MARK: 说什么
+
+    func testWholeSentenceOnlyWhenTheWordIsKnown() {
+        let apple = Wish(world: "forest", who: "rabbit", kind: .food, word: "apple")
+        XCTAssertEqual(apple.asking(knows: false).en, "Apple!")
+        XCTAssertEqual(apple.asking(knows: true).en, "I want an apple!")
+        let blue = Wish(world: "forest", who: "cat", kind: .color, word: "blue")
+        XCTAssertEqual(blue.key, Ladder.color("blue"), "颜色和东西分开记")
+        XCTAssertEqual(blue.asking(knows: true).zh, "把我涂成蓝色吧！")
+    }
+
+    // MARK: 存
+
+    func testEveryPictureHasItsOwnPlace() throws {
+        let wishes = WishStore(works: store), sheet = try XCTUnwrap(Food.sheet(nil))
+        for _ in 0..<3 {
+            let wish = Wish(world: "forest", who: "rabbit", kind: .surprise, word: nil)
+            wishes.add(wish)
+            let engine = wishes.open(wish, sheet: sheet)
+            XCTAssertTrue(engine.isBlank, "新的愿望是一张新纸")
+            scribble(engine)
+            wishes.save(wish, engine: engine, done: true)
+            wishes.grant(wish)
+            _ = wishes.picture(of: wish)      // 等后台写完
+        }
+        // 关掉再打开
+        let again = WishStore(works: store)
+        XCTAssertEqual(again.gallery(in: "forest").count, 3)
+        for wish in again.gallery(in: "forest") { XCTAssertNotNil(again.picture(of: wish)) }
+        XCTAssertNil(again.pending(in: "forest"))
+    }
+
+    func testUnfinishedWishWaitsForHer() throws {
+        let sheet = try XCTUnwrap(Food.sheet(Food.find("apple"))), wish = Wish(world: "forest", who: "rabbit", kind: .food, word: "apple")
+        let wishes = WishStore(works: store)
+        wishes.add(wish)
+        let engine = wishes.open(wish, sheet: sheet)
+        engine.color = "#ff3b30"
+        XCTAssertTrue(engine.fill(at: CGPoint(x: 400, y: 400)))
+        wishes.save(wish, engine: engine)
+        _ = wishes.picture(of: wish)      // 等后台写完
+        let again = WishStore(works: store)
+        XCTAssertEqual(again.pending(in: "forest")?.id, wish.id)
+        XCTAssertEqual(again.open(wish, sheet: sheet).fills, engine.fills, "没画完的接着画")
+    }
+
+    func testOldLookIsKeptBeforeRepainting() throws {
+        let sheet = try XCTUnwrap(Food.sheet(nil)), wishes = WishStore(works: store)
+        let engine = store.open(world: "forest", element: "rabbit", sheet: sheet)
+        scribble(engine)
+        store.save(world: "forest", element: "rabbit", engine: engine, awake: true, texture: engine.textureImage(scale: 1))
+        let wish = Wish(world: "forest", who: "rabbit", kind: .color, word: "blue")
+        wishes.keep(for: wish)
+        scribble(engine, y: 100)
+        store.save(world: "forest", element: "rabbit", engine: engine, awake: true, texture: engine.textureImage(scale: 1))
+        wishes.keep(for: wish)
+        XCTAssertEqual(wishes.gallery(in: "forest").count, 1, "一个愿只收一次旧样子")
+        store.flush()
+        let old = try XCTUnwrap(WishStore(works: store).gallery(in: "forest").first)
+        XCTAssertEqual(old.kind, .keepsake)
+        XCTAssertNotNil(wishes.picture(of: old))
+        XCTAssertEqual(ArtStore(root: store.root.appendingPathComponent("_wishes")).art(world: "forest", element: old.id)?.log.count, 1, "收起来的是重新涂之前的样子")
+        XCTAssertEqual(store.art(world: "forest", element: "rabbit")?.log.count, 2)
+    }
+
+    func testClearingEverythingClearsWishes() {
+        let wishes = WishStore(works: store)
+        wishes.add(Wish(world: "forest", who: "rabbit", kind: .surprise, word: nil))
+        wishes.forget()
+        store.clearAll()
+        XCTAssertTrue(wishes.all(in: "forest").isEmpty)
+    }
+}

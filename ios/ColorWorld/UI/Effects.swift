@@ -192,3 +192,59 @@ struct PenPrompt: View {
         }
     }
 }
+
+/// 许愿的小动物头上的泡泡：画着它想要的东西，点它就去画。孩子不识字，所以没有字。
+struct WishBubble: View {
+    @Environment(\.unit) private var u
+    let world: World3D
+    let wish: Wish
+    let picture: UIImage?
+    let action: () -> Void
+    @State private var start = Date()
+
+    var body: some View {
+        let w = max(190 * u, 160), h = w * 0.78
+        TimelineView(.animation) { context in
+            if let circle = world.circle(around: wish.who) {
+                let t = context.date.timeIntervalSince(start)
+                let bob = UIAccessibility.isReduceMotionEnabled ? 0 : sin(t * 2.4) * 5 * u
+                // 在头顶上，出了画面就停在边上
+                let x = min(max(circle.center.x, w / 2 + 16), max(w / 2 + 16, world.viewSize.width - w / 2 - 16))
+                let y = min(max(circle.center.y - circle.radius * 0.8 - h / 2 - 16 * u, h / 2 + 90 * u), max(h, world.viewSize.height - h))
+                PressButton(name: wish.asking(knows: true).zh + "点这里开始画", action: action) { card(w, h) }
+                    .demoFrame("wish")
+                    .position(x: x, y: y + bob)
+            }
+        }
+    }
+
+    private func card(_ w: CGFloat, _ h: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: h * 0.32, style: .continuous)
+        return want
+            .frame(width: w * 0.72, height: h * 0.76)
+            .frame(width: w, height: h)
+            .background(shape.fill(Color.white))
+            .overlay(shape.stroke(Color.hex("#ffc04d"), lineWidth: 5 * u))
+            .overlay(alignment: .bottomTrailing) {
+                Image(systemName: "paintbrush.pointed.fill")
+                    .font(.system(size: h * 0.2, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: h * 0.38, height: h * 0.38)
+                    .background(Circle().fill(Style.violet))
+                    .offset(x: h * 0.1, y: h * 0.1)
+            }
+            .shadow(color: .black.opacity(0.18), radius: 12 * u, y: 5 * u)
+    }
+
+    @ViewBuilder private var want: some View {
+        if let picture {
+            Image(uiImage: picture).resizable().scaledToFit()
+        } else if let tint = wish.tint {
+            Image(systemName: "drop.fill").resizable().scaledToFit()
+                .foregroundStyle(Color.hex(tint.hex))
+        } else {
+            Image(systemName: "gift.fill").resizable().scaledToFit()
+                .foregroundStyle(LinearGradient(colors: [Color.hex("#ff8fa3"), Color.hex("#ff6fae")], startPoint: .top, endPoint: .bottom))
+        }
+    }
+}

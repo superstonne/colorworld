@@ -79,6 +79,15 @@ final class Relay {
 
     private func later(_ seconds: Float, _ act: @escaping @MainActor () -> Void) { waits.append((seconds, act)) }
 
+    /// 没有事在忙，孩子也歇了几秒：小动物可以开口许愿了。
+    var isQuiet: Bool { waits.isEmpty && flight == nil && fresh == nil && leader == nil && idle > 4 }
+
+    /// 许愿的东西吃完了，颜色在那块地上散开。
+    func splash(at p: SIMD3<Float>, colors: [SIMD3<Float>]) {
+        wash.spread(at: SIMD2(p.x, p.z), reach: Self.reach * 0.75, colors: colors)
+        play?("spread", 0.4, 0)
+    }
+
     /// 孩子碰了屏幕。
     func touch() { idle = 0 }
     /// 孩子自己在转世界、放大，或者点了回家。
@@ -304,6 +313,13 @@ final class Relay {
 
         if world.isAwakening || fresh != nil {
             idle = 0
+            world.showHint(nil)
+            return
+        }
+        // 有小动物在许愿：先听它说，不催着涂下一个
+        if world.wishes.isActive {
+            idle = 0
+            nudge = Self.nudgeEvery
             world.showHint(nil)
             return
         }

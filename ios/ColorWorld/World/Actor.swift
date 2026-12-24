@@ -601,6 +601,82 @@ final class Actor {
         entity.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
     }
 
+    // MARK: 许愿（WishScene.swift）
+
+    /// 涂好了、在陆地上走、有路可走的，才跑得到掉下来的东西跟前。
+    var canFetch: Bool { awake && medium == .land && planner.grid != nil && spots.isEmpty }
+    /// 正在跑过去。
+    var isFetching: Bool { !path.isEmpty }
+
+    /// 放下手里的事，站在原地。
+    func halt() {
+        guard leap == nil, !inCeremony else { return }
+        dropAll()
+        path = []
+        squeeze = 0
+        opening = false
+        hold()
+        playing = nil
+        idleLeft = 0
+        idle(dt: 0)
+    }
+
+    /// 每帧叫一次：别走开，也不去找伙伴。
+    func hold() {
+        rest = max(rest, 3)
+        social = max(social, 3)
+    }
+
+    func letGo() {
+        rest = min(rest, 1)
+        social = max(social, 6)
+    }
+
+    /// 别人在许愿：地上的先原地待着，不走到镜头前面，也不踩到掉下来的东西。
+    func giveWay() {
+        guard medium == .land, leap == nil, !inCeremony, spots.isEmpty else { return }
+        if !path.isEmpty { halt() }
+        rest = max(rest, 1 + lot * 3)
+        social = max(social, 3)
+    }
+
+    /// 东西掉在哪：附近一块走得到、看得见（在画面里偏左或偏右）、旁边没别的动物的空地。right 是画面的右边。
+    func landing(right: SIMD3<Float>) -> SIMD3<Float> {
+        let here = spot, y = entity.position.y
+        var best: (at: SIMD2<Float>, score: Float)?
+        if let grid = planner.grid {
+            for i in planner.cells {
+                let q = grid.center(i), d = Geo.distance(q, here)
+                if d < 1.15 || d > 2.2 || near.contains(where: { Geo.distance($0.at, q) < $0.reach + 0.45 }) { continue }
+                let score = abs((q.x - here.x) * right.x + (q.y - here.y) * right.z) / d - abs(d - 1.5)
+                if let best, best.score >= score { continue }
+                best = (q, score)
+            }
+        }
+        let at = best?.at ?? here + SIMD2(right.x, right.z) * 1.2
+        return SIMD3(at.x, y, at.y)
+    }
+
+    /// 快步跑到 point 跟前，停在吃得着的地方：从自己这边过去，不绕到东西后面。
+    func fetch(at point: SIMD3<Float>) {
+        halt()
+        let to = SIMD2<Float>(point.x, point.z), here = spot, far = max(Geo.distance(here, to), 0.01), room = reach + 0.24
+        guard far > room else { return }
+        var goal = to + (here - to) * (room / far)
+        if let grid = planner.grid, let i = planner.cells.min(by: { Geo.distance(grid.center($0), goal) < Geo.distance(grid.center($1), goal) }),
+           Geo.distance(grid.center(i), goal) < 0.4 { goal = grid.center(i) }
+        guide = (to, 1.6)
+        squeeze = 8      // 急着去吃，别的动物不挡它
+        follow(planner.route(from: here, to: goal, avoiding: []) ?? [goal], y: entity.position.y)
+    }
+
+    /// 慢慢转过去对着 point，对准了返回 true。
+    func look(at point: SIMD3<Float>, dt: Float) -> Bool {
+        let heading = Geo.heading(from: spot, to: SIMD2(point.x, point.z))
+        turn(toward: heading, dt: dt, rate: 6)
+        return abs(Geo.difference(yaw, heading)) < 0.1
+    }
+
     // MARK: 找伙伴
 
     /// 走到一个闲着的伙伴跟前。只在同一张地图上找：陆地找陆地，水里找水里。

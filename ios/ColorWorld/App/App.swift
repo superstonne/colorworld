@@ -35,6 +35,9 @@ struct RootView: View {
                     ZStack {
                         if let hero = model.hintHero { HeroHint(world: world, element: hero).transition(.opacity) }
                         if let target = model.questHint { HeroHint(world: world, element: target).id(target).transition(.opacity) }
+                        if model.wishShown, let wish = model.wish, model.board == nil, model.quest == nil {
+                            WishBubble(world: world, wish: wish, picture: model.wishPicture, action: model.acceptWish).id(wish.id).transition(.opacity)
+                        }
                         if let lit = model.lit, model.board == nil { TapRing(world: world, lit: lit).id(lit.id) }
                         if let pen = model.pen, model.board == nil { PenPrompt(pen: pen, action: model.usePen).id(pen.id) }
                     }
@@ -118,7 +121,7 @@ struct RootView: View {
     }
 }
 
-/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|tour|relay|alive|child（后四个录像用，child 见 DemoChild.swift）。
+/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|wish|wishboard|tour|relay|alive|child（后四个录像用，child 见 DemoChild.swift）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -164,6 +167,21 @@ enum Demo {
             model.finishBoard()
         case "door":
             model.refreshDoor()
+        case "wish", "wishboard":
+            // 全涂好，请一只来许愿；wish 再自动画好，拍乌云投下来
+            Task { @MainActor in
+                while !model.worldVisible { try? await Task.sleep(nanoseconds: 200_000_000) }
+                paintAll(model)
+                while !model.offerWish() { try? await Task.sleep(nanoseconds: 500_000_000) }
+                while !model.wishShown { try? await Task.sleep(nanoseconds: 200_000_000) }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                model.acceptWish()
+                guard let engine = model.board?.engine else { return }
+                paint(engine, colors: ["#ff3b30", "#a2845e", "#34c759"], scribble: false)
+                guard screen == "wish" else { return }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                model.finishBoard()
+            }
         default:
             break
         }

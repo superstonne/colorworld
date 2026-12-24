@@ -1,0 +1,95 @@
+import Foundation
+
+/// 小动物许的一个愿。每个愿一个编号、一个文件夹，所以新画永远不会盖掉旧画。
+struct Wish: Codable, Identifiable, Equatable {
+    enum Kind: String, Codable {
+        /// 想吃东西：涂一张印好线条的画纸
+        case food
+        /// 想换颜色：重新涂它自己
+        case color
+        /// 给个惊喜：一张白纸，画什么都行
+        case surprise
+        /// 不是愿望：换颜色之前的旧样子，收起来留着
+        case keepsake
+    }
+
+    var id = UUID().uuidString
+    /// 哪个世界、谁许的（元素 id）。
+    let world: String
+    let who: String
+    let kind: Kind
+    /// 想要的东西或颜色（英文）。惊喜没有。
+    let word: String?
+    var made = Date()
+    /// 什么时候画好的；没画好的是 nil，下次打开还是它。
+    var granted: Date?
+    /// 旧样子：是为哪个愿收起来的。一个愿只收一次。
+    var keptFor: String?
+
+    static let order: [Kind] = [.food, .color, .surprise, .food, .food, .surprise]
+    static let colors = ["blue", "pink", "green", "purple", "yellow", "red"]
+
+    /// 下一个愿。past 是以前的愿（旧样子不算）；walkers 是涂好了、走得到东西跟前的动物；colorOf 是它现在的颜色（英文）。
+    /// 想吃的先挑这个世界里学的词，再挑新的。
+    static func next(in world: String, words: [String], walkers: [String], past: [Wish], colorOf: (String) -> String?) -> Wish? {
+        guard !walkers.isEmpty else { return nil }
+        let past = past.filter { $0.kind != .keepsake }
+        let kind = order[past.count % order.count]
+        // 上次许过的歇一歇，换一只
+        let last = past.max { $0.made < $1.made }?.who
+        let others = walkers.filter { $0 != last }, turn = others.isEmpty ? walkers : others
+        let who = turn.min { a, b in
+            let na = past.filter { $0.who == a }.count, nb = past.filter { $0.who == b }.count
+            return na == nb ? a < b : na < nb
+        } ?? turn[0]
+        let before = past.filter { $0.kind == kind }.count
+        switch kind {
+        case .food:
+            let foods = Food.all.filter { words.contains($0.word) } + Food.all.filter { !words.contains($0.word) }
+            guard !foods.isEmpty else { return nil }
+            return Wish(world: world, who: who, kind: .food, word: foods[before % foods.count].word)
+        case .color:
+            // 已经是这个颜色的就不许了
+            let options = colors.filter { $0 != colorOf(who) }
+            return Wish(world: world, who: who, kind: .color, word: options[before % options.count])
+        case .surprise, .keepsake:
+            return Wish(world: world, who: who, kind: .surprise, word: nil)
+        }
+    }
+
+    // MARK: 说什么
+
+    /// 一句话：英文、中文，和记「听过几次」用的名字（决定要不要跟着说中文）。
+    struct Line: Equatable {
+        let en: String
+        let zh: String
+        let key: String
+    }
+
+    /// 许愿的那句。knows：句子里的词都会了才说整句，不会就只说那个词（语言阶梯第 7 级）。
+    @MainActor
+    func asking(knows: Bool) -> Line {
+        switch kind {
+        case .food:
+            let word = word ?? "", name = Food.find(word)?.zh ?? word
+            return Line(en: knows ? "I want \(Voice.article(word))!" : word.capitalizedFirst + "!", zh: "我想吃\(name)！", key: word)
+        case .color:
+            let word = word ?? "", name = tint?.spokenName ?? word
+            return Line(en: knows ? "Paint me \(word), please!" : word.capitalizedFirst + "!", zh: "把我涂成\(name)吧！", key: key ?? word)
+        case .surprise, .keepsake:
+            return Line(en: "Surprise me!", zh: "给我一个惊喜吧，画什么都行！", key: "wish:surprise")
+        }
+    }
+
+    /// 掌握度里的名字：颜色和东西分开记。和 Ladder.color 一样的写法。
+    var key: String? { word.map { kind == .color ? "color:" + $0 : $0 } }
+
+    /// 想要的颜色。
+    var tint: PaintColor? { kind == .color ? PaintColor.all.last { $0.en == word } : nil }
+
+    /// 谢谢的那句。
+    var thanks: Line {
+        kind == .color ? Line(en: "I love it! Thank you!", zh: "我好喜欢！谢谢你！", key: "wish:love")
+            : Line(en: "Yummy! Thank you!", zh: "真好吃！谢谢你！", key: "wish:yummy")
+    }
+}

@@ -41,6 +41,7 @@ struct BoardView: View {
         }
         .onAppear {
             blank = engine.isBlank
+            if engine.sheet.brushOnly { tool = .pen }
             apply()
         }
         .task {
@@ -108,7 +109,7 @@ struct BoardView: View {
     private func pick(_ c: PaintColor) {
         let again = color == c.hex
         color = c.hex
-        if tool == .eraser { tool = .fill }
+        if tool == .eraser { tool = engine.sheet.brushOnly ? .pen : .fill }
         apply()
         model.say(color: c, again: again)
     }
@@ -117,7 +118,8 @@ struct BoardView: View {
         HStack(spacing: 14 * u) {
             RoundButton(name: "回到世界", symbol: "chevron.backward", size: 68, tint: Style.violet, action: model.closeBoard)
             Spacer()
-            ring.padding(.trailing, 20 * u)
+            // 白纸上画之前不知道是什么形状，没有预览
+            if !engine.sheet.brushOnly { ring.padding(.trailing, 20 * u) }
             RoundButton(name: "撤销", symbol: "arrow.uturn.backward", size: 68, tint: Style.violet, action: undo)
                 .opacity(blank ? 0.4 : 1)
             FinishButton(ready: !blank, action: model.finishBoard)
@@ -202,7 +204,8 @@ struct BoardView: View {
 
     private var tools: some View {
         HStack(spacing: 2 * u) {
-            ForEach(Self.toolOrder) { t in toolButton(t) }
+            // 白纸没有格子可填，一桶下去整张都是色
+            ForEach(Self.toolOrder.filter { $0 != .fill || !engine.sheet.brushOnly }) { t in toolButton(t) }
             Rectangle().fill(Style.ink.opacity(0.15)).frame(width: 1, height: 40 * u).padding(.horizontal, 8 * u)
             // 填色桶和粗细没关系，用不上时淡一点
             HStack(spacing: 2 * u) {

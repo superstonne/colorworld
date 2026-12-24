@@ -51,6 +51,9 @@ final class Sheet {
     /// 没涂时的样子（一张小图），只有天空这种有：她的画化成柔和的颜色染在上面，见 SoftPaint。
     var base: CGImage?
 
+    /// 一张白纸，没有线稿：只能用画笔画，不能整张填色。小动物说「随便画」时用，见 Wish/Toy.swift。
+    var brushOnly = false
+
     private struct Info: Decodable {
         let inside: [Int]
         let bands: [Int]?

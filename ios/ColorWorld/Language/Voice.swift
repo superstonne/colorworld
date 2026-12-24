@@ -17,21 +17,34 @@ final class Voice {
         return all.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: language)
     }
 
+    /// 谁在说。小动物各有各的声音：同一个系统声音，高低快慢不同。
+    struct Tone: Equatable {
+        var pitch: Float = 1.12
+        var rate: Float = 0.38
+        static let guide = Tone()
+
+        static func animal(_ id: String) -> Tone {
+            let k = (Actor.trait(.curious, of: id) - 0.75) / 0.55      // 0–1，每只固定
+            return Tone(pitch: 1.3 + k * 0.4, rate: 0.36 + (1 - k) * 0.03)
+        }
+    }
+
     /// 英语：慢一点、稍高一点，像对小朋友说话。
     /// chinese 接在后面说；给了 seconds 就先等这么久，孩子没反应才说。
-    func say(_ text: String, chinese: String? = nil, after seconds: Double? = nil) {
-        speak(text, voice: english, rate: 0.38, pitch: 1.12)
+    func say(_ text: String, chinese: String? = nil, after seconds: Double? = nil, tone: Tone = .guide) {
+        speak(text, voice: english, rate: tone.rate, pitch: tone.pitch)
         guard let chinese else { return }
-        guard let seconds else { return addChinese(chinese) }
+        let pitch = tone == .guide ? 1.1 : tone.pitch
+        guard let seconds else { return addChinese(chinese, pitch: pitch) }
         later = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard !Task.isCancelled else { return }
-            self?.addChinese(chinese)
+            self?.addChinese(chinese, pitch: pitch)
         }
     }
 
     /// 接在正在说的英文后面，不打断它。
-    func addChinese(_ text: String) { speak(text, voice: chinese, rate: 0.45, pitch: 1.1, interrupts: false) }
+    func addChinese(_ text: String, pitch: Float = 1.1) { speak(text, voice: chinese, rate: 0.45, pitch: pitch, interrupts: false) }
 
     /// 孩子动手了，等着补的中文不用说了。
     func cancelLater() {

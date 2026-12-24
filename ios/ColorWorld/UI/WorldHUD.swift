@@ -265,6 +265,8 @@ struct CreationsView: View {
     private struct Shelf: Identifiable {
         let pack: WorldPack
         let works: [Work]
+        /// 给小动物许愿画的，和换颜色前的旧样子。
+        let wishes: [Wish]
         var id: String { pack.id }
     }
 
@@ -273,7 +275,8 @@ struct CreationsView: View {
             let works = pack.elements
                 .filter { model.store.art(world: pack.id, element: $0.id)?.isAwake == true }
                 .map { Work(world: pack, element: $0) }
-            return works.isEmpty ? nil : Shelf(pack: pack, works: works)
+            let wishes = model.wishes.gallery(in: pack.id)
+            return works.isEmpty && wishes.isEmpty ? nil : Shelf(pack: pack, works: works, wishes: wishes)
         }
     }
 
@@ -319,6 +322,7 @@ struct CreationsView: View {
                                     .shadow(color: .black.opacity(0.3), radius: 3 * u)
                                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(168 * u), spacing: 16 * u), count: 6), spacing: 16 * u) {
                                     ForEach(shelf.works) { work in card(work) }
+                                    ForEach(shelf.wishes) { wish in card(wish, in: shelf.pack) }
                                 }
                             }
                         }
@@ -329,6 +333,30 @@ struct CreationsView: View {
             .padding(Style.margin * u)
         }
         .transition(.opacity)
+    }
+
+    /// 为许愿画的：点一下念它的名字。
+    private func card(_ wish: Wish, in pack: WorldPack) -> some View {
+        let name = wish.word ?? pack.element(wish.who)?.spoken ?? "surprise"
+        return PressButton(name: name, action: { model.voice.say(name.capitalizedFirst + "!") }) {
+            VStack(spacing: 6 * u) {
+                Group {
+                    if let image = model.wishes.picture(of: wish) {
+                        Image(uiImage: image).resizable().scaledToFit()
+                    } else {
+                        Image(systemName: "photo").foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 148 * u, height: 111 * u)
+                .background(RoundedRectangle(cornerRadius: 16 * u, style: .continuous).fill(Color.white))
+                .clipShape(RoundedRectangle(cornerRadius: 16 * u, style: .continuous))
+                Image(systemName: wish.kind == .keepsake ? "clock.arrow.circlepath" : wish.kind == .surprise ? "gift.fill" : "heart.fill")
+                    .font(.system(size: 16 * u, weight: .bold))
+                    .foregroundStyle(Color.hex("#ff6fae"))
+            }
+            .padding(10 * u)
+            .glass(RoundedRectangle(cornerRadius: 24 * u, style: .continuous))
+        }
     }
 
     private func card(_ work: Work) -> some View {

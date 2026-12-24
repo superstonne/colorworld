@@ -1,0 +1,259 @@
+import RealityKit
+import UIKit
+
+/// 小动物许愿在 3D 世界里的那一半：它站好、看着孩子 → 乌云飘来，把孩子画的东西投下来 → 它跑过去吃掉。
+/// 许什么愿、说什么话、画板和存档在 AppModel。没有饿坏、生病这些：没人理它，它就自己去玩。
+/// 数字和浏览器试玩版 src/wish.js 一致。
+@MainActor
+final class WishScene {
+    enum Phase { case none, coming, waiting, painting, cloud, fall, landed, run, eat }
+    enum Event {
+        /// 歇够了，可以许下一个愿
+        case ready
+        /// 站好了，开口说
+        case asks
+        /// 很久没人理
+        case ignored
+        /// 东西落地弹了一下；停稳了；咬了一口
+        case bounce, landed, bite
+        /// 吃完了，道谢；都结束了
+        case thanks, over
+    }
+
+    /// 刚打开世界、实现一个以后、没人理以后，各歇几秒；没人理时等几秒。
+    static let first: Float = 12, gap: Float = 25, ignoredGap: Float = 75, patience: Float = 40
+    private static let bites = 4
+
+    private unowned let world: World3D
+    private(set) var phase = Phase.none
+    private(set) var who: String?
+    var onEvent: ((Event) -> Void)?
+    private var clock: Float = 0
+    private var left = WishScene.first
+    private lazy var cloud = Self.makeCloud()
+    private var toy: Entity?
+    private var colors: [SIMD3<Float>] = []
+    private var spot = SIMD3<Float>.zero
+    private var from = SIMD3<Float>.zero, over = SIMD3<Float>.zero, away = SIMD3<Float>.zero
+    private var drop: (y: Float, speed: Float, hits: Int) = (0, 0, 0)
+    private var bitten = 0
+    private var thanked = false
+
+    init(world: World3D) { self.world = world }
+
+    var isActive: Bool { phase != .none }
+    /// 乌云来了到吃完：这时不进画板，免得把小动物叫走。
+    var isDelivering: Bool { [.cloud, .fall, .landed, .run, .eat].contains(phase) }
+    private var actor: Actor? { who.flatMap { world.actors[$0] } }
+    /// 涂好了、在陆地上走、跑得到东西跟前的。
+    var walkers: [String] { world.actors.filter { $0.value.canFetch }.map(\.key).sorted() }
+
+    private func go(_ next: Phase) {
+        phase = next
+        clock = 0
+    }
+
+    // MARK: 许愿
+
+    func begin(_ id: String) {
+        guard world.actors[id] != nil else { return }
+        who = id
+        world.relay.hands = false
+        actor?.halt()
+        world.lookAtWisher(id)
+        actor?.cheer(lookingAt: world.eye)
+        go(.coming)
+    }
+
+    /// 孩子去画了；没画完就回来，接着等。
+    func startPainting() { go(.painting) }
+    func keepWaiting() { go(.waiting) }
+
+    /// 结束：东西和乌云收走，各玩各的。
+    func end(rest: Float = WishScene.gap) {
+        guard isActive else { return }
+        toy?.removeFromParent()
+        toy = nil
+        if isDelivering { cloud.removeFromParent() }
+        actor?.letGo()
+        who = nil
+        left = rest
+        go(.none)
+        if !world.relay.hands { world.overview(around: nil, duration: 1.4) }
+    }
+
+    // MARK: 送来
+
+    func deliver(_ toy: Entity, colors: [SIMD3<Float>]) {
+        guard let actor else { return }
+        self.toy = toy
+        self.colors = colors
+        actor.halt()
+        world.relay.hands = false
+        spot = actor.landing(right: world.right)
+        let yaw = world.watchDelivery(actor.center, spot)
+        let right = SIMD3<Float>(cos(yaw), 0, -sin(yaw)), turned = simd_quatf(angle: yaw, axis: [0, 1, 0])
+        away = right
+        over = SIMD3(spot.x, spot.y + 2.15, spot.z)
+        from = over - right * 6 + SIMD3<Float>(0, 0.35, 0)      // 从画面左边飘进来
+        cloud.orientation = turned
+        cloud.position = from
+        world.root.addChild(cloud)
+        toy.orientation = turned
+        go(.cloud)
+    }
+
+    private func stepCloud() {
+        let k = min(1, clock / 2.2), push = clock > 2.4 && clock < 3.1 ? sin((clock - 2.4) / 0.7 * .pi) : 0
+        cloud.position = from + (over - from) * (k * k * (3 - 2 * k)) + SIMD3<Float>(0, sin(clock * 4) * 0.04, 0)
+        cloud.scale = [1 + push * 0.18, 1 - push * 0.22, 1 + push * 0.18]      // 使劲一挤
+        guard clock >= 2.75, let toy else { return }
+        drop = (over.y - 0.75, 0, 0)
+        toy.position = SIMD3(spot.x, drop.y, spot.z)
+        world.root.addChild(toy)
+        go(.fall)
+    }
+
+    private func stepFall(_ dt: Float) {
+        guard let toy else { return }
+        if drop.hits < 3 {
+            drop.speed -= 7 * dt
+            drop.y += drop.speed * dt
+            if drop.y <= spot.y {
+                drop = (spot.y, abs(drop.speed) * 0.42, drop.hits + 1)
+                if drop.hits == 1 { world.sparkle(at: spot, size: 0.5, colors: colors) }
+                onEvent?(.bounce)
+            }
+        }
+        if drop.hits >= 3 { drop.y = spot.y }
+        toy.position.y = drop.y
+        let press = drop.hits > 0 && drop.hits < 3 && drop.speed > 0 ? min(drop.speed * 0.08, 0.18) : 0
+        toy.scale = [1 + press, 1 - press, 1 + press]
+        if drop.hits >= 3, clock > 1.2 {
+            go(.landed)
+            onEvent?(.landed)
+        }
+    }
+
+    /// 送完慢慢飘走。
+    private func leave(_ dt: Float) {
+        guard cloud.parent != nil, phase != .cloud, phase != .fall else { return }
+        cloud.scale = .one
+        cloud.position += (away * 1.6 + SIMD3<Float>(0, 0.25, 0)) * dt
+        if simd_distance(cloud.position, over) > 8 { cloud.removeFromParent() }
+    }
+
+    // MARK: 吃掉
+
+    private func stepEat() {
+        let n = min(Self.bites, Int(clock / 0.55) + 1)
+        if n != bitten, bitten < Self.bites {
+            if bitten == 0 { actor?.cheer() }
+            bitten = n
+            onEvent?(.bite)
+            world.sparkle(at: spot + SIMD3<Float>(0, 0.3, 0), size: 0.25, colors: colors)
+            toy?.scale = SIMD3(repeating: 1 - Float(n) / Float(Self.bites) * 0.98)
+            if n == Self.bites {
+                toy?.removeFromParent()
+                toy = nil
+                world.relay.splash(at: spot, colors: colors)      // 她的颜色在草地上散开
+                actor?.cheer(lookingAt: world.eye)
+            }
+        }
+        if clock > 2.9, !thanked {
+            thanked = true
+            onEvent?(.thanks)
+        }
+        if clock > 6.5 {
+            end()
+            onEvent?(.over)
+        }
+    }
+
+    // MARK: 每帧
+
+    func update(dt: Float) {
+        leave(dt)
+        guard phase != .none else {
+            left -= dt
+            if left <= 0, world.relay.isQuiet, !world.isAwakening, !world.isHeld {
+                left = 3      // 这会儿不方便就过几秒再问
+                onEvent?(.ready)
+            }
+            return
+        }
+        clock += dt
+        guard let actor else { return end() }
+        for other in world.actors.values where other !== actor { other.giveWay() }
+        if phase != .run { actor.hold() }
+        switch phase {
+        case .none, .painting:
+            break
+        case .coming:
+            if clock > 1.5 {
+                go(.waiting)
+                onEvent?(.asks)
+            }
+        case .waiting:
+            if clock > Self.patience {
+                end(rest: Self.ignoredGap)
+                onEvent?(.ignored)
+            }
+        case .cloud:
+            stepCloud()
+        case .fall:
+            stepFall(dt)
+        case .landed:
+            if clock > 1.7 {
+                actor.fetch(at: spot)
+                go(.run)
+            }
+        case .run:
+            if actor.isFetching, clock < 8 { break }
+            if clock < 100 {      // 到了：先停下，再转过去对着吃的
+                actor.halt()
+                clock = 100
+            }
+            if actor.look(at: spot, dt: dt) || clock > 102 {
+                bitten = 0
+                thanked = false
+                go(.eat)
+            }
+        case .eat:
+            stepEat()
+        }
+    }
+
+    // MARK: 乌云
+
+    /// 一朵胖乌云，有脸，不吓人。
+    private static func makeCloud() -> Entity {
+        let cloud = Entity()
+        cloud.name = "raincloud"
+        func ball(_ at: SIMD3<Float>, _ radius: Float, _ material: any Material, depth: Float = 1) {
+            let e = ModelEntity(mesh: .generateSphere(radius: radius), materials: [material])
+            e.position = at
+            e.scale.z = depth
+            cloud.addChild(e)
+        }
+        var gray = PhysicallyBasedMaterial()
+        gray.baseColor = PhysicallyBasedMaterial.BaseColor(tint: UIColor(hex: "#8790ad"))
+        let body = Toon.convert(gray)
+        let puffs: [(SIMD3<Float>, Float)] = [
+            ([0, 0.08, 0], 0.46), ([-0.48, -0.04, 0], 0.33), ([0.5, -0.03, 0], 0.35), ([-0.24, 0.26, -0.05], 0.33),
+            ([0.28, 0.24, -0.05], 0.34), ([0, -0.1, 0.05], 0.38), ([-0.78, -0.12, 0], 0.2), ([0.82, -0.1, 0], 0.21),
+        ]
+        for (at, radius) in puffs { ball(at, radius, body) }
+        Toon.keepClear(cloud)
+        let ink = UnlitMaterial(color: Toon.ink), blush = UnlitMaterial(color: UIColor(hex: "#f2a0b5"))
+        for side: Float in [-1, 1] {
+            ball([side * 0.15, 0.1, 0.45], 0.045, ink)
+            ball([side * 0.27, 0, 0.41], 0.06, blush, depth: 0.4)
+        }
+        for k in 0...8 {      // 嘴：一串小点连成一个笑
+            let a = Float.pi * (1 + Float(k) / 8)
+            ball([cos(a) * 0.065, 0.05 + sin(a) * 0.065, 0.47], 0.014, ink)
+        }
+        return cloud
+    }
+}
