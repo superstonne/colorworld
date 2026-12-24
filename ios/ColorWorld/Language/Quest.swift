@@ -29,13 +29,23 @@ final class Quest: ObservableObject {
 
     /// 听不懂时一层层加的帮助。慢慢再说一遍不算提示，其余都算。
     enum Help: Int, Comparable {
-        case none, slowly, picture, glow, finger
+        case none, slowly, picture, chinese, glow, finger
         static func < (a: Help, b: Help) -> Bool { a.rawValue < b.rawValue }
     }
 
     /// 几秒后给哪一层帮助。刚学的词马上配小图；答对过的先只听声音；会了的等得最久。
     /// 挑战是考核，小图也不会马上出来。
-    static func plan(for record: WordRecord?, kind: Kind) -> [(after: Double, help: Help)] {
+    /// 中文在英文说完几秒以后才补，孩子先有机会自己想；挑战里不说中文。
+    static func plan(for record: WordRecord?, kind: Kind, chinese: ChineseHelp = .off) -> [(after: Double, help: Help)] {
+        let steps = basePlan(for: record, kind: kind)
+        guard kind == .task, chinese != .off else { return steps }
+        let known = (record?.level ?? .m0) >= .m4, tried = (record?.successes ?? 0) > 0
+        // 「每次都说」也留几秒只有英文：说了中文再点对算有提示，一上来就说会永远升不了级
+        let wait: Double = chinese == .always ? (known ? 6 : tried ? 5 : 2) : (known ? 16 : tried ? 9 : 6)
+        return (steps + [(after: wait, help: Help.chinese)]).sorted { $0.after < $1.after }
+    }
+
+    private static func basePlan(for record: WordRecord?, kind: Kind) -> [(after: Double, help: Help)] {
         let known = (record?.level ?? .m0) >= .m4, tried = (record?.successes ?? 0) > 0
         if known { return [(5, .slowly), (10, .picture), (14, .glow), (18, .finger)] }
         if tried || kind == .challenge { return [(4, .slowly), (7, .picture), (11, .glow), (15, .finger)] }

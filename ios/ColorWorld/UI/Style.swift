@@ -54,37 +54,38 @@ struct GuideAvatar: View {
     }
 }
 
-/// 引导角色的气泡：喇叭图标 + 一句英语，里面教过的词用紫色高亮（D02 左下）。
+/// 引导角色的气泡：喇叭 + 做什么（图标）+ 说的是谁（小图）。孩子还不识字，气泡里不放字；text 只给读屏用。
 struct SpeechBubble: View {
+    /// 「找一个东西，给它涂颜色」
+    static let findAndColor = ["hand.tap.fill", "paintbrush.pointed.fill"]
+
     @Environment(\.unit) private var u
     let text: String
-    var keywords: Set<String> = []
+    var symbols: [String] = []
+    var picture: UIImage?
 
     var body: some View {
-        HStack(spacing: 12 * u) {
+        HStack(spacing: 16 * u) {
             Image(systemName: "speaker.wave.2.fill")
                 .font(.system(size: 22 * u, weight: .bold))
                 .foregroundStyle(Style.accent)
-            highlighted
-                .font(.system(size: 24 * u, weight: .semibold, design: .rounded))
-                .foregroundStyle(Style.ink)
-                .lineLimit(2)
+            ForEach(symbols, id: \.self) { name in
+                Image(systemName: name)
+                    .font(.system(size: 34 * u, weight: .bold))
+                    .foregroundStyle(Style.violet)
+            }
+            if let picture {
+                Image(uiImage: picture).resizable().scaledToFit()
+                    .frame(width: 88 * u, height: 66 * u)
+                    .background(Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 14 * u, style: .continuous))
+            }
         }
         .padding(.horizontal, 24 * u)
-        .padding(.vertical, 16 * u)
+        .padding(.vertical, 14 * u)
         .glass(Capsule())
-    }
-
-    private var highlighted: Text {
-        var result = Text("")
-        let words = text.split(separator: " ", omittingEmptySubsequences: false)
-        for (i, raw) in words.enumerated() {
-            let word = String(raw)
-            let bare = word.lowercased().trimmingCharacters(in: .punctuationCharacters)
-            let piece = keywords.contains(bare) ? Text(word).foregroundColor(Style.violet).bold() : Text(word)
-            result = result + piece + Text(i < words.count - 1 ? " " : "")
-        }
-        return result
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
     }
 }
 

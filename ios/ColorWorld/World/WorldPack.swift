@@ -73,6 +73,8 @@ struct WorldPack: Decodable {
         let word: String?
         /// 只念、不考的词，例如 sky、bridge。
         let say: String?
+        /// 这个词的中文意思。只有和 name 不一样时才写，例如 name 是「苹果树」、词是 apple，这里是「苹果」。
+        let zh: String?
         /// 涂色纸文件夹：labels.bin、lines.png、sheet.json。
         let sheet: String
         let paintCamera: PaintCamera
@@ -105,6 +107,7 @@ struct WorldPack: Decodable {
         let blank: String?
 
         var spoken: String? { word ?? say }
+        var chinese: String { zh ?? name }
 
         /// 草地、天空、河、沙地、小山坡这种大块背景：点一下只冒出小画笔，不移动镜头、不自动进画板，
         /// 免得孩子想拖镜头时总是误开画板。

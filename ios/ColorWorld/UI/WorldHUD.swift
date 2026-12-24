@@ -42,11 +42,15 @@ struct WorldControls: View {
             .padding(.bottom, 20 * u)
             HStack(alignment: .bottom, spacing: 14 * u) {
                 GuideAvatar(size: 104)
-                if let line = model.speech ?? (model.created == 0 && model.board == nil ? "Find something to give it color." : nil) {
-                    SpeechBubble(text: line, keywords: model.keywords)
-                        .transition(.scale(scale: 0.85, anchor: .leading).combined(with: .opacity))
-                        .padding(.bottom, 18 * u)
+                Group {
+                    if let s = model.speech {
+                        SpeechBubble(text: s.text, symbols: s.symbols, picture: s.picture)
+                    } else if model.created == 0 && model.board == nil {
+                        SpeechBubble(text: "Find something to give it color.", symbols: SpeechBubble.findAndColor)
+                    }
                 }
+                .transition(.scale(scale: 0.85, anchor: .leading).combined(with: .opacity))
+                .padding(.bottom, 18 * u)
                 Spacer()
                 BrushButton(showHint: false, action: model.suggest)
             }
@@ -216,7 +220,7 @@ struct QuestOverlay: View {
                 if let prompt = quest.current?.prompt {
                     if let image = model.picture(for: quest) { HelpPicture(image: image) }
                     PressButton(name: "再听一遍", action: model.ask) {
-                        SpeechBubble(text: prompt, keywords: model.keywords)
+                        SpeechBubble(text: prompt, symbols: ["magnifyingglass", "questionmark"])
                     }
                     .padding(.bottom, 18 * u)
                 }
@@ -302,7 +306,7 @@ struct CreationsView: View {
                     Spacer()
                     VStack(spacing: 16 * u) {
                         GuideAvatar(size: 120)
-                        SpeechBubble(text: "Color something, and it comes alive!", keywords: ["color"])
+                        SpeechBubble(text: "Color something, and it comes alive!", symbols: ["paintbrush.pointed.fill", "arrow.right", "sparkles"])
                     }
                     Spacer()
                 } else {

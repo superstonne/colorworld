@@ -5,8 +5,8 @@ import AVFoundation
 @MainActor
 final class Voice {
     var enabled = true
-    /// 每说一句英语都告诉界面（引导角色的气泡显示这句话）。
-    var onSay: ((String) -> Void)?
+    /// 等几秒再补的那句中文。说了别的、孩子动手了，就不补了。
+    private var later: Task<Void, Never>?
     private let synth = AVSpeechSynthesizer()
     private lazy var english = Self.bestVoice("en-US")
     private lazy var chinese = Self.bestVoice("zh-CN")
@@ -18,9 +18,25 @@ final class Voice {
     }
 
     /// 英语：慢一点、稍高一点，像对小朋友说话。
-    func say(_ text: String) {
-        if enabled, !text.isEmpty { onSay?(text) }
+    /// chinese 接在后面说；给了 seconds 就先等这么久，孩子没反应才说。
+    func say(_ text: String, chinese: String? = nil, after seconds: Double? = nil) {
         speak(text, voice: english, rate: 0.38, pitch: 1.12)
+        guard let chinese else { return }
+        guard let seconds else { return addChinese(chinese) }
+        later = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.addChinese(chinese)
+        }
+    }
+
+    /// 接在正在说的英文后面，不打断它。
+    func addChinese(_ text: String) { speak(text, voice: chinese, rate: 0.45, pitch: 1.1, interrupts: false) }
+
+    /// 孩子动手了，等着补的中文不用说了。
+    func cancelLater() {
+        later?.cancel()
+        later = nil
     }
 
     /// 慢慢地只说那个词，听不懂整句时用。
@@ -28,22 +44,32 @@ final class Voice {
 
     func sayChinese(_ text: String) { speak(text, voice: chinese, rate: 0.45, pitch: 1.1) }
 
-    func stop() { synth.stopSpeaking(at: .immediate) }
+    func stop() {
+        cancelLater()
+        synth.stopSpeaking(at: .immediate)
+    }
 
-    private func speak(_ text: String, voice: AVSpeechSynthesisVoice?, rate: Float, pitch: Float) {
+    private func speak(_ text: String, voice: AVSpeechSynthesisVoice?, rate: Float, pitch: Float, interrupts: Bool = true) {
+        if interrupts { cancelLater() }
         // 演示录像：不出声，记下来，之后配音、加字幕
         if Demo.isOn {
-            if DemoLog.on, enabled, !text.isEmpty { DemoLog.say(text) }
+            guard DemoLog.on, enabled, !text.isEmpty else { return }
+            if interrupts { DemoLog.say(text); return }
+            // 接在英文后面的中文：录像里也晚一点出现，不和英文叠在一起
+            Task {
+                try? await Task.sleep(nanoseconds: 1_300_000_000)
+                DemoLog.say(text)
+            }
             return
         }
         guard enabled, !text.isEmpty else { return }
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: .mixWithOthers)
-        synth.stopSpeaking(at: .immediate)
+        if interrupts { synth.stopSpeaking(at: .immediate) }
         let u = AVSpeechUtterance(string: text)
         u.voice = voice
         u.rate = rate
         u.pitchMultiplier = pitch
-        u.preUtteranceDelay = 0.05
+        u.preUtteranceDelay = interrupts ? 0.05 : 0.35
         synth.speak(u)
     }
 
@@ -53,6 +79,12 @@ final class Voice {
         let phrase = "\(en) \(word)"
         let article = "aeiou".contains(phrase.first ?? "x") ? "An" : "A"
         return "\(article) \(phrase)!"
+    }
+
+    /// 「粉色的兔子」：和英文说的是同一件事，英文没说颜色，中文也不说。
+    static func describeChinese(name: String, color hex: String?) -> String {
+        guard let hex, hex != Paper.white, let c = PaintColor.find(hex), c.en != nil else { return name }
+        return c.spokenName + "的" + name
     }
 }
 

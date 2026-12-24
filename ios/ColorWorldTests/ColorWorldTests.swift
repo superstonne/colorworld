@@ -286,6 +286,70 @@ final class LanguageTests: XCTestCase {
         XCTAssertEqual(q.firstTry, [false, true])
     }
 
+    /// 中文帮助：头两次跟着说，之后等几秒，会了就不说，忘了自己回来。
+    func testChineseFadesAndComesBack() {
+        func timing(_ help: ChineseHelp = .needed, again: Bool = false) -> ChineseTiming {
+            WordRecord.chinese(for: book.words["rabbit"], help: help, again: again)
+        }
+        XCTAssertEqual(timing(), .now)
+        book.introduced("rabbit")
+        XCTAssertEqual(timing(), .now)
+        book.introduced("rabbit")
+        XCTAssertEqual(timing(), .later)
+        XCTAssertEqual(timing(again: true), .now, "再点一下就是想听中文")
+        XCTAssertEqual(timing(.always), .now)
+        XCTAssertEqual(timing(.off, again: true), .silent)
+        XCTAssertEqual(book.level("rabbit"), .m0, "说中文不算学会")
+
+        book.heard("rabbit", in: "tap")
+        day += 1
+        book.answered("rabbit", correct: true, firstTry: true, hinted: false, picked: nil, inChallenge: false)
+        XCTAssertEqual(timing(), .silent, "会了只说英文")
+        XCTAssertEqual(timing(.always), .now)
+        day += 5
+        book.answered("rabbit", correct: false, firstTry: true, hinted: false, picked: "duck", inChallenge: false)
+        XCTAssertEqual(timing(), .later, "忘了，中文自动回来")
+        book.answered("rabbit", correct: true, firstTry: true, hinted: false, picked: nil, inChallenge: false)
+        XCTAssertEqual(timing(), .silent)
+    }
+
+    /// 任务里英文先说几秒才补中文，听了中文点对算有提示；挑战里没有中文。
+    func testChineseInQuests() {
+        var known = WordRecord(), tried = WordRecord()
+        known.level = .m4
+        tried.successes = 1
+        for help in [ChineseHelp.needed, .always] {
+            for record in [nil, tried, known] {
+                let plan = Quest.plan(for: record, kind: .task, chinese: help)
+                XCTAssertEqual(plan.filter { $0.help == .chinese }.count, 1)
+                XCTAssertGreaterThanOrEqual(plan.first { $0.help == .chinese }?.after ?? 0, 2, "先给孩子时间想")
+                XCTAssertEqual(plan.last?.help, .finger)
+                XCTAssertEqual(plan.map(\.after), plan.map(\.after).sorted())
+                XCTAssertFalse(Quest.plan(for: record, kind: .challenge, chinese: help).contains { $0.help == .chinese })
+            }
+        }
+        XCTAssertFalse(Quest.plan(for: nil, kind: .task, chinese: .off).contains { $0.help == .chinese })
+        let q = quest(["rabbit"])
+        q.give(.chinese)
+        XCTAssertTrue(q.hinted)
+    }
+
+    /// 旧存档没有新加的那一项，也要读得出来，不能丢孩子的学习记录。
+    func testOldLanguageFileStillLoads() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(#"{"rabbit":{"level":4,"heard":9,"contexts":["tap"],"independentDays":[],"misses":0,"successes":2,"trials":[]}}"#.utf8).write(to: file)
+        XCTAssertEqual(LanguageBook(file: file).level("rabbit"), .m4)
+    }
+
+    func testChineseSaysTheSameAsEnglish() throws {
+        XCTAssertEqual(Voice.describeChinese(name: "兔子", color: "#ff8fa3"), "粉色的兔子")
+        XCTAssertEqual(Voice.describeChinese(name: "兔子", color: "#ffd9b8"), "兔子", "英文没说颜色，中文也不说")
+        let forest = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" })
+        XCTAssertEqual(forest.element("apple")?.chinese, "苹果", "apple 是苹果，不是苹果树")
+        XCTAssertEqual(forest.element("rabbit")?.chinese, "兔子")
+    }
+
     /// 只听过一次的词不拿来问。
     func testNewWordsAreNotAskedTooEarly() throws {
         let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" })

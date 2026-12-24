@@ -34,6 +34,7 @@
 
 - `seeds`：在元素的每一块里点一个点。一条河被桥分成两段，就点两个点。两个元素不能点到同一块。
 - `word`：考核用的英语词；`say`：只念不考的词（如 sky、bridge）。
+- `zh`：词的中文意思，和 `name` 不一样时才写（`name` 是「苹果树」、`word` 是 apple，`zh` 写「苹果」）。改完名字和词运行 `python ios/tools/build-world.py forest --words`。
 - `motion`：`flow` 水流、`sway` 摇摆、`drift` 飘、`glow` 发光、`twinkle` 闪、`none`。
 - `z`：叠放次序，越大越靠前。
 

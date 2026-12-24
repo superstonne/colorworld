@@ -13,6 +13,7 @@
     elements/<元素>/sheet.json   哪些块属于元素
 
 用法：python ios/tools/build-world.py forest
+      python ios/tools/build-world.py forest --words            只更新名字和词，不用 Blender 交付物
       python ios/tools/build-world.py forest --export export_v2   用第 2 版交付物（manifest.json 在 export_v2 里面）
 """
 from __future__ import annotations
@@ -146,6 +147,8 @@ def build(world_id: str, export_name: str = "export") -> Path:
                     item[key] = e[key]
         else:
             item.update(entity=e["entity"], motion=e.get("motion", "none"))
+        if "zh" in info:
+            item["zh"] = info["zh"]
         item["paintCamera"] = cam
         for key in ("blank", "backdrop"):
             if key in e:
@@ -169,8 +172,27 @@ def build(world_id: str, export_name: str = "export") -> Path:
     return out
 
 
+def refresh_words(world_id: str) -> None:
+    """只把 world.src.json 里的名字和词写进已有的 world.json，模型和涂色纸不动。"""
+    src = json.loads((ROOT / "content" / "worlds" / world_id / "world.src.json").read_text(encoding="utf-8"))
+    file = ROOT / "ios" / "ColorWorld" / "Resources" / "worlds" / world_id / "world.json"
+    world = json.loads(file.read_text(encoding="utf-8"))
+    for item in world["elements"]:
+        info = src["elements"].get(item["id"], {"name": item["id"]})
+        item.update(name=info["name"], word=info.get("word"), say=info.get("say"))
+        item.pop("zh", None)
+        if "zh" in info:
+            item["zh"] = info["zh"]
+    file.write_text(json.dumps(world, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"完成：{world_id} 的名字和词")
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
+    if "--words" in args:
+        args.remove("--words")
+        refresh_words(args[0] if args else "forest")
+        sys.exit()
     export_name = "export"
     if "--export" in args:
         i = args.index("--export")

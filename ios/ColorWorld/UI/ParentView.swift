@@ -24,10 +24,14 @@ struct ParentView: View {
                 } footer: {
                     Text("「独立理解」是没有提示、第一下就点对，而且不是第一次听到的那天；「稳定理解」是在两个不同的日子都做到，或在守护者挑战里做到。")
                 }
-                Section("设置") {
+                Section {
                     Toggle("音效", isOn: $model.soundOn)
                     Toggle("朗读", isOn: $model.voiceOn)
-                    Toggle("找东西卡住时说一次中文", isOn: $model.chineseHelp)
+                    Picker("中文帮助", selection: $model.chineseHelp) {
+                        Text("不说中文").tag(ChineseHelp.off)
+                        Text("需要时说").tag(ChineseHelp.needed)
+                        Text("每次都说").tag(ChineseHelp.always)
+                    }
                     Toggle("涂色不出线", isOn: $model.stayInside)
                     Picker("休息提醒", selection: $model.restMinutes) {
                         Text("关").tag(0)
@@ -40,6 +44,10 @@ struct ParentView: View {
                         Text("白天").tag("light")
                         Text("夜间").tag("dark")
                     }
+                } header: {
+                    Text("设置")
+                } footer: {
+                    Text("中文帮助：英文总是先说。「需要时说」是新词头两次跟着说中文，之后孩子没反应、点错或再点一下时才说。守护者挑战的题目里不说中文。")
                 }
                 Section("测试和重置") {
                     Button("解锁所有世界") { model.unlockAll() }
