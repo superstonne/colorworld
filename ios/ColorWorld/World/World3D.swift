@@ -230,6 +230,11 @@ final class World3D {
 
     /// 从 base 往两边找，挑一个没有动物、树、房子挡在前面的角度。spots：要看见的几处。
     private func clearYaw(_ spots: [SIMD3<Float>], target: SIMD3<Float>, pitch: Float, distance: Float, from base: Float) -> Float {
+        freeYaw(spots, target: target, pitch: pitch, distance: distance, from: base) ?? base
+    }
+
+    /// 哪个角度都有东西挡着时是 nil。
+    private func freeYaw(_ spots: [SIMD3<Float>], target: SIMD3<Float>, pitch: Float, distance: Float, from base: Float) -> Float? {
         let ground = Surroundings(field: field)
         func isFree(_ turn: Float) -> Bool {
             let eye = CameraPose(target: target, distance: distance, pitch: pitch, yaw: base + turn).eye
@@ -245,7 +250,7 @@ final class World3D {
             }
         }
         let turns: [Float] = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.9, -1.9, 2.5, -2.5]
-        return base + (turns.first(where: isFree) ?? 0)
+        return turns.first(where: isFree).map { base + $0 }
     }
 
     /// 把两处一起收进画面，方向尽量不变。同一处就是凑近看它。room：里面有大个子时再退几米。
@@ -809,10 +814,18 @@ final class World3D {
         let face = actor.entity.orientation.act([1, 0, 0])
         let front = simd_normalize(SIMD3<Float>(face.x, 0, face.z) + SIMD3(0, 0, 0.0001))
         let side = simd_quatf(angle: 0.55, axis: [0, 1, 0]).act(front)
-        let usual = atan2(side.x, side.z), yaw = clearYaw([bounds.center], target: bounds.center, pitch: -0.2, distance: size * 2.6, from: usual)
+        let usual = atan2(side.x, side.z), far = max(size * 2.6, 1.2)
+        // 平着看都有别的动物挡在前面，就抬高一点从上面看
+        var pitch: Float = -0.2, yaw = usual
+        for lower: Float in [-0.2, -0.5, -0.8] {
+            guard let free = freeYaw([bounds.center], target: bounds.center, pitch: lower, distance: far, from: usual) else { continue }
+            pitch = lower
+            yaw = free
+            break
+        }
         fly(to: CameraPose(target: bounds.center + SIMD3<Float>(0, size * 0.15, 0),
                            distance: size * 2.6,
-                           pitch: -0.2, yaw: yaw), duration: duration, slack: size * 0.6)
+                           pitch: pitch, yaw: yaw), duration: duration, slack: size * 0.6)
         // 换了角度就让它也转过来：活过来的那一刻，脸朝着孩子
         if yaw != usual { actor.turnNow(to: driver.destination.eye) }
     }

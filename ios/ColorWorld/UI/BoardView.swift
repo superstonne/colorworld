@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 涂色画板，摆法照着小画家：上面回去、撤销、画好了，右边两列大颜色，下面工具和粗细，中间一张大白纸。
-/// 左下角的圆里是实时的 3D 预览。
+/// 撤销左边的圆里是实时的 3D 预览。
 struct BoardView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.unit) private var u
@@ -67,7 +67,7 @@ struct BoardView: View {
             HStack(alignment: .top, spacing: 20 * u) {
                 VStack(spacing: 12 * u) {
                     paper(paperW)
-                    bottom.frame(width: paperW, height: 116 * u)
+                    tools.frame(width: paperW, height: 116 * u)
                 }
                 .frame(maxWidth: .infinity)
                 palette
@@ -89,17 +89,13 @@ struct BoardView: View {
         .shadow(color: .black.opacity(0.1), radius: 20 * u, y: 8 * u)
     }
 
-    private var bottom: some View {
-        HStack(spacing: 16 * u) {
-            // 小 3D 预览从这个圆里透出来，所以里面不能有底色
-            Circle().stroke(Color.white, lineWidth: 4 * u)
-                .frame(width: 116 * u, height: 116 * u)
-                .background(GeometryReader { spot in
-                    Color.clear.onChange(of: spot.frame(in: .global), initial: true) { _, rect in model.world?.previewSlot = rect }
-                })
-            Spacer(minLength: 0)
-            tools
-        }
+    /// 小 3D 预览从这个圆里透出来，所以里面不能有底色。
+    private var ring: some View {
+        Circle().stroke(Color.white, lineWidth: 4 * u)
+            .frame(width: 92 * u, height: 92 * u)
+            .background(GeometryReader { spot in
+                Color.clear.onChange(of: spot.frame(in: .global), initial: true) { _, rect in model.world?.previewSlot = rect }
+            })
     }
 
     private func apply() {
@@ -120,6 +116,7 @@ struct BoardView: View {
         HStack(spacing: 14 * u) {
             RoundButton(name: "回到世界", symbol: "chevron.backward", size: 68, tint: Style.violet, action: model.closeBoard)
             Spacer()
+            ring.padding(.trailing, 20 * u)
             RoundButton(name: "撤销", symbol: "arrow.uturn.backward", size: 68, tint: Style.violet, action: undo)
                 .opacity(blank ? 0.4 : 1)
             FinishButton(ready: !blank, action: model.finishBoard)

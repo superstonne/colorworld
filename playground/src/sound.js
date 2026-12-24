@@ -1,7 +1,7 @@
 // 声音：public/sounds 里的文件（ChatGPT 生成），加上几个现场合成的铃声。文件没有或还没读完时就不响，不影响玩。
 let ctx = null, music = null
 const files = {}
-const NAMES = ['awaken', 'spread', 'rabbit', 'butterfly', 'forest-music']
+const NAMES = ['awaken', 'spread', 'rabbit', 'butterfly', 'cat', 'dog', 'bird', 'duck', 'frog', 'fish', 'forest-music']
 const MUSIC = 0.16 // 背景音乐要很轻，不盖过别的
 const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5]
 

@@ -108,6 +108,7 @@ struct RootView: View {
                 if model.world == nil, let first = model.packs.first { await model.enter(first) }
                 Demo.afterLaunch(model)
                 if Demo.screen == "tour" { await Demo.tour(model) }
+                if Demo.screen == "preview" { await Demo.preview(model) }
                 if Demo.screen == "relay" { await Demo.relay(model) }
                 if Demo.screen == "alive" { await Demo.alive(model) }
                 if Demo.screen == "child" { await Demo.child(model) }
@@ -209,6 +210,28 @@ enum Demo {
         model.showParent = true
         await wait(5)
         model.showParent = false
+    }
+
+    /// 查小预览用：让它依次出现在画面的四个角和上边中间，看哪里画得出来。
+    @MainActor
+    static func preview(_ model: AppModel) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        while !model.worldVisible { await wait(0.5) }
+        for id in ["rabbit", "tree1", "frog"] {
+            guard let element = model.pack?.element(id), let world = model.world else { return }
+            model.open(element)
+            await wait(1.5)
+            if let engine = model.board?.engine { paint(engine, scribble: false) }
+            await wait(4)
+            let own = world.previewSlot, size = world.viewSize
+            for p in [(0.08, 0.92), (0.92, 0.92), (0.08, 0.3), (0.5, 0.06)] {
+                world.previewSlot = CGRect(x: size.width * p.0 - 60, y: size.height * p.1 - 60, width: 120, height: 120)
+                await wait(3)
+            }
+            world.previewSlot = own
+            model.closeBoard()
+            await wait(3)
+        }
     }
 
     /// 录像用：跟着接力一个接一个涂，直到主角全都活过来、大家庆祝。

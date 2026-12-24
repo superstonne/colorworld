@@ -33,7 +33,7 @@ final class Mood {
     // MARK: 主角脚下的柔光
 
     /// scale 是身体的几倍大；least 是在画面上至少多大（点）；pulse 秒呼吸一次；lift 离地多高（米）。
-    private static let scale: Float = 2, least: Float = 96, alpha: Float = 0.9, pulse: Float = 2.6, lift: Float = 0.03
+    private static let scale: Float = 2, least: Float = 96, alpha: Float = 0.9, pulse: Float = 2.6, lift: Float = 0.06
     /// 正在请孩子涂某一个时，别的只剩几成亮。
     private static let others: Float = 0.3
     private var glows: [String: Entity] = [:]
