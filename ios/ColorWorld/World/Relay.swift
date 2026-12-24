@@ -9,7 +9,9 @@ final class Relay {
     /// 颜色散开几米；光点每秒飞几米；下一个原地等多久；多近的动物会自己走过来；请来的动物最多等几秒、从几米外进画面。
     private static let reach: Float = 2.4, orbSpeed: Float = 3, patience: Float = 14, visit: Float = 4, late: Float = 2.1, enter: Float = 3
     /// 隔几秒招呼一次；孩子几秒没动就伸出小手。
-    private static let nudgeEvery: Float = 5, hintAfter: Float = 5
+    private static let nudgeEvery: Float = 8, hintAfter: Float = 9
+    /// 涂好几个就歇一口气看看整个世界，歇几秒才请下一个；有故事的两个（兔子和花）近看几秒再退远。
+    private static let chapter = 4, breath: Float = 11, linger: Float = 3.4
 
     private unowned let world: World3D
     private var pack: WorldPack { world.pack }
@@ -28,6 +30,10 @@ final class Relay {
     private var fresh: (id: String, isFirst: Bool, celebrated: Bool)?
     private var last: String?
     private var partied = false
+    /// 这次打开以后新涂好了几个。
+    private(set) var count = 0
+    /// 这一棒是内容包里写好的小故事。
+    private var isStory = false
     private var idle: Float = 0
     private var nudge: Float = 0
     private var time: Float = 0
@@ -118,7 +124,10 @@ final class Relay {
         last = id
         colors[id] = WashInk.colors(of: image)
         fresh = (id, isFirst, false)
-        if isFirst { world.invite(nil) }
+        if isFirst {
+            world.invite(nil)
+            count += 1
+        }
         later(0.6) { [weak self] in self?.celebrate() }
     }
 
@@ -154,7 +163,11 @@ final class Relay {
     /// 光点飞过去；会动的跟着跑过去，不会动的就把下一个请过来。
     private func pass(_ id: String) {
         guard let next = choose(after: id) else {
-            if !hands { world.overview(around: id) }
+            look()
+            return
+        }
+        if count % Self.chapter == 0 {
+            breathe(after: id, then: next)
             return
         }
         let from = world.middle(of: id), to = world.resting(of: next), gap = simd_distance(from, to)
@@ -183,10 +196,29 @@ final class Relay {
         flight = Flight(from: from, id: next, seconds: comes ? 0.7 : min(max(gap / Self.orbSpeed, 0.7), 1.4),
                         guest: comes ? guest : nil, over: from + SIMD3<Float>(0, size.y / 2 + 0.35, 0), wait: Self.late)
         startOrb(at: from, color: colors[id]?.first ?? .one)
-        // 先让孩子同时看见两边，再凑近下一个。跑过去的那只也要整个在画面里
+        // 涂完一个就退远，看看世界变成什么样了，下一个在远处发光，由她自己走过去。
+        // 内容包里写好的（兔子带你找花）是个小故事，先近看，看完再退远
+        isStory = pack.leads[id] == next
         let room = runner.map { $0.size * 1.3 } ?? 0.4
         meeting = (meet, runner, room)
-        if !hands { world.frame(from, meet, duration: 0.9, room: room) }
+        if !isStory { look() } else if !hands { world.frame(from, meet, duration: 0.9, room: room) }
+    }
+
+    /// 退到能看见整个世界的地方。孩子自己在动镜头时不抢。
+    private func look() {
+        if !hands { world.overview(around: nil, duration: 1.3) }
+    }
+
+    /// 涂好几个就歇一口气：退远看看自己的世界，大家朝她高兴一下，过一会儿才请下一个。
+    private func breathe(after id: String, then next: String) {
+        look()
+        for (k, one) in pack.elements.map(\.id).filter({ world.actors[$0] != nil && world.awakeIDs.contains($0) }).enumerated() {
+            later(1.5 + Float(k) * 0.35) { [weak self] in self?.world.greet(one) }
+        }
+        later(Self.breath) { [weak self] in
+            guard let self else { return }
+            self.call(self.world.awakeIDs.contains(next) ? self.choose(after: id) : next)
+        }
     }
 
     /// 请来的动物在画面外很远时，从画面边上飞进来，孩子不用干等。
@@ -209,6 +241,10 @@ final class Relay {
         if let actor { actor.wave() } else { world.pop(next) }
         play?("spread", 0.25, 0)
         onInvite?(next)
+        guard isStory else { return }
+        later(Self.linger) { [weak self] in
+            if self?.world.invited == next { self?.look() }
+        }
         later(0.7) { [weak self] in
             guard let self, !self.hands, self.world.invited == next, let m = self.meeting else { return }
             var at = m.at

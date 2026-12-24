@@ -27,11 +27,28 @@ final class Quest: ObservableObject {
 
     static let passShare = 0.8
 
+    /// 听不懂时一层层加的帮助。慢慢再说一遍不算提示，其余都算。
+    enum Help: Int, Comparable {
+        case none, slowly, picture, glow, finger
+        static func < (a: Help, b: Help) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    /// 几秒后给哪一层帮助。刚学的词马上配小图；答对过的先只听声音；会了的等得最久。
+    /// 挑战是考核，小图也不会马上出来。
+    static func plan(for record: WordRecord?, kind: Kind) -> [(after: Double, help: Help)] {
+        let known = (record?.level ?? .m0) >= .m4, tried = (record?.successes ?? 0) > 0
+        if known { return [(5, .slowly), (10, .picture), (14, .glow), (18, .finger)] }
+        if tried || kind == .challenge { return [(4, .slowly), (7, .picture), (11, .glow), (15, .finger)] }
+        return [(0, .picture), (4, .slowly), (8, .glow), (12, .finger)]
+    }
+
     let kind: Kind
     let world: String
     let questions: [Question]
     @Published private(set) var index = 0
-    /// 每题第一下是否点对。
+    /// 这一题已经给到哪一层帮助。
+    @Published private(set) var help = Help.none
+    /// 每题是不是没靠提示、第一下就点对。
     @Published private(set) var firstTry: [Bool] = []
     private var tries = 0
     private(set) var hinted = false
@@ -51,8 +68,12 @@ final class Quest: ObservableObject {
         return Double(firstTry.filter { $0 }.count) / Double(questions.count) >= Self.passShare
     }
 
-    /// 给过提示（对的东西发光、重听不算）。
-    func markHinted() { hinted = true }
+    /// 给一层帮助。出了小图、发光、伸手指以后再点对，都算有提示。
+    func give(_ next: Help) {
+        guard next > help else { return }
+        help = next
+        if next >= .picture { hinted = true }
+    }
 
     /// 孩子点了一个元素。element 是它的 id，word 是它的词。
     func answer(element: String, word: String?) -> Outcome {
@@ -60,15 +81,17 @@ final class Quest: ObservableObject {
         let correct = q.targets.contains(element)
         book.answered(q.word, correct: correct, firstTry: tries == 0, hinted: hinted, picked: correct ? nil : word,
                       inChallenge: kind == .challenge)
-        if tries == 0 { firstTry.append(correct) }
+        if tries == 0 { firstTry.append(correct && !hinted) }
         tries += 1
         guard correct else {
             hinted = true // 点错后会发光提示
+            help = max(help, .glow)
             return .other(word: word)
         }
         index += 1
         tries = 0
         hinted = false
+        help = .none
         return .correct(word: q.word)
     }
 
@@ -104,9 +127,9 @@ final class Quest: ObservableObject {
         return Quest(kind: .challenge, world: world.id, questions: questions, book: book)
     }
 
-    /// 世界里的一个小任务：挑最该复习的词。没有听过的词就不出。
+    /// 世界里的一个小任务：挑最该复习的词。没学熟的不问：至少在两种情境里听过 3 次。
     static func task(world: WorldPack, book: LanguageBook, variant: Int) -> Quest? {
-        guard let word = book.mostDue(among: world.coreWords).first else { return nil }
+        guard let word = book.mostDue(among: world.coreWords).first(where: { book.level($0) >= .m2 }) else { return nil }
         let q = Question(word: word, prompt: prompt(for: word, variant: variant), targets: world.elements(for: word))
         return Quest(kind: .task, world: world.id, questions: [q], book: book)
     }

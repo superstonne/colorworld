@@ -51,6 +51,10 @@ final class AppModel: ObservableObject {
     @Published var voiceOn = UserDefaults.standard.object(forKey: "voiceOn") as? Bool ?? true {
         didSet { UserDefaults.standard.set(voiceOn, forKey: "voiceOn"); voice.enabled = voiceOn }
     }
+    /// 听不懂、帮到最后一层时，要不要说一次中文。默认不说，免得孩子等中文。
+    @Published var chineseHelp = UserDefaults.standard.bool(forKey: "chineseHelp") {
+        didSet { UserDefaults.standard.set(chineseHelp, forKey: "chineseHelp") }
+    }
     /// 休息提醒：0 是关，否则是分钟。
     @Published var restMinutes = UserDefaults.standard.integer(forKey: "restMinutes") {
         didSet { UserDefaults.standard.set(restMinutes, forKey: "restMinutes"); playedSeconds = 0 }
@@ -286,7 +290,8 @@ final class AppModel: ObservableObject {
         world.onGrab = { [weak self] in self?.worldTouched() }
         world.relay.play = { [weak self] name, volume, delay in self?.sound.play(name, volume: volume, after: delay) }
         world.relay.onInvite = { [weak self] id in
-            guard let self, self.board == nil, self.quest == nil, !self.showUniverse, !self.showCreations, let word = pack.element(id)?.spoken else { return }
+            // 头几个说出来，后面只发光，不一直催
+            guard let self, self.board == nil, self.quest == nil, !self.showUniverse, !self.showCreations, world.relay.count <= 3, let word = pack.element(id)?.spoken else { return }
             self.voice.say("Color the \(word)!")
         }
         self.world = world
@@ -573,6 +578,65 @@ final class AppModel: ObservableObject {
     private func start(_ q: Quest) {
         withAnimation { quest = q }
         ask()
+        startHelp()
+    }
+
+    private var helpTimer: Task<Void, Never>?
+
+    /// 这一题开始计时：听不懂就一层层加帮助，孩子总能找得到。
+    private func startHelp() {
+        helpTimer?.cancel()
+        guard let q = quest, let now = q.current else { return }
+        let index = q.index, plan = Quest.plan(for: book.words[now.word], kind: q.kind)
+        helpTimer = Task { [weak self] in
+            var passed = 0.0
+            for step in plan {
+                try? await Task.sleep(nanoseconds: UInt64((step.after - passed) * 1_000_000_000))
+                passed = step.after
+                guard !Task.isCancelled, let self, self.quest === q, q.index == index, !q.isOver else { return }
+                self.give(step.help, for: now, in: q)
+            }
+        }
+    }
+
+    private func give(_ help: Quest.Help, for question: Quest.Question, in q: Quest) {
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { q.give(help) }
+        // 森林里有好几棵树：提示离得最近的那个就行，先挑涂过的
+        let target = question.targets.sorted().min { awakeIDs.contains($0) && !awakeIDs.contains($1) }
+        switch help {
+        case .slowly:
+            voice.saySlowly(question.word)
+            if let target { sound.play(target, volume: 0.5, after: 1.4) }
+        case .glow:
+            for id in question.targets { world?.greet(id); world?.cheerGem(id) }
+            if let target, let element = pack?.element(target), let world, !element.isBackdrop { light(element, in: world) }
+        case .finger:
+            world?.overview(around: nil)
+            voice.saySlowly(question.word)
+            if chineseHelp, let name = target.flatMap({ pack?.element($0)?.name }) {
+                Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 1_600_000_000)
+                    guard let self, self.quest === q else { return }
+                    self.voice.sayChinese(name)
+                }
+            }
+        case .picture, .none:
+            break
+        }
+    }
+
+    /// 气泡里的小图：她自己涂的那个；没涂过就用线稿。宝石没有画，不出图。
+    func picture(for q: Quest) -> UIImage? {
+        guard q.help >= .picture, let pack, let targets = q.current?.targets.sorted() else { return nil }
+        for id in targets { if awakeIDs.contains(id), let image = store.texture(world: pack.id, element: id) { return UIImage(cgImage: image) } }
+        guard let element = targets.lazy.compactMap({ pack.element($0) }).first else { return nil }
+        return UIImage(contentsOfFile: pack.url(element.sheet + "/lines.png").path)
+    }
+
+    /// 帮到最后一层：小手指着谁。
+    var questHint: String? {
+        guard let q = quest, q.help >= .finger, board == nil else { return nil }
+        return q.current?.targets.sorted().first { pack?.element($0) != nil }
     }
 
     /// 念题（也是「再听一遍」按钮）。
@@ -600,6 +664,7 @@ final class AppModel: ObservableObject {
                 Task { [weak self] in
                     try? await Task.sleep(nanoseconds: 1_600_000_000)
                     self?.ask()
+                    self?.startHelp()
                 }
             }
         case .other(let word):

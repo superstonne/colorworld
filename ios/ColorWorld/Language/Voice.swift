@@ -23,6 +23,9 @@ final class Voice {
         speak(text, voice: english, rate: 0.38, pitch: 1.12)
     }
 
+    /// 慢慢地只说那个词，听不懂整句时用。
+    func saySlowly(_ word: String) { speak(word, voice: english, rate: 0.26, pitch: 1.1) }
+
     func sayChinese(_ text: String) { speak(text, voice: chinese, rate: 0.45, pitch: 1.1) }
 
     func stop() { synth.stopSpeaking(at: .immediate) }

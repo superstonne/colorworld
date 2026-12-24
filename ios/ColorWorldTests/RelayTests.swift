@@ -76,7 +76,8 @@ final class RelayTests: XCTestCase {
             try await paint(id)
             XCTAssertNil(world.invited)
             if order.count == 4 { world.relay.pause() }      // 交棒的时候孩子去点了别的
-            run(order.count == 9 ? 9 : 4)
+            run(order.count == 9 ? 9 : order.count % 4 == 0 ? 15 : 8)
+            XCTAssertFalse(world.away, "涂好 \(id) 以后要退到看得见整个世界的地方")
         }
         XCTAssertEqual(Array(order.prefix(3)), ["rabbit", "flower3", "butterfly"])
         XCTAssertTrue(pack.heroIDs.allSatisfy(world.awakeIDs.contains), "\(order)")

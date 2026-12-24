@@ -100,9 +100,10 @@ export const RULES = {
   glow: { scale: 2, least: 96, alpha: 0.9, pulse: 2.6, lift: 0.03, color: [1, 0.94, 0.66], others: 0.3 },
   // Relay：涂好一个带出下一个（relay.js）。reach：颜色散开几米；speed：每秒散多远；soak：一滴晕开几秒；drops：几滴；
   // orb：光点每秒飞几米；wait：下一个原地等多久；visit：多近的动物会自己走过来；haste：带路时最多快几倍，trek：想在几秒里走到；
+  // chapter：涂好几个就歇一口气，看看整个世界；breath：歇几秒才请下一个；linger：有故事的两个（兔子和花）近看几秒再退远；
   // nudge：隔几秒招呼一次；hint：孩子几秒没动就伸出小手；late：请来的动物最多等几秒；enter：它从几米外进画面；
   // tint：没涂的东西染上几成颜色，pale：颜色兑多少白，low：离地这么高（米）就慢慢染不上了，树和房子只染到根
-  relay: { reach: 2.4, speed: 2.6, soak: 0.8, drops: 22, sparks: 110, orb: 3, wait: 14, visit: 4, haste: 3, trek: 3, nudge: 5, hint: 5, late: 2.1, enter: 3, tint: 0.62, pale: 0.4, low: [0.25, 1.3] },
+  relay: { reach: 2.4, speed: 2.6, soak: 0.8, drops: 22, sparks: 110, orb: 3, wait: 14, visit: 4, haste: 3, trek: 3, nudge: 8, hint: 9, chapter: 4, breath: 11, linger: 3.4, late: 2.1, enter: 3, tint: 0.62, pale: 0.4, low: [0.25, 1.3] },
 }
 
 /** 固定种子的随机数（mulberry32）。 */

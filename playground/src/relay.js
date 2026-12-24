@@ -135,6 +135,8 @@ export class Relay {
     this.flying = this.leader = null
     this.orb.visible = false
     this.partied = false
+    /** 这次打开以后新涂好了几个。 */
+    this.count = 0
     this.last = null
     this.idle = 0
     /** 孩子自己动了镜头，这一棒就不再替她转镜头。 */
@@ -195,6 +197,7 @@ export class Relay {
     })
     if (!first) return // 重新涂的，只庆祝，不再往下带
     w.invite(null)
+    this.count++
     this.later(actor ? 2.05 : 1.15, () => this.pass(id, colors))
   }
 
@@ -212,7 +215,8 @@ export class Relay {
   pass(id, colors) {
     const w = this.world, next = this.choose(id), heroes = w.pack.heroes ?? Object.keys(w.actors)
     if (!this.partied && heroes.every(h => w.awake.has(h))) { this.party(next); return }
-    if (!next) return
+    if (!next) { this.look(); return }
+    if (this.count % R.chapter === 0) { this.breathe(id, next); return }
     const from = this.where(id), to = this.spot(next), runner = w.actors[id], guest = w.actors[next], gap = from.distanceTo(to)
     this.orb.material.color.set(colors[0])
     this.leader = null
@@ -230,9 +234,23 @@ export class Relay {
     if (guided && next === 'butterfly') play('butterfly', 0.5)
     // 自己会过来的：光点升到花上面等它；别的：光点飞过去
     this.flying = { from, id: next, t: 0, seconds: guided ? 0.7 : clamp(gap / R.orb, 0.8, 1.7), colors, guest: guided ? guest : null, wait: R.late, over: from.clone().setY(from.y + w.sizeOf(id).y / 2 + 0.35) }
-    // 先让孩子同时看见两边，再凑近下一个。跑过去的那只也要整个在画面里
+    // 涂完一个就退远，看看世界变成什么样了，下一个在远处发光，由她自己走过去。
+    // 内容包里写好的（兔子带你找花）是个小故事，先近看，看完再退远
     this.meet = { at: meet, runner, room: runner ? runner.size * 1.3 : 0.4 }
-    if (!this.hands) w.frame(from, meet, 0.9, this.meet.room)
+    this.story = w.pack.leads?.[id] === next
+    if (!this.story) this.look()
+    else if (!this.hands) w.frame(from, meet, 0.9, this.meet.room)
+  }
+
+  /** 退到能看见整个世界的地方。孩子自己在动镜头时不抢。 */
+  look() { if (!this.hands) this.world.wholeWorld(1.3) }
+
+  /** 涂好几个就歇一口气：退远看看自己的世界，大家朝她高兴一下，过一会儿才请下一个。 */
+  breathe(id, next) {
+    const w = this.world
+    this.look()
+    Object.keys(w.actors).filter(i => w.awake.has(i)).forEach((i, k) => this.later(1.5 + k * 0.35, () => { w.greet(i); chime(k) }))
+    this.later(R.breath, () => this.call(w.awake.has(next) ? this.choose(id) : next))
   }
 
   /** 请来的动物在画面外很远时，从画面边上飞进来，孩子不用干等。 */
@@ -251,6 +269,8 @@ export class Relay {
     if (w.actors[next]) w.actors[next].wave(); else w.pop(next)
     chime(5)
     chime(7, 0.12)
+    if (!this.story) return
+    this.later(R.linger, () => { if (w.next === next) this.look() })
     this.later(0.7, () => {
       if (this.hands || w.next !== next) return
       const m = this.meet, to = this.spot(next)

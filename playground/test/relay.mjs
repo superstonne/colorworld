@@ -38,7 +38,8 @@ await withPage(`world=${dir}&seed=1&test=1&relay=1&play=1`, async (page, errors)
     }, [id, n])
     const from = await page.evaluate(() => app.world.time)
     let called = null
-    for (let k = 0; k < 16; k++) {
+    const rests = n % 4 === 0 // 每 4 个歇一口气，要等久一点
+    for (let k = 0; k < (rests ? 30 : 16); k++) {
       await page.evaluate(() => { for (let i = 0; i < 30; i++) { app.world.update(1 / 60); app.world.stepCamera(1 / 60) } })
       await shot(`${n}-${id}-${((k + 1) / 2).toFixed(1)}s`)
       const s = await page.evaluate(() => ({ next: app.world.next, t: app.world.time }))
@@ -49,7 +50,8 @@ await withPage(`world=${dir}&seed=1&test=1&relay=1&play=1`, async (page, errors)
       }
     }
     done.push(id)
-    check(`涂好 ${id} 后 4 秒内请出下一个`, called != null && called <= 4, called?.toFixed(1))
+    check(`涂好 ${id} 之后回到了看得见整个世界的地方`, await page.evaluate(() => !app.world.away))
+    check(`涂好 ${id} 后 ${rests ? 15 : 4} 秒内请出下一个`, called != null && called <= (rests ? 15 : 4), called?.toFixed(1))
   }
   console.log('顺序：' + done.join(' → '))
   await page.evaluate(() => { for (let i = 0; i < 360; i++) { app.world.update(1 / 60); app.world.stepCamera(1 / 60) } })

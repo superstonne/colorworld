@@ -260,6 +260,42 @@ final class LanguageTests: XCTestCase {
         XCTAssertEqual(q.firstTry, [false], "只看第一下")
     }
 
+    /// 帮助一层层加：刚学的词马上有小图，会了的先只听声音；靠提示点对的不算自己会。
+    func testHelpFadesAsSheLearns() {
+        XCTAssertEqual(Quest.plan(for: nil, kind: .task).first?.help, .picture)
+        XCTAssertEqual(Quest.plan(for: nil, kind: .task).first?.after, 0)
+        XCTAssertEqual(Quest.plan(for: nil, kind: .challenge).first?.help, .slowly, "考核时不马上给图")
+        var known = WordRecord()
+        known.level = .m4
+        let first = Quest.plan(for: known, kind: .task).first { $0.help == .picture }?.after ?? 0
+        XCTAssertGreaterThanOrEqual(first, 10)
+        for plan in [Quest.plan(for: nil, kind: .task), Quest.plan(for: known, kind: .task)] {
+            XCTAssertEqual(plan.last?.help, .finger, "最后总能找到")
+            XCTAssertEqual(plan.map(\.after), plan.map(\.after).sorted())
+        }
+
+        let q = quest(["rabbit", "duck"])
+        q.give(.slowly)
+        XCTAssertFalse(q.hinted, "再说一遍不算提示")
+        q.give(.picture)
+        XCTAssertTrue(q.hinted)
+        XCTAssertEqual(q.answer(element: "rabbit1", word: "rabbit"), .correct(word: "rabbit"))
+        XCTAssertEqual(q.firstTry, [false], "看了图才点对，不算自己会")
+        XCTAssertEqual(q.help, .none, "下一题从头来")
+        XCTAssertEqual(q.answer(element: "duck1", word: "duck"), .correct(word: "duck"))
+        XCTAssertEqual(q.firstTry, [false, true])
+    }
+
+    /// 只听过一次的词不拿来问。
+    func testNewWordsAreNotAskedTooEarly() throws {
+        let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" })
+        book.heard("duck", in: "tap")
+        XCTAssertNil(Quest.task(world: pack, book: book, variant: 0))
+        book.heard("duck", in: "paint")
+        book.heard("duck", in: "wake")
+        XCTAssertEqual(Quest.task(world: pack, book: book, variant: 0)?.current?.word, "duck")
+    }
+
     func testChallengePassesAtEightyPercent() {
         let words = (1...10).map { "w\($0)" }
         let pass = quest(words)

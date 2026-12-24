@@ -91,9 +91,28 @@ enum Toon {
         return false
     }
 
-    /// 把一个实体和它的所有子实体都换成卡通着色（影子除外）。
+    /// 影子是铺在地上的半透明薄片。原来的材质会反光，全透明的地方也映着天光，草地像蒙了层灰、薄片边上露锯齿：把反光全关掉。
+    private static func dull(_ entity: Entity) {
+        if var component = entity.components[ModelComponent.self] {
+            component.materials = component.materials.map { old in
+                guard var m = old as? PhysicallyBasedMaterial else { return old }
+                m.specular = 0.0
+                m.roughness = 1.0
+                m.metallic = 0.0
+                m.clearcoat = 0.0
+                return m
+            }
+            entity.components.set(component)
+        }
+        for child in entity.children { dull(child) }
+    }
+
+    /// 把一个实体和它的所有子实体都换成卡通着色（影子只去掉反光）。
     static func apply(to entity: Entity) {
-        if entity.name.hasPrefix("shadow_") { return }
+        if entity.name.hasPrefix("shadow_") {
+            dull(entity)
+            return
+        }
         if var component = entity.components[ModelComponent.self] {
             component.materials = component.materials.map { convert($0) }
             entity.components.set(component)

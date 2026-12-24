@@ -27,6 +27,7 @@ struct ParentView: View {
                 Section("设置") {
                     Toggle("音效", isOn: $model.soundOn)
                     Toggle("朗读", isOn: $model.voiceOn)
+                    Toggle("找东西卡住时说一次中文", isOn: $model.chineseHelp)
                     Toggle("涂色不出线", isOn: $model.stayInside)
                     Picker("休息提醒", selection: $model.restMinutes) {
                         Text("关").tag(0)

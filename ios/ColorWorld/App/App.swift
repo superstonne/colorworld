@@ -34,6 +34,7 @@ struct RootView: View {
                     // 和 3D 画面用同一套坐标，所以也铺满屏幕
                     ZStack {
                         if let hero = model.hintHero { HeroHint(world: world, element: hero).transition(.opacity) }
+                        if let target = model.questHint { HeroHint(world: world, element: target).id(target).transition(.opacity) }
                         if let lit = model.lit, model.board == nil { TapRing(world: world, lit: lit).id(lit.id) }
                         if let pen = model.pen, model.board == nil { PenPrompt(pen: pen, action: model.usePen).id(pen.id) }
                     }

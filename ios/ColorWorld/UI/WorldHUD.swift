@@ -214,6 +214,7 @@ struct QuestOverlay: View {
             HStack(alignment: .bottom, spacing: 14 * u) {
                 GuideAvatar(size: 104)
                 if let prompt = quest.current?.prompt {
+                    if let image = model.picture(for: quest) { HelpPicture(image: image) }
                     PressButton(name: "再听一遍", action: model.ask) {
                         SpeechBubble(text: prompt, keywords: model.keywords)
                     }
@@ -224,6 +225,25 @@ struct QuestOverlay: View {
         }
         .padding(Style.margin * u)
         .transition(.opacity)
+    }
+}
+
+/// 听不懂时跳出来的小图，和题目说的是同一个东西。
+struct HelpPicture: View {
+    @Environment(\.unit) private var u
+    let image: UIImage
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 24 * u, style: .continuous)
+        Image(uiImage: image).resizable().scaledToFit()
+            .frame(width: 160 * u, height: 120 * u)
+            .background(Color.white)
+            .clipShape(shape)
+            .overlay(shape.stroke(Color.white, lineWidth: 5 * u))
+            .shadow(color: .black.opacity(0.18), radius: 10 * u, y: 4 * u)
+            .padding(.bottom, 10 * u)
+            .transition(.scale(scale: 0.4, anchor: .bottomLeading).combined(with: .opacity))
+            .accessibilityHidden(true)
     }
 }
 
