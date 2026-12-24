@@ -27,7 +27,7 @@ struct Wish: Codable, Identifiable, Equatable {
     var keptFor: String?
 
     static let order: [Kind] = [.food, .color, .surprise, .food, .food, .surprise]
-    static let colors = ["blue", "pink", "green", "purple", "yellow", "red"]
+    static var colors: [String] { WishContent.bundled.colors }
 
     /// 下一个愿。past 是以前的愿（旧样子不算）；walkers 是涂好了、走得到东西跟前的动物；colorOf 是它现在的颜色（英文）。
     /// 想吃的先挑这个世界里学的词，再挑新的。
@@ -46,11 +46,12 @@ struct Wish: Codable, Identifiable, Equatable {
         switch kind {
         case .food:
             let foods = Food.all.filter { words.contains($0.word) } + Food.all.filter { !words.contains($0.word) }
-            guard !foods.isEmpty else { return nil }
+            guard !foods.isEmpty else { return Wish(world: world, who: who, kind: .surprise, word: nil) }
             return Wish(world: world, who: who, kind: .food, word: foods[before % foods.count].word)
         case .color:
             // 已经是这个颜色的就不许了
             let options = colors.filter { $0 != colorOf(who) }
+            guard !options.isEmpty else { return Wish(world: world, who: who, kind: .surprise, word: nil) }
             return Wish(world: world, who: who, kind: .color, word: options[before % options.count])
         case .surprise, .keepsake:
             return Wish(world: world, who: who, kind: .surprise, word: nil)

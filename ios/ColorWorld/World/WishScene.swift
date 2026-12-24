@@ -22,6 +22,8 @@ final class WishScene {
 
     /// 刚打开世界、实现一个以后、没人理以后，各歇几秒；没人理时等几秒。
     static let first: Float = 12, gap: Float = 25, ignoredGap: Float = 75, patience: Float = 40
+    /// 乌云停在落点上面多高。
+    static let high: Float = 2.15
     private static let bites = 4
 
     private unowned let world: World3D
@@ -92,11 +94,11 @@ final class WishScene {
         self.colors = colors
         actor.halt()
         world.relay.hands = false
-        spot = actor.landing(right: world.right)
-        let yaw = world.watchDelivery(actor.center, spot)
+        let yaw: Float
+        (spot, yaw) = world.watchDelivery(to: actor, spots: actor.landings(right: world.right))
         let right = SIMD3<Float>(cos(yaw), 0, -sin(yaw)), turned = simd_quatf(angle: yaw, axis: [0, 1, 0])
         away = right
-        over = SIMD3(spot.x, spot.y + 2.15, spot.z)
+        over = SIMD3(spot.x, spot.y + Self.high, spot.z)
         from = over - right * 6 + SIMD3<Float>(0, 0.35, 0)      // 从画面左边飘进来
         cloud.orientation = turned
         cloud.position = from

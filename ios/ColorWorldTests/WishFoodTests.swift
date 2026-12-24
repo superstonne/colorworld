@@ -10,6 +10,20 @@ final class WishFoodTests: XCTestCase {
         (0..<columns * rows).map { isInside($0 % columns, $0 / columns) ? 1 : 0 }
     }
 
+    // MARK: 内容
+
+    /// 内容文件打包进来了，每样都齐全：读不出来时别的测试一样都不查，也会算过。
+    func testContentIsBundled() {
+        let content = WishContent.bundled
+        XCTAssertGreaterThanOrEqual(content.foods.count, 6)
+        XCTAssertEqual(Set(content.foods.map(\.word)).count, content.foods.count, "词重复")
+        for food in content.foods {
+            XCTAssertFalse(food.word.isEmpty || food.zh.isEmpty || food.parts.isEmpty, food.word)
+        }
+        XCTAssertGreaterThanOrEqual(content.colors.count, 2)
+        for color in content.colors { XCTAssertTrue(PaintColor.all.contains { $0.en == color }, "没有这个颜色：\(color)") }
+    }
+
     // MARK: 画纸
 
     func testEveryPartCanBeTapped() {
