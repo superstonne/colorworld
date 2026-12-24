@@ -431,7 +431,7 @@ export class Actor {
     this.cruise = Math.max(this.birthplace.cruise, spot.y + 0.3)
     this.planner.center = [spot.x, spot.z]
     const L = RULES.relay
-    this.guide = { spot: [spot.x, spot.z], haste: Math.min(L.haste * 1.6, Math.max(1, Geo.distance(this.spot, [spot.x, spot.z]) / (this.swift * L.trek * 0.55))) }
+    this.guide = { spot: [spot.x, spot.z], haste: Math.min(L.haste * 1.6, Math.max(1, Geo.distance(this.spot, [spot.x, spot.z]) / (this.swift * L.trek * 0.4))) }
     this.flyHome()
   }
   moveBack() {
@@ -627,7 +627,7 @@ export class Actor {
     const y = this.entity.position.y, O = RULES.over
     let least = -Infinity
     for (const o of others) {
-      const close = Geo.distance(o.at, this.spot) < o.radius + this.reach + (this.guide ? 0 : O.near) // 被请来时大家都在旁边，只躲正下方的
+      const close = Geo.distance(o.at, this.spot) < o.radius + this.reach + (this.guide ? 0.2 : O.near) // 被请来时大家都在旁边，快碰到了才从头顶过；是 0 会卡在别人跟前
       if (close && (!o.air || y > o.low || (y === o.low && this.element.id > o.actor.element.id)) && o.high > y - 2) least = Math.max(least, o.high + O.above)
     }
     return least

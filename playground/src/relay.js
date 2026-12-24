@@ -5,7 +5,7 @@ import { RULES } from './rules.js'
 import { isBackdrop } from './world.js'
 import { COLORS, canvas } from './paper.js'
 import { FIELD, field } from './toon.js'
-import { chime } from './sound.js'
+import { chime, play } from './sound.js'
 
 const R = RULES.relay, clamp = (x, a, b) => Math.min(Math.max(x, a), b)
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
@@ -135,6 +135,7 @@ export class Relay {
     this.flying = this.leader = null
     this.orb.visible = false
     this.partied = false
+    this.last = null
     this.idle = 0
     /** 孩子自己动了镜头，这一棒就不再替她转镜头。 */
     this.hands = false
@@ -180,6 +181,7 @@ export class Relay {
     const w = this.world, actor = w.actors[id], first = !w.awake.has(id)
     this.pause()
     this.hands = false
+    this.last = id
     w.awaken(id)
     w.focus(id)
     const colors = colorsOf(w.papers[id])
@@ -187,7 +189,9 @@ export class Relay {
       const p = this.where(id)
       this.sparks.burst(p, clamp(this.sizeOf(id), 0.2, 1.6), colors)
       this.ripple(p, colors, R.reach * clamp(0.55 + this.sizeOf(id) * 0.45, 0.6, 1))
-      ;[0, 2, 4, 5].forEach((n, k) => chime(n, k * 0.09))
+      if (!play('awaken', 0.7)) [0, 2, 4, 5].forEach((n, k) => chime(n, k * 0.09))
+      play('spread', 0.5, 0.25)
+      play(id, 0.6, 0.9) // 会叫的动物叫一声
     })
     if (!first) return // 重新涂的，只庆祝，不再往下带
     w.invite(null)
@@ -223,6 +227,7 @@ export class Relay {
       else if (guest.medium !== 'air' && gap < R.visit && guest.lead(from, size / 2, from.y)) guided = true
     }
     if (guided) meet = from
+    if (guided && next === 'butterfly') play('butterfly', 0.5)
     // 自己会过来的：光点升到花上面等它；别的：光点飞过去
     this.flying = { from, id: next, t: 0, seconds: guided ? 0.7 : clamp(gap / R.orb, 0.8, 1.7), colors, guest: guided ? guest : null, wait: R.late, over: from.clone().setY(from.y + w.sizeOf(id).y / 2 + 0.35) }
     // 先让孩子同时看见两边，再凑近下一个。跑过去的那只也要整个在画面里
@@ -285,6 +290,8 @@ export class Relay {
       else if (Math.hypot(p.x - L.last.x, p.z - L.last.z) > 0.2) { this.wash.drop(p.x, p.z, L.air ? 0.75 : 0.4, L.colors[0]); L.last.copy(p) }
     }
     if (w.before || w.ceremony) { this.idle = 0; return }
+    // 交棒时被打断了（孩子去点了别的）：重新请一个，不能断
+    if (!w.next && !this.waits.length && !this.flying && this.last) { const next = this.choose(this.last); if (next) this.call(next); else this.last = null }
     this.idle += dt
     this.nudge -= dt
     if (w.next && this.nudge <= 0) {

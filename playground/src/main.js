@@ -142,7 +142,7 @@ function input(world) {
     clearTimeout(wheel)
     wheel = setTimeout(() => { if (!fingers.size) world.release(true) }, 160)
   }, { passive: false })
-  $home.onclick = () => { clearTimeout(app.opening); app.overlay.brush(null); world.wholeWorld() }
+  $home.onclick = () => { clearTimeout(app.opening); app.overlay.brush(null); world.relay?.steer(); world.wholeWorld() }
   const sky = world.pack.elements.find(e => /^sky/.test(e.id))
   $sky.hidden = !sky
   $sky.onclick = () => paint(sky.id)

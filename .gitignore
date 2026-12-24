@@ -13,3 +13,4 @@ __pycache__/
 docs/source/
 # Blender 工作目录：审过之后再决定哪些入库
 content/worlds/*/blender/
+playground/public/sounds

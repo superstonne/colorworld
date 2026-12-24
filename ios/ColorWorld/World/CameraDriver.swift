@@ -101,7 +101,7 @@ struct CameraRules {
 
     /// 天空、远山、整片草地这些：太大或者在岛外面，凑近没有意义，用平常的视角看。
     func isWide(look: SIMD3<Float>, span: Float) -> Bool {
-        span > 6 || abs(look.x) > Self.reach || abs(look.z) > Self.reach || look.y < 0 || look.y > Self.heights.upperBound
+        span > 6 || abs(look.x) > Self.reach || abs(look.z) > Self.reach || look.y < -0.6 /* 小鱼在水面下一点，不算岛外 */ || look.y > Self.heights.upperBound
     }
 
     /// 从涂色相机的方向看一个元素。look、from 是涂色相机看的点和站的点（世界坐标），span 是它拍到的高度。
