@@ -27,6 +27,11 @@ final class World3D {
     /// 正在画画：镜头在「小摄影棚」拍预览，见 rest(_:)。
     private var isResting = false
     let preview = PreviewStage()
+    /// 森林新画面（Lush.swift）；没有或者关掉时是 nil，和以前一样。
+    var lush: Lush?
+    let lushWatch = LushWatch()
+    /// 天空现在的样子，缩得很小；新画面用来分清她涂了哪里。
+    private(set) var skyCells: [SIMD4<Float>]?
     /// 每只动物站好不动的样子，画板的小预览用。正在跳的那只直接复制过去，会定在半空、跑出圆圈。
     private var standing: [String: Entity] = [:]
     func model(of id: String) -> Entity? { standing[id] ?? entities[id] }
@@ -185,6 +190,7 @@ final class World3D {
         hushScenery(island)
         measureField()
         relay.begin(painted: painted)
+        lush = Lush.make(for: self)
     }
 
     /// 没涂过时的贴图：白纸 + 线稿。
@@ -202,6 +208,7 @@ final class World3D {
         Toon.hush(entity, tone: quiet.tone, amount: hero || invited == id ? 0 : awake || drafts.contains(id) ? quiet.amount * fade : quiet.amount)
         let glows = actors[id] != nil && hero || invited == id && pack.element(id)?.isBackdrop != true
         if glows, !awake { mood.lightUp(id, isAir: actors[id]?.medium == .air, in: root) } else { mood.putOut(id) }
+        lush?.dress(id)
     }
 
     /// 请孩子来涂这一个：它变白发光，别的主角暗一点。nil 是谁也不请。
@@ -297,6 +304,8 @@ final class World3D {
             component.materials = component.materials.map { Toon.retexture($0, texture: texture) }
             model.components.set(component)
         }
+        if pack.element(id)?.blank == "model" { skyCells = SoftPaint.cells(of: image) }
+        lush?.repaint(id)
     }
 
     private static func visitModels(_ entity: Entity, _ body: (Entity) -> Void) {
@@ -836,6 +845,18 @@ final class World3D {
         fly(to: driver.rules.home, duration: 0.8, slack: 100)
     }
 
+    /// 一样东西不晃、不弹时在世界里的位置。
+    func still(_ entity: Entity) -> simd_float4x4 {
+        let rest = motions.first { $0.0 === entity }?.2 ?? entity.transform
+        return (entity.parent?.transformMatrix(relativeTo: nil) ?? matrix_identity_float4x4) * rest.matrix
+    }
+
+    /// 飞到一个写好的镜头（走进草里看）。
+    func wander(to pose: CameraPose) {
+        relay.steer()
+        fly(to: pose, duration: 1.4, slack: 100)
+    }
+
     /// 演示脚本拖镜头前先拿住；停下来一小会儿没有下一步就算松手（见 updateCamera）。
     private func holdForScript() {
         if scriptEnds == nil || !driver.hand.isHeld { driver.grab(around: surroundings) }
@@ -1066,7 +1087,7 @@ final class World3D {
             case "twinkle":
                 t.scale = rest.scale * (1 + max(0, sin(time * 3 + rest.translation.x)) * 0.08)
             case "flow":
-                t.translation = rest.translation + SIMD3(0, sin(time * 1.4) * 0.008, 0)
+                t.translation = rest.translation + SIMD3(0, Waves.river(time), 0)
             default:
                 break
             }
@@ -1087,6 +1108,7 @@ final class World3D {
         relay.update(dt: dt)
         wishes.update(dt: dt)
         stories.update(dt: dt)
+        lush?.update(dt: dt)
         mood.step(time: time, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {
             glow.scale = SIMD3(repeating: 1 + sin(time * 2.4) * 0.04)

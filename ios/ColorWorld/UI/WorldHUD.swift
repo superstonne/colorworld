@@ -38,6 +38,7 @@ struct WorldControls: View {
             HStack(alignment: .bottom) {
                 if let world = model.world { HomeButton(world: world) }
                 Spacer()
+                if let world = model.world { WalkButton(world: world) }
             }
             .padding(.bottom, 20 * u)
             HStack(alignment: .bottom, spacing: 14 * u) {
