@@ -4,6 +4,7 @@
  "en": "Forest of Life",
  "level": 1,
  "moveRate": {"rabbit": 1.34, "cat": 1.26, "dog": 1.26},
+ "heroes": ["rabbit", "cat", "dog", "bird", "fish", "duck", "frog", "butterfly"],
  "elements": {
   "sky": {"name": "天空", "say": "sky"},
   "sand": {"name": "沙滩", "say": "sand"},

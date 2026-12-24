@@ -40,21 +40,24 @@ final class AppModel: ObservableObject {
     @Published var appearance = UserDefaults.standard.string(forKey: "appearance") ?? "auto" {
         didSet { UserDefaults.standard.set(appearance, forKey: "appearance") }
     }
-    /// 这个世界里活过来的东西占多少（0–1），角落的进度环用。
+    /// 这个世界里活过来的东西占多少（0–1）。
     @Published private(set) var created: Double = 0
+    /// 这个世界里已经活过来的元素。
+    @Published private(set) var awakeIDs: Set<String> = []
     /// 唤醒仪式正在放（约 3 秒），点屏幕任何地方跳过。
     @Published private(set) var awakening = false
     /// 画板化成光点的那一下。
     @Published private(set) var sparkles: UUID?
     @Published var showParent = false
+    /// 主界面「我的宇宙」。真正打开 App 时一上来就是它，点小岛才进世界。
     @Published var showUniverse = false
+    /// 正飞过去的世界，加载画面上飘着它的小岛。
+    @Published private(set) var loading: WorldPack?
     /// 我的创作（孩子涂过的东西，按世界分组）。
     @Published var showCreations = false
     /// 引导角色气泡里正在说的那句英语；几秒后自己收起。
     @Published private(set) var speech: String?
     private var speechTimer: Task<Void, Never>?
-    /// 第一次打开的星空进场正在放。
-    @Published var playingIntro = false
     private var playedSeconds = 0
     private var restTimer: Task<Void, Never>?
 
@@ -66,7 +69,7 @@ final class AppModel: ObservableObject {
 
     /// 刚点到的东西，外面亮一圈金光。
     @Published private(set) var lit: Lit?
-    /// 点了大块背景（草地、天空……）后冒出来的小画笔，点它才进画板。
+    /// 点了主角以外的东西（草地、树……）后冒出来的小画笔，点它才进画板。
     @Published private(set) var pen: Pen?
     private var penTimer: Task<Void, Never>?
     private var litTimer: Task<Void, Never>?
@@ -109,7 +112,7 @@ final class AppModel: ObservableObject {
         progress = ProgressStore(file: progressFile, first: packs.first?.id)
         sound.enabled = soundOn
         voice.enabled = voiceOn
-        playingIntro = !progress.progress.sawIntro && !Demo.isOn
+        showUniverse = !Demo.isOn
         startRestTimer()
         voice.onSay = { [weak self] text in self?.show(speech: text) }
     }
@@ -133,40 +136,90 @@ final class AppModel: ObservableObject {
         return words
     }
 
-    /// 这个世界里涂过（活过来）的有几个、一共几个，右上角星星计数用。
+    /// 右上角的星星计数。
     var paintedCount: (done: Int, total: Int) {
         guard let pack else { return (0, 0) }
-        let done = pack.elements.filter { store.art(world: pack.id, element: $0.id)?.isAwake == true }.count
-        return (done, pack.elements.count)
+        return Self.stars(heroes: pack.heroIDs, all: pack.elements.map(\.id), awake: awakeIDs)
     }
 
-    /// 右下角的画笔按钮：挑一个还没涂的东西（先挑角色），镜头飞过去、念名字，然后自己进画板。
+    /// 先只数主角（数目小，孩子看得到头），主角都涂完了再数全部。
+    nonisolated static func stars(heroes: [String], all: [String], awake: Set<String>) -> (done: Int, total: Int) {
+        let done = heroes.filter(awake.contains).count
+        if done < heroes.count { return (done, heroes.count) }
+        return (all.filter(awake.contains).count, all.count)
+    }
+
+    /// 接下来推荐涂哪个：先按顺序挑主角，再挑有英语词的，最后随便一个。
+    nonisolated static func next(in pack: WorldPack, awake: Set<String>) -> WorldPack.Element? {
+        if let hero = pack.heroes.first(where: { !awake.contains($0.id) }) { return hero }
+        let blank = pack.elements.filter { !awake.contains($0.id) }
+        return blank.first { $0.word != nil } ?? blank.first
+    }
+
+    /// 还什么都没涂时，小手指着的那个主角。
+    var hintHero: String? {
+        guard worldVisible, !showUniverse, !showCreations, created == 0, board == nil, quest == nil, !awakening, pen == nil, lit == nil else { return nil }
+        return pack?.heroes.first?.id
+    }
+
+    /// 天空点不到（它在所有东西后面），给它一个小按钮。涂过三个主角再出现，一开始画面简单些。
+    var sky: WorldPack.Element? {
+        guard let pack, pack.heroIDs.filter(awakeIDs.contains).count >= min(3, pack.heroIDs.count) else { return nil }
+        return pack.elements.first { $0.id.hasPrefix("sky") }
+    }
+
+    func paintSky() {
+        guard quest == nil, !awakening, let sky else { return }
+        if let word = sky.spoken { voice.say(word.capitalizedFirst + "!") }
+        open(sky)
+    }
+
+    /// 右下角的画笔按钮：挑一个还没涂的东西，镜头飞过去、念名字，然后自己进画板。
     func suggest() {
         guard board == nil, quest == nil, !awakening, let world else { return }
-        let pack = world.pack
-        let blank = pack.elements.filter { store.art(world: pack.id, element: $0.id)?.isAwake != true && pack.sheet(for: $0) != nil }
-        guard let element = blank.first(where: { $0.kind == .actor }) ?? blank.first(where: { $0.word != nil }) ?? blank.first else { return }
+        guard let element = Self.next(in: world.pack, awake: awakeIDs) else { return }
         autoOpen?.cancel()
         hidePen()
         if let word = element.spoken { voice.say(word.capitalizedFirst + "!") }
         if !element.isBackdrop { light(element, in: world) }
         world.focus(on: element, close: false)
+        openSoon(element)
+    }
+
+    /// 停一小会儿（镜头飞近、念完名字）自己进画板。
+    private func openSoon(_ element: WorldPack.Element) {
+        autoOpen?.cancel()
         autoOpen = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 1_400_000_000)
+            try? await Task.sleep(nanoseconds: 800_000_000)
             guard !Task.isCancelled else { return }
             self?.open(element)
         }
     }
 
+    /// 孩子开始拖世界了：她想看看别处，不再自己进画板，小画笔也收起来。
+    func worldTouched() {
+        autoOpen?.cancel()
+        autoOpen = nil
+        focused = nil
+        hidePen()
+    }
+
     /// 从「我的创作」点一件作品：去它所在的世界，镜头飞过去，它开心地动一下。
     func visit(world id: String, element elementID: String) {
-        withAnimation { showCreations = false; showUniverse = false }
         guard let target = packs.first(where: { $0.id == id }) else { return }
+        withAnimation {
+            showCreations = false
+            // 要换世界时由 travel 来收起主界面，加载画面才知道飞向哪座岛
+            if pack?.id == id { showUniverse = false }
+        }
         Task { [weak self] in
             guard let self else { return }
             if self.pack?.id != id {
                 self.travel(to: target)
-                while self.world?.pack.id != id || !self.worldVisible { try? await Task.sleep(nanoseconds: 100_000_000) }
+                while self.world?.pack.id != id || !self.worldVisible {
+                    guard self.loadError == nil else { return }
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
             }
             guard let world = self.world, let element = target.element(elementID) else { return }
             world.focus(on: element, close: false)
@@ -182,24 +235,32 @@ final class AppModel: ObservableObject {
 
     /// 进一个世界。
     func enter(_ pack: WorldPack) async {
+        loadError = nil
+        worldVisible = false
+        loading = pack
         guard MTLCreateSystemDefaultDevice() != nil, !World3D.unsupportedSimulator else {
-            loadError = "这台设备不能显示 3D 世界"
+            failed("这台设备不能显示 3D 世界")
             return
         }
+        // 先在后台把线稿都改细好，加载时主线程就不用算了
+        await ThinLines.warm(pack.elements.map { pack.url($0.sheet) })
         let world = World3D(pack: pack, store: store)
         do {
             try await world.load()
         } catch {
-            loadError = "\(pack.name) 打不开：\(error.localizedDescription)"
+            failed("\(pack.name) 打不开：\(error.localizedDescription)")
             return
         }
-        worldVisible = false
+        // 加载时家长重置了：这个不要了
+        guard loading?.id == pack.id else { return }
+        world.onGrab = { [weak self] in self?.worldTouched() }
         self.world = world
         Task { [weak self] in
             while !world.hasRendered { try? await Task.sleep(nanoseconds: 50_000_000) }
             try? await Task.sleep(nanoseconds: 150_000_000)
             guard let self, self.world === world else { return }
-            withAnimation(.easeOut(duration: 0.4)) { self.worldVisible = true }
+            withAnimation(.easeIn(duration: 0.6)) { self.worldVisible = true }
+            self.loading = nil
         }
         updateCreated()
         world.refreshRainbow(colors: colorsUsed(in: pack))
@@ -208,12 +269,20 @@ final class AppModel: ObservableObject {
         if created == 0 {
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
-                guard let self, self.created == 0, self.board == nil, self.quest == nil, !self.playingIntro else { return }
+                guard let self, self.world === world, self.created == 0, self.board == nil, self.quest == nil, !self.showUniverse else { return }
                 self.voice.say("Find something to give it color.")
             }
         }
         refreshDoor()
         scheduleTask()
+    }
+
+    /// 世界打不开：回到主界面，不把孩子留在加载画面里。
+    private func failed(_ message: String) {
+        loadError = message
+        loading = nil
+        guard !Demo.isOn else { return }
+        withAnimation { showUniverse = true }
     }
 
     // MARK: 点世界
@@ -237,15 +306,17 @@ final class AppModel: ObservableObject {
             return
         }
         autoOpen?.cancel()
-        if element.isBackdrop {
+        let saved = store.art(world: world.pack.id, element: element.id)
+        let awake = saved?.isAwake == true
+        let hero = world.pack.isHero(element.id)
+        if !element.isBackdrop { light(element, in: world) }
+        // 草地、树这些不是主角的：镜头不动，手指旁边冒出小画笔，点它才进画板
+        if !awake, !hero {
             focused = nil
             showPen(for: element, at: point ?? world.circle(around: element.id)?.center ?? CGPoint(x: world.viewSize.width / 2, y: world.viewSize.height / 2))
             return
         }
-        light(element, in: world)
-        let saved = store.art(world: world.pack.id, element: element.id)
-        let awake = saved?.isAwake == true
-        // 没涂过的：再点一下进画板。涂过的要长按 1 秒才重新画，免得孩子随手一点就离开世界
+        // 没涂过的主角：再点一下马上进画板。涂过的要长按 1 秒才重新画，免得孩子随手一点就离开世界
         if !awake, let focused, focused.id == element.id, Date().timeIntervalSince(focused.at) < 4 {
             open(element)
             return
@@ -256,15 +327,10 @@ final class AppModel: ObservableObject {
             if element.word != nil { book.heard(word, in: "tap") }
         }
         sound.tone(880, 0.1, volume: 0.1)
-        if awake { world.greet(element.id) }
-        world.focus(on: element, close: false)
+        world.greet(element.id)
+        if hero { world.focus(on: element, close: false) }
         // 还没涂过的：念完名字停一下，自己进画板
-        guard !awake else { return }
-        autoOpen = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 1_400_000_000)
-            guard !Task.isCancelled else { return }
-            self?.open(element)
-        }
+        if !awake { openSoon(element) }
     }
 
     /// 马上看得出点中了谁：一圈金光，东西自己弹一下。
@@ -281,7 +347,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// 大块背景：镜头不动，在手指点的地方冒出小画笔，念出名字，4 秒后自己收起。
+    /// 主角以外的东西：镜头不动，在手指点的地方冒出小画笔，念出名字，4 秒后自己收起。
     private func showPen(for element: WorldPack.Element, at point: CGPoint) {
         let pen = Pen(element: element, point: point)
         self.pen = pen
@@ -338,7 +404,7 @@ final class AppModel: ObservableObject {
     /// 不画了，回到世界。画过的都已经自动存了；画过一点就先换上贴图。
     func closeBoard() {
         if let board, let world, !board.engine.isBlank, let image = board.engine.textureImage() {
-            world.paint(board.element.id, with: image)
+            world.showDraft(board.element.id, with: image)
         }
         world?.leaveBoard()
         withAnimation(.easeInOut(duration: 0.35)) { board = nil }
@@ -390,11 +456,19 @@ final class AppModel: ObservableObject {
         world.refreshRainbow(colors: colorsUsed(in: world.pack))
     }
 
-    /// 进度环：这个世界里活过来的东西占多少。
+    /// 数一数这个世界里哪些活过来了。
     func updateCreated() {
         guard let pack, !pack.elements.isEmpty else { return }
-        let awake = pack.elements.filter { store.art(world: pack.id, element: $0.id)?.isAwake == true }.count
-        withAnimation(.easeOut(duration: 0.8)) { created = Double(awake) / Double(pack.elements.count) }
+        let awake = pack.elements.map(\.id).filter { store.art(world: pack.id, element: $0)?.isAwake == true }
+        withAnimation(.easeOut(duration: 0.8)) {
+            awakeIDs = Set(awake)
+            created = Double(awake.count) / Double(pack.elements.count)
+        }
+    }
+
+    /// 在这个世界里画过东西没有。
+    func hasArt(in world: String) -> Bool {
+        FileManager.default.fileExists(atPath: store.root.appendingPathComponent(world).path)
     }
 
     /// 孩子在这个世界里用过的颜色，按第一次用的先后（填色 + 每笔的颜色），白色和橡皮不算。
@@ -425,7 +499,7 @@ final class AppModel: ObservableObject {
     }
 
     func offerTask() {
-        guard quest == nil, board == nil, tasksThisSession < Self.tasksPerSession, let pack,
+        guard quest == nil, board == nil, !awakening, worldVisible, !showUniverse, !showCreations, tasksThisSession < Self.tasksPerSession, let pack,
               let q = Quest.task(world: pack, book: book, variant: taskVariant) else { return }
         taskVariant += 1
         tasksThisSession += 1
@@ -564,27 +638,36 @@ final class AppModel: ObservableObject {
 
     // MARK: 世界之间
 
-    func introFinished() {
-        progress.sawIntro()
-        withAnimation(.easeInOut(duration: 0.8)) { playingIntro = false }
-        guard created == 0 else { return }
-        Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            guard let self, self.created == 0, self.board == nil else { return }
-            self.voice.say("Find something to give it color.")
-        }
+    /// 主界面开着时，在后台先把她多半要进的那个世界的线稿算好，点进去就快一些。
+    func prepare() async {
+        guard let likely = packs.first(where: { $0.id == progress.progress.current }) ?? packs.first else { return }
+        await ThinLines.warm(likely.elements.map { likely.url($0.sheet) })
     }
 
-    /// 从「我的宇宙」进一个已解锁的世界。
+    /// 从世界回到「我的宇宙」。世界留在下面，不丢。
+    func openUniverse() {
+        worldTouched()
+        withAnimation(.easeInOut(duration: 0.45)) { showUniverse = true }
+    }
+
+    /// 从「我的宇宙」进一个已解锁的世界。上次的世界还留着，再进去是马上的。
     func travel(to pack: WorldPack) {
-        guard progress.isUnlocked(pack.id) else { return }
-        withAnimation { showUniverse = false }
-        guard pack.id != self.pack?.id else { return }
-        quest = nil
-        board = nil
-        worldVisible = false
-        world = nil
-        Task { await enter(pack) }
+        guard progress.isUnlocked(pack.id), loading == nil else { return }
+        voice.say(pack.en + "!")
+        if pack.id != self.pack?.id {
+            quest = nil
+            board = nil
+            pen = nil
+            lit = nil
+            loadError = nil
+            worldVisible = false
+            world = nil
+            awakeIDs = []
+            created = 0
+            loading = pack
+            Task { await enter(pack) }
+        }
+        withAnimation(.easeInOut(duration: 0.45)) { showUniverse = false }
     }
 
     /// 家长区：重置全部进度和作品（第一个世界保留解锁）。
@@ -592,9 +675,16 @@ final class AppModel: ObservableObject {
         store.clearAll()
         book.reset()
         progress.reset(first: packs.first?.id)
+        taskTimer?.cancel()
+        quest = nil
+        board = nil
         worldVisible = false
         world = nil
-        if let first = packs.first { Task { await enter(first) } }
+        loading = nil
+        awakeIDs = []
+        created = 0
+        showCreations = false
+        showUniverse = true
     }
 
     /// 家长区：直接解锁所有世界（测试用）。

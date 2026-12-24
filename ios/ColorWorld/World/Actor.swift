@@ -2,11 +2,53 @@ import RealityKit
 import UIKit
 
 /// 一个会动的角色：Blender 做好的骨骼动画 + 自己在世界里过日子。
-/// 走的、游的在能走的地图上找路，逛几次回一次家；会飞的起飞、绕一圈、落回枝头；没涂色的在睡觉。
+/// 走的、游的在能走的地图上找路，逛几次回一次家；会飞的起飞、绕一圈、落回枝头。
+/// 没涂色的也是活的：慢一点、近一点、歇得久一点，偶尔打盹，隔一阵转过来招呼孩子；涂好的满岛跑、常常开心一跳、互相串门。
+/// 数字和浏览器试玩版 playground/src/rules.js 一致，先在那边调好再搬过来。
 @MainActor
 final class Actor {
     /// 在哪一层活动：同一层的才需要互相让路。
     enum Medium { case land, water, air }
+
+    /// 过日子的劲头。
+    struct Temper {
+        /// 速度和动作一起乘多少。
+        let pace: Float
+        /// 一次想走多少米、最多走几秒；离家多少米以内。
+        let trip: ClosedRange<Float>
+        let longest: Float
+        let range: Float
+        /// 到站歇几秒，歇着时换小动作的机会，到站后开心一跳的机会。
+        let rest: ClosedRange<Float>
+        let extra: Float
+        let hop: Float
+        /// 会飞的一次绕几个点。
+        let points: ClosedRange<Int>
+
+        static let calm = Temper(pace: 0.75, trip: 0.7...2.2, longest: 12, range: 2.4, rest: 2.5...6.5, extra: 0.75, hop: 0, points: 1...2)
+        static let happy = Temper(pace: 1.15, trip: 2.5...7, longest: 16, range: 99, rest: 1.2...3.5, extra: 0.6, hop: 0.45, points: 2...4)
+    }
+
+    /// 脾气：从名字算出来，每次打开都一样，所以没有两只动作一模一样。
+    enum Trait: String { case tempo, patience, curious, sleepy }
+
+    /// 转过去以后要做个动作给谁看。
+    enum Audience { case child, pal }
+
+    /// 和谁碰面。
+    private struct Meeting {
+        weak var pal: Actor?
+        /// 是不是走过去的那只；还等多久。
+        let isGoing: Bool
+        var left: Float
+    }
+
+    /// 碰面：多远以内的、隔几秒才再碰面、面对面多留几米、最多等几秒、走到多近时等着的那只转过去看。
+    private static let meetFar: Float = 6, meetEvery: ClosedRange<Float> = 15...30, meetRoom: Float = 0.08, meetWait: Float = 22, meetLook: Float = 2.5
+    /// 走着走着隔几秒开心一跳。
+    private static let joyEvery: ClosedRange<Float> = 8...18
+    /// 没涂色的被点到后，在原地等孩子几秒，好让画板对准它。
+    private static let stay: Float = 8
 
     let element: WorldPack.Element
     let entity: Entity
@@ -25,12 +67,17 @@ final class Actor {
     private let model: Entity
     private let home: SIMD3<Float>
     private let speed: Float
+    private let tempo: Float
+    private let patience: Float
+    private let curious: Float
+    private let sleepy: Float
     /// 会飞的在空中飞多高：活动区中心的高度，不低于落脚点。
     private let cruise: Float
     private let planner: TripPlanner
     private let places: Set<Int>
     private var clips: [String: AnimationResource] = [:]
     private var playing: String?
+    /// 涂好了没有。没涂色的也在过日子，只是安静一点。
     private var awake = false
 
     /// 现在的朝向（绕 Y，弧度）。
@@ -72,11 +119,38 @@ final class Actor {
     private var started: Float = 0
     private var strode = false
     private var striding = false
-    /// 唤醒仪式中，位置由仪式控制。
-    var inCeremony = false
-    /// 睡着时隔几秒轻轻动一下，等孩子发现。
-    private var twitch: Float = .random(in: 2...6)
-    private var fidgetRest: Transform?
+    /// 唤醒仪式中，位置由仪式控制。仪式一开始就放下手里的事站好；青蛙跳到一半的，仪式完了接着跳完。
+    var inCeremony = false {
+        didSet {
+            guard inCeremony, !oldValue else { return }
+            celebrated = true
+            dropAll()
+            path = []
+            playing = nil
+            if medium == .air, !isPerched { playMove() } else { play("idle") }
+        }
+    }
+    /// 仪式刚做完：马上开始过日子，不用排队。
+    private var celebrated = false
+    /// 刚打开世界，还没排好谁先动；lot 是抽到的签。
+    private var opening = false
+    private var lot: Float = 0
+    /// 还要过多久想招呼孩子；上次招呼完过了多久。
+    private var twitch: Float = .random(in: 4...16)
+    private var quiet: Float = 99
+    /// 转过去以后做个动作给谁看，做哪个动作。
+    private var hail: Audience?
+    private var show = "happy"
+    /// 正在打盹，还睡多久；这次过日子过了多久。
+    private var nap: Float = 0
+    private var age: Float = 0
+    /// 正在和谁碰面；过多久才想再碰面。
+    private var date: Meeting?
+    private var social: Float = 0
+    /// 涂好的走着走着，还要过多久开心一跳。
+    private var joy: Float = 0
+    /// 镜头在哪，World3D 每帧告诉它；没告诉时当成在岛的正前方。
+    var eye: SIMD3<Float>?
 
     init(element: WorldPack.Element, entity: Entity, model: Entity, nav: NavMap?) {
         self.element = element
@@ -94,6 +168,10 @@ final class Actor {
         self.medium = medium
         let speed = element.speed ?? Self.usualSpeed(element.behavior)
         self.speed = speed
+        tempo = Self.trait(.tempo, of: element.id)
+        patience = Self.trait(.patience, of: element.id)
+        curious = Self.trait(.curious, of: element.id)
+        sleepy = Self.trait(.sleepy, of: element.id)
 
         let bounds = Self.bodyBounds(of: model, in: entity)
         let extents = bounds.isEmpty ? SIMD3<Float>(repeating: 0.5) : bounds.extents
@@ -135,6 +213,20 @@ final class Actor {
         }
     }
 
+    /// 每只动物的脾气：从 id 算出来的固定的数，和试玩版算出来一样。
+    nonisolated static func trait(_ kind: Trait, of id: String) -> Float {
+        var h: UInt32 = 2_166_136_261
+        for byte in (kind.rawValue + id).utf8 { h = (h ^ UInt32(byte)) &* 16_777_619 }
+        h = (h ^ (h >> 15)) &* 0x2c1b_3c6d
+        h ^= h >> 13
+        let k = Float(Double(h) / 4_294_967_296)
+        switch kind {
+        case .tempo: return 0.92 + 0.16 * k
+        case .patience, .curious: return 0.75 + 0.55 * k
+        case .sleepy: return 0.5 + k
+        }
+    }
+
     /// 内容包没写速度时用的（米/秒）。
     static func usualSpeed(_ behavior: String?) -> Float {
         switch behavior {
@@ -172,84 +264,128 @@ final class Actor {
     /// 给别的动物看的样子。
     var presence: Presence {
         let y = entity.position.y
-        return Presence(id: element.id, at: spot, reach: reach, low: y, high: y + height, isAir: medium == .air)
+        return Presence(id: element.id, at: spot, reach: reach, low: y, high: y + height, isAir: medium == .air, actor: self)
+    }
+    private var temper: Temper { awake ? .happy : .calm }
+    /// 现在的快慢：走的速度和动作的快慢一起乘这个数，脚才不打滑。
+    private var vigor: Float { temper.pace * tempo * zip }
+    /// 走得慢的（小猫每秒 0.15 米）在全景里看着像没动：脚步和速度一起加快，最多 1.7 倍，加到每秒 0.36 米为止。
+    private var zip: Float { element.behavior == "fly" ? 1 : min(1.7, max(1, 0.36 / speed)) }
+    /// 现在全速每秒走多少米。
+    private var swift: Float { speed * vigor }
+    private var mates: [Actor] { near.compactMap(\.actor) }
+    /// 减弱动态效果：没涂色的留在原地待机、打盹，谁都不自己蹦。
+    private var isGentle: Bool { UIAccessibility.isReduceMotionEnabled }
+    /// 没有要紧事（闲着，或者只是在地上闲逛），可以和伙伴碰面。
+    private var isFree: Bool {
+        awake && !inCeremony && medium != .air && leap == nil && hail == nil && date == nil && greeting == nil
+            && happyLeft <= 0 && stepping <= 0 && squeeze <= 0 && social <= 0
     }
     private var usualYaw: Float { (element.heading ?? 0) * .pi / 180 }
 
     // MARK: 动作
 
-    private func play(_ name: String, speed: Float = 1, blend: TimeInterval = 0.25) {
+    /// 不给 speed 就按自己的快慢播。phase：从这一段的几成处开始播。
+    private func play(_ name: String, speed: Float? = nil, blend: TimeInterval = 0.25, phase: Float = 0) {
         guard playing != name, let clip = clips[name] else { return }
         playing = name
         if name == "move" { moveClock = 0 }
         let target = model.findAnimated() ?? model
         let controller = target.playAnimation(clip, transitionDuration: blend, startsPaused: false)
-        controller.speed = speed
+        controller.speed = speed ?? tempo
+        if phase > 0 { controller.time = TimeInterval(phase * element.seconds(of: name)) }
         mover = name == "move" ? controller : nil
     }
 
-    private func playMove() { play("move", speed: element.moveRate ?? 1) }
+    private func playMove(phase: Float = 0) { play("move", speed: (element.moveRate ?? 1) * vigor, phase: phase) }
 
     /// 走路的动物，脚步快慢跟着身体实际走的速度，脚才不打滑。share：现在是全速的几成。
     private func keepStep(_ share: Float) {
         guard strides, playing == "move" else { return }
-        mover?.speed = (element.moveRate ?? 1) * share
+        mover?.speed = (element.moveRate ?? 1) * vigor * share
     }
 
     private var strides: Bool { element.behavior == "walk" }
 
-    /// 待机：大多数时候是 idle，隔一阵换成别的小动作。
+    /// 一段动作按自己的快慢播完要几秒。
+    private func lasts(_ name: String) -> Float { max(element.seconds(of: name) / tempo, 0.5) }
+
+    /// 待机：几种小动作换着来，歇的时间不够播完时就不换，免得耽误出门。
     private func idle(dt: Float) {
         idleLeft -= dt
         if let playing, playing.hasPrefix("idle"), idleLeft > 0 { return }
+        let extras = ["idle2", "idle3"].filter { clips[$0] != nil && $0 != playing && rest >= lasts($0) * 0.7 }
         var next = "idle"
-        let extras = ["idle2", "idle3"].filter { clips[$0] != nil }
-        if playing == "idle", let extra = extras.randomElement(), Float.random(in: 0...1) < 0.5 { next = extra }
-        idleLeft = max(element.seconds(of: next), 0.5)
+        if let extra = extras.randomElement(), Float.random(in: 0...1) < temper.extra { next = extra }
+        idleLeft = lasts(next)
         play(next)
     }
 
-    private func doze() {
-        if clips["sleep"] != nil { play("sleep", blend: 0.6) } else { play("idle", speed: 0.5) }
-    }
-
-    /// 活过来的会到处走；没涂色的在原地睡觉，等孩子发现。
-    func wake(_ isAwake: Bool) {
-        standStill()
-        awake = isAwake
-        playing = nil
+    /// 放下正在做的事（不管走到哪）。
+    private func dropAll() {
+        part()
         greeting = nil
         settle = nil
+        hail = nil
         stepping = 0
         hover = 0
         happyLeft = 0
         salute = 0
         happyAtHome = nil
-        leap = nil
+        nap = 0
+    }
+
+    /// 开始过日子。isAwake：涂好了；没涂色的也是活的，只是安静一点。
+    func wake(_ isAwake: Bool) {
+        dropAll()
+        awake = isAwake
+        playing = nil
         trapped = 0
         path = []
-        guard isAwake else {
-            // 会飞的睡在落脚点上，不悬在半空
-            if medium == .air { entity.position = home }
-            doze()
+        age = 0
+        social = .random(in: 0...Self.meetEvery.lowerBound)
+        joy = .random(in: Self.joyEvery)
+        opening = !celebrated
+        lot = .random(in: 0...1)
+        celebrated = false
+        rest = medium == .air ? 0.3 : .random(in: 0.8...3)
+        // 仪式开始时正跳到一半：接着跳完，不停在水面上
+        if let leap, leap.time > 0.2, simd_distance(entity.position, leap.from) > 0.01, simd_distance(entity.position, leap.position) < 0.01 {
+            playMove(phase: min(leap.time, 0.99))
             return
         }
-        // 会飞的醒来先起飞转一圈
-        rest = medium == .air ? 0.3 : .random(in: 0.8...3)
+        leap = nil
         if medium == .air, simd_distance(entity.position, home) > 0.1 {
+            opening = false
             flyHome()
-        } else {
-            idleLeft = 0
-            idle(dt: 0)
+            return
         }
+        // 每只从不同的地方开始播，不会一起点头
+        let phase = Float.random(in: 0..<1)
+        idleLeft = lasts("idle") * (1 - phase)
+        play("idle", phase: phase)
+    }
+
+    /// 刚打开世界：按抽的签在 5 秒里一只接一只动起来，最前面的一开始就在走。
+    private func awaitTurn() {
+        opening = false
+        let others = mates, rank = others.filter { $0.lot < lot }.count
+        rest = max(0, (Float(rank) + Float.random(in: 0..<1)) / Float(others.count + 1) * 5 - 1)
     }
 
     /// 开心一下。给了镜头的位置就先转过去看着孩子。
     func cheer(lookingAt eye: SIMD3<Float>? = nil) {
-        guard let eye, awake, !inCeremony else {
+        guard let eye, !inCeremony else {
             beHappy()
             return
         }
+        if hail != nil { happyLeft = 0 }      // 正在和别人打招呼：马上转过来看孩子
+        part()
+        hail = nil
+        settle = nil
+        stepping = 0
+        nap = 0
+        if !awake, leap == nil, medium != .air || isPerched { path = [] }
         let heading = Geo.heading(from: spot, to: SIMD2(eye.x, eye.z))
         if leap != nil {        // 跳到一半，落地再开心
             happyAtHome = eye
@@ -277,50 +413,162 @@ final class Actor {
         }
         playing = nil
         play("happy", blend: 0.15)
-        happyLeft = element.seconds(of: "happy")
+        happyLeft = lasts("happy")
     }
 
-    /// 开心完接着做原来的事。
+    /// 开心完（或者招呼完）接着过日子。
     private func resume() {
+        let shown = hail
+        hail = nil
         playing = nil
         idleLeft = 0
-        if !awake, !inCeremony {
-            doze()
-        } else if !path.isEmpty || hover > 0 {
-            playMove()
-        } else {
+        if inCeremony {
+            idle(dt: 0)
+            return
+        }
+        switch shown {
+        case .child:
+            quiet = 0
+            pause()
+        case .pal:
+            date = nil
+            social = .random(in: Self.meetEvery)
+            rest = .random(in: 0.6...3)
+        case nil:
+            if !awake, path.isEmpty { rest = Self.stay }
+        }
+        if !path.isEmpty || hover > 0 { playMove() } else if nap <= 0 { idle(dt: 0) }
+    }
+
+    // MARK: 歇着时
+
+    /// 停下来歇一会儿；没涂色的有时打个盹，同时最多两只，自己会醒。
+    private func pause() {
+        rest = Float.random(in: temper.rest) * patience
+        idleLeft = 0
+        guard !awake, clips["sleep"] != nil, age >= 10, medium != .air || isPerched,
+              mates.filter({ $0.nap > 0 }).count < 2, Float.random(in: 0...1) < 0.2 * sleepy else { return }
+        nap = .random(in: 9...17)
+        play("sleep", blend: 0.6)
+    }
+
+    /// 没涂色的隔一阵转过来看看孩子，做个小动作：「给我涂颜色吧」。一次只有一只，两次之间至少隔 4 秒。
+    private func beckon() -> Bool {
+        guard !awake, twitch <= 0, medium != .air || isPerched,
+              !mates.contains(where: { $0.hail == .child || $0.quiet < 4 }) else { return false }
+        twitch = Float.random(in: 18...34) / curious
+        let extras = ["idle2", "idle3"].filter { clips[$0] != nil }
+        let hops = !isGentle && Float.random(in: 0...1) < 0.5
+        let look = eye ?? SIMD3<Float>(0, 0, 18)
+        face(SIMD2(look.x, look.z), for: .child, show: hops ? "happy" : extras.randomElement() ?? (isGentle ? "idle" : "happy"))
+        return true
+    }
+
+    /// 转过去，然后做个动作给它看。
+    private func face(_ point: SIMD2<Float>, for audience: Audience, show name: String) {
+        settle = Geo.heading(from: spot, to: point)
+        hail = audience
+        show = name
+    }
+
+    private func showOff() {
+        guard show != "happy", clips[show] != nil else {
+            beHappy()
+            if happyLeft <= 0 { resume() }
+            return
+        }
+        playing = nil
+        play(show)
+        happyLeft = lasts(show)
+    }
+
+    /// 孩子点它了：没涂色的停在原地别走开。涂好的转过来开心一下再接着走，这里不用管。
+    func standStill() {
+        guard !awake, !inCeremony, leap == nil, medium != .air else { return }
+        dropAll()
+        path = []
+        if playing?.hasPrefix("idle") != true {
+            idleLeft = 0
             idle(dt: 0)
         }
+        rest = max(rest, Self.stay)
     }
 
-    // MARK: 睡着时
+    // MARK: 找伙伴
 
-    /// 隔几秒原地轻轻一蹦、转一下头，让孩子注意到「这里有个小家伙」。
-    private func fidget(dt: Float) {
-        twitch -= dt
-        guard twitch <= 0, fidgetRest == nil, !UIAccessibility.isReduceMotionEnabled else { return }
-        twitch = .random(in: 4...8)
-        let rest = entity.transform
-        fidgetRest = rest
-        var up = rest
-        up.translation.y += min(0.05, size * 0.12)
-        up.rotation = rest.rotation * simd_quatf(angle: .random(in: -0.12...0.12), axis: [0, 1, 0])
-        entity.move(to: up, relativeTo: entity.parent, duration: 0.16, timingFunction: .easeOut)
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 180_000_000)
-            guard let self, self.fidgetRest != nil else { return }
-            self.entity.move(to: rest, relativeTo: self.entity.parent, duration: 0.22, timingFunction: .easeIn)
-            try? await Task.sleep(nanoseconds: 240_000_000)
-            self.standStill()
+    /// 走到一个闲着的伙伴跟前。只在同一张地图上找：陆地找陆地，水里找水里。
+    private func meet(among others: [Crowd]) -> Bool {
+        guard isFree, !isGentle, let grid = planner.grid, spots.isEmpty, Float.random(in: 0...1) < 0.5 else { return false }
+        let here = spot
+        let friends = mates
+            .filter { $0.isFree && $0.medium == medium && $0.planner.grid != nil && $0.spots.isEmpty && Geo.distance($0.spot, here) < Self.meetFar }
+            .sorted { Geo.distance($0.spot, here) < Geo.distance($1.spot, here) }
+        for pal in friends.prefix(2) {
+            let d = reach + pal.reach + Presence.gap + Self.meetRoom, toMe = Geo.heading(from: pal.spot, to: here)
+            var left = 3
+            for k in 0..<12 where left > 0 {
+                // 从靠自己这边开始，左右轮流往后找一个站得下的地方
+                let side: Float = k % 2 == 1 ? 1 : -1
+                let a = toMe + side * Float((k + 1) / 2) * .pi / 6
+                let q = pal.spot + SIMD2<Float>(cos(a), -sin(a)) * d
+                guard let i = grid.index(q), places.contains(i), Geo.distance(here, q) >= planner.stride,
+                      !others.contains(where: { Geo.distance($0.at, q) < $0.radius + body }) else { continue }
+                left -= 1
+                guard let route = planner.route(from: here, to: q, avoiding: others),
+                      Geo.length(from: here, route) <= swift * Self.meetWait * 0.8 else { continue }
+                date = Meeting(pal: pal, isGoing: true, left: Self.meetWait)
+                pal.wait(for: self)
+                follow(route, y: entity.position.y)
+                return true
+            }
         }
+        return false
     }
 
-    /// 蹦到一半也立刻站回原位（唤醒仪式开始前要用，仪式会记住这个位置）。
-    func standStill() {
-        guard let rest = fidgetRest else { return }
-        fidgetRest = nil
-        entity.stopAllAnimations(recursive: false)
-        entity.transform = rest
+    /// 有伙伴要过来：正在闲逛的话就停下来等。
+    private func wait(for pal: Actor) {
+        if !path.isEmpty {
+            path = []
+            idleLeft = 0
+        }
+        settle = nil
+        rest = Self.meetWait
+        date = Meeting(pal: pal, isGoing: false, left: Self.meetWait)
+    }
+
+    /// 不碰面了，两边都放下。
+    private func part() {
+        guard let old = date else { return }
+        date = nil
+        social = .random(in: Self.meetEvery)
+        guard let pal = old.pal, pal.date?.pal === self, pal.hail != .pal else { return }
+        pal.date = nil
+        pal.rest = min(pal.rest, 1)
+    }
+
+    /// 走到伙伴跟前了：两只转过来面对面，都开心一下。走到别处去了就算了。
+    private func greetPal() -> Bool {
+        guard let pal = date?.pal, pal.date?.pal === self,
+              Geo.distance(spot, pal.spot) <= reach + pal.reach + Presence.gap + Self.meetRoom + 0.1 else {
+            part()
+            return false
+        }
+        face(pal.spot, for: .pal, show: "happy")
+        pal.face(spot, for: .pal, show: "happy")
+        return true
+    }
+
+    /// 等着伙伴走过来，近了就转过去看它。
+    private func expect(dt: Float) {
+        date?.left -= dt
+        guard let now = date, now.left > 0, let pal = now.pal, pal.date?.pal === self else {
+            part()
+            rest = 1
+            return
+        }
+        idle(dt: dt)
+        let heading = Geo.heading(from: spot, to: pal.spot)
+        if Geo.distance(spot, pal.spot) < Self.meetLook, abs(Geo.difference(yaw, heading)) > 0.5 { settle = heading }
     }
 
     // MARK: 走动
@@ -328,6 +576,8 @@ final class Actor {
     /// 去某个地方（挑战里跟着回到门边）。走不到就去离它最近的、走得到的地方。
     func walk(to point: SIMD3<Float>) {
         guard awake else { return }
+        part()
+        hail = nil
         settle = nil
         stepping = 0
         let y = entity.position.y
@@ -356,12 +606,16 @@ final class Actor {
 
     /// 歇够了，决定接下来去哪。
     private func setOut(among others: [Crowd]) {
+        if !awake, isGentle {
+            rest = Float.random(in: temper.rest) * patience
+            return
+        }
         trips += 1
         if medium == .air {
-            // 起飞，经过一两个点，再落回枝头
+            // 起飞，绕几个点，再落回枝头
             let c = planner.center
             // 至少飞够一轮动作：点挑近了就多绕一个
-            let points = Int.random(in: 1...2), nest = SIMD2<Float>(home.x, home.z)
+            let points = Int.random(in: temper.points), nest = SIMD2<Float>(home.x, home.z)
             for k in 0..<6 {
                 let route = path.map { SIMD2<Float>($0.x, $0.z) } + [nest]
                 if k >= points, Geo.length(from: spot, route) >= planner.stride { break }
@@ -388,8 +642,8 @@ final class Actor {
             follow(route, y: y)
             return
         }
-        var rng = SystemRandomNumberGenerator()
-        if let route = planner.trip(from: spot, avoiding: others, using: &rng) {
+        if meet(among: others) { return }
+        if let route = wander(among: others) {
             follow(route, y: y)
         } else if planner.canTravel {
             rest = .random(in: 1...2.5)      // 都被挡住了，过会儿再说
@@ -400,6 +654,29 @@ final class Actor {
             stepping = element.moveCycle
             settle = usualYaw + Float.random(in: -0.6...0.6)
         }
+    }
+
+    /// 挑个地方逛：远近看心情，没涂色的不走远。
+    private func wander(among others: [Crowd]) -> [SIMD2<Float>]? {
+        guard let grid = planner.grid, planner.cells.count > 1 else {
+            var rng = SystemRandomNumberGenerator()
+            return planner.trip(from: spot, avoiding: others, using: &rng)
+        }
+        let here = spot, door = SIMD2<Float>(home.x, home.z), mood = temper
+        let wish = max(planner.stride, min(Float.random(in: mood.trip), swift * mood.longest))
+        var options: [(at: SIMD2<Float>, score: Float)] = []
+        for _ in 0..<40 {
+            guard let i = planner.cells.randomElement() else { break }
+            let q = grid.center(i), d = Geo.distance(here, q)
+            if d < planner.stride || others.contains(where: { Geo.distance($0.at, q) < $0.radius + body }) { continue }
+            // 离家太远的每米扣 2 分
+            options.append((q, abs(d - wish) + max(0, Geo.distance(door, q) - mood.range) * 2))
+        }
+        options.sort { $0.score < $1.score }
+        for option in options.prefix(4) {
+            if let route = planner.route(from: here, to: option.at, avoiding: others) { return route }
+        }
+        return nil
     }
 
     private var spots: [SIMD3<Float>] {
@@ -425,7 +702,7 @@ final class Actor {
             return
         }
         playMove()
-        jump.time += dt / max(element.moveCycle, 0.1)
+        jump.time += dt * vigor / max(element.moveCycle, 0.1)
         entity.position = jump.time < 1 ? jump.position : jump.to
         leap = jump.time < 1 ? jump : nil
         if leap == nil { arrive() }
@@ -435,14 +712,24 @@ final class Actor {
         trapped = 0
         if let eye = happyAtHome {
             happyAtHome = nil
-            rest = .random(in: 2...5)
+            rest = .random(in: temper.rest)
             cheer(lookingAt: eye)
             return
         }
-        rest = squeeze > 0 ? 0.1 : .random(in: 2...5)      // 还挤着就马上再走
-        idleLeft = 0
         blocked = 0
         yields = 0
+        if date?.isGoing == true, greetPal() { return }
+        if squeeze > 0 {      // 还挤着就马上再走
+            rest = 0.1
+            idleLeft = 0
+        } else {
+            pause()
+            if nap > 0 { return }
+            if !isGentle, Float.random(in: 0...1) < temper.hop {
+                beHappy()
+                return
+            }
+        }
         // 回到家时转回平时的朝向，别的时候想看哪看哪
         if Geo.distance(spot, SIMD2(home.x, home.z)) < 0.1, spots.isEmpty {
             settle = usualYaw
@@ -467,9 +754,9 @@ final class Actor {
     /// 每秒最多转多少（弧度）。
     private var turnRate: Float {
         switch medium {
-        case .air: return 3.5
-        case .water: return element.behavior == "float" ? 1.4 : 2.4
-        case .land: return 3
+        case .air: return 3.5 * vigor
+        case .water: return (element.behavior == "float" ? 1.4 : 2.4) * vigor
+        case .land: return 3 * vigor
         }
     }
 
@@ -483,7 +770,7 @@ final class Actor {
             // 最后一段是回家降落，其余都在巡航高度
             if last, simd_distance(goal, home) < 0.01 { wanted = Flight.height(landing: goal.y, cruise: cruise, distance: d) }
             wanted = max(wanted, presence.clearing(near))
-            climb = Flight.climb(from: y, to: wanted, speed: speed, dt: dt)
+            climb = Flight.climb(from: y, to: wanted, speed: swift, dt: dt)
         }
         // 一直走到正好落在点上，不跳过去；会飞的还要等高度也到了
         if last ? d < 1e-4 && (!air || abs(goal.y - y) < 1e-4) : d <= 0.03 {
@@ -506,11 +793,11 @@ final class Actor {
         var start: Float = 1
         if strides {
             // 到站前 0.3 秒放慢；起步 0.25 秒内加到全速，和动作过渡同步
-            if last { pace *= max(0.3, min(1, d / (speed * 0.3))) }
+            if last { pace *= max(0.3, min(1, d / (swift * 0.3))) }
             if !strode { started = 0 }
             start = min(1, (started + dt) / 0.25)
         }
-        let step = min(d, speed * dt * pace * start * hopFactor)
+        let step = min(d, swift * dt * pace * start * hopFactor)
         let next = here + (there - here) * (step / d)
         // 前面的动物还没飞过头顶：先升高，不往前
         if air, presence.bumps(into: near, at: next, climb: climb) {
@@ -535,9 +822,9 @@ final class Actor {
             if blocked > 0.5, let end = path.last {
                 blocked = 0
                 yields += 1
-                var rng = SystemRandomNumberGenerator()
+                if yields > 2 { part() }
                 let around = yields <= 2 ? planner.route(from: here, to: SIMD2(end.x, end.z), avoiding: others) : nil
-                if let route = around ?? planner.trip(from: here, avoiding: others, using: &rng) {
+                if let route = around ?? wander(among: others) {
                     follow(route, y: end.y)
                 } else {
                     path = []
@@ -552,7 +839,7 @@ final class Actor {
         playMove()
         started += dt
         striding = true
-        moveClock += dt
+        moveClock += dt * vigor
         // 原地转身时脚也要倒腾，不低于 0.6 倍
         keepStep(pace < 0.05 ? 0.6 : pace)
         entity.position += SIMD3<Float>(next.x - here.x, climb, next.y - here.y)
@@ -562,6 +849,10 @@ final class Actor {
     func update(dt: Float, among others: [Presence]) {
         near = others
         striding = false
+        age += dt
+        quiet += dt
+        social -= dt
+        twitch -= dt
         // 正在挤出去时谁也不让
         live(dt: dt, among: squeeze > 0 ? [] : presence.crowd(others, body: body))
         strode = striding
@@ -574,10 +865,7 @@ final class Actor {
             return
         }
         guard !inCeremony else { return }
-        guard awake else {
-            fidget(dt: dt)
-            return
-        }
+        if opening { awaitTurn() }
         if let heading = greeting {
             if medium == .air, !path.isEmpty || hover > 0 { playMove() } else { idle(dt: dt) }
             turn(toward: heading, dt: dt, rate: 7)
@@ -596,6 +884,21 @@ final class Actor {
             return
         }
         if !path.isEmpty {
+            if date != nil {
+                date?.left -= dt
+                if let now = date, now.left <= 0 { part() }
+            }
+            // 涂好的走着走着高兴得跳一下
+            if awake, medium != .air, date == nil, squeeze <= 0 {
+                joy -= dt
+                if joy <= 0 {
+                    joy = .random(in: Self.joyEvery)
+                    if !isGentle {
+                        beHappy()
+                        return
+                    }
+                }
+            }
             advance(dt: dt, among: others)
             return
         }
@@ -612,8 +915,7 @@ final class Actor {
             if let settle { turn(toward: settle, dt: dt, rate: 1.2) }
             if stepping <= 0 {
                 settle = nil
-                rest = .random(in: 2...5)
-                idleLeft = 0
+                pause()
             }
             return
         }
@@ -626,9 +928,27 @@ final class Actor {
                 keepStep(0.6)
             }
             turn(toward: heading, dt: dt, rate: turnRate * 0.7)
-            if abs(Geo.difference(yaw, heading)) < 0.02 { settle = nil }
+            if abs(Geo.difference(yaw, heading)) < 0.02 {
+                settle = nil
+                if hail != nil { showOff() }
+            }
             return
         }
+        if nap > 0 {
+            nap -= dt
+            if nap <= 0 {
+                nap = 0
+                rest = .random(in: 0.8...2)
+                idleLeft = 0
+                idle(dt: 0)
+            }
+            return
+        }
+        if date != nil {
+            expect(dt: dt)
+            return
+        }
+        if beckon() { return }
         idle(dt: dt)
         rest -= dt
         // 小动作播完再出发

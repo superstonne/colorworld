@@ -37,6 +37,7 @@ void main() {
 }`
 
 const FRAG = /* glsl */`
+#define INKNESS ${T.quietInk.toFixed(2)}
 varying vec2 vUv2;
 varying vec3 vN;
 varying vec3 vP;
@@ -45,11 +46,18 @@ uniform vec3 tint;
 uniform vec3 light;
 uniform vec3 dark;
 uniform float opacity;
+uniform vec3 tone;
+uniform float quiet;
 void main() {
   vec4 c = vec4(tint, opacity);
   #ifdef MAP
   c *= texture2D(map, vUv2);
   #endif
+  // 还没涂的：白纸换成淡灰的底色，墨线跟着变浅；quiet 从 1 到 0 就是颜色活过来
+  if (quiet > 0.0) {
+    float grey = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+    c.rgb = mix(c.rgb, mix(tone * INKNESS, tone, grey), quiet);
+  }
   #ifdef SHADE
   vec3 n = normalize(vN), v = normalize(cameraPosition - vP);
   float h = dot(n, normalize(light)) * 0.5 + 0.5;
@@ -67,12 +75,26 @@ function make({ map = null, tint = [1, 1, 1], shade = true, ink = false, ...rest
   if (ink) defines.INK = 1
   return new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, defines, side: THREE.FrontSide, toneMapped: false,
-    uniforms: { map: { value: map }, tint: { value: v3(tint) }, light: { value: v3(T.light) }, dark: { value: v3(T.dark) }, opacity: { value: 1 }, ink: { value: T.line } },
+    uniforms: { map: { value: map }, tint: { value: v3(tint) }, light: { value: v3(T.light) }, dark: { value: v3(T.dark) }, opacity: { value: 1 }, ink: { value: T.line }, tone: { value: v3([1, 1, 1]) }, quiet: { value: 0 } },
     ...rest,
   })
 }
 
-const INK = make({ tint: [28 / 255, 28 / 255, 30 / 255], shade: false, ink: true })
+const INK = make({ tint: T.ink, shade: false, ink: true })
+/** 还没涂的背景用的描边：细一点、浅一点，不抢主角。 */
+const SOFT = make({ tint: T.softInk, shade: false, ink: true })
+SOFT.uniforms.ink.value = T.softLine
+
+/** 安静（没涂的背景）还是醒目。tone 是安静时的底色。 */
+export function hush(root, tone, amount = 1) {
+  root.traverse(o => {
+    if (!o.isMesh || o.userData.material?.startsWith('shadow_')) return
+    if (o.userData.material === 'ink') { o.material = tone ? SOFT : INK; return }
+    const u = o.material.uniforms
+    u.quiet.value = tone ? amount : 0
+    if (tone) u.tone.value.set(...tone)
+  })
+}
 
 /** 换成卡通材质。name 决定怎么画：ink 描边、shadow_* 影子、paint_* 可涂、其余布景。 */
 export function toon(old, blankModel) {
@@ -93,4 +115,19 @@ export function setMap(material, texture) {
     if (texture) material.defines.MAP = 1; else delete material.defines.MAP
     material.needsUpdate = true
   }
+}
+
+/** 一团柔光。flat：平铺在脚下，像聚光灯照着它；否则永远朝着镜头，衬在身后（会飞的）。 */
+export function glow(flat) {
+  const [r, g, b] = RULES.glow.color.map(v => Math.round(v * 255)), c = document.createElement('canvas')
+  c.width = c.height = 128
+  const p = c.getContext('2d'), f = p.createRadialGradient(64, 64, 0, 64, 64, 64)
+  for (const [t, a] of [[0, 1], [0.45, 0.75], [0.7, 0.3], [1, 0]]) f.addColorStop(t, `rgba(${r},${g},${b},${a})`)
+  p.fillStyle = f
+  p.fillRect(0, 0, 128, 128)
+  const m = { map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false }
+  const s = flat ? new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial(m)) : new THREE.Sprite(new THREE.SpriteMaterial(m))
+  s.material.map.colorSpace = THREE.NoColorSpace
+  s.renderOrder = 2
+  return s
 }

@@ -47,7 +47,8 @@ final class PaperEngine {
     var isReplaying = false
     private var path: [Int] = []
 
-    private let brush: CGContext?
+    /// 第一次用到时才建：只要线稿的（没涂过的贴图）不占这块内存。
+    private lazy var brush: CGContext? = Paper.makeContext(scale: PaperEngine.scale)
     let history: UndoHistory
     private var stroke: Stroke?
 
@@ -74,7 +75,6 @@ final class PaperEngine {
         self.log = log
         hasBrush = brushImage != nil
         self.history = history ?? UndoHistory()
-        brush = Paper.makeContext(scale: Self.scale)
         if let brushImage, let brush { brush.draw(brushImage, in: Paper.bounds(brush)) }
     }
 
@@ -101,7 +101,9 @@ final class PaperEngine {
         let all = Paper.bounds(context)
         context.setFillColor(UIColor.white.cgColor)
         context.fill(all)
-        for image in [fillImage(), brushImage(), lineImage()].compactMap({ $0 }) { context.draw(image, in: all) }
+        // 一块都没填时底色本来就是白的，不用再盖一层
+        let fill = fills.isEmpty ? nil : fillImage()
+        for image in [fill, brushImage(), lineImage()].compactMap({ $0 }) { context.draw(image, in: all) }
         return context.makeImage()
     }
 

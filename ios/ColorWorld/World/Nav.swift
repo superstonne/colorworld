@@ -41,6 +41,8 @@ struct Presence {
     let low: Float
     let high: Float
     let isAir: Bool
+    /// 是哪一只，找伙伴、轮着打盹和招呼孩子时用。
+    weak var actor: Actor? = nil
 
     /// 两只身体之间至少留多少米。
     static let gap: Float = 0.03
@@ -408,7 +410,7 @@ struct ZoomRig {
     let farPitch: Float
     let nearDistance: Float
     /// 最近时的俯仰角。
-    static let nearPitch: Float = -0.14
+    static let nearPitch: Float = -0.3
 
     /// 0 = 最近，1 = 平常的距离或更远。
     func amount(_ distance: Float) -> Float {

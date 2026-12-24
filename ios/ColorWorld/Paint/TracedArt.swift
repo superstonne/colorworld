@@ -9,7 +9,7 @@ struct TracedArt {
     /// 每个像素属于哪一块，从 1 开始。线条下面的像素归到最近的一块，填色时不会留白边。
     let labels: [UInt16]
     let regionCount: Int
-    /// 透明底的黑线。
+    /// 透明底的线。
     let lines: CGImage
 
     // MARK: 提取
@@ -250,11 +250,12 @@ struct TracedArt {
 
     static func read(from folder: URL) -> TracedArt? {
         guard let packed = NSData(contentsOf: folder.appendingPathComponent("labels.bin")),
-              let raw = try? packed.decompressed(using: .zlib), raw.length == width * height * 2,
-              let lines = UIImage(contentsOfFile: folder.appendingPathComponent("lines.png").path)?.cgImage
+              let raw = try? packed.decompressed(using: .zlib), raw.length == width * height * 2
         else { return nil }
         var labels = [UInt16](repeating: 0, count: width * height)
         labels.withUnsafeMutableBytes { raw.getBytes($0.baseAddress!, length: $0.count) }
+        // 线条改细以后再用（见 ThinLines）
+        guard let lines = ThinLines.lines(in: folder, labels: labels) else { return nil }
         return TracedArt(labels: labels, regionCount: Int(labels.max() ?? 0), lines: lines)
     }
 }

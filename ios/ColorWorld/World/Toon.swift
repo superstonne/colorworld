@@ -52,12 +52,13 @@ enum Toon {
         let surface = CustomMaterial.SurfaceShader(named: "inkSurface", in: library)
         let geometry = CustomMaterial.GeometryModifier(named: "inkGeometry", in: library)
         guard var m = try? CustomMaterial(surfaceShader: surface, geometryModifier: geometry, lightingModel: .unlit) else { return nil }
-        // x：线宽 ÷ 到镜头的距离，和 Blender 那边 kit.py 的 LINE 一致；w：记号，换贴图时认出描边
-        m.custom.value = [0.0029, 0, 0, inkMark]
+        // x：线宽 ÷ 到镜头的距离；y：0 是醒目的深色，1 是没涂的背景用的浅灰；w：记号，换贴图时认出描边
+        m.custom.value = [inkLine, 0, 0, inkMark]
         m.faceCulling = .back
         return m
     }()
     private static let inkMark: Float = 7
+    private static let inkLine: Float = 0.0026, softLine: Float = 0.0015
 
     private static func inkMaterial() -> any Material {
         if let inkShader { return inkShader }
@@ -97,6 +98,29 @@ enum Toon {
             entity.components.set(component)
         }
         for child in entity.children { apply(to: child) }
+    }
+
+    /// 让一个东西安静下来（没涂的背景：淡灰底、细浅线）或者恢复醒目。
+    /// tone 是安静时的底色（sRGB），amount 是褪掉几成颜色，0 就是原来的样子。影子不动。
+    static func hush(_ entity: Entity, tone: SIMD3<Float>, amount: Float) {
+        if entity.name.hasPrefix("shadow_") { return }
+        dress(entity, tone: tone, amount: amount)
+        for child in entity.children { hush(child, tone: tone, amount: amount) }
+    }
+
+    /// 只管这一个实体自己，不管子实体。
+    static func dress(_ entity: Entity, tone: SIMD3<Float>, amount: Float) {
+        guard var component = entity.components[ModelComponent.self] else { return }
+        component.materials = component.materials.map { old in
+            guard var m = old as? CustomMaterial else { return old }
+            if m.custom.value.w == inkMark {
+                m.custom.value = [amount > 0 ? softLine : inkLine, amount > 0 ? 1 : 0, 0, inkMark]
+            } else {
+                m.custom.value = SIMD4(tone, amount)
+            }
+            return m
+        }
+        entity.components.set(component)
     }
 
     /// 只换贴图，材质已经是卡通材质时用。

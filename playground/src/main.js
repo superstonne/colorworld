@@ -2,7 +2,7 @@
 // 网址参数：?world=forest-v4&seed=1&painted=1；test=1 时不自动播放，由测试脚本一步一步推。
 import * as THREE from 'three'
 import { DT } from './rules.js'
-import { World, isBackdrop } from './world.js'
+import { World } from './world.js'
 import { Board } from './board.js'
 import { Overlay } from './overlay.js'
 import { Panel } from './panel.js'
@@ -153,10 +153,12 @@ function tap(e, at) {
   app.overlay.brush(null)
   if (!e) { $tip.hidden = true; return }
   const w = app.world
-  if (isBackdrop(e)) { $tip.hidden = true; app.overlay.brush(at, e.name, () => paint(e.id)); return }
+  // 没涂的主角直接进画板；别的背景、树、房子先冒小画笔，不会误开
+  if (!w.awake.has(e.id) && !w.isHero(e.id)) { $tip.hidden = true; app.overlay.brush(at, e.name, () => paint(e.id)); return }
   w.pop(e.id)
   app.overlay.ring(e.id)
-  if (!w.awake.has(e.id)) { $tip.hidden = true; w.focus(e.id); app.opening = setTimeout(() => paint(e.id), 900); return }
+  if (e.kind === 'actor' && !w.awake.has(e.id)) w.greet(e.id)
+  if (!w.awake.has(e.id)) { $tip.hidden = true; w.focus(e.id); app.opening = setTimeout(() => paint(e.id), 800); return }
   if (e.kind === 'actor') w.greet(e.id)
   $tip.innerHTML = `<b>${e.name}</b><span>${e.word ?? ''}</span><span>${app.overlay.sizeText(e.id)}</span>`
   const b = document.createElement('button')

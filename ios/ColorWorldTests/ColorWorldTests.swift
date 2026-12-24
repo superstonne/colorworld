@@ -75,6 +75,47 @@ final class PaintTests: XCTestCase {
         XCTAssertEqual(Voice.describe(word: "rabbit", color: "#ffd9b8"), "Rabbit!", "没教过的颜色只念名字")
     }
 
+    // MARK: 线条改细
+
+    /// 画板上的线只剩原来的一半多一点，眼睛还在，色块交界处处都有线盖着（不露白缝），颜色不是纯黑。
+    func testLinesAreThinnerButStillCoverEveryEdge() throws {
+        let folder = try XCTUnwrap(Bundle(for: PaintTests.self).url(forResource: "rabbit", withExtension: nil, subdirectory: "Fixtures"))
+        let source = try XCTUnwrap(UIImage(contentsOfFile: folder.appendingPathComponent("lines.png").path)?.cgImage)
+        let labels = try sheet().art.labels
+        let old = try XCTUnwrap(ThinLines.original(source))
+        let new = try XCTUnwrap(ThinLines.alpha(labels: labels, source: source))
+        let before = old.filter { $0 > 127 }.count, after = new.filter { $0 > 127 }.count
+        let share = Double(after) / Double(before)
+        XCTAssertGreaterThan(share, 0.45)
+        XCTAssertLessThan(share, 0.65)
+        var bare = 0
+        for y in 1..<1200 {
+            for x in 1..<1600 {
+                let i = y * 1600 + x
+                if labels[i] != labels[i - 1] || labels[i] != labels[i - 1600], new[i] < 60 { bare += 1 }
+            }
+        }
+        XCTAssertEqual(bare, 0, "色块交界上有没被线盖住的地方")
+        // 眼睛的正中间
+        XCTAssertGreaterThan(old[511 * 1600 + 1086], 200)
+        XCTAssertGreaterThan(new[511 * 1600 + 1086], 200, "眼睛不能被磨掉")
+        let line = try XCTUnwrap(RGBA(try XCTUnwrap(ThinLines.image(new))))
+        let eye = (511 * 1600 + 1086) * 4
+        XCTAssertEqual(line.data[eye], 0x33)
+        XCTAssertEqual(line.data[eye + 2], 0x3d)
+    }
+
+    func testThinningIsFastEnough() throws {
+        let folder = try XCTUnwrap(Bundle(for: PaintTests.self).url(forResource: "rabbit", withExtension: nil, subdirectory: "Fixtures"))
+        let source = try XCTUnwrap(UIImage(contentsOfFile: folder.appendingPathComponent("lines.png").path)?.cgImage)
+        let labels = try sheet().art.labels
+        let start = Date()
+        for _ in 0..<5 { _ = ThinLines.alpha(labels: labels, source: source) }
+        let each = Date().timeIntervalSince(start) / 5
+        print("改细一张线稿 \(Int(each * 1000)) 毫秒")
+        XCTAssertLessThan(each, 0.5, "云端模拟器比 iPad 慢，这里只防止慢得离谱")
+    }
+
     // MARK: M1 验收：贴图就是她画的那张，一笔不少
 
     /// 贴到模型上的图，和画板上看到的画（白纸 + 填色 + 笔迹 + 线条）逐像素一样。
@@ -260,6 +301,31 @@ final class PackTests: XCTestCase {
         }
         XCTAssertEqual(pack.element("rabbit")?.behavior, "walk", "拟人角色双脚走路")
         XCTAssertTrue(pack.coreWords.contains("rabbit"))
+    }
+
+    /// 星星先只数主角，主角涂完再数全部；推荐也先按顺序推荐主角。
+    func testHeroesComeFirst() throws {
+        let heroes = ["rabbit", "cat"], all = ["rabbit", "cat", "tree1", "sky"]
+        func stars(_ awake: Set<String>) -> [Int] {
+            let s = AppModel.stars(heroes: heroes, all: all, awake: awake)
+            return [s.done, s.total]
+        }
+        XCTAssertEqual(stars([]), [0, 2])
+        XCTAssertEqual(stars(["cat", "tree1"]), [1, 2], "树不算主角")
+        XCTAssertEqual(stars(["cat", "rabbit"]), [2, 4])
+        XCTAssertEqual(stars(["cat", "rabbit", "sky", "tree1"]), [4, 4])
+
+        for pack in WorldPack.bundled() {
+            XCTAssertEqual(pack.heroes.count, pack.heroIDs.count, "\(pack.id) 的主角都要找得到")
+            XCTAssertGreaterThanOrEqual(pack.heroes.count, 3)
+            XCTAssertNotNil(pack.elements.first { $0.id.hasPrefix("sky") }, "天空按钮要有东西可涂")
+            let first = try XCTUnwrap(pack.heroIDs.first)
+            XCTAssertEqual(AppModel.next(in: pack, awake: [])?.id, first)
+            XCTAssertEqual(AppModel.next(in: pack, awake: [first])?.id, pack.heroIDs[1])
+            let rest = try XCTUnwrap(AppModel.next(in: pack, awake: Set(pack.heroIDs)))
+            XCTAssertFalse(pack.isHero(rest.id))
+            XCTAssertNil(AppModel.next(in: pack, awake: Set(pack.elements.map(\.id))))
+        }
     }
 
     /// 新字段都是可选的：旧包（没有地图、速度、睡觉动作）照样能读。

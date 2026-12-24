@@ -23,24 +23,28 @@ struct RootView: View {
         GeometryReader { geo in
             let u = min(geo.size.width / 1194, geo.size.height / 834)
             ZStack {
-                Color.hex("#f7f1e3").ignoresSafeArea()
+                // 和启动画面同一种夜空蓝，打开时不闪白
+                Color("LaunchSky").ignoresSafeArea()
                 if let world = model.world {
                     WorldView(world: world, onTap: { model.tapped($0, at: $1) }, onTapNothing: { model.hidePen() }, onLongPress: { model.longPressed($0) })
+                        // 上面盖着别的画面时，手指碰不到世界
+                        .allowsHitTesting(model.worldVisible && model.board == nil && !model.showUniverse && !model.showCreations)
                         .ignoresSafeArea()
                     // 和 3D 画面用同一套坐标，所以也铺满屏幕
                     ZStack {
+                        if let hero = model.hintHero { HeroHint(world: world, element: hero).transition(.opacity) }
                         if let lit = model.lit, model.board == nil { TapRing(world: world, lit: lit).id(lit.id) }
                         if let pen = model.pen, model.board == nil { PenPrompt(pen: pen, action: model.usePen).id(pen.id) }
                     }
                     .ignoresSafeArea()
-                } else if let error = model.loadError {
-                    Text(error).font(.title3).foregroundStyle(.secondary)
                 }
-                // 世界还没画出第一帧时盖着加载画面，不露出空白的米色底
-                if model.loadError == nil, !model.worldVisible {
-                    LoadingView().ignoresSafeArea().transition(.opacity)
+                // 世界还没画出第一帧时盖着加载画面：朝着她点的那座小岛飞过去，飞到了就穿进去
+                if model.loadError == nil, !model.worldVisible, !model.showUniverse {
+                    LoadingView(pack: model.loading)
+                        .ignoresSafeArea()
+                        .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 2.4).combined(with: .opacity)))
                 }
-                if model.world != nil, model.quest == nil, model.board == nil {
+                if model.worldVisible, model.quest == nil, model.board == nil {
                     WorldControls()
                 }
                 if let quest = model.quest {
@@ -60,13 +64,19 @@ struct RootView: View {
                     SparkleBurst().id(burst).allowsHitTesting(false)
                 }
                 if model.showUniverse {
-                    UniverseView(progress: model.progress).transition(.opacity)
+                    UniverseView(progress: model.progress).transition(.scale(scale: 1.3).combined(with: .opacity))
+                }
+                if let error = model.loadError {
+                    // 给家长看的，孩子照样能点别的小岛
+                    Text(error)
+                        .font(.callout)
+                        .padding(12)
+                        .background(.regularMaterial, in: Capsule())
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, 24)
                 }
                 if model.showCreations {
                     CreationsView()
-                }
-                if model.playingIntro {
-                    IntroView().transition(.opacity)
                 }
                 if model.resting {
                     RestOverlay().transition(.opacity)
@@ -84,7 +94,13 @@ struct RootView: View {
             .environment(\.unit, u)
             .task {
                 guard !Demo.isTesting else { return }
+                // 真正使用时停在主界面，点小岛才进世界；只有演示会自己走进去
+                guard Demo.isOn else {
+                    await model.prepare()
+                    return
+                }
                 Demo.beforeWorld(model)
+                if Demo.screen == "universe" { return }
                 if model.world == nil, let first = model.packs.first { await model.enter(first) }
                 Demo.afterLaunch(model)
                 if Demo.screen == "tour" { await Demo.tour(model) }
@@ -121,11 +137,8 @@ enum Demo {
             model.showUniverse = true
         case "parent":
             model.showParent = true
-        case "tour":
-            model.playingIntro = true
         case "child":
             DemoLog.setUp(packs: model.packs)
-            model.playingIntro = true
         default:
             break
         }
@@ -150,7 +163,7 @@ enum Demo {
         }
     }
 
-    /// 录像用：从星空开场一路走完首期流程，每一步停一会儿，看得清。
+    /// 录像用：从飞进森林开始一路走完首期流程，每一步停一会儿，看得清。
     @MainActor
     static func tour(_ model: AppModel) async {
         func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
@@ -163,7 +176,7 @@ enum Demo {
             model.finishBoard()
             while model.awakening { await wait(0.3) }  // 唤醒仪式
         }
-        while model.playingIntro { await wait(0.5) }
+        while !model.worldVisible { await wait(0.5) }
         await wait(5)                       // 黑白的生命森林
         await color("rabbit")
         await wait(10)                      // 兔子带着画回到草地上走

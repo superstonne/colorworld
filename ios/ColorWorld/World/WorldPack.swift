@@ -20,6 +20,10 @@ struct WorldPack: Decodable {
     let gems: [Gem]
     /// 能走的地图。旧内容包没有，角色就在各自的 roam 圆圈里活动。
     let nav: NavMap?
+    /// 主角：一进来就又白又亮、点一下就能涂的那几个，按推荐的先后排。别的东西画得淡，点一下先冒小画笔。
+    let heroIDs: [String]
+    var heroes: [Element] { heroIDs.compactMap(element) }
+    func isHero(_ id: String) -> Bool { heroIDs.contains(id) }
 
     struct Gem: Decodable {
         /// scene.usdz 里的实体名。
@@ -110,7 +114,7 @@ struct WorldPack: Decodable {
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, heroIDs = "heroes" }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -125,6 +129,8 @@ struct WorldPack: Decodable {
         elements = try c.decode([Element].self, forKey: .elements)
         gems = try c.decodeIfPresent([Gem].self, forKey: .gems) ?? []
         nav = try c.decodeIfPresent(NavMap.self, forKey: .nav)
+        // 旧内容包没写时，会动的都算主角
+        heroIDs = try c.decodeIfPresent([String].self, forKey: .heroIDs) ?? elements.filter { $0.kind == .actor }.map(\.id)
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 

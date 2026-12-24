@@ -3,7 +3,7 @@ import Foundation
 // 镜头的规矩和状态。只有纯计算，不碰 RealityKit，单元测试直接测。
 // 浏览器试玩版 playground/src/camera.js 是同一套 CameraRules，两边保持一致。
 
-/// 镜头想去哪：拖动、缩放、旋转、凑近一个元素。所有结果都在正常范围里。
+/// 这里管正常范围、屏幕和世界的换算、凑近一个元素；手势在 Hand.swift。
 struct CameraRules {
     /// 世界平常的视角。
     let home: CameraPose
@@ -13,7 +13,7 @@ struct CameraRules {
     let halfView: Float
 
     /// 最近能看清 0.2 米的青蛙，最远看得到整座岛。
-    static let distances: ClosedRange<Float> = 0.8...26
+    static let distances: ClosedRange<Float> = 1.2...26
     /// 俯角：最平约 8 度，最陡 75 度。不会朝天看，也不会正对头顶（那时画面的上下会翻）。
     static let pitches: ClosedRange<Float> = -1.309...(-0.14)
     /// 看着的地方：不离开岛，不在地下。
@@ -54,40 +54,15 @@ struct CameraRules {
             && e.y >= (field?.ground(x: e.x, z: e.z) ?? 0) + Self.above - slack
     }
 
-    // MARK: 手势
+    // MARK: 屏幕和世界
 
-    /// 单指拖动：地面跟着手指走，远看近看都一样。
-    func panned(_ p: CameraPose, dx: Float, dy: Float) -> CameraPose {
+    /// 手指挪了 dx、dy 点，看着的地方要在地面上挪多少米（x、z），手指下的东西才跟得上。
+    func metres(_ p: CameraPose, dx: Float, dy: Float) -> SIMD2<Float> {
         let k = 2 * tan(halfView) * p.distance / max(height, 1)
-        let right = SIMD3<Float>(cos(p.yaw), 0, -sin(p.yaw)), forward = SIMD3<Float>(-sin(p.yaw), 0, -cos(p.yaw))
         // 镜头越平，手指上下动一点，地面上就差得越远；太平时封顶，免得一下飞出去
-        var q = p.shifted(right * (-dx * k) + forward * (dy * k / max(sin(-p.pitch), 0.35)))
-        q.target.x = min(max(q.target.x, -Self.reach), Self.reach)
-        q.target.z = min(max(q.target.z, -Self.reach), Self.reach)
-        return q
-    }
-
-    /// 双指缩放：手指按着的地方（高度 level 米）留在手指下面，越近镜头越低。
-    func zoomed(_ p: CameraPose, by factor: Float, at finger: SIMD2<Float>?, level: Float, on field: CameraField?) -> CameraPose {
-        let new = min(max(p.distance / factor, Self.distances.lowerBound), Self.distances.upperBound)
-        guard new != p.distance else { return p }
-        let before = finger.flatMap { point(under: $0, height: level, from: p) }
-        var q = p
-        // 近了盯着手指按着的东西的高度，远了回到平常的高度
-        let far = rig.amount(new), wanted = max(level, 0.1) * (1 - far) + home.target.y * far
-        q.target.y += (wanted - p.target.y) * min(1, abs(log(new / p.distance)) * 1.2)
-        q.pitch = rig.pitch(from: p.pitch, distance: p.distance, to: new)
-        q.distance = new
-        q = tamed(q, on: field)
-        if let finger, let before, let after = point(under: finger, height: level, from: q) {
-            var shift = before - after
-            shift.y = 0
-            // 贴着地平线时算出来的点会很远，一步不挪太多
-            let most = max(p.distance, 1) * 0.5, length = (shift * shift).sum().squareRoot()
-            if length > most { shift *= most / length }
-            q = q.shifted(shift)
-        }
-        return tamed(q, on: field)
+        let y = dy * k / max(sin(-p.pitch), 0.35), x = dx * k
+        let s = sin(p.yaw), c = cos(p.yaw)
+        return SIMD2<Float>(-c * x - s * y, s * x - c * y)
     }
 
     /// 屏幕上的一点往世界里看的方向。
@@ -102,7 +77,7 @@ struct CameraRules {
     }
 
     /// 手指指着的、高度为 y 的水平面上的点；指着天空或太远时返回 nil。
-    private func point(under finger: SIMD2<Float>, height y: Float, from p: CameraPose) -> SIMD3<Float>? {
+    func point(under finger: SIMD2<Float>, height y: Float, from p: CameraPose) -> SIMD3<Float>? {
         let from = p.eye, dir = ray(through: finger, from: p)
         guard abs(dir.y) > 0.02 else { return nil }
         let t = (y - from.y) / dir.y
@@ -129,18 +104,32 @@ struct CameraRules {
     }
 }
 
-/// 镜头现在在哪、正往哪飞、进画板前在哪。
+/// 镜头现在在哪、正往哪飞、进画板前在哪。不飞的时候由手里的姿态（Hand）决定。
 struct CameraDriver {
     private(set) var pose: CameraPose
-    var rules: CameraRules
+    /// 手指怎么拿着世界。
+    private(set) var hand: Hand
     private var flight: (from: CameraPose, to: CameraPose, arch: Float, time: Float, duration: Float)?
     /// 进画板前的姿态，不画了就回到这里。
     private var before: CameraPose?
+    /// 演示录像直接摆的镜头：在手指碰到或者飞走之前不动它。
+    private var isPosed = false
     var isFlying: Bool { flight != nil }
     var isPainting: Bool { before != nil }
 
+    var rules: CameraRules {
+        get { hand.rules }
+        set { hand.rules = newValue }
+    }
+
+    /// 现在是不是离全景正面很远，要不要亮出「回家」按钮。
+    var isAway: Bool {
+        let home = rules.home
+        return pose.distance < home.distance * 0.9 || abs(Geo.difference(home.yaw, pose.yaw)) > 0.35
+    }
+
     init(rules: CameraRules) {
-        self.rules = rules
+        hand = Hand(rules: rules)
         pose = rules.home
     }
 
@@ -150,35 +139,46 @@ struct CameraDriver {
         before = nil
         let numbers = [p.target.x, p.target.y, p.target.z, p.distance, p.pitch, p.yaw]
         pose = numbers.allSatisfy(\.isFinite) ? p : rules.home
+        hand.take(pose)
+        isPosed = true
     }
 
-    mutating func pan(dx: Float, dy: Float, around: Surroundings) {
-        go(to: rules.panned(pose, dx: dx, dy: dy), around)
-    }
+    // MARK: 手势（规矩在 Hand.swift）
 
-    mutating func turn(by radians: Float, around: Surroundings) {
-        var p = pose
-        p.yaw -= radians
-        go(to: p, around)
-    }
-
-    mutating func zoom(by factor: Float, at finger: SIMD2<Float>?, level: Float, around: Surroundings) {
-        guard factor > 0, factor.isFinite else { return }
-        go(to: rules.zoomed(pose, by: factor, at: finger, level: level, on: around.field), around)
-    }
-
-    /// 手指动了：按碰撞走过去，不钻进东西里，也不出正常范围。
-    private mutating func go(to wanted: CameraPose, _ around: Surroundings) {
-        // 正在看涂色视角时手指碰到，或者不知怎么跑到了范围外面：先平滑回来，不从那里开始动
-        guard rules.isNormal(pose, on: around.field) else {
-            if flight == nil { fly(to: pose, duration: 0.4, slack: 100, around: around) }
-            return
+    /// 手指按下：正在飞就停下来，从现在的画面接着动。正在涂色时不动镜头，返回 false。
+    @discardableResult
+    mutating func grab(around: Surroundings) -> Bool {
+        guard before == nil else { return false }
+        if flight != nil || isPosed {
+            let now = rules.tamed(pose, on: around.field)
+            flight = nil
+            isPosed = false
+            hand.take(now)
         }
-        flight = nil
-        let walked = around.travel(from: pose, to: rules.tamed(wanted, on: around.field))
-        let next = rules.tamed(walked, on: around.field)
-        if around.room(next.eye) >= min(0, around.room(pose.eye)) - 0.02 { pose = next }
+        hand.grab()
+        return true
     }
+
+    mutating func drag(dx: Float, dy: Float, dt: Float) {
+        if hand.isHeld { hand.drag(dx: dx, dy: dy, dt: dt) }
+    }
+
+    /// 双指：放大 factor 倍，手指中点从 from 挪到 to，按着的东西高 level 米。
+    mutating func pinch(by factor: Float, from: SIMD2<Float>?, to: SIMD2<Float>?, level: Float) {
+        if hand.isHeld { hand.pinch(by: factor, from: from, to: to, level: level) }
+    }
+
+    /// 直接转一个角度，只有演示录像用。
+    mutating func turn(by radians: Float) {
+        if hand.isHeld { hand.turn(by: radians) }
+    }
+
+    /// still：停了一会儿才松手，不再滑。
+    mutating func release(still: Bool = false) {
+        if hand.isHeld { hand.release(still: still) }
+    }
+
+    // MARK: 飞过去
 
     /// 平滑地飞过去。终点在东西里面或被挡住时换个角度，路上有东西就从上面绕。slack 是目标自己有多大。
     mutating func fly(to wanted: CameraPose, duration: Float, slack: Float, around: Surroundings) {
@@ -190,9 +190,11 @@ struct CameraDriver {
         let rules = self.rules, field = around.field, from = pose
         var to = around.place(rules.tamed(wanted, on: field), slack: slack) { rules.tamed($0, on: field) }
         to.yaw = from.yaw + Geo.difference(from.yaw, to.yaw)
+        isPosed = false
         guard duration > 0 else {
             flight = nil
             pose = to
+            hand.take(to)
             return
         }
         flight = (from, to, around.arch(from: from, to: to), 0, duration)
@@ -211,24 +213,28 @@ struct CameraDriver {
         fly(to: back, duration: duration, slack: 100, around: around)
     }
 
-    /// 每帧走一步，返回姿态有没有变。still：唤醒仪式里，不给动物让路。
+    // MARK: 每帧
+
+    /// 每帧走一步，返回姿态有没有变。飞行中按路线走，否则由手里的姿态决定。
+    /// still：正在唤醒仪式里，镜头对着它不动；但手指拿着时听手指的。
     mutating func step(dt: Float, still: Bool, around: Surroundings) -> Bool {
         if var f = flight {
             f.time = min(f.time + dt, f.duration)
             // 实在绕不开时从旁边让过去
             pose = around.escape(f.from.flying(to: f.to, arch: f.arch, f.time / f.duration))
-            flight = f.time < f.duration ? f : nil
+            if f.time < f.duration {
+                flight = f
+            } else {
+                flight = nil
+                hand.take(pose)
+            }
             return true
         }
-        if before == nil, !rules.isNormal(pose, on: around.field) {
-            fly(to: pose, duration: 0.4, slack: 100, around: around)
-            return false
-        }
-        // 动物走到镜头上时慢慢让开
-        guard !still, around.field != nil else { return false }
-        let eye = pose.eye, room = around.room(eye)
-        guard room < -0.005 else { return false }
-        pose = pose.shifted(around.outward(eye) * min(-room, 1.5 * dt))
+        // 正在涂色、演示录像摆好的镜头、正在醒来：不动
+        if before != nil || isPosed || (still && !hand.isHeld) { return false }
+        let next = hand.step(dt: dt, around: around)
+        guard next != pose else { return false }
+        pose = next
         return true
     }
 }

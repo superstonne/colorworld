@@ -1,0 +1,83 @@
+import RealityKit
+import UIKit
+
+/// 画面的主次：还没涂的背景是淡灰的、线又细又浅；主角纯白、描边清楚，脚下有一圈柔光。
+/// 涂过的东西恢复原色，在灰色的世界里一下就跳出来。
+/// 数字和浏览器试玩版 playground/src/rules.js 的 tones、glow 一致。
+@MainActor
+final class Mood {
+    typealias RGB = SIMD3<Float>
+
+    /// 没涂的背景是什么灰（sRGB），按元素 id 去掉数字找，再按下划线前面的部分找。
+    private static let tones: [String: RGB] = [
+        "sky": [0.95, 0.93, 0.98], "cloud": [0.95, 0.95, 0.99], "cloud_base": [0.88, 0.89, 0.96], "mountain": [0.8, 0.82, 0.91],
+        "grass": [0.84, 0.86, 0.91], "sand": [0.88, 0.88, 0.93], "path": [0.93, 0.93, 0.96], "river": [0.71, 0.78, 0.89],
+        "pond": [0.71, 0.78, 0.89], "lily": [0.8, 0.84, 0.89], "tree": [0.74, 0.77, 0.84], "apple": [0.76, 0.79, 0.86],
+        "orange": [0.76, 0.79, 0.86], "banana": [0.76, 0.79, 0.86], "tuft": [0.73, 0.76, 0.83], "flower": [0.86, 0.86, 0.92],
+        "sun": [0.92, 0.92, 0.95], "moon": [0.92, 0.92, 0.95], "star": [0.92, 0.92, 0.95],
+    ]
+    private static let other: RGB = [0.85, 0.86, 0.93]
+    /// 岛底下的云、泥土这些不能涂的布景。
+    static let rest: RGB = [0.9, 0.91, 0.97]
+    /// 天空只褪掉这么多颜色，留一点淡淡的蓝，不阴沉。
+    private static let skyQuiet: Float = 0.62
+
+    /// 这个元素没涂时的底色，和褪掉几成颜色。
+    static func quiet(_ id: String) -> (tone: RGB, amount: Float) {
+        let base = id.trimmingCharacters(in: .decimalDigits)
+        let first = base.split(separator: "_").first.map(String.init) ?? base
+        return (tones[base] ?? tones[first] ?? other, base == "sky" ? skyQuiet : 1)
+    }
+
+    // MARK: 主角脚下的柔光
+
+    /// scale 是身体的几倍大；least 是在画面上至少多大（点）；pulse 秒呼吸一次；lift 离地多高（米）。
+    private static let scale: Float = 2, least: Float = 96, alpha: Float = 0.9, pulse: Float = 2.6, lift: Float = 0.03
+    private var glows: [String: Entity] = [:]
+
+    /// 给一个还没涂的主角点上光。会飞的衬在身后、朝着镜头；别的平铺在脚下，像聚光灯照着它。
+    func lightUp(_ actor: Actor, in root: Entity) {
+        guard glows[actor.element.id] == nil, let material = Self.material else { return }
+        let flying = actor.medium == .air
+        let glow = ModelEntity(mesh: flying ? .generatePlane(width: 1, height: 1) : .generatePlane(width: 1, depth: 1), materials: [material])
+        if flying { glow.components.set(BillboardComponent()) }
+        glow.name = "shadow_glow"
+        glow.components.set(OpacityComponent(opacity: 0))
+        root.addChild(glow)
+        glows[actor.element.id] = glow
+    }
+
+    func putOut(_ id: String) { glows.removeValue(forKey: id)?.removeFromParent() }
+
+    /// 每帧：跟着主角走，很远很小时也看得见。
+    func step(time: Float, actors: [String: Actor], eye: SIMD3<Float>, halfView: Float, viewHeight: Float) {
+        for (k, id) in glows.keys.sorted().enumerated() {
+            guard let glow = glows[id], let actor = actors[id] else { continue }
+            let center = actor.center, away = center - eye, far = max(simd_length(away), 0.01)
+            let size = max(actor.size * Self.scale, Self.least / max(viewHeight, 1) * 2 * far * tan(halfView))
+            glow.position = actor.medium == .air ? center + away / far * actor.size * 0.5 : actor.entity.position + SIMD3(0, Self.lift, 0)
+            glow.scale = SIMD3(repeating: size)
+            let wave = UIAccessibility.isReduceMotionEnabled ? 1 : 0.72 + 0.28 * sin(time / Self.pulse * 2 * .pi + Float(k + 1) * 1.7)
+            glow.components.set(OpacityComponent(opacity: Self.alpha * wave))
+        }
+    }
+
+    /// 中间亮、边上透明的暖黄色圆。
+    private static let material: UnlitMaterial? = {
+        let side = 128
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let stops: [(at: CGFloat, alpha: CGFloat)] = [(0, 1), (0.45, 0.75), (0.7, 0.3), (1, 0)]
+        let colors = stops.map { UIColor(red: 1, green: 0.94, blue: 0.66, alpha: $0.alpha).cgColor }
+        guard let gradient = CGGradient(colorsSpace: space, colors: colors as CFArray, locations: stops.map(\.at)) else { return nil }
+        let middle = CGPoint(x: side / 2, y: side / 2)
+        context.drawRadialGradient(gradient, startCenter: middle, startRadius: 0, endCenter: middle, endRadius: CGFloat(side) / 2, options: [])
+        guard let image = context.makeImage(),
+              let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return nil }
+        var material = UnlitMaterial()
+        material.color = UnlitMaterial.BaseColor(tint: .white, texture: UnlitMaterial.Texture(texture))
+        material.blending = .transparent(opacity: 1.0)
+        return material
+    }()
+}

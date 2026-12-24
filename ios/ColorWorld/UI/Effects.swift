@@ -99,7 +99,62 @@ struct TapRing: View {
     }
 }
 
-/// 点了草地、天空这种大块背景后，在手指点的地方冒出来的小画笔。点它才进画板。
+/// 一只小手一下一下地点，告诉她「点这里」。不认字也看得懂。
+struct TapHand: View {
+    let size: CGFloat
+    @State private var down = false
+
+    var body: some View {
+        Image(systemName: "hand.point.up.left.fill")
+            .font(.system(size: size * 0.8))
+            .foregroundStyle(Color.hex("#ffe0c2"))
+            .shadow(color: Color.hex("#5a3a12").opacity(0.55), radius: size * 0.05)
+            .frame(width: size, height: size)
+            .scaleEffect(down ? 0.86 : 1.06, anchor: .topLeading)
+            .offset(x: down ? 0 : size * 0.16, y: down ? 0 : size * 0.16)
+            .animation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true), value: down)
+            .onAppear { down = !UIAccessibility.isReduceMotionEnabled }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 还什么都没涂时：第一个主角外面隔一会儿亮一圈柔光，小手点着它，跟着它走。
+struct HeroHint: View {
+    @Environment(\.unit) private var u
+    let world: World3D
+    let element: String
+    @State private var start = Date()
+
+    var body: some View {
+        TimelineView(.animation) { context in
+            let glow = Self.glow(at: context.date.timeIntervalSince(start))
+            if glow > 0, let circle = world.circle(around: element) {
+                ZStack {
+                    Circle()
+                        .stroke(Color.hex("#ffe27a"), lineWidth: 5 * u)
+                        .shadow(color: Color.hex("#ffd36b"), radius: 14 * u)
+                        .frame(width: circle.radius * 2, height: circle.radius * 2)
+                        .position(circle.center)
+                    TapHand(size: 64 * u)
+                        .position(x: circle.center.x + circle.radius * 0.6 + 20 * u, y: circle.center.y + circle.radius * 0.6 + 20 * u)
+                }
+                .opacity(glow)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// 等 1.5 秒，亮 4 秒、歇 2.5 秒，来回。
+    private static func glow(at t: Double) -> Double {
+        guard t > 1.5 else { return 0 }
+        let phase = (t - 1.5).truncatingRemainder(dividingBy: 6.5)
+        return max(0, min(1, phase / 0.5, (4 - phase) / 0.5))
+    }
+}
+
+/// 点了草地、树这种主角以外的东西后，在手指点的地方冒出来的小画笔。点它才进画板。
 struct PenPrompt: View {
     @Environment(\.unit) private var u
     let pen: AppModel.Pen

@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// 世界上的界面（D02 设计图）：左上回我的宇宙，上方中间世界名牌，右上星星计数和「我的创作」；
-/// 左下引导角色和她说的话，右下发光的画笔（还没涂过时有小手提示）。家长入口是右上角很淡的小锁，长按 2 秒。
+/// 左下引导角色和她说的话，镜头离开全景时上面多一个「回家」；右下发光的画笔（还没涂过时有小手提示），
+/// 涂过几个主角后它上面多一朵云，点它涂天空。家长入口是右上角很淡的小锁，长按 2 秒。
 struct WorldControls: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.unit) private var u
@@ -11,7 +12,7 @@ struct WorldControls: View {
         VStack(spacing: 0) {
             HStack(alignment: .top) {
                 RoundButton(name: "我的宇宙", symbol: "chevron.backward", tint: Style.violet) {
-                    withAnimation { model.showUniverse = true }
+                    model.openUniverse()
                 }
                 Spacer()
                 if let pack = model.pack { TitlePlate(pack: pack) }
@@ -32,6 +33,17 @@ struct WorldControls: View {
                 }
             }
             Spacer()
+            HStack(alignment: .bottom) {
+                if let world = model.world { HomeButton(world: world) }
+                Spacer()
+                if model.sky != nil {
+                    RoundButton(name: "涂天空", symbol: "cloud.sun.fill", size: 72, tint: Color.hex("#3fa9f5"), action: model.paintSky)
+                        .padding(.trailing, 12 * u)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .animation(.spring(response: 0.4, dampingFraction: 0.6), value: model.sky != nil)
+            .padding(.bottom, 20 * u)
             HStack(alignment: .bottom, spacing: 14 * u) {
                 GuideAvatar(size: 104)
                 if let line = model.speech ?? (model.created == 0 && model.board == nil ? "Find something to give it color." : nil) {
@@ -45,6 +57,35 @@ struct WorldControls: View {
         }
         .padding(Style.margin * u)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: model.speech)
+    }
+}
+
+/// 「回家」：镜头离全景很远时弹出来，点一下看到完整的世界。放在引导角色头顶上，不和气泡打架。
+struct HomeButton: View {
+    @Environment(\.unit) private var u
+    /// away 由 World3D 里的 CameraWatch（@Observable）通知，只在变化时刷新这个小按钮。
+    let world: World3D
+
+    var body: some View {
+        let away = world.away
+        ZStack {
+            if away {
+                PressButton(name: "看整个世界", action: { world.wholeWorld() }) {
+                    let size = max(84 * u, 76)
+                    Image(systemName: "house.fill")
+                        .font(.system(size: size * 0.46, weight: .bold))
+                        .foregroundStyle(LinearGradient(colors: [Color.hex("#ffc04d"), Color.hex("#ff8a1f")], startPoint: .top, endPoint: .bottom))
+                        .frame(width: size, height: size)
+                        .background(Circle().fill(Color.white))
+                        .overlay(Circle().stroke(Color.hex("#ffc04d"), lineWidth: 4 * u))
+                        .shadow(color: .black.opacity(0.18), radius: 10 * u, y: 4 * u)
+                        .contentShape(Circle())
+                }
+                .demoFrame("home")
+                .transition(.scale(scale: 0.3).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.6), value: away)
     }
 }
 
@@ -74,7 +115,7 @@ struct TitlePlate: View {
     }
 }
 
-/// 右上的星星计数：这个世界里活过来了几个 / 一共几个。
+/// 右上的星星计数：活过来了几个 / 一共几个。主角没涂完时只数主角。
 struct StarCount: View {
     @Environment(\.unit) private var u
     let done: Int
@@ -124,11 +165,8 @@ struct BrushButton: View {
                 }
                 .overlay(alignment: .bottomLeading) {
                     if showHint {
-                        Image(systemName: "hand.point.up.left.fill")
-                            .font(.system(size: 36 * u))
-                            .foregroundStyle(Color.hex("#ffe0c2"))
-                            .shadow(color: .black.opacity(0.25), radius: 3 * u)
-                            .offset(x: -26 * u, y: (pulse ? 2 : 12) * u)
+                        TapHand(size: 46 * u)
+                            .offset(x: -22 * u, y: 8 * u)
                             .transition(.opacity)
                     }
                 }
@@ -172,6 +210,11 @@ struct QuestOverlay: View {
                 Color.clear.frame(width: Style.secondary * u, height: 1)
             }
             Spacer()
+            HStack {
+                if let world = model.world { HomeButton(world: world) }
+                Spacer()
+            }
+            .padding(.bottom, 20 * u)
             HStack(alignment: .bottom, spacing: 14 * u) {
                 GuideAvatar(size: 104)
                 if let prompt = quest.current?.prompt {

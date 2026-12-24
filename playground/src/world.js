@@ -7,7 +7,7 @@ import { CameraRules } from './camera.js'
 import { Hand } from './hand.js'
 import { Actor, isShadow } from './actor.js'
 import { Paper } from './paper.js'
-import { setMap, toon } from './toon.js'
+import { glow, hush, setMap, toon } from './toon.js'
 import { CameraField, Surroundings, flight } from './field.js'
 
 const C = RULES.camera, clamp = (x, a, b) => Math.min(Math.max(x, a), b)
@@ -38,6 +38,29 @@ export class World {
     this.rng = new Rng(seed)
     this.ray = new THREE.Raycaster()
     this.resetCamera()
+  }
+
+  isHero(id) { return this.pack.heroes?.includes(id) ?? this.element(id).kind === 'actor' }
+  /** 没涂的背景安静，主角和涂好的醒目。 */
+  mood(id) {
+    const T = RULES.tones, base = id.replace(/\d+$/, ''), loud = this.awake.has(id) || this.isHero(id)
+    hush(this.entities[id], loud ? null : T[base] ?? T[base.split('_')[0]] ?? T.other, base === 'sky' ? RULES.skyQuiet : 1)
+    if (this.glows[id]) this.glows[id].visible = !this.awake.has(id)
+  }
+  /** 主角身后的柔光：跟着它走，很远很小时也看得见。 */
+  stepGlow() {
+    const G = RULES.glow, eye = this.camera.position, v = new THREE.Vector3()
+    let i = 0
+    for (const [id, s] of Object.entries(this.glows)) {
+      i++
+      if (!s.visible) continue
+      const a = this.actors[id], c = a.center, far = c.distanceTo(eye)
+      const least = G.least / this.view.h * 2 * far * Math.tan(this.half), size = Math.max(a.size * G.scale, least)
+      if (a.medium === 'air') s.position.copy(c).add(v.copy(c).sub(eye).normalize().multiplyScalar(a.size * 0.5))
+      else s.position.copy(a.entity.position).setY(a.entity.position.y + G.lift)
+      s.scale.setScalar(size)
+      s.material.opacity = G.alpha * (0.72 + 0.28 * Math.sin(this.time / G.pulse * 2 * Math.PI + i * 1.7))
+    }
   }
 
   element(id) { return this.pack.elements.find(e => e.id === id) }
@@ -89,6 +112,16 @@ export class World {
       if (e.blank !== 'model') { this.papers[e.id].commit(); this.wear(e.id) }
     }))
     for (const a of Object.values(this.actors)) a.wake(false)
+    this.glows = {}
+    for (const id of Object.keys(this.actors)) if (this.isHero(id)) this.scene.add(this.glows[id] = glow(this.actors[id].medium !== 'air'))
+    for (const id of Object.keys(this.entities)) this.mood(id)
+    // 岛底下的云、泥土这些不能涂的布景也压暗一点，不比主角亮
+    island.traverse(o => {
+      if (!o.isMesh || !o.material.uniforms || o.userData.material.startsWith('shadow_')) return
+      let e = o
+      while (e && !e.userData.element && !/^gem/i.test(e.name)) e = e.parent
+      if (!e) hush(o, RULES.tones.rest)
+    })
     progress('量镜头能去的地方')
     this.measure()
     return this
@@ -119,6 +152,7 @@ export class World {
     this.papers[id].commit()
     this.wear(id)
     this.awake.add(id)
+    this.mood(id)
     const a = this.actors[id]
     if (!a) { this.pop(id); return }
     if (!ceremony) { a.wake(true); return }
@@ -142,6 +176,7 @@ export class World {
     this.awake.clear()
     for (const e of this.pack.elements) {
       if (e.blank !== 'model') { this.papers[e.id].clear(); this.papers[e.id].commit() }
+      this.mood(e.id)
       const a = this.actors[e.id]
       if (a) { a.inCeremony = false; a.entity.scale.setScalar(1); this.goHome(a); a.wake(false) }
     }
@@ -241,7 +276,9 @@ export class World {
     }
     this.pops = this.pops.filter(p => { if (p.t < 0.6) return true; if (p.rest) this.entities[p.id].scale.copy(p.rest); return false })
     if (this.ceremony) this.stepCeremony(dt)
+    this.stepGlow()
     const all = Object.values(this.actors)
+    for (const a of all) a.eye = this.camera.position
     for (const a of all) a.update(dt, all.filter(b => b !== a).map(b => b.presence))
   }
 

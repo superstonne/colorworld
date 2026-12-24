@@ -1,7 +1,7 @@
 import XCTest
 @testable import ColorWorld
 
-/// 世界不会被翻到底部：每个元素都走一遍点选、进画板、不画了、画完醒来，再拖动、缩放、旋转。不用 GPU。
+/// 世界不会被翻到底部：每个元素都走一遍点选、进画板、不画了、画完醒来，再拖动、放大、缩小。不用 GPU。
 final class CameraDriverTests: XCTestCase {
     /// 一个元素的涂色相机（世界坐标）。
     struct Subject {
@@ -40,19 +40,23 @@ final class CameraDriverTests: XCTestCase {
                 }
                 check(when)
             }
+            /// 一个手势做 count 帧，再松手滑一会儿，每一帧都查。
+            func gesture(_ when: String, _ count: Int, _ act: () -> Void) {
+                d.grab(around: around)
+                for k in 0..<(count + 20) {
+                    if k < count { act() } else if k == count { d.release() }
+                    _ = d.step(dt: 1.0 / 60, still: false, around: around)
+                    XCTAssertTrue(rules.isNormal(d.pose, on: field), "\(s.id) \(when)：\(d.pose) 镜头 \(d.pose.eye)", file: file, line: line)
+                    XCTAssertGreaterThanOrEqual(around.room(d.pose.eye), -0.12, "\(s.id) \(when)：进到东西里", file: file, line: line)
+                }
+            }
             func play(_ when: String) {
                 for (dx, dy): (Float, Float) in [(60, 0), (0, 60), (-60, -60), (0, -60)] {
-                    for _ in 0..<12 { d.pan(dx: dx, dy: dy, around: around) }
-                    check(when + "拖动")
+                    gesture(when + "拖动", 12) { d.drag(dx: dx, dy: dy, dt: 1.0 / 60) }
                 }
-                for _ in 0..<26 { d.zoom(by: 1.14, at: [530, 490], level: 0.05, around: around) }
-                check(when + "放大")
-                for _ in 0..<40 {
-                    d.turn(by: 0.16, around: around)
-                    check(when + "旋转")
-                }
-                for _ in 0..<40 { d.zoom(by: 0.88, at: [700, 330], level: 0.05, around: around) }
-                check(when + "缩小")
+                gesture(when + "放大", 26) { d.pinch(by: 1.14, from: [530, 490], to: [530, 490], level: 0.05) }
+                gesture(when + "放大后拖动", 20) { d.drag(dx: -40, dy: 40, dt: 1.0 / 60) }
+                gesture(when + "缩小", 40) { d.pinch(by: 0.88, from: [700, 330], to: [700, 330], level: 0.05) }
             }
             func view(close: Bool) -> CameraPose {
                 rules.facing(look: s.look, from: s.from, span: s.span, close: close, keepYaw: close || !s.isActor ? nil : d.pose.yaw, on: field)
@@ -112,14 +116,16 @@ final class CameraDriverTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(level.eye.y, CameraRules.above - 0.01)
     }
 
-    /// 不管怎么跑到外面去的，手指一碰就平滑回来，不从那里开始动。
-    func testStrayCameraFliesBack() {
+    /// 不管怎么跑到外面去的，手指一碰就收进正常范围，从那里接着动。
+    func testStrayCameraComesBack() {
         let around = Surroundings(field: Self.ground)
         for stray in [CameraPose(target: [0, -4, -40], distance: 83, pitch: 0, yaw: 0), CameraPose(target: [0, 0, 0], distance: 20, pitch: -.pi / 2, yaw: 0),
                       CameraPose(target: [2, 0.1, 2], distance: 0.5, pitch: 0.6, yaw: 1), CameraPose(target: [.nan, 0, 0], distance: 5, pitch: -1, yaw: 0)] {
             var d = CameraDriver(rules: Self.rules)
             d.set(stray)
-            d.pan(dx: 20, dy: 20, around: around)
+            d.grab(around: around)
+            d.drag(dx: 20, dy: 20, dt: 1.0 / 60)
+            d.release()
             for _ in 0..<60 { _ = d.step(dt: 1.0 / 30, still: false, around: around) }
             XCTAssertTrue(Self.rules.isNormal(d.pose, on: Self.ground), "\(stray) → \(d.pose)")
         }

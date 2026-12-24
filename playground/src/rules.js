@@ -22,11 +22,32 @@ export const RULES = {
   hop: { from: 0.2, to: 0.74 },
   // TripPlanner.trip
   trip: { wish: [1, 6], tries: 24, routes: 4 },
-  // Actor.arrive / setOut / wake
-  rest: { arrive: [2, 5], wake: [0.8, 3], wakeAir: 0.3, crowded: [1, 2.5], gaveUp: [0.5, 2] },
+  // Actor.mood：没涂色的（calm）也在过日子，只是慢一点、近一点、歇得久一点；涂好的（happy）跑得远、歇得短、常常开心一跳。
+  // pace：速度和动作一起乘多少；trip：一次想走多少米；longest：一次最多走几秒（小猫走得慢，别一走就是一分钟）；range：离家多少米以内（涂好的满岛跑）；rest：到站歇几秒；
+  // extra：歇着时换小动作的机会；hop：到站后开心一跳的机会；joy：走着走着隔几秒开心一跳；points：会飞的一次绕几个点
+  mood: {
+    // 走得慢的（小猫每秒 0.15 米）在全景里看着像没动：脚步和速度一起加快，最多 most 倍，加到每秒 brisk 米为止
+    zip: { brisk: 0.36, most: 1.7 },
+    calm: { pace: 0.75, trip: [0.7, 2.2], longest: 12, range: 2.4, rest: [2.5, 6.5], extra: 0.75, hop: 0, points: [1, 2] },
+    happy: { pace: 1.15, trip: [2.5, 7], longest: 16, range: 99, rest: [1.2, 3.5], extra: 0.6, hop: 0.45, joy: [8, 18], points: [2, 4] },
+  },
+  // Actor.trait：每只的脾气，从名字算出来，每次都一样。tempo：快慢；patience：歇多久；curious：多爱招呼孩子；sleepy：多爱打盹
+  trait: { tempo: [0.92, 1.08], patience: [0.75, 1.3], curious: [0.75, 1.3], sleepy: [0.5, 1.5] },
+  // Actor.wander：挑目的地试几个点、最多算几条路；离家超出 range 的每米扣几分
+  wander: { tries: 40, routes: 4, far: 2 },
+  // Actor.pause：没涂色的歇下来时打个盹的机会、睡几秒、同时最多几只、醒着满几秒才会困
+  nap: { chance: 0.2, last: [9, 17], most: 2, after: 10 },
+  // Actor.meet：两只涂好的碰面。chance：出门时去找伙伴的机会；far：多远以内的；every：隔几秒才再碰面；
+  // room：面对面时比「刚好不碰」再多留几米；wait：最多等几秒；look：走到多近时等着的那只转过去看
+  meet: { chance: 0.5, far: 6, every: [15, 30], room: 0.08, wait: 22, look: 2.5 },
+  // Actor.awaitTurn：刚打开世界时大家在 spread 秒里一只接一只动起来，前 head 秒的那些一开始就在走
+  opening: { spread: 5, head: 1 },
+  // Actor.cheer：没涂色的被点到，回应完在原地等孩子这么多秒，好让画板对准它
+  stay: 8,
+  // Actor.setOut / wake
+  rest: { wake: [0.8, 3], wakeAir: 0.3, crowded: [1, 2.5], gaveUp: [0.5, 2], napped: [0.8, 2], met: [0.6, 3] },
   homeEvery: 4,
   lookAround: 0.4,
-  extraIdle: 0.5,
   // Actor.advance：被挡住 idle 秒后待机，reroute 秒后绕路；绕了 yields 次还不行就换目的地。
   // 一步也走不了超过 trapped 秒（真的被困死）才在 squeeze 秒里挤过去。gap：两只身体之间至少留多少米
   blocked: { idle: 0.25, reroute: 0.5, yields: 2, trapped: 15, squeeze: 2.5, gap: 0.03 },
@@ -40,8 +61,8 @@ export const RULES = {
   fly: { points: [1, 2], rise: [0.1, 0.45], ring: 0.3, drift: 0.3, most: 6 },
   // Flight：降落要多远、升降多快、没爬到高度时前进多慢
   flight: { run: 1.3, runMin: 0.2, climb: 0.9, ease: 3, slowest: 0.12, drag: 0.75, low: 0.5 },
-  // Actor.fidget：睡着时隔几秒蹦一下
-  twitch: { first: [2, 6], every: [4, 8] },
+  // Actor.beckon：没涂色的隔几秒转过来招呼一下孩子「给我涂颜色」；一次只有一只，两次之间至少隔 gap 秒；hop：用开心一跳来招呼的机会
+  twitch: { first: [4, 16], every: [18, 34], gap: 4, hop: 0.5 },
   blend: { normal: 0.25, sleep: 0.6, happy: 0.15 },
   // World3D：镜头
   camera: { fov: 40, near: 1.2, far: 26, nearPitch: -0.3, above: 0.3, reach: 7, heights: [0.05, 5.5], pitches: [-1.309, -0.14], back: 0.6 },
@@ -64,7 +85,19 @@ export const RULES = {
   // World3D.pick：点在动物附近多少点以内算点中；手指偏了时，离边多少点以内的东西也算（天空上宽松，草地上只算小东西）
   pick: { near: 44, nearSmall: 24, smallThing: 1.2, sky: 40, ground: 22 },
   // Toon.metal
-  toon: { light: [-0.45, 0.82, 0.55], dark: [0.76, 0.78, 0.86], edge: 0.13, edgePower: 2.2, line: 0.0029 },
+  toon: { light: [-0.45, 0.82, 0.55], dark: [0.76, 0.78, 0.86], edge: 0.13, edgePower: 2.2, line: 0.0026,
+    ink: [0.2, 0.18, 0.24], softInk: [0.5, 0.5, 0.58], softLine: 0.0015, quietInk: 0.66 },
+  // 还没涂的背景是什么灰（sRGB）。主角不在这里，保持纯白
+  tones: {
+    sky: [0.95, 0.93, 0.98], cloud: [0.95, 0.95, 0.99], cloud_base: [0.88, 0.89, 0.96], rest: [0.9, 0.91, 0.97], mountain: [0.8, 0.82, 0.91],
+    grass: [0.84, 0.86, 0.91], sand: [0.88, 0.88, 0.93], path: [0.93, 0.93, 0.96], river: [0.71, 0.78, 0.89], pond: [0.71, 0.78, 0.89], lily: [0.8, 0.84, 0.89],
+    tree: [0.74, 0.77, 0.84], apple: [0.76, 0.79, 0.86], orange: [0.76, 0.79, 0.86], banana: [0.76, 0.79, 0.86], tuft: [0.73, 0.76, 0.83],
+    flower: [0.86, 0.86, 0.92], sun: [0.92, 0.92, 0.95], moon: [0.92, 0.92, 0.95], star: [0.92, 0.92, 0.95], other: [0.85, 0.86, 0.93],
+  },
+  // 天空只褪掉这么多颜色，留一点淡淡的蓝，不阴沉
+  skyQuiet: 0.62,
+  // 没涂的主角身后的柔光：是身体的几倍大、在画面上至少多大（点）、多亮、多久呼吸一次（秒）
+  glow: { scale: 2, least: 96, alpha: 0.9, pulse: 2.6, lift: 0.03, color: [1, 0.94, 0.66] },
 }
 
 /** 固定种子的随机数（mulberry32）。 */

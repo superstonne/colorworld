@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 涂色画板：从世界里拉近出来，背后能看到模糊的世界。
 /// 按 D03 设计图：纸在中间，右边是玻璃面板（实时 3D 预览、颜色、粗细），右下是一条玻璃工具栏
-/// （画笔、油漆桶、蜡笔、橡皮、魔法星星、撤销，选中的那个浮起来发光），左下是引导角色的气泡；回世界在左上，画好了在右上。
+/// （画笔、油漆桶、蜡笔、橡皮、魔法星星、撤销，选中的那个浮起来发光），左下是引导角色的气泡；回世界在左上，画好了是右上角的绿色大勾，一直都在。
 struct BoardView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.unit) private var u
@@ -77,21 +77,9 @@ struct BoardView: View {
         HStack {
             RoundButton(name: "回到世界", symbol: "chevron.backward", tint: Style.violet, action: model.closeBoard)
             Spacer()
-            if !blank {
-                PressButton(name: "画好了", action: model.finishBoard) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 32 * u, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 84 * u, height: 84 * u)
-                        .background(Circle().fill(LinearGradient(colors: [Color.hex("#a98bff"), Style.violet], startPoint: .top, endPoint: .bottom)))
-                        .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 3 * u))
-                        .shadow(color: Style.violet.opacity(0.55), radius: 16 * u)
-                }
+            FinishButton(ready: !blank, action: model.finishBoard)
                 .demoFrame("done")
-                .transition(.scale.combined(with: .opacity))
-            }
         }
-        .animation(.spring(response: 0.35, dampingFraction: 0.6), value: blank)
     }
 
     private var palette: some View {
@@ -224,6 +212,37 @@ struct BoardView: View {
         case .eraser: return Color.hex("#ff8fb1")
         case .magic: return Color.hex("#ffc83d")
         default: return color == Paper.white ? Style.violet : Color.hex(color)
+        }
+    }
+}
+
+/// 画好了：绿色的大圆、白色的勾，一直在右上角。还没涂时淡淡的点不动；涂上第一笔就弹起来，然后轻轻一鼓一鼓地叫她。
+struct FinishButton: View {
+    @Environment(\.unit) private var u
+    let ready: Bool
+    let action: () -> Void
+    @State private var pulse = false
+
+    var body: some View {
+        // 小屏幕上也不小于 88 点
+        let size = max(96 * u, 88)
+        PressButton(name: "画好了", action: { if ready { action() } }) {
+            Image(systemName: "checkmark")
+                .font(.system(size: size * 0.5, weight: .black, design: .rounded))
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(Circle().fill(LinearGradient(colors: [Color.hex("#5ee07a"), Color.hex("#1fae4b")], startPoint: .top, endPoint: .bottom)))
+                .overlay(Circle().stroke(Color.white, lineWidth: size * 0.05))
+                .shadow(color: Color.hex("#1fae4b").opacity(ready ? 0.6 : 0), radius: (pulse ? 24 : 12) * u)
+                .scaleEffect(pulse ? 1.07 : 1)
+                .animation(pulse ? Animation.easeInOut(duration: 0.75).repeatForever(autoreverses: true) : Animation.default, value: pulse)
+        }
+        .saturation(ready ? 1 : 0.15)
+        .opacity(ready ? 1 : 0.45)
+        .scaleEffect(ready ? 1 : 0.86)
+        .animation(.spring(response: 0.4, dampingFraction: 0.45), value: ready)
+        .onChange(of: ready, initial: true) { _, now in
+            pulse = now && !UIAccessibility.isReduceMotionEnabled
         }
     }
 }

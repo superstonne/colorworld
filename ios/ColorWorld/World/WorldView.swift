@@ -2,7 +2,8 @@ import RealityKit
 import SwiftUI
 import UIKit
 
-/// 把 3D 世界放进 SwiftUI：单指拖动平移、双指缩放（放大手指按着的地方）、双指旋转绕岛转、点选元素。
+/// 把 3D 世界放进 SwiftUI。手势只有四种：点一下、按住 1 秒、单指拖、双指放大缩小。
+/// 上面盖一层透明的 UIView 收触摸，由 Fingers 一处判断是哪一种，几个手势识别器不会互相抢。
 struct WorldView: View {
     let world: World3D
     /// 点到的东西，和手指在画面上的位置。
@@ -11,11 +12,6 @@ struct WorldView: View {
     var onTapNothing: () -> Void = {}
     /// 长按 1 秒：重新画（SPEC 5.4）。
     var onLongPress: (Entity) -> Void = { _ in }
-    @State private var lastDrag: CGSize = .zero
-    @State private var lastScale: CGFloat = 1
-    @State private var lastAngle: Angle = .zero
-    /// 上一次点中东西的时间，免得同一下又当成点在空白处。
-    @State private var lastHit = Date.distantPast
     @State private var updates: EventSubscription?
 
     var body: some View {
@@ -27,79 +23,94 @@ struct WorldView: View {
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { world.viewSize = $0 }
-        .gesture(
-            SpatialTapGesture().targetedToAnyEntity().onEnded { value in
-                lastHit = Date()
-                onTap(world.pick(value.entity, at: value.location), value.location)
-            }
-        )
-        // 点在天空或空白处时上面那个不触发：看看手指附近有没有小动物
-        .simultaneousGesture(
-            SpatialTapGesture().onEnded { value in
-                let point = value.location, at = Date()
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 120_000_000)
-                    guard abs(lastHit.timeIntervalSince(at)) > 0.3 else { return }
-                    if let animal = world.animal(near: point) { onTap(animal, point) } else { onTapNothing() }
-                }
-            }
-        )
-        .gesture(HoldGesture { point in
-            if let entity = world.entity(at: point) { onLongPress(entity) }
-        })
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 6)
-                .onChanged { v in
-                    let d = CGSize(width: v.translation.width - lastDrag.width, height: v.translation.height - lastDrag.height)
-                    lastDrag = v.translation
-                    world.pan(dx: Float(d.width), dy: Float(d.height))
-                }
-                .onEnded { _ in lastDrag = .zero }
-        )
-        .simultaneousGesture(
-            MagnifyGesture()
-                .onChanged { v in
-                    world.zoom(by: Float(v.magnification / lastScale), at: v.startLocation)
-                    lastScale = v.magnification
-                }
-                .onEnded { _ in
-                    lastScale = 1
-                    world.endPinch()
-                }
-        )
-        .simultaneousGesture(
-            RotateGesture()
-                .onChanged { v in
-                    world.turn(by: Float((v.rotation - lastAngle).radians))
-                    lastAngle = v.rotation
-                }
-                .onEnded { _ in lastAngle = .zero }
-        )
+        .overlay { TouchLayer(action: act) }
     }
+
+    private func act(_ action: Fingers.Action) {
+        switch action {
+        case .grab:
+            world.grab()
+        case .drag(let dx, let dy, let dt):
+            world.drag(dx: dx, dy: dy, dt: dt)
+        case .pinch(let factor, let from, let to):
+            world.pinch(by: factor, from: Self.point(from), to: Self.point(to))
+        case .release(let still):
+            world.release(still: still)
+        case .tap(let at):
+            let p = Self.point(at)
+            if let entity = world.pick(at: p) { onTap(entity, p) } else { onTapNothing() }
+        case .longPress(let at):
+            if let entity = world.pick(at: Self.point(at)) { onLongPress(entity) }
+        }
+    }
+
+    private static func point(_ p: SIMD2<Float>) -> CGPoint { CGPoint(x: CGFloat(p.x), y: CGFloat(p.y)) }
 }
 
-/// 按住 1 秒不动，告诉你按在哪里。SwiftUI 的 LongPressGesture 不给位置，用系统的长按识别器。
-private struct HoldGesture: UIGestureRecognizerRepresentable {
-    let action: (CGPoint) -> Void
+/// 透明的一层，只收触摸。
+private struct TouchLayer: UIViewRepresentable {
+    let action: @MainActor (Fingers.Action) -> Void
 
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        /// 不挡住同时进行的拖动和缩放。
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
+    func makeUIView(context: Context) -> TouchView { TouchView(action: action) }
+    func updateUIView(_ view: TouchView, context: Context) { view.action = action }
+}
+
+/// 把 UIKit 的触摸交给 Fingers，长按的 1 秒在这里数。
+private final class TouchView: UIView {
+    var action: @MainActor (Fingers.Action) -> Void
+    private var fingers = Fingers()
+    private var holding: Task<Void, Never>?
+
+    init(action: @escaping @MainActor (Fingers.Action) -> Void) {
+        self.action = action
+        super.init(frame: .zero)
+        isMultipleTouchEnabled = true
+        backgroundColor = .clear
     }
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
 
-    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
-        let hold = UILongPressGestureRecognizer()
-        hold.minimumPressDuration = 1
-        hold.allowableMovement = 10
-        hold.delegate = context.coordinator
-        return hold
+    private func finger(_ touch: UITouch) -> Fingers.Finger {
+        let p = touch.location(in: self)
+        return Fingers.Finger(id: ObjectIdentifier(touch), at: SIMD2<Float>(Float(p.x), Float(p.y)))
     }
 
-    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
-        // 刚按满 1 秒时是 began，抬手时还会再来一次 ended
-        if recognizer.state == .began { action(context.converter.localLocation) }
+    private func perform(_ actions: [Fingers.Action]) {
+        // 挪开了、抬起来了、来了第二根手指：不再等长按
+        if !fingers.isPressed {
+            holding?.cancel()
+            holding = nil
+        }
+        for item in actions { action(item) }
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches { perform(fingers.begin(finger(touch), time: touch.timestamp)) }
+        guard fingers.isPressed, holding == nil else { return }
+        holding = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Fingers.holdSeconds * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            self.perform(self.fingers.hold())
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let time = touches.first?.timestamp else { return }
+        perform(fingers.move(touches.map { finger($0) }, time: time))
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches { perform(fingers.end(finger(touch), time: touch.timestamp)) }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches { perform(fingers.end(finger(touch), time: touch.timestamp, cancelled: true)) }
+    }
+
+    /// 换世界、画面拿掉时手指还按着：当成松手。
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil { perform(fingers.drop()) }
     }
 }

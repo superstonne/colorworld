@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 星空背景：一片安静、会轻轻闪的星星。开场和「我的宇宙」共用。
+/// 星空背景：一片安静、会轻轻闪的星星。休息画面用，「我的宇宙」的背景图读不出来时也用它。
 struct StarField: View {
     var body: some View {
         TimelineView(.animation) { timeline in
@@ -32,7 +32,7 @@ struct SeededRandom {
 }
 
 /// 我的宇宙（D01 设计图）：星空下一圈漂浮小岛，当前的世界在正中间最大，其余七个沿着发光的轨道排开。
-/// 解锁的轻轻浮动、能进；没解锁的稍暗、挂一把小锁。左上是 ColorWorld 和引导角色，上面是「我的宇宙 | 我的创作」，
+/// 打开 App 第一眼就是它。解锁的发光、一弹一弹，最想让她点的那座有小手在点；没解锁的灰暗不动、挂一把锁。左上是 ColorWorld 和引导角色，上面是「我的宇宙 | 我的创作」，
 /// 右上和右下（统计、设置、我的成长）是给家长的，长按 2 秒才进。
 struct UniverseView: View {
     @EnvironmentObject private var model: AppModel
@@ -59,16 +59,32 @@ struct UniverseView: View {
         Planet(level: 8, art: "island-stars", name: "Star Adventure", spot: CGPoint(x: 0.75, y: 0.28)),
     ]
 
-    private var currentLevel: Int { model.pack?.level ?? 1 }
+    /// 某个世界的小岛图，加载画面也用它。
+    static func art(level: Int) -> UIImage? {
+        planets.first { $0.level == level }.flatMap { Art.image($0.art) }
+    }
+
+    /// 最近去过的世界，摆在正中间。
+    private var currentLevel: Int {
+        let id = model.pack?.id ?? progress.progress.current
+        return model.packs.first { $0.id == id }?.level ?? 1
+    }
+
+    /// 小手指着哪一座：刚解锁、还没画过的新世界；都画过了就是最近去过的。
+    private var invitedLevel: Int {
+        model.packs.last { progress.isUnlocked($0.id) && !model.hasArt(in: $0.id) }?.level ?? currentLevel
+    }
+
     private var unlockedCount: Int { model.packs.filter { progress.isUnlocked($0.id) }.count }
 
     var body: some View {
-        GeometryReader { geo in
+        let invited = invitedLevel
+        return GeometryReader { geo in
             ZStack {
                 background
                 orbit(in: geo.size)
                 ForEach(Self.planets, id: \.level) { p in
-                    planet(p, in: geo.size)
+                    planet(p, invited: p.level == invited, in: geo.size)
                 }
                 chrome
             }
@@ -113,7 +129,7 @@ struct UniverseView: View {
     }
 
     @ViewBuilder
-    private func planet(_ p: Planet, in size: CGSize) -> some View {
+    private func planet(_ p: Planet, invited: Bool, in size: CGSize) -> some View {
         let pack = model.packs.first { $0.level == p.level }
         let open = pack.map { progress.isUnlocked($0.id) } ?? false
         let isCurrent = p.level == currentLevel
@@ -132,12 +148,21 @@ struct UniverseView: View {
                     }
                 }
                 .frame(width: width, height: width * 0.92)
-                .saturation(open ? 1 : 0.85)
-                .shadow(color: isCurrent ? Color.hex("#fff3b0").opacity(0.9) : .clear, radius: 30 * u)
+                // 没解锁的褪了色、压暗，一看就知道还不能点
+                .saturation(open ? 1 : 0.35)
+                .brightness(open ? 0 : -0.12)
+                .opacity(open ? 1 : 0.72)
+                .background {
+                    if open { IslandGlow(size: width) }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if invited { TapHand(size: (isCurrent ? 84 : 60) * u).offset(x: (isCurrent ? -20 : 4) * u, y: -width * 0.12) }
+                }
                 label(p, pack: pack, open: open, isCurrent: isCurrent)
             }
-            .offset(y: open && bob ? -6 * u : 0)
-            .animation(.easeInOut(duration: 2.4 + Double(p.level) * 0.15).repeatForever(autoreverses: true), value: bob)
+            .offset(y: open && bob ? -12 * u : 0)
+            .scaleEffect(open && bob ? 1.035 : 1)
+            .animation(.easeInOut(duration: 1.1 + Double(p.level) * 0.12).repeatForever(autoreverses: true), value: bob)
         }
         .demoFrame("planet:\(p.level)")
         .position(x: size.width * at.x, y: size.height * at.y)
@@ -154,7 +179,8 @@ struct UniverseView: View {
                 .opacity(0.85)
         }
         .foregroundStyle(isCurrent ? Color.hex("#5a3a12") : .white)
-        .padding(.top, open ? 0 : 6 * u)
+        .opacity(open ? 1 : 0.7)
+        .padding(.top, open ? 0 : 10 * u)
         .padding(.horizontal, (isCurrent ? 30 : 16) * u)
         .padding(.vertical, (isCurrent ? 10 : 6) * u)
         .background {
@@ -170,12 +196,12 @@ struct UniverseView: View {
         .overlay(alignment: .top) {
             if !open {
                 Image(systemName: "lock.fill")
-                    .font(.system(size: 12 * u, weight: .bold))
+                    .font(.system(size: 18 * u, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 26 * u, height: 26 * u)
+                    .frame(width: 38 * u, height: 38 * u)
                     .background(Circle().fill(Color.hex("#3b2f7a")))
                     .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1.5 * u))
-                    .offset(y: -15 * u)
+                    .offset(y: -22 * u)
             }
         }
     }
@@ -225,20 +251,28 @@ struct UniverseView: View {
     }
 
     private var logo: some View {
-        HStack(spacing: 10 * u) {
+        HStack(spacing: 12 * u) {
             Image(systemName: "star.fill")
-                .font(.system(size: 38 * u))
+                .font(.system(size: 52 * u))
                 .foregroundStyle(LinearGradient(colors: [Color.hex("#ffe27a"), Color.hex("#ffb020")], startPoint: .top, endPoint: .bottom))
-                .shadow(color: Color.hex("#ffb020").opacity(0.6), radius: 8 * u)
+                .shadow(color: Color.hex("#ffb020").opacity(0.8), radius: 12 * u)
+                .rotationEffect(.degrees(-8))
             VStack(alignment: .leading, spacing: 0) {
-                Text("ColorWorld")
-                    .font(.system(size: 32 * u, weight: .heavy, design: .rounded))
+                // 「Color」是彩色的，「World」是白的：名字本身就在说这个 App 做什么
+                HStack(spacing: 0) {
+                    Text("Color").foregroundStyle(LinearGradient(colors: ["#ff8fa3", "#ffb347", "#ffe066", "#7be07b", "#6fd0ff"].map { Color.hex($0) },
+                                                                 startPoint: .leading, endPoint: .trailing))
+                    Text("World")
+                }
+                .font(.system(size: 42 * u, weight: .heavy, design: .rounded))
+                .fixedSize()
+                .accessibilityElement(children: .combine)
                 Text("Create · Learn · Explore")
-                    .font(.system(size: 13 * u, weight: .semibold, design: .rounded))
-                    .opacity(0.85)
+                    .font(.system(size: 15 * u, weight: .semibold, design: .rounded))
+                    .opacity(0.9)
             }
             .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.25), radius: 4 * u, y: 2 * u)
+            .shadow(color: Color.hex("#141a5c").opacity(0.55), radius: 5 * u, y: 2 * u)
         }
     }
 
@@ -303,39 +337,21 @@ struct UniverseView: View {
     }
 }
 
-/// 第一次打开（SPEC 5.1）：安静的星空，一颗小星球缓缓靠近，然后镜头落进黑白森林。没有注册、没有教程。
-struct IntroView: View {
-    @EnvironmentObject private var model: AppModel
-    @State private var approach: CGFloat = 0.15
-    @State private var fade = 1.0
+/// 能进的小岛后面一圈呼吸的光。
+private struct IslandGlow: View {
+    let size: CGFloat
+    @State private var bright = false
 
     var body: some View {
-        ZStack {
-            StarField()
-            Circle()
-                .fill(RadialGradient(colors: [.white, .hex("#dfe8ff"), .hex("#9fb4ff")], center: .topLeading,
-                                     startRadius: 10, endRadius: 260))
-                .frame(width: 260, height: 260)
-                .shadow(color: .white.opacity(0.6), radius: 40)
-                .scaleEffect(approach)
-        }
-        .opacity(fade)
-        .task {
-            try? await Task.sleep(nanoseconds: 2_000_000_000)          // 0–2 秒：安静的星空
-            withAnimation(.easeIn(duration: 2)) { approach = 1 }         // 2–4 秒：小星球靠近
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            // 世界还没加载好：小星球在跟前轻轻呼吸，等好了再落进去，不出现空白页
-            while model.world?.hasRendered != true && model.loadError == nil {
-                withAnimation(.easeInOut(duration: 1.2)) { approach = approach > 1.02 ? 1 : 1.06 }
-                try? await Task.sleep(nanoseconds: 1_200_000_000)
-            }
-            withAnimation(.easeIn(duration: 2)) { approach = 9 }         // 4–6 秒：镜头落进去
-            try? await Task.sleep(nanoseconds: 1_400_000_000)
-            withAnimation(.easeOut(duration: 0.8)) { fade = 0 }
-            try? await Task.sleep(nanoseconds: 800_000_000)
-            model.introFinished()
-        }
-        .onTapGesture { model.introFinished() }
+        Circle()
+            .fill(RadialGradient(colors: [Color.hex("#fff3b0").opacity(0.95), Color.hex("#ffe08a").opacity(0.45), .clear],
+                                 center: .center, startRadius: size * 0.12, endRadius: size * 0.68))
+            .frame(width: size * 1.36, height: size * 1.36)
+            .scaleEffect(bright ? 1.06 : 0.94)
+            .opacity(bright ? 1 : 0.6)
+            .animation(.easeInOut(duration: 1.3).repeatForever(autoreverses: true), value: bright)
+            .onAppear { bright = !UIAccessibility.isReduceMotionEnabled }
+            .allowsHitTesting(false)
     }
 }
 
@@ -364,22 +380,135 @@ struct RestOverlay: View {
     }
 }
 
-/// 加载世界时（例如从我的宇宙飞去新世界）：星空里一颗小星球轻轻呼吸，不出现空白页和转圈。
+/// 飞向一座小岛：星星迎面过来，她点的那座岛从远处飘近、轻轻浮动，下面一条光慢慢变长。加载世界时盖在上面。
 struct LoadingView: View {
-    @State private var breathe = false
+    let pack: WorldPack?
 
     var body: some View {
-        ZStack {
-            StarField()
-            Circle()
-                .fill(RadialGradient(colors: [.white, .hex("#dfe8ff"), .hex("#9fb4ff")], center: .topLeading,
-                                     startRadius: 10, endRadius: 200))
-                .frame(width: 200, height: 200)
-                .shadow(color: .white.opacity(0.6), radius: 40)
-                .scaleEffect(breathe ? 1.06 : 0.96)
-                .animation(UIAccessibility.isReduceMotionEnabled ? nil : .easeInOut(duration: 1.2).repeatForever(), value: breathe)
-        }
-        .onAppear { breathe = true }
-        .accessibilityHidden(true)
+        FlightView(island: pack.flatMap { UniverseView.art(level: $0.level) })
+            .accessibilityHidden(true)
     }
+}
+
+/// 加载 3D 世界时主线程很忙，SwiftUI 的动画会一顿一顿的；这里全用 Core Animation，由系统在别的进程里放，一直是顺的。
+private struct FlightView: UIViewRepresentable {
+    let island: UIImage?
+
+    func makeUIView(context: Context) -> FlightCanvas { FlightCanvas(island: island) }
+    func updateUIView(_ view: FlightCanvas, context: Context) { view.show(island) }
+}
+
+private final class FlightCanvas: UIView {
+    private let sky = CAGradientLayer(), stars = CAEmitterLayer()
+    private let islandLayer = CALayer(), track = CAShapeLayer(), bar = CAShapeLayer()
+    private var hasStarted = false
+
+    init(island: UIImage?) {
+        super.init(frame: .zero)
+        sky.colors = ["#1d2a86", "#3f4bc4", "#8a78e0"].map { UIColor(hex: $0).cgColor }
+        layer.addSublayer(sky)
+
+        let star = CAEmitterCell()
+        star.contents = Self.dot
+        star.birthRate = 40
+        star.lifetime = 3.2
+        star.velocity = 190
+        star.velocityRange = 120
+        star.emissionRange = .pi * 2
+        star.scale = 0.12
+        star.scaleRange = 0.08
+        star.scaleSpeed = 0.14
+        star.alphaRange = 0.4
+        stars.emitterCells = [star]
+        stars.emitterShape = .circle
+        stars.emitterMode = .outline
+        if !UIAccessibility.isReduceMotionEnabled { layer.addSublayer(stars) }
+
+        islandLayer.contents = island?.cgImage
+        islandLayer.contentsGravity = .resizeAspect
+        islandLayer.shadowColor = UIColor(hex: "#fff3b0").cgColor
+        islandLayer.shadowOpacity = 0.9
+        islandLayer.shadowRadius = 34
+        islandLayer.shadowOffset = .zero
+        layer.addSublayer(islandLayer)
+
+        for line in [track, bar] {
+            line.fillColor = nil
+            line.lineWidth = 14
+            line.lineCap = .round
+            layer.addSublayer(line)
+        }
+        track.strokeColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        bar.strokeColor = UIColor(hex: "#ffd36b").cgColor
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// 晚一点才知道飞向哪里时补上；飞到了以后保持原样。
+    func show(_ island: UIImage?) {
+        guard islandLayer.contents == nil, let island else { return }
+        islandLayer.contents = island.cgImage
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let side = min(bounds.width, bounds.height) * 0.56
+        let center = CGPoint(x: bounds.midX, y: bounds.midY - side * 0.06)
+        sky.frame = bounds
+        stars.frame = bounds
+        stars.emitterPosition = center
+        stars.emitterSize = CGSize(width: side * 0.5, height: side * 0.5)
+        islandLayer.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        islandLayer.position = center
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: bounds.midX - side * 0.32, y: center.y + side * 0.68))
+        path.addLine(to: CGPoint(x: bounds.midX + side * 0.32, y: center.y + side * 0.68))
+        track.path = path.cgPath
+        bar.path = path.cgPath
+        CATransaction.commit()
+        start()
+    }
+
+    private func start() {
+        guard !hasStarted else { return }
+        hasStarted = true
+        // 光条：先快后慢，留最后一点，世界好了整个画面就穿过去了
+        bar.strokeEnd = 0.94
+        let fill = CABasicAnimation(keyPath: "strokeEnd")
+        fill.fromValue = 0.02
+        fill.toValue = 0.94
+        fill.duration = 8
+        fill.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.7, 0.4, 1)
+        bar.add(fill, forKey: "fill")
+
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        islandLayer.transform = CATransform3DMakeScale(1.12, 1.12, 1)
+        let come = CABasicAnimation(keyPath: "transform.scale")
+        come.fromValue = 0.42
+        come.toValue = 1.12
+        come.duration = 9
+        come.timingFunction = CAMediaTimingFunction(controlPoints: 0.15, 0.7, 0.4, 1)
+        islandLayer.add(come, forKey: "come")
+        let float = CABasicAnimation(keyPath: "position.y")
+        float.fromValue = -9
+        float.toValue = 9
+        float.isAdditive = true
+        float.duration = 1.7
+        float.autoreverses = true
+        float.repeatCount = .infinity
+        float.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        islandLayer.add(float, forKey: "float")
+    }
+
+    private static let dot: CGImage? = {
+        let size = CGSize(width: 32, height: 32)
+        return UIGraphicsImageRenderer(size: size).image { context in
+            UIColor.white.setFill()
+            context.cgContext.fillEllipse(in: CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2))
+        }.cgImage
+    }()
 }

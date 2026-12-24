@@ -26,11 +26,16 @@ final class Sheet {
         }
         let inside = listed?.filter { $0 >= 1 && $0 <= art.regionCount } ?? Set(1...max(1, art.regionCount)).subtracting(outside)
         self.inside = inside
+        // 逐个像素查 Set 太慢，先摊成一张表
+        var isInside = [Bool](repeating: false, count: Int(UInt16.max) + 1)
+        for r in inside where isInside.indices.contains(r) { isInside[r] = true }
         var minX = w, minY = h, maxX = 0, maxY = 0
-        for y in 0..<h {
-            for x in 0..<w where inside.contains(Int(art.labels[y * w + x])) {
-                minX = min(minX, x); maxX = max(maxX, x)
-                minY = min(minY, y); maxY = max(maxY, y)
+        art.labels.withUnsafeBufferPointer { labels in
+            for y in 0..<h {
+                for x in 0..<w where isInside[Int(labels[y * w + x])] {
+                    minX = min(minX, x); maxX = max(maxX, x)
+                    minY = min(minY, y); maxY = max(maxY, y)
+                }
             }
         }
         let k = Paper.size.width / CGFloat(w)

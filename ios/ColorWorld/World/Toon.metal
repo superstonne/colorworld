@@ -14,6 +14,15 @@ void toonSurface(realitykit::surface_parameters params)
     half3 base = params.textures().base_color().sample(s, uv).rgb;
     base *= half3(params.material_constants().base_color_tint());
 
+    // 还没涂的背景：白纸换成淡灰的底色，墨线跟着变浅。xyz 是底色（sRGB），w 是褪掉几成颜色，0 就是原色
+    float4 quiet = params.uniforms().custom_parameter();
+    if (quiet.w > 0.0) {
+        float3 seen = pow(max(float3(base), 0.0), 1.0 / 2.2);
+        float grey = dot(seen, float3(0.299, 0.587, 0.114));
+        seen = mix(seen, mix(quiet.xyz * 0.66, quiet.xyz, grey), saturate(quiet.w));
+        base = half3(pow(seen, 2.2));
+    }
+
     float3 n = normalize(params.geometry().normal());
     float3 v = normalize(params.geometry().view_direction());
     float3 l = normalize(float3(-0.45, 0.82, 0.55));
@@ -55,12 +64,14 @@ void inkGeometry(realitykit::geometry_parameters params)
     params.geometry().set_model_position_offset(normal / size * width * shrink);
 }
 
-// 描边的颜色：和线稿的墨色 #1c1c1e 一样（线性约 0.0115），补上和卡通着色相同的曝光。
+// 描边的颜色：醒目的是深紫灰，没涂的背景是浅灰（都是线性值），补上和卡通着色相同的曝光。
 [[visible]]
 void inkSurface(realitykit::surface_parameters params)
 {
     params.surface().set_base_color(half3(0.0));
-    params.surface().set_emissive_color(half3(0.0115, 0.0115, 0.013) * half(1.49));
+    float soft = saturate(params.uniforms().custom_parameter().y);
+    float3 ink = mix(float3(0.033, 0.027, 0.047), float3(0.214, 0.214, 0.296), soft);
+    params.surface().set_emissive_color(half3(ink) * half(1.49));
     params.surface().set_roughness(1.0);
     params.surface().set_metallic(0.0);
 }

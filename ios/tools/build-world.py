@@ -144,7 +144,7 @@ def build(world_id: str, export_name: str = "export") -> Path:
         print(f"  {eid:10s} {e['kind']:8s} {count:3d} 块  {info.get('word') or info.get('say') or ''}")
 
     world = {"id": manifest["id"], "version": manifest["version"], "name": src["name"], "en": src["en"],
-             "level": src["level"], "scene": "scene.usdz", "camera": manifest["camera"], "door": manifest.get("door"),
+             "level": src["level"], "heroes": src["heroes"], "scene": "scene.usdz", "camera": manifest["camera"], "door": manifest.get("door"),
              "elements": elements, "gems": manifest.get("gems", [])}
     if "nav" in manifest:  # 能走的地图
         world["nav"] = manifest["nav"]

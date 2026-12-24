@@ -26,13 +26,14 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.colorworld.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon # 图标由 tools/make-icon.py 画
     info:
       path: Info.plist
       properties:
         CFBundleDisplayName: ColorWorld
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
+        UILaunchScreen: {UIColorName: LaunchSky} # 启动时就是夜空蓝，不闪白
         UIStatusBarHidden: true
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

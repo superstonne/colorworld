@@ -89,6 +89,8 @@ enum DemoLog {
         "You did it! A new world is waiting!": "你做到了！新的世界在等你！",
         "Let's play more, and try again later!": "再玩一会儿，等一下再来试试！",
         "Hmm!": "嗯？",
+        "Forest of Life!": "生命森林！",
+        "Rainbow Kingdom!": "彩虹王国！",
     ]
     private static var file: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("demo-log.json")
@@ -217,6 +219,9 @@ extension Demo {
         await move(to: point(of: entity, in: world), 0.8)
         await press()
         model.tapped(entity)
+        // 不是主角的东西先冒小画笔，再点它一下
+        await wait(0.6)
+        if model.pen != nil { await tap("pen") { model.usePen() } }
     }
 
     private static func tapEntity(_ entity: Entity, _ model: AppModel) async {
@@ -366,7 +371,7 @@ extension Demo {
     @MainActor
     static func child(_ model: AppModel) async {
         DemoLog.step("第一次打开")
-        while model.playingIntro || !model.worldVisible { await wait(0.3) }
+        while !model.worldVisible { await wait(0.3) }
         await wait(1.5)
         await syncFlash()
         await wait(0.5)

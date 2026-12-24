@@ -126,7 +126,7 @@ for (const world of worlds) {
     for (const f of ['lines.png', 'regions.png']) fs.copyFileSync(path.join(p, f), path.join(out, 'paint', e.id, f))
     e.paintCamera = read(path.join(p, 'camera.json'))
   }
-  fs.writeFileSync(path.join(out, 'world.json'), JSON.stringify({ ...man, name: src.name, world, version, actorsFrom: opt.actors || null, hasDoor: !!door, converted: new Date().toISOString() }))
+  fs.writeFileSync(path.join(out, 'world.json'), JSON.stringify({ ...man, name: src.name, heroes: src.heroes, world, version, actorsFrom: opt.actors || null, hasDoor: !!door, converted: new Date().toISOString() }))
   fs.rmSync(tmp, { recursive: true, force: true })
   console.log(`  完成：${man.elements.length} 个元素，${actors.length} 只动物 → ${path.relative(APP, out)}`)
 }

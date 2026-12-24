@@ -18,6 +18,8 @@ struct PaintPreview: View {
             let holder = Entity()
             let fit = Entity()
             let copy = model.clone(recursive: true)
+            // 世界里没涂过的东西是褪色的，画板旁边要看到她真正的颜色
+            Toon.hush(copy, tone: .one, amount: 0)
             // 先把模型的中心挪到原点，再整体缩放到约一米大，镜头对准原点
             fit.addChild(copy)
             let bounds = copy.visualBounds(relativeTo: fit)

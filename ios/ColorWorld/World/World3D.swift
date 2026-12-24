@@ -1,3 +1,4 @@
+import Observation
 import RealityKit
 import UIKit
 
@@ -24,6 +25,10 @@ final class World3D {
     private(set) var hasRendered = false
     /// 已经活过来的元素。
     private var awakeIDs: Set<String> = []
+    /// 画过几笔、还没画完的：也要看得见她的颜色。
+    private var drafts: Set<String> = []
+    /// 主角脚下的光；背景的灰调见 hush(_:)。
+    private let mood = Mood()
     /// 等她发现：没涂过的东西轮流轻轻「呼吸」一下。元素 → 开始的时间和原来的姿态。
     private var hints: [String: (start: Float, rest: Transform)] = [:]
     private var nextHint: Float = 3
@@ -47,6 +52,17 @@ final class World3D {
     }
     /// 双指放大时手指按着的东西的高度，整个手势里不变。
     private var pinchHeight: Float?
+    /// 手指真的开始拖或捏（不是点一下）时叫一次。
+    var onGrab: (() -> Void)?
+    /// 演示脚本在拖镜头：过了这个时间还没有下一步，就算松手。
+    private var scriptEnds: Float?
+    /// 唤醒仪式里孩子自己动过镜头：完了就不再替她飞回全景。
+    private var steered = false
+    private let watch = CameraWatch()
+    /// 离全景正面很远：亮出「回家」按钮。SwiftUI 里读它，只在值变了时刷新。
+    var away: Bool { watch.away }
+    /// 每样东西的外框，量一次就记住：中心相对它自己位置的偏移，和三边长。
+    private var boxes: [ObjectIdentifier: (offset: SIMD3<Float>, extents: SIMD3<Float>)] = [:]
     /// 镜头能去的地方，加载后在后台算好。
     private var field: CameraField?
 
@@ -125,13 +141,16 @@ final class World3D {
             entity.components.set(InputTargetComponent())
             entities[element.id] = entity
             // 没画过的是黑白的：白底加墨线
-            let saved = store.art(world: pack.id, element: element.id)
-            if let image = store.texture(world: pack.id, element: element.id) ?? (element.blank == "model" ? nil : blankTexture(element)) {
+            let saved = store.art(world: pack.id, element: element.id), drawn = store.texture(world: pack.id, element: element.id)
+            if drawn != nil { drafts.insert(element.id) }
+            if let image = drawn ?? (element.blank == "model" ? nil : blankTexture(element)) {
                 paint(element.id, with: image)
             }
             actors[element.id]?.wake(saved?.isAwake == true)
             if saved?.isAwake == true { awakeIDs.insert(element.id) }
+            hush(element.id)
         }
+        hushScenery(island)
         measureField()
     }
 
@@ -139,6 +158,31 @@ final class World3D {
     private func blankTexture(_ element: WorldPack.Element) -> CGImage? {
         guard let sheet = pack.sheet(for: element) else { return nil }
         return PaperEngine(artID: "blank", sheet: sheet).textureImage()
+    }
+
+    // MARK: 画面的主次
+
+    /// 没涂的背景退到后面，主角和涂好的醒目。fade：正在活过来时，颜色还剩几成没回来。
+    private func hush(_ id: String, fade: Float = 0) {
+        guard let entity = entities[id] else { return }
+        let awake = awakeIDs.contains(id), hero = pack.isHero(id), quiet = Mood.quiet(id)
+        Toon.hush(entity, tone: quiet.tone, amount: hero ? 0 : awake || drafts.contains(id) ? quiet.amount * fade : quiet.amount)
+        guard hero, let actor = actors[id] else { return }
+        if awake { mood.putOut(id) } else { mood.lightUp(actor, in: root) }
+    }
+
+    /// 画了几笔就退出：先换上她画的样子，还没活过来。
+    func showDraft(_ id: String, with image: CGImage) {
+        drafts.insert(id)
+        paint(id, with: image)
+        hush(id)
+    }
+
+    /// 岛底下的云、泥土这些不能涂的布景也压暗一点，不比主角亮。
+    private func hushScenery(_ entity: Entity) {
+        if entity.name.hasPrefix("shadow_") || entities.values.contains(where: { $0 === entity }) || gems[ObjectIdentifier(entity)] != nil { return }
+        Toon.dress(entity, tone: Mood.rest, amount: 1)
+        for child in entity.children { hushScenery(child) }
     }
 
     // MARK: 换贴图
@@ -172,6 +216,7 @@ final class World3D {
         if let pop = pops.removeValue(forKey: id) { entity.scale = pop.rest }
         awakeIDs.insert(id)
         ceremony = (id, image, entity.transform)
+        hush(id, fade: actors[id] == nil ? 1 : 0)
         guard !UIAccessibility.isReduceMotionEnabled else {
             settleAwakening()
             return
@@ -212,6 +257,7 @@ final class World3D {
         guard let current = ceremony else { return }
         ceremony = nil
         paint(current.id, with: current.image)
+        hush(current.id)
         if let entity = entities[current.id] {
             entity.stopAllAnimations(recursive: false)
             entity.transform = current.rest
@@ -219,8 +265,9 @@ final class World3D {
         if let actor = actors[current.id] {
             actor.inCeremony = false
             actor.wake(true)
-            overview(around: current.id)
+            if !steered { overview(around: current.id) }
         }
+        steered = false
     }
 
     var isAwakening: Bool { ceremony != nil }
@@ -229,6 +276,7 @@ final class World3D {
     func wakeNow(_ id: String, image: CGImage) {
         endHint(id)
         awakeIDs.insert(id)
+        hush(id)
         paint(id, with: image)
         actors[id]?.wake(true)
     }
@@ -262,6 +310,7 @@ final class World3D {
             ctx.clip()
             ctx.draw(new, in: all)
             if let frame = ctx.makeImage() { paint(id, with: frame) }
+            hush(id, fade: Float(1 - t))
             try? await Task.sleep(nanoseconds: 130_000_000)
         }
     }
@@ -370,31 +419,88 @@ final class World3D {
 
     // MARK: 小动物好点中
 
-    /// 孩子点在 point，命中的是 hit。手指附近有小动物时当成点了小动物。
-    /// 直接点中动物、门、宝石时不改；点中小花小草这类小东西时，动物要更靠近手指才算。
-    func pick(_ hit: Entity, at point: CGPoint?) -> Entity {
-        guard let point, !isDoor(hit), gem(for: hit) == nil else { return hit }
-        let element = self.element(for: hit)
+    /// 点在动物附近多少点以内算点中（点在小东西上时要更近）；手指偏了时，离边多少点以内的东西也算
+    /// （天空上宽松，草地上只算小东西）。和 playground/src/rules.js 的 pick 一致。
+    private static let near: CGFloat = 44, nearSmall: CGFloat = 24, smallThing: Float = 1.2
+    private static let nearInSky: CGFloat = 40, nearOnGround: CGFloat = 22
+
+    /// 手指点在 point，点到了什么。偏了一点就算最近的那个；天空不会被点到，要用单独的按钮涂。
+    func pick(at point: CGPoint) -> Entity? {
+        let hit = struck(at: point)
+        if let hit, isDoor(hit) || gem(for: hit) != nil { return hit }
+        let element = hit.flatMap { self.element(for: $0) }
         if element?.kind == .actor { return hit }
+        let solid = element.map { !$0.isBackdrop } ?? false
+        // 宝石只在挑战里出现，偏一点也算它；门偏一点也算，但不抢正好点中的东西
+        var special = gemEntities.filter { $0.isEnabled }
+        if !solid, let door { special.append(door) }
+        let eye = camera.position(relativeTo: nil), scenery = Surroundings(field: field)
+        special = special.filter { scenery.sees(from: eye, box(of: $0).center, slack: 0.5) }
+        if let found = nearest(to: point, within: Self.nearOnGround, among: special) { return found }
         var small = false
-        if let element, let entity = entities[element.id] {
-            let extents = entity.visualBounds(relativeTo: nil).extents
-            small = max(extents.x, extents.y, extents.z) < 1.2
+        if solid, let id = element?.id, let entity = entities[id] { small = box(of: entity).extents.max() < Self.smallThing }
+        if let animal = actor(near: point, within: small ? Self.nearSmall : Self.near) { return animal.entity }
+        if solid { return hit }
+        let onGround = element != nil
+        var things: [Entity] = []
+        for e in pack.elements where e.kind == .scenery && !e.isBackdrop {
+            guard let entity = entities[e.id] else { continue }
+            // 点在草地上时大房子大树不抢
+            if onGround, box(of: entity).extents.max() >= Self.smallThing { continue }
+            things.append(entity)
         }
-        return actor(near: point, within: small ? 18 : 30)?.entity ?? hit
+        return nearest(to: point, within: onGround ? Self.nearOnGround : Self.nearInSky, among: things) ?? hit
     }
 
-    /// 点在天空或空白处（没碰到任何东西）时，手指附近的小动物。
-    func animal(near point: CGPoint) -> Entity? { actor(near: point, within: 30)?.entity }
-
-    /// 屏幕上这一点指着什么（长按用）。镜头本身在天空的外壳里面，贴着镜头的命中不算。
-    func entity(at point: CGPoint) -> Entity? {
+    /// 屏幕上这一点正好指着的东西，天空和影子不算。镜头在天空的外壳里面，贴着镜头的命中也不算。
+    private func struck(at point: CGPoint) -> Entity? {
         guard let scene = root.scene else { return nil }
-        let hits = scene.raycast(origin: driver.pose.eye, direction: ray(through: point), length: 200, query: .all, mask: .all, relativeTo: nil)
+        let hits = scene.raycast(origin: camera.position(relativeTo: nil), direction: ray(through: point), length: 200, query: .all, mask: .all, relativeTo: nil)
             .filter { $0.distance > 0.05 }
             .sorted { $0.distance < $1.distance }
-        guard let hit = hits.first?.entity else { return animal(near: point) ?? entities["sky"] }
-        return pick(hit, at: point)
+        for hit in hits where !Toon.isShadow(hit.entity) {
+            if isDoor(hit.entity) || gem(for: hit.entity) != nil { return hit.entity }
+            if let element = self.element(for: hit.entity), !element.id.hasPrefix("sky") { return hit.entity }
+        }
+        return nil
+    }
+
+    /// 一样东西现在的外框（世界坐标）。大小只量一次，位置跟着它走。
+    private func box(of entity: Entity) -> (center: SIMD3<Float>, extents: SIMD3<Float>) {
+        let at = entity.position(relativeTo: nil), key = ObjectIdentifier(entity)
+        if let known = boxes[key] { return (at + known.offset, known.extents) }
+        let bounds = entity.visualBounds(relativeTo: nil)
+        boxes[key] = (bounds.center - at, bounds.extents)
+        return (bounds.center, bounds.extents)
+    }
+
+    /// 屏幕上离手指最近的东西，按它在画面里的方框算；一样近时挑中心近的。
+    private func nearest(to point: CGPoint, within reach: CGFloat, among list: [Entity]) -> Entity? {
+        var best: (score: CGFloat, entity: Entity)?
+        for entity in list {
+            let b = box(of: entity), half = b.extents / 2
+            var corners: [CGPoint] = []
+            for i in 0..<8 {
+                let side = SIMD3<Float>(i & 1 == 0 ? -1 : 1, i & 2 == 0 ? -1 : 1, i & 4 == 0 ? -1 : 1)
+                guard let p = screenPoint(b.center + half * side, in: viewSize) else { break }
+                corners.append(p)
+            }
+            guard corners.count == 8 else { continue }
+            var low = corners[0], high = corners[0]
+            for p in corners {
+                low = CGPoint(x: min(low.x, p.x), y: min(low.y, p.y))
+                high = CGPoint(x: max(high.x, p.x), y: max(high.y, p.y))
+            }
+            let dx: CGFloat = max(low.x - point.x, 0, point.x - high.x)
+            let dy: CGFloat = max(low.y - point.y, 0, point.y - high.y)
+            let d: CGFloat = hypot(dx, dy)
+            guard d <= reach else { continue }
+            let offset: CGFloat = hypot((low.x + high.x) / 2 - point.x, (low.y + high.y) / 2 - point.y)
+            let score = d + offset * 0.3
+            if let old = best, old.score <= score { continue }
+            best = (score, entity)
+        }
+        return best?.entity
     }
 
     /// 屏幕上离 point 最近的动物：手指离它的中心不超过 reach 点，或者就在它身上。被大东西挡住的不算。
@@ -418,10 +524,12 @@ final class World3D {
         let from = camera.position(relativeTo: nil), to = actor.center - from
         let length = simd_length(to)
         guard length > 0.1 else { return false }
+        // 点选用的外形比较粗，树冠旁边的空处也可能算碰到；镜头地图上这条线真的被挡住才算
+        if Surroundings(field: field).sees(from: from, actor.center, slack: max(actor.size * 0.6, 0.3)) { return false }
         let hits = scene.raycast(origin: from, direction: to / length, length: length, query: .all, mask: .all, relativeTo: nil)
         return hits.contains { hit in
             guard let e = element(for: hit.entity), e.kind == .scenery, let entity = entities[e.id] else { return false }
-            let size = entity.visualBounds(relativeTo: nil).extents
+            let size = box(of: entity).extents
             // 地面、河、天空这些大片的东西不会挡住站在上面的动物
             return size.y > 1.2 && max(size.x, size.z) < 5
         }
@@ -456,7 +564,13 @@ final class World3D {
     }
 
     private func updateCamera(dt: Float) {
-        if driver.step(dt: dt, still: ceremony != nil, around: surroundings) { placeCamera() }
+        if let ends = scriptEnds, time > ends {
+            scriptEnds = nil
+            driver.release(still: true)
+        }
+        if driver.step(dt: min(dt, 0.1), still: ceremony != nil, around: surroundings) { placeCamera() }
+        let away = driver.isAway
+        if watch.away != away { watch.away = away }
     }
 
     /// 镜头周围的东西，动物按现在的位置算。
@@ -474,9 +588,11 @@ final class World3D {
         var pieces: [CameraField.Piece] = []
         for element in pack.elements where element.kind == .scenery && element.motion != "drift" {
             guard let entity = entities[element.id] else { continue }
-            let extents = entity.visualBounds(relativeTo: nil).extents, wide = max(extents.x, extents.z)
-            guard wide < 15 else { continue }      // 天空
-            var piece = CameraField.Piece(corners: [], isGround: extents.y < 1.2 && wide > 4.5)
+            // 天上的和远山不算；草地、沙地下面都算实心。和 playground/src/world.js 的 measure 一致
+            let id = element.id, isBase = id.hasPrefix("cloud_base")
+            if !isBase, ["sky", "sun", "moon", "star", "cloud", "mountain"].contains(where: { id.hasPrefix($0) }) { continue }
+            let isGround = isBase || ["grass", "sand", "path"].contains(where: { id.hasPrefix($0) })
+            var piece = CameraField.Piece(corners: [], isGround: isGround)
             Self.visitModels(entity) { model in
                 guard !Toon.isShadow(model), let mesh = model.components[ModelComponent.self]?.mesh else { return }
                 let contents = mesh.contents, toWorld = model.transformMatrix(relativeTo: nil)
@@ -505,10 +621,60 @@ final class World3D {
         }
     }
 
-    /// 单指拖动：地面跟着手指走，远看近看都一样。
+    // 手势：规矩在 Hand.swift，什么算拖、什么算捏在 Fingers，触摸在 WorldView.swift
+
+    /// 手指开始拖或捏：正在飞就停下来，从现在的画面接着动。正在涂色时不动。
+    func grab() {
+        let isNew = !driver.hand.isHeld || scriptEnds != nil
+        scriptEnds = nil
+        guard driver.grab(around: surroundings) else { return }
+        if ceremony != nil { steered = true }
+        if isNew { onGrab?() }
+    }
+
+    /// 单指拖了 dx、dy 点，用了 dt 秒。
+    func drag(dx: Float, dy: Float, dt: Float) { driver.drag(dx: dx, dy: dy, dt: dt) }
+
+    /// 双指放大 factor 倍，手指中点从 from 挪到 to。
+    func pinch(by factor: Float, from: CGPoint, to: CGPoint) {
+        guard driver.hand.isHeld else { return }
+        let level = pinchHeight ?? actor(near: from, within: 60)?.center.y ?? 0.05
+        pinchHeight = level
+        driver.pinch(by: factor, from: SIMD2<Float>(Float(from.x), Float(from.y)), to: SIMD2<Float>(Float(to.x), Float(to.y)), level: level)
+    }
+
+    /// 松手。still：停了一会儿才松，不再滑。
+    func release(still: Bool = false) {
+        pinchHeight = nil
+        driver.release(still: still)
+    }
+
+    /// 回到完整的世界，正面朝前。
+    func wholeWorld() { fly(to: driver.rules.home, duration: 0.8, slack: 100) }
+
+    /// 演示脚本拖镜头前先拿住；停下来一小会儿没有下一步就算松手（见 updateCamera）。
+    private func holdForScript() {
+        if scriptEnds == nil || !driver.hand.isHeld { driver.grab(around: surroundings) }
+        scriptEnds = time + 0.16
+    }
+
+    /// 演示脚本用：单指拖动一步。
     func pan(dx: Float, dy: Float) {
-        driver.pan(dx: dx, dy: dy, around: surroundings)
-        placeCamera()
+        holdForScript()
+        driver.drag(dx: dx, dy: dy, dt: 1.0 / 30)
+    }
+
+    /// 演示脚本用：双指缩放一步。不给手指的位置就对着画面中间缩放。
+    func zoom(by factor: Float, at finger: CGPoint? = nil) {
+        holdForScript()
+        let at = finger.map { SIMD2<Float>(Float($0.x), Float($0.y)) }
+        driver.pinch(by: factor, from: at, to: at, level: 0.05)
+    }
+
+    /// 演示脚本用：转一步。
+    func turn(by radians: Float) {
+        holdForScript()
+        driver.turn(by: -radians)
     }
 
     private var halfView: Float { camera.camera.fieldOfViewInDegrees * .pi / 360 }
@@ -531,16 +697,10 @@ final class World3D {
                            pitch: -0.2, yaw: atan2(side.x, side.z)), duration: duration, slack: size * 0.6)
     }
 
-    /// 仪式完了：镜头平滑地退回世界的视角，角色留在画面里。
+    /// 仪式完了：镜头平滑地退回世界的视角。退到这么远时世界总在画面正中，整座岛连同那个角色（id）都看得见。
     func overview(around id: String?, duration: Float = 1.0) {
-        var look = pack.camera.target.vec3
-        if let id, let actor = actors[id] {
-            look.x = actor.entity.position.x
-            look.z = actor.entity.position.z
-        }
         // 看整座岛时中间有树挡着是正常的，只要镜头自己不在东西里
-        fly(to: CameraPose(target: look, distance: pack.camera.distance, pitch: pack.camera.pitch * .pi / 180,
-                           yaw: pack.camera.yaw * .pi / 180), duration: duration, slack: 100)
+        fly(to: driver.rules.home, duration: duration, slack: 100)
     }
 
     /// 直接设镜头（演示录像绕岛转时用）。
@@ -549,21 +709,6 @@ final class World3D {
         driver.set(wanted)
         // target 不能跟着让位一起改，不然一圈转下来会越偏越远
         camera.look(at: wanted.target, from: surroundings.escape(wanted).eye, relativeTo: nil)
-    }
-
-    /// 双指缩放：手指按着的地方留在手指下面，越近镜头越低。不给手指的位置就对着画面中间缩放。
-    func zoom(by factor: Float, at finger: CGPoint? = nil) {
-        if pinchHeight == nil, let finger { pinchHeight = actor(near: finger, within: 60)?.center.y ?? 0.05 }
-        driver.zoom(by: factor, at: finger.map { SIMD2<Float>(Float($0.x), Float($0.y)) }, level: pinchHeight ?? 0.05, around: surroundings)
-        placeCamera()
-    }
-
-    /// 手指抬起来了，下次缩放重新认手指按着什么。
-    func endPinch() { pinchHeight = nil }
-
-    func turn(by radians: Float) {
-        driver.turn(by: radians, around: surroundings)
-        placeCamera()
     }
 
     /// 镜头飞到一个元素前面。close：进画板，记住现在的镜头，再对准涂色视角。
@@ -659,8 +804,10 @@ final class World3D {
         }
         for actor in actors.values {
             let others = actors.values.filter { $0 !== actor }.map(\.presence)
+            actor.eye = driver.pose.eye
             actor.update(dt: dt, among: others)
         }
+        mood.step(time: time, actors: actors, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {
             glow.scale = SIMD3(repeating: 1 + sin(time * 2.4) * 0.04)
         }
@@ -718,7 +865,7 @@ final class World3D {
         guard time >= nextHint, ceremony == nil, !UIAccessibility.isReduceMotionEnabled else { return }
         nextHint = time + .random(in: 2.5...4.5)
         let asleep = pack.elements.filter {
-            $0.kind == .scenery && !awakeIDs.contains($0.id) && hints[$0.id] == nil && pops[$0.id] == nil && $0.paintCamera.orthoHeight <= 3.5
+            $0.kind == .scenery && pack.isHero($0.id) && !awakeIDs.contains($0.id) && hints[$0.id] == nil && pops[$0.id] == nil && $0.paintCamera.orthoHeight <= 3.5
         }
         guard let pick = asleep.randomElement(), let entity = entities[pick.id] else { return }
         hints[pick.id] = (time, entity.transform)
@@ -740,4 +887,11 @@ final class World3D {
         guard let actor = actors[id], let door = doorPosition else { return }
         actor.walk(to: door + SIMD3(Float.random(in: -0.8...0.8), 0, Float.random(in: 0.4...1.0)))
     }
+}
+
+/// 界面要知道的镜头状态。单独放一个，镜头每帧在动时界面不跟着刷新。
+@MainActor
+@Observable
+final class CameraWatch {
+    var away = false
 }
