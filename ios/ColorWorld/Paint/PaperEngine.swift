@@ -95,7 +95,9 @@ final class PaperEngine {
     }
 
     /// 模型贴图：白纸 + 填色 + 笔迹 + 线条，不透明。孩子的画按涂色视角直接贴在 3D 模型上。
+    /// 天空这种有底图的，化成柔和的颜色，不贴原始笔迹（见 SoftPaint）。
     func textureImage(scale: CGFloat = PaperEngine.scale) -> CGImage? {
+        if let base = sheet.base { return softImage(on: base, scale: scale) }
         guard let context = Paper.makeContext(scale: scale) else { return nil }
         context.interpolationQuality = .high
         let all = Paper.bounds(context)
@@ -105,6 +107,21 @@ final class PaperEngine {
         let fill = fills.isEmpty ? nil : fillImage()
         for image in [fill, brushImage(), lineImage()].compactMap({ $0 }) { context.draw(image, in: all) }
         return context.makeImage()
+    }
+
+    private func softImage(on base: CGImage, scale: CGFloat) -> CGImage? {
+        guard let silhouette = sheet.silhouette, let ground = SoftPaint.cells(of: base),
+              let inside = SoftPaint.cells(of: silhouette) else { return nil }
+        var layers: [SoftPaint.Layer] = []
+        // fillImage 没填的块是白的，只取填过的
+        let filled = Set(fills.keys.compactMap { Int($0) }).intersection(sheet.inside)
+        if !filled.isEmpty, let fill = fillImage(), let ink = SoftPaint.cells(of: fill, mask: sheet.mask(filled)) {
+            layers.append(.init(ink: ink, strength: 1, lift: 0.12))
+        }
+        if let brush = brushImage(), let ink = SoftPaint.cells(of: brush) {
+            layers.append(.init(ink: ink, strength: 0.7, lift: 0.25))
+        }
+        return SoftPaint.image(SoftPaint.blend(base: ground, inside: inside.map(\.x), layers: layers), scale: scale)
     }
 
     // MARK: 填色

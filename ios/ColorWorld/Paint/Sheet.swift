@@ -48,18 +48,22 @@ final class Sheet {
     /// 彩虹的色带（从外到内的色块编号），只有彩虹有。
     private(set) var bands: [Int] = []
 
+    /// 没涂时的样子（一张小图），只有天空这种有：她的画化成柔和的颜色染在上面，见 SoftPaint。
+    var base: CGImage?
+
     private struct Info: Decodable {
         let inside: [Int]
         let bands: [Int]?
     }
 
-    /// 内容包里的一个文件夹：labels.bin + lines.png + sheet.json。
+    /// 内容包里的一个文件夹：labels.bin + lines.png + sheet.json，天空还有 base.png。
     static func load(id: String, folder: URL) -> Sheet? {
         guard let art = TracedArt.read(from: folder), art.regionCount >= 2 else { return nil }
         let info = (try? Data(contentsOf: folder.appendingPathComponent("sheet.json")))
             .flatMap { try? JSONDecoder().decode(Info.self, from: $0) }
         let sheet = Sheet(id: id, art: art, inside: info.map { Set($0.inside) })
         sheet.bands = info?.bands ?? []
+        sheet.base = UIImage(contentsOfFile: folder.appendingPathComponent("base.png").path)?.cgImage
         return sheet
     }
 

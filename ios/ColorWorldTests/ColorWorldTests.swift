@@ -150,6 +150,74 @@ final class PaintTests: XCTestCase {
         XCTAssertGreaterThan(red, 500, "笔迹没进贴图")
     }
 
+    // MARK: 天空：每一笔都化成柔和的颜色
+
+    private func sky() throws -> PaperEngine {
+        let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" })
+        let sheet = try XCTUnwrap(pack.element("sky").flatMap { pack.sheet(for: $0) })
+        XCTAssertNotNil(sheet.base, "天空要有 base.png")
+        return PaperEngine(artID: "sky", sheet: sheet)
+    }
+
+    private func color(_ p: RGBA, _ x: Int, _ y: Int) -> [Int] { (0..<4).map { Int(p.data[(y * p.width + x) * 4 + $0]) } }
+
+    /// 乱涂一通：没有硬边、没有黑框、不透明，每一笔的位置都看得出颜色，没碰到的地方不变。
+    func testScribbledSkyStaysSoft() throws {
+        let engine = try sky()
+        let clean = try XCTUnwrap(RGBA(try XCTUnwrap(engine.textureImage())))
+        let strokes: [(color: String, y: CGFloat)] = [("#ff3b30", 80), ("#34c759", 200), ("#1c1c1e", 320)]
+        engine.tool = .pen
+        engine.size = 26
+        for s in strokes {
+            engine.color = s.color
+            engine.begin(at: CGPoint(x: 200, y: s.y))
+            for i in 1...10 { engine.move(to: CGPoint(x: 200 + CGFloat(i) * 30, y: s.y + (i % 2 == 0 ? 0 : 50))) }
+            engine.end()
+        }
+        let p = try XCTUnwrap(RGBA(try XCTUnwrap(engine.textureImage())))
+        XCTAssertEqual([p.width, p.height], [1600, 1200])
+        for s in strokes {
+            let y = Int(s.y + 25) * 2, a = color(p, 700, y), b = color(clean, 700, y)
+            XCTAssertGreaterThan(zip(a, b).map { abs($0 - $1) }.max() ?? 0, 30, "\(s.color) 这一笔在天上看不见")
+        }
+        for (a, b) in zip(color(p, 1500, 1150), color(clean, 1500, 1150)) { XCTAssertEqual(a, b, accuracy: 3, "没画到的地方要保持原样") }
+        var jump = 0
+        for y in stride(from: 0, to: 1200, by: 7) {
+            for x in 4..<1600 {
+                let i = (y * 1600 + x) * 4
+                XCTAssertEqual(p.data[i + 3], 255)
+                for c in 0..<3 { jump = max(jump, abs(Int(p.data[i + c]) - Int(p.data[i + c - 16]))) }
+            }
+        }
+        XCTAssertLessThan(jump, 8, "天上有硬边")
+    }
+
+    /// 只点一小点也留下一点颜色；整片填色就是她选的颜色，上深下浅；撤销完回到原来的天空。
+    func testSkyKeepsDotsAndFills() throws {
+        let engine = try sky()
+        let clean = try XCTUnwrap(RGBA(try XCTUnwrap(engine.textureImage())))
+        engine.tool = .pen
+        engine.color = "#ff3b30"
+        engine.size = 26
+        engine.begin(at: CGPoint(x: 400, y: 200))
+        engine.end()
+        let dot = try XCTUnwrap(RGBA(try XCTUnwrap(engine.textureImage())))
+        XCTAssertGreaterThan(color(dot, 800, 400)[0] - color(clean, 800, 400)[0], 3)
+        XCTAssertTrue(engine.undo())
+        engine.tool = .fill
+        engine.color = "#ff8fa3"
+        XCTAssertTrue(engine.fill(at: CGPoint(x: 400, y: 300)))
+        let pink = try XCTUnwrap(RGBA(try XCTUnwrap(engine.textureImage())))
+        for x in [2, 800, 1597] {
+            let top = color(pink, x, 2), bottom = color(pink, x, 1197)
+            XCTAssertGreaterThan(top[0], 245, "天边也要是粉的，不露蓝边")
+            XCTAssertLessThan(top[1], 175)
+            XCTAssertGreaterThan(bottom[1], top[1])
+        }
+        XCTAssertTrue(engine.undo())
+        XCTAssertEqual(RGBA(try XCTUnwrap(engine.textureImage()))?.data, clean.data)
+    }
+
     func testPaintingSurvivesRelaunch() throws {
         let s = try sheet()
         let engine = store.open(world: "forest", element: "rabbit", sheet: s)
@@ -606,6 +674,19 @@ final class PackTests: XCTestCase {
             let rest = try XCTUnwrap(AppModel.next(in: pack, awake: Set(pack.heroIDs)))
             XCTAssertFalse(pack.isHero(rest.id))
             XCTAssertNil(AppModel.next(in: pack, awake: Set(pack.elements.map(\.id))))
+            let wordless = Set(pack.elements.filter { $0.word != nil }.map(\.id)).union(pack.heroIDs)
+            XCTAssertNotEqual(AppModel.next(in: pack, awake: wordless)?.id, "sky", "天空最后才推荐")
+            XCTAssertEqual(AppModel.next(in: pack, awake: Set(pack.elements.map(\.id)).subtracting(["sky"]))?.id, "sky")
+        }
+    }
+
+    /// 点空白的天上，小画笔离手指远一点：在原地连着点不会进天空画板，也不跑出画面。
+    func testSkyPenStaysAwayFromTheFinger() {
+        let size = CGSize(width: 1180, height: 820)
+        for x in stride(from: CGFloat(0), through: size.width, by: 20) {
+            let pen = AppModel.aside(CGPoint(x: x, y: 60), in: size)
+            XCTAssertGreaterThan(abs(pen.x - x), 100)
+            XCTAssertTrue((60...size.width - 60).contains(pen.x))
         }
     }
 

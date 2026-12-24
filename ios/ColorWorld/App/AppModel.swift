@@ -217,7 +217,8 @@ final class AppModel: ObservableObject {
     nonisolated static func next(in pack: WorldPack, awake: Set<String>) -> WorldPack.Element? {
         if let hero = pack.heroes.first(where: { !awake.contains($0.id) }) { return hero }
         let blank = pack.elements.filter { !awake.contains($0.id) }
-        return blank.first { $0.word != nil } ?? blank.first
+        // 天空最后才推荐：一涂整个画面都变
+        return blank.first { $0.word != nil } ?? blank.first { !$0.id.hasPrefix("sky") } ?? blank.first
     }
 
     /// 世界的名牌只在刚进来时露一会儿，不一直挡着天空。
@@ -240,13 +241,19 @@ final class AppModel: ObservableObject {
         return created == 0 ? world?.invited : world?.hint
     }
 
-    /// 点在空白的天上：和点草地一样，手指旁边冒出小画笔，点它才涂天空。
+    /// 点在空白的天上：旁边冒出小画笔，点它才涂天空。多半是没点中别的东西，
+    /// 所以小画笔离手指远一点，在原地连着点几下也不会进画板。
     func tappedSky(at point: CGPoint) {
         hidePen()
         guard board == nil, quest == nil, !awakening, let sky = pack?.elements.first(where: { $0.id.hasPrefix("sky") }) else { return }
         autoOpen?.cancel()
         focused = nil
-        showPen(for: sky, at: point)
+        showPen(for: sky, at: Self.aside(point, in: world?.viewSize ?? .zero))
+    }
+
+    /// 离手指 130 点、朝画面中间的地方：靠边时也不会被挤回手指底下。
+    nonisolated static func aside(_ point: CGPoint, in size: CGSize) -> CGPoint {
+        CGPoint(x: point.x + (point.x > size.width / 2 ? -130 : 130), y: point.y)
     }
 
     /// 右下角的画笔按钮：挑一个还没涂的东西，镜头飞过去、念名字，然后自己进画板。
@@ -503,8 +510,14 @@ final class AppModel: ObservableObject {
 
     /// 不画了，回到世界。画过的都已经自动存了；画过一点就先换上贴图。
     func closeBoard() {
-        if let board, let world, !board.engine.isBlank, let image = board.engine.textureImage() {
-            world.showDraft(board.element.id, with: image)
+        if let board, let world {
+            let id = board.element.id, engine = board.engine
+            // 天空擦干净了：变回原来的样子，存下的贴图也换掉
+            let cleared = engine.isBlank && engine.sheet.base != nil && store.art(world: world.pack.id, element: id) != nil
+            if !engine.isBlank || cleared, let image = engine.textureImage() {
+                world.showDraft(id, with: image)
+                if cleared { store.save(world: world.pack.id, element: id, engine: engine, texture: image) }
+            }
         }
         world?.leaveBoard()
         withAnimation(.easeInOut(duration: 0.35)) { board = nil }

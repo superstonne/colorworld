@@ -11,17 +11,21 @@
     elements/<元素>/labels.bin   色块编号 1600×1200 UInt16，raw deflate（iOS NSData .zlib 能解）
     elements/<元素>/lines.png    线稿
     elements/<元素>/sheet.json   哪些块属于元素
+    elements/<元素>/base.png     没涂时的样子（80×60），只有天空这种 blank 是 model 的才有
 
 用法：python ios/tools/build-world.py forest
       python ios/tools/build-world.py forest --words            只更新名字和词，不用 Blender 交付物
       python ios/tools/build-world.py forest --export export_v2   用第 2 版交付物（manifest.json 在 export_v2 里面）
+      python ios/tools/build-world.py forest --bases    只从已有的 scene.usdz 重新取 base.png，不用 Blender 交付物
 """
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import shutil
 import sys
+import zipfile
 import zlib
 from pathlib import Path
 
@@ -83,6 +87,22 @@ def sheet(element: str, src: Path, dst: Path, bands: list[str] | None = None) ->
     (dst / "sheet.json").write_text(json.dumps(info), encoding="utf-8")
     thin_lines.finish(dst)  # 粗线改细
     return len(inside)
+
+
+def bases(world_id: str) -> None:
+    """没涂时保留模型自带样子的元素（天空）：把模型的贴图缩成小图，App 把孩子的颜色柔和地染在上面。"""
+    out = ROOT / "ios" / "ColorWorld" / "Resources" / "worlds" / world_id
+    world = json.loads((out / "world.json").read_text(encoding="utf-8"))
+    with zipfile.ZipFile(out / world["scene"]) as scene:
+        for e in world["elements"]:
+            if e.get("blank") != "model":
+                continue
+            name = f"textures/paint_{e['id']}.png"
+            if name not in scene.namelist():
+                raise BuildError(f"{e['id']}: scene.usdz 里没有 {name}")
+            image = Image.open(io.BytesIO(scene.read(name))).convert("RGB")
+            image.resize((80, 60), Image.BOX).save(out / e["sheet"] / "base.png", optimize=True)
+            print(f"  {e['id']:10s} base.png")
 
 
 def build(world_id: str, export_name: str = "export") -> Path:
@@ -165,6 +185,7 @@ def build(world_id: str, export_name: str = "export") -> Path:
     if "nav" in manifest:  # 能走的地图
         world["nav"] = manifest["nav"]
     (out / "world.json").write_text(json.dumps(world, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    bases(world_id)
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) / 1e6
     print(f"完成：{len(elements)} 个元素，内容包 {size:.1f} MB → {out}")
     if skipped:
@@ -195,6 +216,10 @@ if __name__ == "__main__":
     if "--words" in args:
         args.remove("--words")
         refresh_words(args[0] if args else "forest")
+        sys.exit()
+    if "--bases" in args:
+        args.remove("--bases")
+        bases(args[0] if args else "forest")
         sys.exit()
     export_name = "export"
     if "--export" in args:
