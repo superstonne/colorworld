@@ -74,15 +74,26 @@ final class Voice {
     }
 
     /// "A pink rabbit!"：颜色教过就念英文，没教过就只念名字。
-    static func describe(word: String, color hex: String?) -> String {
-        guard let hex, hex != Paper.white, let en = PaintColor.find(hex)?.en else { return word.capitalizedFirst + "!" }
-        let phrase = "\(en) \(word)"
-        let article = "aeiou".contains(phrase.first ?? "x") ? "An" : "A"
-        return "\(article) \(phrase)!"
+    static func describe(word: String, color hex: String?, size: String? = nil) -> String {
+        let words = [size, english(hex), word].compactMap { $0 }
+        return words.count == 1 ? word.capitalizedFirst + "!" : article(words.joined(separator: " ")).capitalizedFirst + "!"
+    }
+
+    /// 教过的颜色的英文；白纸和没教过的没有。
+    static func english(_ hex: String?) -> String? {
+        guard let hex, hex != Paper.white else { return nil }
+        return PaintColor.find(hex)?.en
+    }
+
+    /// "a big bird"、"an apple"、"a unicorn"。
+    static func article(_ phrase: String) -> String {
+        let vowel = "aeiou".contains(phrase.first ?? "x") && !phrase.hasPrefix("uni")
+        return (vowel ? "an " : "a ") + phrase
     }
 
     /// 「粉色的兔子」：和英文说的是同一件事，英文没说颜色，中文也不说。
-    static func describeChinese(name: String, color hex: String?) -> String {
+    static func describeChinese(name: String, color hex: String?, size: String? = nil) -> String {
+        let name = (size.flatMap { ["big": "大", "small": "小", "long": "长", "short": "短"][$0] } ?? "") + name
         guard let hex, hex != Paper.white, let c = PaintColor.find(hex), c.en != nil else { return name }
         return c.spokenName + "的" + name
     }

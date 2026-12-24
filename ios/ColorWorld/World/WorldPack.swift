@@ -75,6 +75,10 @@ struct WorldPack: Decodable {
         let say: String?
         /// 这个词的中文意思。只有和 name 不一样时才写，例如 name 是「苹果树」、词是 apple，这里是「苹果」。
         let zh: String?
+        /// 和同类比是大是小、是长是短：big、small、long、short。同一种东西里两样都有时才会拿来问。
+        let size: String?
+        /// 它同时也是什么：苹果树的词是 apple，它也是 tree，问树时点它也算对。写了它时，size 说的是这个。
+        let also: String?
         /// 涂色纸文件夹：labels.bin、lines.png、sheet.json。
         let sheet: String
         let paintCamera: PaintCamera
@@ -108,6 +112,7 @@ struct WorldPack: Decodable {
 
         var spoken: String? { word ?? say }
         var chinese: String { zh ?? name }
+        func isA(_ noun: String) -> Bool { word == noun || also == noun }
 
         /// 草地、天空、河、沙地、小山坡这种大块背景：点一下只冒出小画笔，不移动镜头、不自动进画板，
         /// 免得孩子想拖镜头时总是误开画板。

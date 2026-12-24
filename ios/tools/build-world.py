@@ -31,6 +31,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 W, H = 1600, 1200
 MIN_REGION = 80
+EXTRA_WORDS = ("zh", "size", "also")  # world.src.json 里不一定写的词，见 docs/CONTENT.md
 
 
 class BuildError(Exception):
@@ -147,8 +148,9 @@ def build(world_id: str, export_name: str = "export") -> Path:
                     item[key] = e[key]
         else:
             item.update(entity=e["entity"], motion=e.get("motion", "none"))
-        if "zh" in info:
-            item["zh"] = info["zh"]
+        for key in EXTRA_WORDS:
+            if key in info:
+                item[key] = info[key]
         item["paintCamera"] = cam
         for key in ("blank", "backdrop"):
             if key in e:
@@ -180,9 +182,10 @@ def refresh_words(world_id: str) -> None:
     for item in world["elements"]:
         info = src["elements"].get(item["id"], {"name": item["id"]})
         item.update(name=info["name"], word=info.get("word"), say=info.get("say"))
-        item.pop("zh", None)
-        if "zh" in info:
-            item["zh"] = info["zh"]
+        for key in EXTRA_WORDS:
+            item.pop(key, None)
+            if key in info:
+                item[key] = info[key]
     file.write_text(json.dumps(world, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"完成：{world_id} 的名字和词")
 

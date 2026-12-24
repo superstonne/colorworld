@@ -857,7 +857,8 @@
     ],
     "orthoHeight": 4.59968
    },
-   "zh": "苹果"
+   "zh": "苹果",
+   "also": "tree"
   },
   {
    "id": "orange",
@@ -886,7 +887,8 @@
     ],
     "orthoHeight": 3.40618
    },
-   "zh": "橘子"
+   "zh": "橘子",
+   "also": "tree"
   },
   {
    "id": "banana",
@@ -915,7 +917,8 @@
     ],
     "orthoHeight": 3.05774
    },
-   "zh": "香蕉"
+   "zh": "香蕉",
+   "also": "tree"
   },
   {
    "id": "cottage",

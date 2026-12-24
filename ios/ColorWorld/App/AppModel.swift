@@ -132,11 +132,8 @@ final class AppModel: ObservableObject {
     private var focused: (id: String, at: Date)?
     private var autoOpen: Task<Void, Never>?
     private var taskTimer: Task<Void, Never>?
-    private var tasksThisSession = 0
+    private var pace = TaskPace()
     private var taskVariant = 0
-    /// 一次游玩里显性任务不超过 3 个（SPEC 5.5）。
-    static let tasksPerSession = 3
-
     /// 孩子真正用的：作品、词汇和进度都存在 Documents 里。
     convenience init() {
         self.init(store: ArtStore(), book: LanguageBook(file: LanguageBook.defaultFile),
@@ -177,14 +174,19 @@ final class AppModel: ObservableObject {
     /// 念出一个东西的名字；涂过的带上颜色。
     private func name(_ element: WorldPack.Element, color: String? = nil, again: Bool = false, waits: Bool = true) {
         guard let word = element.spoken else { return }
-        say(Voice.describe(word: word, color: color), picture: picture(of: element.id), word: word,
-            chinese: Voice.describeChinese(name: element.chinese, color: color), again: again, waits: waits)
+        let said = Ladder.naming(element, color: color, waking: !waits, book: book)
+        say(Voice.describe(word: word, color: said.color, size: said.size), picture: picture(of: element.id), word: word,
+            chinese: Voice.describeChinese(name: element.chinese, color: said.color, size: said.size), again: again, waits: waits)
+        let context = waits ? "tap" : "wake"
+        if let size = said.size { book.heard(Ladder.size(size), in: context) }
+        if let en = Voice.english(said.color) { book.heard(Ladder.color(en), in: context) }
     }
 
     /// 念选中的颜色。橙色和橘子都叫 orange，所以颜色单独记。
     func say(color c: PaintColor, again: Bool) {
         guard let en = c.en else { return voice.sayChinese(c.spokenName) }
-        say(en, word: "color:" + en, chinese: c.spokenName, again: again, waits: false)
+        say(en, word: Ladder.color(en), chinese: c.spokenName, again: again, waits: false)
+        book.heard(Ladder.color(en), in: "paint")
     }
 
     /// 引导角色的气泡：显示这句话，5 秒后收起（任务进行中的题目一直显示在任务气泡里）。
@@ -595,21 +597,34 @@ final class AppModel: ObservableObject {
     }
 
     func offerTask() {
-        guard quest == nil, board == nil, !awakening, worldVisible, !showUniverse, !showCreations, tasksThisSession < Self.tasksPerSession, let pack,
-              let q = Quest.task(world: pack, book: book, variant: taskVariant) else { return }
+        guard quest == nil, board == nil, !awakening, worldVisible, !showUniverse, !showCreations, pace.allows(Date()), let pack,
+              let q = Quest.task(world: pack, book: book, painted: paintedColors(in: pack), variant: taskVariant) else { return }
         taskVariant += 1
-        tasksThisSession += 1
+        pace.ask(Date())
         start(q)
         // 25 秒没理就悄悄收起，不记录
         let current = q
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 25_000_000_000)
             guard let self, self.quest === current, current.firstTry.isEmpty else { return }
-            withAnimation { self.quest = nil }
+            self.leaveQuest()
         }
     }
 
+    /// 涂好的东西各用了哪些颜色，问「找蓝色的鸟」时用。
+    private func paintedColors(in pack: WorldPack) -> [String: Ladder.Painted] {
+        var all: [String: Ladder.Painted] = [:]
+        for id in awakeIDs {
+            guard let art = store.art(world: pack.id, element: id) else { continue }
+            let used = Array(art.fills.values) + art.log.filter { $0.tool != Tool.eraser.rawValue }.map(\.color)
+            all[id] = Ladder.Painted(main: Voice.english(art.mainColor), used: Set(used.compactMap { Voice.english($0) }))
+        }
+        return all
+    }
+
     private func start(_ q: Quest) {
+        // 问宝石的题，宝石先摆出来
+        if q.questions.contains(where: \.usesGems) { world?.showGems(true) }
         withAnimation { quest = q }
         ask()
         startHelp()
@@ -621,7 +636,7 @@ final class AppModel: ObservableObject {
     private func startHelp() {
         helpTimer?.cancel()
         guard let q = quest, let now = q.current else { return }
-        let index = q.index, plan = Quest.plan(for: book.words[now.word], kind: q.kind, chinese: chineseHelp)
+        let index = q.index, plan = q.helpPlan(chinese: chineseHelp)
         helpTimer = Task { [weak self] in
             var passed = 0.0
             for step in plan {
@@ -639,24 +654,20 @@ final class AppModel: ObservableObject {
         let target = question.targets.sorted().min { awakeIDs.contains($0) && !awakeIDs.contains($1) }
         switch help {
         case .slowly:
-            voice.saySlowly(question.word)
+            voice.saySlowly(question.phrase)
             if let target { sound.play(target, volume: 0.5, after: 1.4) }
         case .glow:
             for id in question.targets { world?.greet(id); world?.cheerGem(id) }
             if let target, let element = pack?.element(target), let world, !element.isBackdrop { light(element, in: world) }
         case .finger:
             world?.overview(around: nil)
-            voice.saySlowly(question.word)
+            voice.saySlowly(question.phrase)
+            for id in question.targets { world?.cheerGem(id) }
         case .chinese:
-            if let name = chinese(for: question) { voice.addChinese(name) }
+            if let name = question.chinese { voice.addChinese(name) }
         case .picture, .none:
             break
         }
-    }
-
-    /// 题目问的那个东西的中文。宝石没有，返回 nil。
-    private func chinese(for question: Quest.Question) -> String? {
-        question.targets.sorted().compactMap { pack?.element($0)?.chinese }.first
     }
 
     /// 气泡里的小图：她自己涂的那个；没涂过就用线稿。
@@ -683,12 +694,14 @@ final class AppModel: ObservableObject {
     func ask() {
         guard let q = quest?.current else { return }
         voice.say(q.prompt)
-        book.heard(q.word, in: "task")
+        for word in [q.word] + q.skills { book.heard(word, in: "task") }
     }
 
     private func answer(_ element: WorldPack.Element) {
         guard let q = quest else { return }
-        answer(id: element.id, word: element.spoken, in: q)
+        let art = pack.flatMap { store.art(world: $0.id, element: element.id) }
+        let painted = art.flatMap { $0.isAwake ? Ladder.Painted(main: Voice.english($0.mainColor), used: []) : nil }
+        answer(id: element.id, word: Ladder.tapped(element, for: q.current, painted: painted), in: q)
     }
 
     private func answer(id: String, word tapped: String?, in q: Quest) {
@@ -700,6 +713,7 @@ final class AppModel: ObservableObject {
             world.cheerGem(id)
             if q.kind == .challenge { world.bringHome(id) }
             voice.say("Yes! The \(word)!")
+            if q.kind == .task { refreshDoor() }
             if q.isOver { finish(q) } else {
                 Task { [weak self] in
                     try? await Task.sleep(nanoseconds: 1_600_000_000)
@@ -709,12 +723,12 @@ final class AppModel: ObservableObject {
             }
         case .other(let word):
             // 不说错：只说她点的是什么，再念一遍题，让对的东西发光
-            voice.say(word.map { "That's a \($0)!" } ?? "Hmm!")
+            voice.say(word.map { "That's \(Voice.article($0))!" } ?? "Hmm!")
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 1_300_000_000)
                 guard let self, let current = q.current else { return }
                 // 点错了：英文再说一遍，后面补中文；挑战里不补
-                self.voice.say(current.prompt, chinese: q.kind == .task && self.chineseHelp != .off ? self.chinese(for: current) : nil)
+                self.voice.say(current.prompt, chinese: q.kind == .task && self.chineseHelp != .off ? current.chinese : nil)
                 for id in current.targets { world.greet(id); world.cheerGem(id) }
             }
         case .finished:
@@ -723,11 +737,17 @@ final class AppModel: ObservableObject {
     }
 
     private func finish(_ q: Quest) {
-        if q.kind == .challenge { world?.showGems(false) }
         guard q.kind == .challenge else {
+            // 让她先看到自己点中的宝石高兴一下，再收起来
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                guard let self, self.quest == nil else { return }
+                self.world?.showGems(false)
+            }
             withAnimation { quest = nil }
             return
         }
+        world?.showGems(false)
         let passed = q.passed
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1_400_000_000)
@@ -738,8 +758,13 @@ final class AppModel: ObservableObject {
                 if let next = self.nextWorld(after: q.world) { self.progress.unlock(next.id) }
                 self.sound.fanfare()
                 let next = self.nextWorld(after: q.world)
-                self.say("You did it! A new world is waiting!", symbols: ["star.fill", "arrow.right"],
-                         picture: next.flatMap { UniverseView.art(level: $0.level) }, chinese: "你做到了！新的世界在等你！")
+                if let next {
+                    self.say("You did it! A new world is waiting!", symbols: ["star.fill", "arrow.right"],
+                             picture: UniverseView.art(level: next.level), chinese: "你做到了！新的世界在等你！")
+                } else {
+                    // 后面的世界还没做好，不许诺
+                    self.say("You did it!", symbols: ["star.fill"], chinese: "你做到了！")
+                }
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
                 withAnimation { self.showUniverse = true }
             } else {
@@ -755,21 +780,23 @@ final class AppModel: ObservableObject {
 
     func refreshDoor() {
         guard let world else { return }
-        let ready = book.shareIndependent(world.pack.coreWords) >= 0.8 || progress.progress.guarded.contains(world.pack.id)
+        // 进过门的，门就一直留着：没通过也不收回
+        let ready = Ladder.isReadyForChallenge(world.pack, book: book) || progress.progress.guarded.contains(world.pack.id)
+            || progress.progress.attempts[world.pack.id, default: 0] > 0
         world.showDoor(ready || ["door", "tour", "child"].contains(Demo.screen ?? ""))
     }
 
     /// 演示录像用：出一个指定的小任务（平常按掌握度挑词）。
     func demoTask(word: String) {
         guard quest == nil, let pack else { return }
-        let q = Quest.Question(word: word, prompt: Quest.prompt(for: word, variant: 1), targets: pack.elements(for: word))
+        let q = Quest.Question(word: word, prompt: Quest.prompt(for: word, variant: 1), targets: pack.elements(for: word),
+                               chinese: pack.elements.first { $0.word == word }?.chinese)
         start(Quest(kind: .task, world: pack.id, questions: [q], book: book))
     }
 
     func startChallenge() {
         guard quest == nil, let pack else { return }
         progress.attempted(pack.id)
-        world?.showGems(true)
         start(Quest.challenge(world: pack, book: book))
     }
 

@@ -152,6 +152,16 @@ final class LanguageBook: ObservableObject {
 
     // MARK: 挑选
 
+    /// 到期几天了；没问过的、还没到的都算 0。
+    func overdue(_ word: String) -> Int { max(0, today() - (words[word]?.nextDue ?? today())) }
+
+    /// 今天还值不值得问：到了复习的日子，或者还没学会、今天也还没问过。
+    func isWorthAsking(_ word: String) -> Bool {
+        guard let r = words[word] else { return true }
+        if let due = r.nextDue, due <= today() { return true }
+        return r.level < .m4 && r.trials.last?.day != today()
+    }
+
     /// 最该练的词：先到期最久的，再看等级低的。只挑听过的词。
     func mostDue(among candidates: [String]) -> [String] {
         let day = today()

@@ -24,6 +24,17 @@ struct ParentView: View {
                 } footer: {
                     Text("「独立理解」是没有提示、第一下就点对，而且不是第一次听到的那天；「稳定理解」是在两个不同的日子都做到，或在守护者挑战里做到。")
                 }
+                ForEach(model.packs.filter { progress.isUnlocked($0.id) }, id: \.id) { pack in
+                    Section {
+                        ForEach(Ladder.report(pack, book: book), id: \.rung) { step in
+                            row(step.rung.title, "\(step.done) / \(step.total)")
+                        }
+                    } header: {
+                        Text("\(pack.name)：听力走到哪了")
+                    } footer: {
+                        Text("数的是在小任务里点对过的，从上到下越来越难；上面的听懂得差不多了，下面的才会出现。")
+                    }
+                }
                 Section {
                     Toggle("音效", isOn: $model.soundOn)
                     Toggle("朗读", isOn: $model.voiceOn)

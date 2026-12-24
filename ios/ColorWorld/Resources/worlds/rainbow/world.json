@@ -627,7 +627,8 @@
     ],
     "orthoHeight": 4.40728
    },
-   "zh": "气球"
+   "zh": "气球",
+   "size": "big"
   },
   {
    "id": "balloon_small1",
@@ -656,7 +657,8 @@
     ],
     "orthoHeight": 2.24059
    },
-   "zh": "气球"
+   "zh": "气球",
+   "size": "small"
   },
   {
    "id": "balloon_big2",
@@ -685,7 +687,8 @@
     ],
     "orthoHeight": 4.06118
    },
-   "zh": "气球"
+   "zh": "气球",
+   "size": "big"
   },
   {
    "id": "balloon_small2",
@@ -714,7 +717,8 @@
     ],
     "orthoHeight": 2.03391
    },
-   "zh": "气球"
+   "zh": "气球",
+   "size": "small"
   },
   {
    "id": "kite_long",
@@ -743,7 +747,8 @@
     ],
     "orthoHeight": 4.45406
    },
-   "zh": "风筝"
+   "zh": "风筝",
+   "size": "long"
   },
   {
    "id": "kite_short",
@@ -772,7 +777,8 @@
     ],
     "orthoHeight": 2.74739
    },
-   "zh": "风筝"
+   "zh": "风筝",
+   "size": "short"
   },
   {
    "id": "tree_big",
@@ -801,7 +807,8 @@
     ],
     "orthoHeight": 4.59355
    },
-   "zh": "树"
+   "zh": "树",
+   "size": "big"
   },
   {
    "id": "tree_small",
@@ -830,7 +837,8 @@
     ],
     "orthoHeight": 2.21909
    },
-   "zh": "树"
+   "zh": "树",
+   "size": "small"
   },
   {
    "id": "apple_tree",
@@ -859,7 +867,9 @@
     ],
     "orthoHeight": 4.58555
    },
-   "zh": "苹果"
+   "zh": "苹果",
+   "size": "big",
+   "also": "tree"
   },
   {
    "id": "garden1",
@@ -1158,7 +1168,8 @@
     "orthoHeight": 0.48047,
     "scaled": 1.7
    },
-   "zh": "鸟"
+   "zh": "鸟",
+   "size": "big"
   },
   {
    "id": "bird_small",
@@ -1231,7 +1242,8 @@
     "orthoHeight": 0.28263,
     "scaled": 1.0
    },
-   "zh": "鸟"
+   "zh": "鸟",
+   "size": "small"
   },
   {
    "id": "flower1",
