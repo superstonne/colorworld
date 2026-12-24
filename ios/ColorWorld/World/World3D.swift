@@ -1044,7 +1044,7 @@ final class World3D {
             t.scale *= hintScale(entity)
             entity.transform = t
         }
-        for actor in actors.values {
+        for actor in actors.values where !Demo.isShot {      // 云端截图时站在家里不动，每次拍的才好比
             let others = actors.values.filter { $0 !== actor }.map(\.presence)
             actor.eye = driver.pose.eye
             actor.update(dt: dt, among: others)

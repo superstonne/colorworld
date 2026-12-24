@@ -15,6 +15,8 @@ export async function lush(world, files, clock = 4, skyInk = false) {
   const plan = JSON.parse(await text(files.plan)), bin = new Uint8Array(await fetch(files.bin).then(r => r.arrayBuffer()))
   const P = plan.shorePixels, shore = new THREE.DataTexture(bin.slice(0, P * P), P, P, THREE.RedFormat)
   Object.assign(shore, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1, needsUpdate: true })
+  const ground = new THREE.Texture(await createImageBitmap(await fetch(files.ground).then(r => r.blob())))
+  Object.assign(ground, { flipY: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true })
   const image = await createImageBitmap(await fetch(files.clouds).then(r => r.blob())), c = new OffscreenCanvas(image.width, image.height), p = c.getContext('2d', { willReadFrequently: true })
   p.drawImage(image, 0, 0)
   const all = p.getImageData(0, 0, image.width, image.height).data, half = all.length / 2, rgba = all.slice(0, half)
@@ -22,16 +24,17 @@ export async function lush(world, files, clock = 4, skyInk = false) {
   const clouds = new THREE.DataTexture(rgba, image.width, image.height / 2)
   Object.assign(clouds, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, needsUpdate: true })
 
-  const feet = [], talls = []
+  const feet = [], talls = [], swims = []
   for (const id of Object.keys(world.actors).sort().slice(0, FEET)) {
     const a = world.actors[id], s = new THREE.Box3().setFromObject(a.entity).getSize(new THREE.Vector3())
     feet.push(new THREE.Vector4(...a.entity.position.toArray(), Math.max(Math.max(s.x, s.z) / 2, 0.06)))
     talls.push(s.y)
+    swims.push(/^(duck|fish)/.test(id) ? 1 : 0)
   }
-  while (feet.length < FEET) { feet.push(new THREE.Vector4(0, -99, 0, 0.06)); talls.push(0) }
-  const shared = { volume, field, clouds: { value: clouds }, shore: { value: shore }, feet: { value: feet }, talls: { value: talls }, clock: { value: clock } }
+  while (feet.length < FEET) { feet.push(new THREE.Vector4(0, -99, 0, 0.06)); talls.push(0); swims.push(0) }
+  const shared = { volume, field, clouds: { value: clouds }, shore: { value: shore }, ground: { value: ground }, swims: { value: swims }, feet: { value: feet }, talls: { value: talls }, clock: { value: clock } }
   const head = `precision highp float;
-uniform sampler2D volume, clouds, shore, map; uniform vec4 feet[${FEET}]; uniform float talls[${FEET}]; uniform float clock;
+uniform sampler2D volume, clouds, shore, map; uniform sampler2D ground; uniform vec4 feet[${FEET}]; uniform float talls[${FEET}], swims[${FEET}]; uniform float clock;
 ${math}
 vec2 stored(vec3 p) {
   const vec3 res = ${g3(V.res)}; const vec2 tiles = vec2(${V.tiles.map(v => v.toFixed(1))});
@@ -44,6 +47,7 @@ vec2 stored(vec3 p) {
   return mix(a, b, y - low);
 }
 vec2 lightAt(vec3 p) { vec2 l = stored(p); return vec2(smoothstep(0.08, 0.92, l.x), min(l.y / 0.72, 1.0)); }
+vec4 groundIn(vec3 p) { vec2 q = p.xz / 15.0 + 0.5; return vec4(textureLod(shore, q, 0.0).r, textureLod(ground, q, 0.0).rgb); }
 vec4 cloudIn(vec3 d) { return textureLod(clouds, lushCloudSpot(d, clock), 0.0); }
 `
   // ---- 草、花、叶 ----
@@ -51,12 +55,12 @@ vec4 cloudIn(vec3 d) { return textureLod(clouds, lushCloudSpot(d, clock), 0.0); 
     grass: `vec3 w = lushWind(root, clock, 1.0), push = vec3(0.0); float shade = 0.0;
       for (int i = 0; i < ${FEET}; i++) { vec4 o = lushPush(root, feet[i], talls[i]); push += o.xyz; shade = max(shade, o.w); }
       vec3 at = lushBlade(root, size, seed, part, shape, lushGrassUp(root, seed, 1.0), w, push, 1.0);
-      vec2 l = lightAt(root + vec3(0.0, 0.14, 0.0));
+      vec4 g = groundIn(root); vec2 l = vec2(g.z, min(g.y / 0.86, 1.0));
       tint = lushBladeColor(paint(2.0), root, lushBladeShade(seed, part), shape.y, l.x * (1.0 - shade * 0.85), l.y, w.y);`,
     bloom: `float up = 1.0, shade = 0.0;
       for (int i = 0; i < ${FEET}; i++) { up *= lushMakeWay(root, feet[i], cameraPosition); shade = max(shade, lushPush(root, feet[i], talls[i]).w); }
       vec3 at = lushBloom(root, size, seed, part, shape, up, lushWind(root, clock, 1.0));
-      vec2 l = lightAt(root + vec3(0.0, 0.2, 0.0));
+      vec2 l = vec2(groundIn(root).z, 1.0);
       tint = lushBloomColor(paint(1.0), part, shape, l.x * (1.0 - shade * 0.85));`,
     leaf: `vec3 n = normalize(side); vec3 at = lushLeaf(root, n, size, seed, shape, 1.0, lushWind(root, clock, 1.0), clock);
       vec2 l = lightAt(root + n * 0.14); tint = lushLeafColor(paint(1.0), n, seed, shape.y, l.x, l.y);`,
@@ -110,23 +114,31 @@ void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, 
   world.oldUniforms = (o, k) => keep.get(o)[k]
   const visit = (id, f) => world.entities[id]?.traverse(o => { if (o.isMesh && o.userData.material && o.userData.material !== 'ink' && !o.userData.material.startsWith('shadow_')) f(o) })
   for (const id of Object.keys(world.entities)) {
-    const isWater = plan.water.includes(id)
+    const isWater = plan.water.includes(id), isGround = plan.ground.includes(id.replace(/\d+$/, ''))
     if (id === plan.sky) {
       visit(id, o => patch(o, s => s.replace('void main() {', `${lib}\nvoid main() {`).replace(/gl_FragColor = c;\s*}\s*$/, `vec3 d = normalize(vP); vec4 her = ${skyInk ? 'vec4(1.0, 0.35, 0.25, 1.0) * vec4(vec3(1.0), smoothstep(0.1, -0.1, d.x))' : 'vec4(0.0)'}; c.rgb = lushSky(c.rgb, d, cloudIn(d), her, ${skyInk ? 'vec4(1.0, 0.35, 0.25, 0.5)' : 'vec4(0.0)'}, ${Math.min(1, done / sum / 0.6).toFixed(3)}); gl_FragColor = c; }`)))
       continue
     }
     if (!world.awake.has(id)) continue
+    const lit = isWater => s => s.replace('vec2 light = baked', `vec4 G0 = groundIn(vP); float on = lushOnGround(G0, vP.y, n.y), dim = 0.0, line = 0.0;
+  for (int i = 0; i < ${FEET}; i++) { dim = max(dim, lushPush(vP, feet[i], talls[i]).w); ${isWater ? 'line = max(line, lushRing(vP, feet[i], clock) * swims[i]);' : ''} }
+  c.rgb *= 1.0 - line * 0.5;
+  vec2 light = baked`).replace('vec3 shade = mix(', `sun = mix(sun, smoothstep(-0.15, 0.75, dot(n, normalize(vec3(-0.62, 0.8, 0.42)))) * G0.z * (1.0 - dim * 0.85), on);
+  vec3 shade = mix(`).replace(/if \(baked > 0\.5\) c\.rgb \*= (mix\(vec3\(0\.62.*\));/, 'c.rgb *= mix($1, lushHollow(G0.y), on);')
     const water = `vec3 V0 = normalize(cameraPosition - vP), N0 = lushRipple(vP.xz, clock), R0 = reflect(-V0, N0);
-  float deep = clamp(textureLod(shore, vP.xz / 15.0 + 0.5, 0.0).r * 2.0 - 1.0, 0.0, 1.0);
+  float deep = clamp(groundIn(vP).x * 2.0 - 1.0, 0.0, 1.0);
   vec4 W0 = lushWater(c.rgb, vP, N0, V0, lushHeaven(R0, cloudIn(R0)), deep, clock); c.rgb = W0.rgb; float glint = W0.w;`
-    visit(id, o => patch(o, s => s.replace('void main() {', `${lib}\nvoid main() {`)
+    visit(id, o => patch(o, s => (isGround ? lit(isWater)(s) : s).replace('void main() {', `${lib}\nvoid main() {`)
       .replace('#ifdef SHADE\n  vec3 n', `c.rgb = lushGrain(c.rgb, vP, ${grain(id).toFixed(3)}, 1.0);\n  ${isWater ? water : ''}\n  #ifdef SHADE\n  vec3 n`)
       .replace('c.rgb *= shade;', isWater ? 'shade += glint; c.rgb *= shade;' : 'c.rgb *= shade;')))
   }
+  for (const id of ['duck', 'fish']) world.entities[id]?.traverse(o => { if (o.isMesh && o.userData.material?.startsWith('shadow_')) o.visible = false }) // 水波圈由水面自己画
   const sea = plan.sea && world.scene.getObjectByName(plan.sea)
   sea?.traverse(o => {
     if (!o.isMesh || !o.material.uniforms || o.userData.material === 'ink' || o.userData.material?.startsWith('shadow_')) return
-    patch(o, s => s.replace('void main() {', `${lib}\nvoid main() {`).replace(/gl_FragColor = c;\s*}\s*$/, `vec3 V1 = normalize(cameraPosition - vP), D1 = lushBehind(vP, V1); vec4 M1 = ${skyInk ? 'vec4(1.0, 0.35, 0.25, 0.5)' : 'vec4(0.0)'}, H1 = cloudIn(D1); c.rgb = lushWarm(lushSea(vP, normalize(vN), V1, mix(lushBlue(D1), M1.rgb, M1.a) * (1.0 - H1.a) + lushWarm(H1.rgb, M1.rgb, M1.a), clock, distance(cameraPosition, vP)), M1.rgb, M1.a); gl_FragColor = c; }`))
+    const mine = skyInk ? 'vec4(1.0, 0.35, 0.25, 0.5)' : 'vec4(0.0)'
+    patch(o, s => s.replace('void main() {', `${lib}\nvoid main() {`).replace(/gl_FragColor = c;\s*}\s*$/, `vec3 V1 = normalize(cameraPosition - vP); vec4 M1 = ${mine}, A1 = lushMist(vP, normalize(vN), V1, mix(lushBlue(-V1), M1.rgb, M1.a), clock, distance(cameraPosition, vP)); gl_FragColor = vec4(lushWarm(A1.rgb, M1.rgb, M1.a), A1.a); }`))
+    Object.assign(o.material, { transparent: true, depthWrite: false })
     o.material.vertexShader = o.material.vertexShader.replace('void main() {', `${math}\nvoid main() {`).replace('vN = n;', 'w.xyz += n * lushPuff(w.xyz); vN = n;')
   })
   world.scene.traverse(o => { if (o.isMesh && o.userData.material === 'ink') { let e = o; while (e && !e.userData.element) e = e.parent; if (e && world.awake.has(e.userData.element.id)) { o.material = o.material.clone(); o.material.uniforms.ink.value = 0.0007 } } })

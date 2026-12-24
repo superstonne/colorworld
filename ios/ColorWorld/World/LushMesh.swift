@@ -24,6 +24,8 @@ struct LushPlan: Decodable {
     let shorePixels: Int
     let records: Int
     let patches: [Patch]
+    /// 平铺在地上的（去掉末尾的数字）：柔影从地面图里查。
+    let ground: [String]
     let water: [String]
     let sky: String?
     /// 岛底下的云海在 scene.usdz 里叫什么。
@@ -39,6 +41,8 @@ struct LushPlan: Decodable {
         let base = id.trimmingCharacters(in: .decimalDigits)
         return (isActor ? grain["actors"] : grain[base]) ?? grain["usual"] ?? 0.6
     }
+
+    func isGround(_ id: String) -> Bool { ground.contains(id.trimmingCharacters(in: .decimalDigits)) }
 
     static func load(_ folder: URL) -> LushPlan? {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent("lush.json")),

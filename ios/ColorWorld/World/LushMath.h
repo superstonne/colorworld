@@ -71,6 +71,32 @@ static float lushMakeWay(float3 root, float4 foot, float3 eye)
     return mix(1.0, clear, step(abs(foot.y - root.y), 0.3));
 }
 
+// ---- 地面上算好的光：石头、房子、荷叶边上的柔影 ----
+/// 地面图（ground：y 看得到几成天，z 晒到几成太阳，w 地面多高）管不管得到这一点：要正好在地面上、朝上。
+static float lushOnGround(float4 ground, float y, float up)
+{
+    return (1.0 - smoothstep(0.05, 0.12, abs(ground.w * 6.0 - 3.0 - y))) * smoothstep(0.7, 0.9, up);
+}
+
+/// 缝隙里的暗：看得到几成天，就乘上什么颜色。偏暖，像黏土互相映的光。
+static float3 lushHollow(float open)
+{
+    return mix(float3(1.0), mix(float3(0.60, 0.46, 0.43), float3(1.0), pow(min(open / 0.86, 1.0), 1.15)), 0.7);
+}
+
+/// 水里的小动物身边一圈圈断开的细水波，返回这里有多深的线。foot 同上。
+static float lushRing(float3 at, float4 foot, float clock)
+{
+    float2 away = at.xz - foot.xz;
+    float d = length(away), turn = atan2(away.y, away.x + 0.0001), line = 0.0;
+    for (int i = 0; i < 2; i++) {
+        float k = float(i), r = foot.w * (0.86 + k * 0.28 + 0.03 * sin(clock * 1.3 - k * 1.7));
+        float broken = smoothstep(0.0, 0.35, sin(turn * 2.0 + 0.6 + k * 0.9) + 0.15);
+        line = max(line, (1.0 - smoothstep(0.002, 0.007, abs(d - r))) * broken * (1.0 - k * 0.25));
+    }
+    return line * step(abs(foot.y - at.y), 0.3);
+}
+
 // ---- 草 ----
 /// 长出来几成：从岛中间往外长。
 static float lushGrassUp(float3 root, float seed, float alive)
@@ -224,6 +250,16 @@ static float4 lushWater(float3 paint, float3 at, float3 n, float3 v, float3 sky,
 
 // ---- 岛底下的云海：从一个个圆球变成蓬松的云 ----
 static float lushPuff(float3 at) { return (lushFbm(at * 0.9) - 0.4) * 1.1; }
+
+/// 半透明的云，w 是多厚，和样张一样化开；back 是后面蓝天的颜色。最高几档用，慢的机器用下面不透明的 lushSea。
+static float4 lushMist(float3 at, float3 n, float3 v, float3 back, float clock, float far)
+{
+    float3 q = at * 0.9 + float3(clock * 0.05, 0.0, 0.0);
+    float3 bump = float3(lushFbm(q * 1.7), lushFbm(q * 1.7 + 9.0), lushFbm(q * 1.7 + 21.0)) - 0.5;
+    float a = smoothstep(0.12, 0.75, clamp(dot(n, v), 0.0, 1.0) + (lushFbm(q * 1.5) - 0.5) * 0.7);
+    float3 c = mix(float3(0.70, 0.79, 0.93), float3(1.0, 0.985, 0.965), smoothstep(-0.35, 0.75, dot(normalize(n + bump * 1.5), normalize(float3(-0.62, 0.8, 0.42)))));
+    return float4(mix(c, back, smoothstep(14.0, 40.0, far) * 0.55), a);
+}
 
 /// 从 at 顺着视线再往后，落在天空球（半径 60 米）的哪个方向。v 朝着眼睛。
 static float3 lushBehind(float3 at, float3 v)

@@ -8,7 +8,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as THREE from 'three'
 import { Rng } from '../src/rules.js'
-import { VOLUME } from '../src/volume.js'
 
 const APP = path.dirname(path.dirname(fileURLToPath(import.meta.url))), ROOT = path.dirname(APP)
 const world = process.argv[2] ?? 'forest', dir = process.argv[3] ?? `${world}-v4_1`
@@ -57,7 +56,7 @@ function readModel(file) {
 const things = readModel(path.join(SOURCE, 'scene.glb'))
 const need = id => things[id] ?? (() => { throw new Error(`模型里没有 ${id}`) })()
 
-// ---- 从正上方看的地面：多高、哪里不能种 ----
+// ---- 从正上方看的地面：哪里不能种 ----
 const N = 1536
 /** 把一块网格的三角形画到格子上，touch(格子, 高度)。grow：边上多画几格。 */
 function raster(q, n, grow, touch, skip = () => false) {
@@ -83,20 +82,16 @@ function raster(q, n, grow, touch, skip = () => false) {
     }
   }
 }
-const grasses = S.grass.on, high = new Float32Array(N * N).fill(-99), solid = new Uint8Array(N * N), taken = new Uint8Array(N * N)
-for (const id of grasses) raster(need(id), N, 0, (i, y) => { high[i] = Math.max(high[i], y) })
+const grasses = S.grass.on, taken = new Uint8Array(N * N)
 for (const id of S.clear) raster(need(id), N, N / SIZE * 0.025, i => { taken[i] = 1 })
-for (const [id, q] of Object.entries(things)) { // 房子、石头、树干：从地面到半米高有东西就不种
-  if (grasses.includes(id) || S.clear.includes(id) || [S.sky, S.sea, 'sand'].includes(id)) continue
-  raster(q, N, 0, (i, y) => { if (y > high[i] - 0.02 && y < high[i] + 0.5) solid[i] = 1 })
-}
 const cell = v => Math.min(Math.max(Math.floor((v / SIZE + 0.5) * N), 0), N - 1), spot = (x, z) => cell(z) * N + cell(x)
 
-// 提前算好的光里有「看得到多少天」：屋檐底下、树根边上太暗的地方不种
-const VW = VOLUME.res[0] * VOLUME.tiles[0], light = pixels(path.join(HOME, 'light.png'), 'rgb24', 3)
-const open = (x, y, z) => {
-  const [i, j, k] = [x, y, z].map((v, a) => Math.min(Math.max(Math.floor((v - VOLUME.origin[a]) / VOLUME.size[a] * VOLUME.res[a]), 0), VOLUME.res[a] - 1))
-  return light[((Math.floor(j / VOLUME.tiles[0]) * VOLUME.res[2] + k) * VW + (j % VOLUME.tiles[0]) * VOLUME.res[0] + i) * 3 + 1] / 255
+// 样张算好的地面光照图 soft.png（1024 见方，盖住 15 米），只要上半张：红是看得到多少天，绿是晒到多少太阳，蓝是地面多高（-3 到 3 米）。
+// 石头、房子、荷叶边上的柔影都在里面，App 也直接用它（lush-ground.png）
+const G = 1024, ground = pixels(path.join(SOURCE, 'soft.png'), 'rgb24', 3).subarray(0, G * G * 3)
+const under = (x, z) => {
+  const [i, k] = [x, z].map(v => Math.min(Math.max(Math.floor((v / SIZE + 0.5) * G), 0), G - 1)), o = (k * G + i) * 3
+  return { open: ground[o] / 255, y: ground[o + 2] / 255 * 6 - 3 }
 }
 
 // ---- 撒 ----
@@ -142,8 +137,10 @@ const wide = (x, z) => Math.sin(x * 1.7 + 1) * Math.cos(z * 1.3 + 2) * 0.5 + Mat
 const near = (s, r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].map(([x, z]) => spot(s.p[0] + x, s.p[2] + z))
 const clear = s => {
   if (s.n[1] < 0.3) return false
-  const slope = Math.sqrt(1 - s.n[1] ** 2) / s.n[1], around = near(s, 0.045)
-  return !taken[around[0]] && around.every(i => !solid[i]) && Math.abs(high[around[0]] - s.p[1]) < 0.03 + slope * 0.06 && open(s.p[0], s.p[1] + 0.12, s.p[2]) > 0.12
+  if (taken[spot(s.p[0], s.p[2])]) return false
+  // 地面图上的高度对得上，才是露在外面的草地（石头、房子底下对不上）；桥底下、树底下只要不太暗就种
+  const slope = Math.sqrt(1 - s.n[1] ** 2) / s.n[1], around = [[0, 0], [0.07, 0], [-0.07, 0], [0, 0.07], [0, -0.07]].map(([x, z]) => under(s.p[0] + x, s.p[2] + z))
+  return around.every(q => Math.abs(q.y - s.p[1]) < 0.045 + slope * 0.14) && around.filter(q => q.open > 0.16).length >= 3
 }
 
 const patches = [], records = []
@@ -209,7 +206,7 @@ records.forEach((s, i) => {
   bin.writeUInt8(Math.min(255, Math.max(1, Math.round(s.size / 0.3 * 255))), o + 12)
   s.n.forEach((v, k) => bin.writeInt8(Math.round(v * 127), o + 13 + k))
 })
-const json = { version: 1, shorePixels: M, records: records.length, patches, water: S.water, sky: S.sky, sea: S.sea, grain: S.grain, walk: S.walk, demoViews: S.demoViews }
+const json = { version: 1, shorePixels: M, records: records.length, patches, ground: S.ground, water: S.water, sky: S.sky, sea: S.sea, grain: S.grain, walk: S.walk, demoViews: S.demoViews }
 
 // 演示用的两套颜色：每块色块里取一个点，写明涂什么颜色。seed 和试玩版 ?seed=1&painted=1 一样
 const COLORS = ['#ff3b30', '#ff9f0a', '#ffd60a', '#8fd14f', '#34c759', '#5ac8fa', '#0a84ff', '#a259e6', '#ff8fa3', '#ffd9b8', '#a2845e', '#ffb3ba', '#ffcba4', '#fff3a3', '#a8e6cf', '#c9b6f2', '#ff6fae', '#ff7f6b', '#40d0c2', '#1e7a3c', '#6b4226']
@@ -227,11 +224,15 @@ for (const e of pack.elements) {
   demo.seed[e.id] = list.map(q => ({ at: point(q), color: dice.pick(COLORS) }))
   demo.nice[e.id] = list.map((q, i) => ({ at: point(q), color: set[Math.min(i, set.length - 1)] }))
 }
+{
+  const p = spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${G}x${G}`, '-i', '-', '-frames:v', '1', path.join(HOME, 'lush-ground.png')], { input: ground })
+  if (p.status) throw new Error(`存不了地面图：${p.stderr}`)
+}
 for (const to of [HOME, PACK]) {
   fs.writeFileSync(path.join(to, 'lush.bin'), bin)
   fs.writeFileSync(path.join(to, 'lush.json'), JSON.stringify(json) + '\n')
   fs.writeFileSync(path.join(to, 'lush-demo.json'), JSON.stringify(demo) + '\n')
-  if (to !== HOME) fs.copyFileSync(path.join(HOME, 'lush-clouds.jpg'), path.join(to, 'lush-clouds.jpg'))
+  if (to !== HOME) for (const f of ['lush-clouds.jpg', 'lush-ground.png']) fs.copyFileSync(path.join(HOME, f), path.join(to, f))
 }
 const total = k => patches.filter(p => p.kind === k).reduce((s, p) => s + p.count, 0)
 console.log(world, `草 ${total('grass')} 丛，${patches.filter(p => p.kind === 'grass').length} 块；花 ${total('bloom')} 朵；叶子 ${total('leaf')} 片；${(bin.length / 1024).toFixed(0)} KB`)

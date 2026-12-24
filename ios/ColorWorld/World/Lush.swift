@@ -11,7 +11,7 @@ import os
 @MainActor
 final class Lush {
     private enum Look: String {
-        case plain = "toonSurface", alive = "lushSurface", water = "lushWaterSurface", sky = "lushSkySurface", sea = "lushSeaSurface", plant = "lushPlantSurface"
+        case plain = "toonSurface", alive = "lushSurface", ground = "lushGroundSurface", water = "lushWaterSurface", sky = "lushSkySurface", sea = "lushSeaSurface", mist = "lushMistSurface", plant = "lushPlantSurface"
     }
 
     /// 一个能活过来的元素，t 是活过来几成（按时间走）。
@@ -43,6 +43,8 @@ final class Lush {
     private var beds: [Bed] = []
     private let field = Entity()
     private var sea: Entity?
+    /// 半透明的云海，盖在原来的上面；慢的机器没有。
+    private var mist: Entity?
     private var clock: Float = 0
     private var life: Float = -1
     private var pace = LushPace()
@@ -103,7 +105,13 @@ final class Lush {
             dye(part.entity, look: .plain)
             ink(part.entity, alive: 0, isAwake: world?.awakeIDs.contains(id) == true)
         }
-        if let sea { dye(sea, look: .plain) }
+        mist?.removeFromParent()
+        mist = nil
+        if let sea {
+            sea.isEnabled = true
+            dye(sea, look: .plain)
+        }
+        showRings(true)
         parts = [:]
         air = nil
         LushGate.shared.running(false)
@@ -117,7 +125,8 @@ final class Lush {
             guard let bin = try? Data(contentsOf: folder.appendingPathComponent("lush.bin")), bin.count > plan.shorePixels * plan.shorePixels,
                   let clouds = LushAir.clouds(folder.appendingPathComponent("lush-clouds.jpg"), wide: wide) else { return nil }
             let shore = [UInt8](bin.prefix(plan.shorePixels * plan.shorePixels))
-            return (LushAir.Raw(clouds: clouds, wide: wide, shore: shore, side: plan.shorePixels), LushSprig.grow(plan, bin: bin, level: level))
+            guard let ground = LushAir.ground(folder.appendingPathComponent("lush-ground.png"), shore: shore, side: plan.shorePixels) else { return nil }
+            return (LushAir.Raw(clouds: clouds, wide: wide, shore: ground.bytes, side: ground.side), LushSprig.grow(plan, bin: bin, level: level))
         }.value
         guard !isOver, let kit, let air = LushAir(kit.raw) else {
             Self.log.error("新画面的文件读不出来，用旧画面")
@@ -131,17 +140,24 @@ final class Lush {
         tell()
         for element in world.pack.elements {
             guard let entity = world.entities[element.id] else { continue }
-            let look: Look = element.id == plan.sky ? .sky : plan.water.contains(element.id) ? .water : .alive
+            let look: Look = element.id == plan.sky ? .sky : plan.water.contains(element.id) ? .water : plan.isGround(element.id) ? .ground : .alive
             guard dye(entity, look: look, grain: plan.grain(of: element.id, isActor: element.kind == .actor)) else { continue }
             parts[element.id] = Part(entity: entity, look: look, countsForSky: element.kind != .actor)
         }
-        if let name = plan.sea, let found = world.root.findEntity(named: name), dye(found, look: .sea) {
-            sea = found
-            // 鼓起来以后会超出原来的外框
-            Self.models(found) { model in
-                guard var component = model.components[ModelComponent.self] else { return }
-                component.boundsMargin = 1
-                model.components.set(component)
+        if let name = plan.sea, let found = world.root.findEntity(named: name) {
+            if plenty.isRich, !Demo.isSolidSea, let parent = found.parent {
+                let copy = found.clone(recursive: true)
+                if dye(copy, look: .mist) {
+                    Self.loosen(copy)
+                    copy.isEnabled = false
+                    parent.addChild(copy)
+                    mist = copy
+                    sea = found
+                }
+            }
+            if mist == nil, dye(found, look: .sea) {
+                Self.loosen(found)
+                sea = found
             }
         }
         world.root.addChild(field)
@@ -158,6 +174,27 @@ final class Lush {
         isReady = true
         world.lushWatch.canWalk = plan.walk != nil
         report()
+    }
+
+    /// 鼓起来以后会超出原来的外框。
+    private static func loosen(_ entity: Entity) {
+        models(entity) { model in
+            guard var component = model.components[ModelComponent.self] else { return }
+            component.boundsMargin = 1
+            model.components.set(component)
+        }
+    }
+
+    /// 水里的动物脚下原来有一张画着水波的薄片；新画面里由水面自己画，薄片先收起来。
+    private func showRings(_ on: Bool) {
+        func visit(_ entity: Entity) {
+            if entity.name.hasPrefix("shadow_") {
+                entity.isEnabled = on
+                return
+            }
+            for child in entity.children { visit(child) }
+        }
+        for actor in world?.actors.values.filter({ $0.medium == .water }) ?? [] { visit(actor.entity) }
     }
 
     // MARK: 种下去
@@ -185,6 +222,7 @@ final class Lush {
         material.baseColor = paper
         material.emissiveColor = CustomMaterial.EmissiveColor(color: .white, texture: LightVolume.current.map { CustomMaterial.Texture($0) })
         material.specular = CustomMaterial.Specular(scale: 0, texture: CustomMaterial.Texture(air.news))
+        material.metallic = CustomMaterial.Metallic(scale: 0, texture: CustomMaterial.Texture(air.shore))
         material.custom.value = [0, plenty.isRich ? 1 : 0, LushPlenty.of(built).thick, 0]
         material.faceCulling = .none
         var component = ModelComponent(mesh: resource, materials: [material])
@@ -213,14 +251,23 @@ final class Lush {
     /// 先在后台把每种画法编译好，画面不会顿一下。退回旧画面用的那种也备着，内存不够时不用再编译。
     private static func warmUp() async {
         guard let library else { return }
-        let all: [(Look, String?)] = [(.plain, nil), (.alive, nil), (.water, nil), (.sky, nil), (.sea, "lushSeaGeometry")] + shaders.values.map { (.plant, $0) }
+        let all: [(Look, String?)] = [(.plain, nil), (.alive, nil), (.ground, nil), (.water, nil), (.sky, nil), (.sea, "lushSeaGeometry"), (.mist, "lushSeaGeometry")] + shaders.values.map { (.plant, $0) }
         for (look, geometry) in all where templates[look.rawValue + (geometry ?? "")] == nil {
             var plan = CustomMaterial.Program.Descriptor()
             plan.lightingModel = .unlit
+            if look == .mist { plan.blendMode = .alpha }
             let modifier = geometry.map { CustomMaterial.GeometryModifier(named: $0, in: library) }
             guard let program = try? await CustomMaterial.Program(surfaceShader: .init(named: look.rawValue, in: library), geometryModifier: modifier, descriptor: plan) else { continue }
-            templates[look.rawValue + (geometry ?? "")] = CustomMaterial(program: program)
+            templates[look.rawValue + (geometry ?? "")] = look == .mist ? seeThrough(CustomMaterial(program: program)) : CustomMaterial(program: program)
         }
+    }
+
+    /// 半透明，不挡后面的。
+    private static func seeThrough(_ material: CustomMaterial) -> CustomMaterial {
+        var m = material
+        m.blending = .transparent(opacity: .init(scale: 1, texture: nil))
+        m.writesDepth = false
+        return m
     }
 
     /// 每种画法只编译一次，之后都是复制。
@@ -230,8 +277,9 @@ final class Lush {
         guard let library else { return nil }
         let modifier = geometry.map { CustomMaterial.GeometryModifier(named: $0, in: library) }
         guard let made = try? CustomMaterial(surfaceShader: .init(named: look.rawValue, in: library), geometryModifier: modifier, lightingModel: .unlit) else { return nil }
-        templates[key] = made
-        return made
+        let ready = look == .mist ? seeThrough(made) : made
+        templates[key] = ready
+        return ready
     }
 
     private static func models(_ entity: Entity, _ body: (Entity) -> Void) {
@@ -266,7 +314,7 @@ final class Lush {
     /// 换一种画法，颜色、贴图、安静的程度都照旧。返回有没有能换的。
     @discardableResult
     private func dye(_ entity: Entity, look: Look, grain: Float = 0) -> Bool {
-        guard let fresh = Self.template(look, geometry: look == .sea ? "lushSeaGeometry" : nil) else { return false }
+        guard let fresh = Self.template(look, geometry: look == .sea || look == .mist ? "lushSeaGeometry" : nil) else { return false }
         var any = false
         Self.change(entity) { m in
             guard !Toon.isInk(m) else { return }
@@ -347,15 +395,21 @@ final class Lush {
                     Self.change(bed.entity) { $0.custom.value.x = v }
                 }
             }
+            let changed = part.look == .water && part.shown != parts[id]?.shown
             parts[id] = part
+            if changed { showRings(parts.values.contains { $0.look == .water && $0.shown < 0.5 }) }
         }
         // 天空跟着涂好的多少慢慢亮起来：涂到六成就全活了
         let life = min(1, done / max(all, 1) / 0.6)
         if life != self.life {
             self.life = life
             let sky = plan.sky.flatMap { parts[$0]?.entity }
-            for entity in [sky, sea].compactMap({ $0 }) {
+            for entity in [sky, mist ?? sea].compactMap({ $0 }) {
                 Self.change(entity) { $0.roughness.scale = life }
+            }
+            if let mist {
+                mist.isEnabled = life > 0
+                sea?.isEnabled = life < 0.98
             }
         }
         for i in beds.indices {
@@ -377,7 +431,7 @@ final class Lush {
     private func tell() {
         guard let world, let air else { return }
         let animals = world.actors.keys.sorted().prefix(LushAir.animals).compactMap { world.actors[$0] }
-        air.tell(animals: animals.map { (at: $0.entity.position, radius: max($0.wide / 2, 0.06), height: $0.height) },
+        air.tell(animals: animals.map { (at: $0.entity.position, radius: max($0.wide / 2, 0.06), height: $0.height, swims: $0.medium == .water) },
                  eye: world.camera.position(relativeTo: nil), clock: clock)
     }
 
@@ -392,6 +446,16 @@ final class Lush {
         for bed in beds { Self.show(bed.sprig, on: bed.mesh, share: LushPlenty.shown(bed.sprig.kind, built: built, now: next)) }
         let rich: Float = plenty.isRich ? 1 : 0
         for bed in beds { Self.change(bed.entity) { $0.custom.value.y = rich } }
+        if rich == 0, let mist, let sea {
+            // 半透明的云太费，换回不透明的
+            mist.removeFromParent()
+            self.mist = nil
+            sea.isEnabled = true
+            if dye(sea, look: .sea) {
+                Self.loosen(sea)
+                Self.change(sea) { $0.roughness.scale = life }
+            }
+        }
         for part in parts.values { Self.change(part.entity) { if !Toon.isInk($0) { $0.clearcoat.scale = rich } } }
         report()
     }
