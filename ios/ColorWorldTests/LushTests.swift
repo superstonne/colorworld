@@ -82,6 +82,24 @@ final class LushTests: XCTestCase {
         XCTAssertEqual(wet, 0, "有草长在水中间")
     }
 
+    /// 地面图：离岸多远放大到一样大，柔影和高度挪到后面三格。
+    func testGroundMapKeepsItsFourNumbers() throws {
+        let folder = try folder(), plan = try XCTUnwrap(LushPlan.load(folder)), bin = try Data(contentsOf: folder.appendingPathComponent("lush.bin"))
+        let side = plan.shorePixels, shore = [UInt8](bin.prefix(side * side)), file = folder.appendingPathComponent("lush-ground.png")
+        let map = try XCTUnwrap(LushAir.ground(file, shore: shore, side: side))
+        XCTAssertEqual(map.bytes.count, map.side * map.side * 4)
+        let k = map.side / side
+        for (x, z) in [(300, 300), (340, 290), (256, 256), (400, 310)] {
+            let o = ((z * k + k / 2) * map.side + x * k + k / 2) * 4
+            XCTAssertEqual(Float(map.bytes[o]), Float(shore[z * side + x]), accuracy: 24)
+        }
+        let middle = (map.side / 2 * map.side + map.side / 2) * 4
+        XCTAssertEqual(Float(map.bytes[middle + 3]) / 255 * 6 - 3, 0, accuracy: 0.6, "岛中间的地面大约在 0 米")
+        XCTAssertNil(LushAir.ground(file, shore: [1, 2, 3], side: side))
+        XCTAssertTrue(plan.isGround("grass1"))
+        XCTAssertFalse(plan.isGround("stone1"))
+    }
+
     func testPaceLowersOnlyWhenSlowForAWhile() {
         func run(_ fps: Float, _ seconds: Float, _ pace: inout LushPace) -> Int {
             (0..<Int(fps * seconds)).reduce(0) { n, _ in n + (pace.tick(1 / fps) ? 1 : 0) }

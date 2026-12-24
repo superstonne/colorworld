@@ -38,7 +38,7 @@ struct LushPlenty {
 
     static func of(_ level: LushLevel) -> LushPlenty {
         switch level {
-        case .top: return LushPlenty(triangles: 620_000, draws: 30, grass: 1, bloom: 1, leaf: 1, blades: 5, isSmooth: true, thick: 1, isFoldedLeaf: true, isRich: true, isTiled: true, clouds: 3072)
+        case .top: return LushPlenty(triangles: 640_000, draws: 30, grass: 1, bloom: 1, leaf: 1, blades: 5, isSmooth: true, thick: 1, isFoldedLeaf: true, isRich: true, isTiled: true, clouds: 3072)
         case .high: return LushPlenty(triangles: 300_000, draws: 30, grass: 1, bloom: 1, leaf: 1, blades: 5, isSmooth: false, thick: 1.3, isFoldedLeaf: true, isRich: true, isTiled: true, clouds: 3072)
         case .middle: return LushPlenty(triangles: 150_000, draws: 30, grass: 0.75, bloom: 0.8, leaf: 1, blades: 3, isSmooth: false, thick: 1.9, isFoldedLeaf: true, isRich: true, isTiled: true, clouds: 2048)
         case .low: return LushPlenty(triangles: 60_000, draws: 15, grass: 0.32, bloom: 0.15, leaf: 1, blades: 3, isSmooth: false, thick: 2.6, isFoldedLeaf: false, isRich: false, isTiled: false, clouds: 2048)

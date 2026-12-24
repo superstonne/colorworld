@@ -33,13 +33,13 @@ struct RootView: View {
                         .ignoresSafeArea()
                     // 和 3D 画面用同一套坐标，所以也铺满屏幕
                     ZStack {
-                        if let hero = model.hintHero { HeroHint(world: world, element: hero).transition(.opacity) }
-                        if let target = model.questHint { HeroHint(world: world, element: target).id(target).transition(.opacity) }
+                        if let hero = model.hintHero, !Demo.isShot { HeroHint(world: world, element: hero).transition(.opacity) }
+                        if let target = model.questHint, !Demo.isShot { HeroHint(world: world, element: target).id(target).transition(.opacity) }
                         if model.wishShown, let wish = model.wish, model.board == nil, model.quest == nil {
                             WishBubble(world: world, wish: wish, picture: model.wishPicture, action: model.acceptWish).id(wish.id).transition(.opacity)
                         }
                         if let lit = model.lit, model.board == nil { TapRing(world: world, lit: lit).id(lit.id) }
-                        if let pen = model.pen, model.board == nil { PenPrompt(pen: pen, action: model.usePen).id(pen.id) }
+                        if let pen = model.pen, model.board == nil, !Demo.isShot { PenPrompt(pen: pen, action: model.usePen).id(pen.id) }
                     }
                     .ignoresSafeArea()
                 }
@@ -49,7 +49,7 @@ struct RootView: View {
                         .ignoresSafeArea()
                         .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 2.4).combined(with: .opacity)))
                 }
-                if model.worldVisible, model.quest == nil, model.board == nil {
+                if model.worldVisible, model.quest == nil, model.board == nil, !Demo.isShot {
                     WorldControls()
                 }
                 if let quest = model.quest {
@@ -132,6 +132,8 @@ enum Demo {
     static var isOn: Bool { screen != nil || isTesting }
     /// 云端给森林新画面拍照（DemoLush.swift）。
     static var isShot: Bool { screen?.hasPrefix("lush-") == true }
+    /// 云海用不透明的画法拍一张，和半透明的比。
+    static var isSolidSea: Bool { screen == "lush-solid" }
     /// 单元测试时 App 只当宿主，不自动打开 3D 世界（云端的模拟器可能没有 GPU）。
     static var isTesting: Bool { NSClassFromString("XCTestCase") != nil }
 

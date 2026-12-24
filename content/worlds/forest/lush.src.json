@@ -25,8 +25,8 @@
     "size": [0.08, 0.17]
   },
   "water": ["river", "pond"],
+  "ground": ["grass", "sand", "path", "river", "pond"],
   "clear": ["path", "river", "pond", "lily"],
-  "overhead": ["bridge"],
   "sky": "sky",
   "sea": "cloudsea",
   "shore": 0.16,

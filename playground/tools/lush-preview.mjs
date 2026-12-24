@@ -5,7 +5,7 @@ import path from 'node:path'
 import { APP, withPage } from '../test/play.mjs'
 
 const out = path.resolve(process.argv[2] ?? path.join(APP, 'shots')), from = 'http://lush.local/'
-const PACK = path.join(APP, '../ios/ColorWorld/Resources/worlds/forest'), FILES = { math: path.join(APP, '../ios/ColorWorld/World/LushMath.h'), plan: path.join(PACK, 'lush.json'), bin: path.join(PACK, 'lush.bin'), clouds: path.join(PACK, 'lush-clouds.jpg') }
+const PACK = path.join(APP, '../ios/ColorWorld/Resources/worlds/forest'), FILES = { math: path.join(APP, '../ios/ColorWorld/World/LushMath.h'), plan: path.join(PACK, 'lush.json'), bin: path.join(PACK, 'lush.bin'), clouds: path.join(PACK, 'lush-clouds.jpg'), ground: path.join(PACK, 'lush-ground.png') }
 fs.mkdirSync(out, { recursive: true })
 await withPage('world=forest-v4_1&seed=1&painted=1&test=1&play=1&baked=1', async (page, errors) => {
   await page.route(`${from}*`, r => r.fulfill({ body: fs.readFileSync(FILES[r.request().url().slice(from.length)]), headers: { 'access-control-allow-origin': '*' } }))

@@ -2,7 +2,7 @@ import Metal
 import RealityKit
 import UIKit
 
-/// 新画面用的几张贴图：云、水面离岸多远，和每帧更新的一条「消息」（小动物在哪、眼睛在哪、过了多久）。
+/// 新画面用的几张贴图：云、地面图（离岸多远、柔影、多高），和每帧更新的一条「消息」（小动物在哪、眼睛在哪、过了多久）。
 /// 都是原始数值，不经过颜色空间转换。
 @MainActor
 final class LushAir {
@@ -24,7 +24,7 @@ final class LushAir {
     init?(_ raw: Raw) {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
               let clouds = Self.texture(raw.clouds, width: raw.wide, height: raw.wide / 2, format: .rgba8Unorm, pixel: 4, queue: queue),
-              let shore = Self.texture(raw.shore, width: raw.side, height: raw.side, format: .r8Unorm, pixel: 1, queue: queue),
+              let shore = Self.texture(raw.shore, width: raw.side, height: raw.side, format: .rgba8Unorm, pixel: 4, queue: queue),
               let news = Self.texture([UInt8](repeating: 0, count: Self.points * 16), width: Self.points, height: 1, format: .rgba32Float, pixel: 16, queue: queue),
               let ink = Self.texture([UInt8](repeating: 0, count: SoftPaint.width * SoftPaint.height * 4), width: SoftPaint.width, height: SoftPaint.height, format: .rgba8Unorm, pixel: 4, queue: queue)
         else { return nil }
@@ -71,13 +71,13 @@ final class LushAir {
         sky.bytes.withUnsafeBytes { Self.upload($0, to: inkLive, width: SoftPaint.width, height: SoftPaint.height, row: SoftPaint.width * 4, queue: queue) }
     }
 
-    /// 每帧告诉着色器：小动物在哪（xyz、w 半个身子宽）、多高，眼睛在哪，过了多久。
-    func tell(animals: [(at: SIMD3<Float>, radius: Float, height: Float)], eye: SIMD3<Float>, clock: Float) {
+    /// 每帧告诉着色器：小动物在哪（xyz、w 半个身子宽）、多高、是不是在水里，眼睛在哪，过了多久。
+    func tell(animals: [(at: SIMD3<Float>, radius: Float, height: Float, swims: Bool)], eye: SIMD3<Float>, clock: Float) {
         var list = [SIMD4<Float>](repeating: .zero, count: Self.points)
         for i in 0..<Self.animals {
             if i < animals.count {
                 list[i * 2] = SIMD4<Float>(animals[i].at, animals[i].radius)
-                list[i * 2 + 1] = SIMD4<Float>(animals[i].height, 0, 0, 0)
+                list[i * 2 + 1] = SIMD4<Float>(animals[i].height, animals[i].swims ? 1 : 0, 0, 0)
             } else {
                 list[i * 2] = SIMD4<Float>(0, -99, 0, 0.06)
             }
@@ -88,6 +88,43 @@ final class LushAir {
         list[17] = SIMD4<Float>(whole - block * 1024, clock - whole, block, 0)
         list[18] = mine
         list.withUnsafeBytes { Self.upload($0, to: live, width: Self.points, height: 1, row: Self.points * 16, queue: queue) }
+    }
+
+    /// 地面图：lush-ground.png 的红绿蓝挪到绿蓝 a，红换成离岸多远（shore，边长 side，放大到一样大）。在后台做。
+    nonisolated static func ground(_ file: URL, shore: [UInt8], side: Int) -> (bytes: [UInt8], side: Int)? {
+        guard let image = UIImage(contentsOfFile: file.path)?.cgImage, image.width == image.height, image.width >= 2, let space = image.colorSpace,
+              side >= 2, shore.count == side * side else { return nil }
+        let wide = image.width
+        var bytes = [UInt8](repeating: 255, count: wide * wide * 4)
+        let ok = bytes.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: wide, height: wide, bitsPerComponent: 8, bytesPerRow: wide * 4, space: space,
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: wide, height: wide))
+            return true
+        }
+        guard ok else { return nil }
+        // 大图的一格落在小图的哪两格之间、各占几成
+        let spots = (0..<wide).map { i -> (low: Int, part: Float) in
+            let p = min(max((Float(i) + 0.5) * Float(side) / Float(wide) - 0.5, 0), Float(side - 1)), low = min(Int(p), side - 2)
+            return (low, p - Float(low))
+        }
+        bytes.withUnsafeMutableBufferPointer { to in
+            shore.withUnsafeBufferPointer { from in
+                for y in 0..<wide {
+                    let v = spots[y], row = v.low * side
+                    for x in 0..<wide {
+                        let u = spots[x], k = row + u.low, o = (y * wide + x) * 4
+                        let a = Float(from[k]) * (1 - u.part) + Float(from[k + 1]) * u.part
+                        let b = Float(from[k + side]) * (1 - u.part) + Float(from[k + side + 1]) * u.part
+                        to[o + 3] = to[o + 2]
+                        to[o + 2] = to[o + 1]
+                        to[o + 1] = to[o]
+                        to[o] = UInt8(a * (1 - v.part) + b * v.part + 0.5)
+                    }
+                }
+            }
+        }
+        return (bytes, wide)
     }
 
     /// 云图：上半张是颜色（已经乘过厚度），下半张是多厚，合成一张带厚度的。在后台做。

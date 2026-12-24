@@ -48,8 +48,8 @@ static float3 toonPaper(realitykit::surface_parameters params)
     return seen;
 }
 
-/// 第二步：打光、化进空气里。glint 是额外的闪光（水面用），平常是 0。
-static float3 toonLight(realitykit::surface_parameters params, float3 seen, float glint)
+/// 第二步的后半：lit 是晒到几成太阳，hollow 是缝隙里的暗要乘的颜色。
+static float3 toonShade(realitykit::surface_parameters params, float3 seen, float glint, float lit, float3 hollow)
 {
     float3 at = params.geometry().world_position();
     float4 quiet = params.uniforms().custom_parameter();
@@ -58,19 +58,30 @@ static float3 toonLight(realitykit::surface_parameters params, float3 seen, floa
     float3 l = normalize(float3(-0.62, 0.8, 0.42));
     // 画板的小预览在很远的下方，那里到处都亮
     bool isStage = at.y < -100.0;
-    float2 light = isStage ? float2(1.0) : stored(params.textures().emissive_color(), at + n * 0.14);
     float up = n.y * 0.5 + 0.5;
-    float sun = smoothstep(-0.15, 0.75, dot(n, l)) * smoothstep(0.08, 0.92, light.x);
+    float sun = smoothstep(-0.15, 0.75, dot(n, l)) * lit;
     float3 shade = mix(mix(float3(0.74, 0.70, 0.78), float3(0.83, 0.835, 0.92), up), float3(1.045, 1.02, 0.98), sun);
     shade += 0.12 * up * pow(1.0 - saturate(dot(n, v)), 3.0);
     shade += glint;
-    seen *= shade * mix(float3(0.62, 0.56, 0.68), float3(1.0), smoothstep(0.05, 0.72, light.y));
+    seen *= shade * hollow;
 
     // 远处和岛底下的云慢慢化进空气里，近景才跳得出来；涂好的只化一点，孩子的颜色不发白
     float mist = isStage ? 0.0 : saturate(float(params.material_constants().emissive_color().r));
     float far = max(smoothstep(8.0, 17.0, length(at.xz)) * 0.3, (1.0 - smoothstep(-3.2, -0.5, at.y)) * 0.7);
     seen = mix(seen, float3(0.80, 0.87, 0.97), far * mist * mix(0.25, 1.0, saturate(quiet.w)));
     return seen;
+}
+
+/// 从提前算好的光里查出 toonShade 要的两样。
+static float toonLit(float2 light) { return smoothstep(0.08, 0.92, light.x); }
+static float3 toonHollow(float2 light) { return mix(float3(0.62, 0.56, 0.68), float3(1.0), smoothstep(0.05, 0.72, light.y)); }
+
+/// 第二步：打光、化进空气里。glint 是额外的闪光（水面用），平常是 0。
+static float3 toonLight(realitykit::surface_parameters params, float3 seen, float glint)
+{
+    float3 at = params.geometry().world_position(), n = normalize(params.geometry().normal());
+    float2 light = at.y < -100.0 ? float2(1.0) : stored(params.textures().emissive_color(), at + n * 0.14);
+    return toonShade(params, seen, glint, toonLit(light), toonHollow(light));
 }
 
 /// 最后一步：交给 RealityKit。
