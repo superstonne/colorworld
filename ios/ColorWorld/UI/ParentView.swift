@@ -71,6 +71,7 @@ struct ParentView: View {
                 } footer: {
                     Text("孩子把主角都涂好以后，这扇门会自己出现。在这里可以马上看，不用等；试玩不记学习记录，走完会打开下一个世界。")
                 }
+                KidSettings(kids: model.kids)
                 TalkSettings(talk: model.talk)
                 Section("测试和重置") {
                     Button("解锁所有世界") { model.unlockAll() }

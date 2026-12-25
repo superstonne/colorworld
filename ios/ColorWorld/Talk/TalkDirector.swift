@@ -54,6 +54,7 @@ final class TalkDirector: ObservableObject {
     private var run: Task<Void, Never>?
     private var watch: Task<Void, Never>?
     private var role: Role?
+    private var partner: TalkPartner?
     private var gate = VoiceGate()
     private var lines: [String] = []
     /// 孩子点了泡泡（不想说）、点了喇叭（再听一遍）、点了颜料。
@@ -107,11 +108,11 @@ final class TalkDirector: ObservableObject {
     // MARK: 什么时候玩
 
     /// 有没有涂好的、现在有空的动物可以说话。
-    private var canTalk: Bool { canListen && isFree && !speakers.isEmpty }
+    private var canTalk: Bool { canListen && isFree && (!speakers.isEmpty || model?.kids.partner != nil) }
 
     private func refreshOffers() {
         guard isFree else { return }      // 忙着的时候按钮本来就不在
-        let talks = canListen && model?.world.map { world in world.actors.keys.contains(where: world.awakeIDs.contains) } == true
+        let talks = canListen && (model?.kids.partner != nil || model?.world.map { world in world.actors.keys.contains(where: world.awakeIDs.contains) } == true)
         let teaches = content != nil && lesson(visit: store.record.visits) != nil
         if talks != offersTalk { offersTalk = talks }
         if teaches != offersTeach { offersTeach = teaches }
@@ -159,6 +160,8 @@ final class TalkDirector: ObservableObject {
         hush(false)
         role?.dismiss()
         role = nil
+        partner?.dismiss()
+        partner = nil
         loudness = 0
         if let world = model?.world, !world.relay.hands, model?.board == nil { world.overview(around: nil, duration: 1.2) }
         withAnimation(Ease.fade) { stage = .none }
@@ -260,6 +263,14 @@ extension TalkDirector {
     func talk(only one: String? = nil, command wanted: String? = nil) -> Bool {
         guard canTalk, let model, let world = model.world, let content else { return false }
         let turns = store.record.turns
+        // 小人也算一个，大约三次里有一次轮到它；点它头上的麦克风就是专门找它。
+        // 请她说的一次只多一个新的，但是它会的她随时说都算：它听她的
+        if let kid = model.kids.partner, one == Kid.id || one == nil && lastWho != Kid.id && (speakers.isEmpty || Int.random(in: 0..<3) == 0) {
+            let able = kid.content.commands(from: content.commands, in: world.pack.id), open = TalkPlan.open(able, turns: turns)
+            guard let command = able.first(where: { $0.id == wanted }) ?? TalkPlan.next(for: KidContent.behavior, open: open, turns: turns, last: lastCommand) else { return false }
+            start(command, line: command.say + "!", with: kid, known: able, noun: nil, in: world)
+            return true
+        }
         // 只算这个世界里有动物会做的口令，别的世界的不挡路
         let behaviors = Set(world.actors.values.map { $0.element.behavior ?? "walk" })
         let open = TalkPlan.open(content.commands.filter { c in behaviors.contains { c.fits($0) } }, turns: turns)
@@ -268,17 +279,21 @@ extension TalkDirector {
         guard let actor = (others.isEmpty ? able : others).randomElement(),
               let command = content.commands.first(where: { $0.id == wanted })
                 ?? TalkPlan.next(for: actor.element.behavior, open: open, turns: turns, last: lastCommand) else { return false }
-        lastWho = actor.element.id
-        lastCommand = command.id
         let e = actor.element
         let line = TalkPlan.line(command, noun: e.word, size: e.also == nil ? e.size : nil, turns: turns[command.id, default: 0]) {
             model.book.level($0) >= .m3
         }
         let known = open.filter { $0.fits(e.behavior) } + (open.contains(command) ? [] : [command])
-        begin(.turn(Turn(who: e.id, command: command, line: line))) { [weak self] in
-            try await self?.play(command, line: line, with: actor, known: known, in: world)
-        }
+        start(command, line: line, with: TalkAnimal(actor, in: world), known: known, noun: e.word, in: world)
         return true
+    }
+
+    private func start(_ command: Command, line: String, with one: TalkPartner, known: [Command], noun: String?, in world: World3D) {
+        lastWho = one.id
+        lastCommand = command.id
+        begin(.turn(Turn(who: one.id, command: command, line: line))) { [weak self] in
+            try await self?.play(command, line: line, with: one, known: known, noun: noun, in: world)
+        }
     }
 
     private var turn: Turn? {
@@ -286,18 +301,15 @@ extension TalkDirector {
         set { if let newValue, turn != nil { withAnimation(Ease.pop) { stage = .turn(newValue) } } }
     }
 
-    private func play(_ command: Command, line: String, with actor: Actor, known: [Command], in world: World3D) async throws {
+    private func play(_ command: Command, line: String, with one: TalkPartner, known: [Command], noun: String?, in world: World3D) async throws {
         guard let model, let content else { return }
         isSkipped = false
         isAgain = false
-        let role = Role(actor: actor, stories: world.stories, haste: 1.6), cue = TalkCue()
-        self.role = role
-        actor.enterStage(role)
-        role.then(.face(nil), .cue(cue))
-        world.lookAtWisher(actor.element.id)
+        partner = one
+        one.listen(in: world)
         try await pause(1.3)
 
-        let words = known.map(\.say) + known.flatMap(\.hears) + [actor.element.word].compactMap { $0 }
+        let words = known.map(\.say) + known.flatMap(\.hears) + [noun].compactMap { $0 }
         var done: Command?, spoke = false
         asking: while !isSkipped {
             isAgain = false
@@ -329,14 +341,13 @@ extension TalkDirector {
         // 听清了哪个就做哪个；听不清、没开口、点了一下，都做请她说的那个
         let act = done ?? command
         turn?.phase = .answering
-        role.then(act.move.steps(for: actor, in: world))
-        cue.isGiven = true
+        one.act(act, in: world)
         if spoke {
             model.sound.right()
-            world.sparkle(at: actor.center, size: actor.size, colors: [])
+            world.sparkle(at: one.center, size: one.size, colors: [])
         }
         // 它自己把这个词说出来，孩子又听到一遍对的
-        speak("\(act.say)! \(act.say)!", as: .role(actor.element.id), key: act.key, symbols: ["heart.fill"])
+        speak(act.to == nil ? "\(act.say)! \(act.say)!" : "\(act.say)!", as: .role(one.id), key: act.key, symbols: ["heart.fill"])
         model.book.heard(act.key, in: "act")
         // 没出声也没点，多半是走开了，不算玩过
         if spoke || isSkipped {
@@ -346,7 +357,7 @@ extension TalkDirector {
             }
         }
         var left = 10.0
-        while !role.isOver, left > 0 {
+        while !one.isOver, left > 0 {
             try await pause(0.1)
             left -= 0.1
         }

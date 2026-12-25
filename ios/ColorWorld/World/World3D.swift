@@ -78,6 +78,8 @@ final class World3D {
     /// 每天的惊喜（Days/）：每帧叫一次；站在地上、小动物要绕开的东西。
     var onFrame: ((Float) -> Void)?
     var extras: [Presence] = []
+    /// 孩子自己操控的小人（Kid/），没有就是 nil。
+    var kid: Kid?
     /// 正在请孩子涂的那个。
     private(set) var invited: String?
     /// 正在醒来的背景，之前就是白的（请她涂的那个）或者看得见她的颜色（画过、涂好过），颜色直接换上，不从灰色里回来。
@@ -688,6 +690,12 @@ final class World3D {
     /// 手指点在 point，点到了什么。偏了一点就算最近的那个；天空不会被点到，要用单独的按钮涂。
     func pick(at point: CGPoint) -> Entity? {
         relay.touch()
+        let hit = pickThing(at: point)
+        if let kid, kid.isTouched(at: point, over: hit, in: self) { return kid.holder }
+        return hit
+    }
+
+    private func pickThing(at point: CGPoint) -> Entity? {
         let hit = plainPick(at: point), id = hit.flatMap { element(for: $0) }?.id
         // 点的就是正在许愿的那只：不让给旁边请来的
         if let id, id == wishes.who { return hit }
@@ -776,8 +784,14 @@ final class World3D {
     }
 
     /// 屏幕上这一点正好指着的东西，按真实外形算，天空和影子不算。门和宝石中间是空的也要点得中，还用方盒子。
-    func struck(at point: CGPoint) -> Entity? {
-        let eye = camera.position(relativeTo: nil), way = simd_normalize(ray(through: point))
+    func struck(at point: CGPoint) -> Entity? { sight(at: point)?.entity }
+
+    /// 屏幕上这一点朝哪个方向看过去（长度 1）。
+    func way(through point: CGPoint) -> SIMD3<Float> { simd_normalize(ray(through: point)) }
+
+    /// 正好指着的东西，和它离镜头多远（米）。
+    func sight(at point: CGPoint) -> (far: Float, entity: Entity)? {
+        let eye = camera.position(relativeTo: nil), way = self.way(through: point)
         var best: (far: Float, entity: Entity)?
         let dome = pack.sky?.id
         for (id, entity) in entities where id != dome {
@@ -787,7 +801,7 @@ final class World3D {
         for hit in special where hit.distance > 0.05 && hit.distance < best?.far ?? .infinity {
             if isDoor(hit.entity) || gem(for: hit.entity) != nil { best = (hit.distance, hit.entity) }
         }
-        return best?.entity
+        return best
     }
 
     /// 一样东西现在的外框（世界坐标）。大小只量一次，位置跟着它走。
@@ -905,6 +919,7 @@ final class World3D {
             let p = a.entity.position, r = a.wide / 2
             return Surroundings.Body(x: p.x, z: p.z, low: p.y + min(r, a.height / 2), high: p.y + max(a.height - r, a.height / 2), radius: r)
         }
+        if let kid { bodies.append(Surroundings.Body(x: kid.spot.x, z: kid.spot.y, low: kid.holder.position.y + 0.2, high: kid.holder.position.y + kid.height, radius: 0.25)) }
         if let p = door?.position { bodies.append(Surroundings.Body(x: p.x, z: p.z, low: p.y + 0.4, high: p.y + 1, radius: 0.5)) }
         return Surroundings(field: field, bodies: bodies)
     }
@@ -1393,7 +1408,7 @@ final class World3D {
             entity.transform = t
         }
         for actor in actors.values where !Demo.isShot {      // 云端截图时站在家里不动，每次拍的才好比
-            let others = actors.values.filter { $0 !== actor }.map(\.presence) + extras
+            let others = actors.values.filter { $0 !== actor }.map(\.presence) + extras + (kid.map { [$0.presence] } ?? [])
             actor.eye = driver.pose.eye
             actor.update(dt: dt, among: others)
         }
@@ -1407,6 +1422,7 @@ final class World3D {
         wishes.update(dt: dt)
         stories.update(dt: dt)
         onFrame?(dt)
+        kid?.update(dt: dt, in: self)
         lush?.update(dt: dt)
         mood.step(time: time, dt: dt, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {
@@ -1461,9 +1477,12 @@ final class World3D {
 
     /// 金色光圈画在哪：东西的中心和半径（屏幕上的点），至少 34 点大。在镜头后面时是 nil。
     func circle(around id: String) -> (center: CGPoint, radius: CGFloat)? {
-        guard let entity = id == Self.doorID ? door : entities[id] else { return nil }
+        guard let entity = id == Self.doorID ? door : id == Kid.id ? kid?.holder : entities[id] else { return nil }
         let center: SIMD3<Float>, size: Float
-        if id == Self.doorID {
+        if id == Kid.id, let kid {
+            center = kid.center
+            size = kid.height
+        } else if id == Self.doorID {
             // 门正在长大、周围还有星星和光，按量好的大小算
             let b = box(of: entity)
             center = b.center

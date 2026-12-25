@@ -1,0 +1,192 @@
+{
+ "hairs": [
+  {
+   "id": "short",
+   "say": "Short hair",
+   "zh": "短头发",
+   "regions": [
+    10
+   ]
+  },
+  {
+   "id": "tails",
+   "say": "Pigtails",
+   "zh": "两根小辫子",
+   "regions": [
+    12,
+    13
+   ]
+  },
+  {
+   "id": "long",
+   "say": "Long hair",
+   "zh": "长头发",
+   "regions": [
+    14,
+    15
+   ]
+  },
+  {
+   "id": "curly",
+   "say": "Curly hair",
+   "zh": "卷头发",
+   "regions": [
+    16
+   ]
+  }
+ ],
+ "outfits": [
+  {
+   "id": "pants",
+   "say": "Pants",
+   "zh": "裤子",
+   "regions": [
+    20,
+    21,
+    22,
+    23
+   ]
+  },
+  {
+   "id": "dress",
+   "say": "Dress",
+   "zh": "裙子",
+   "regions": [
+    26,
+    27,
+    28,
+    29
+   ]
+  },
+  {
+   "id": "overalls",
+   "say": "Overalls",
+   "zh": "背带裤",
+   "regions": [
+    30,
+    31,
+    32,
+    33
+   ]
+  }
+ ],
+ "skin": 2,
+ "tones": [
+  "#ffe3cf",
+  "#fbd0ae",
+  "#eab38a",
+  "#cf9268",
+  "#a56d49",
+  "#74492f"
+ ],
+ "height": 1.1,
+ "middle": 0.485,
+ "fps": 24,
+ "moves": {
+  "idle": [
+   1,
+   73
+  ],
+  "idle2": [
+   74,
+   146
+  ],
+  "walk": [
+   147,
+   171
+  ],
+  "run": [
+   172,
+   188
+  ],
+  "jump": [
+   189,
+   215
+  ],
+  "wave": [
+   216,
+   260
+  ],
+  "sit": [
+   261,
+   279
+  ],
+  "sitting": [
+   280,
+   352
+  ],
+  "stand": [
+   353,
+   369
+  ],
+  "happy": [
+   370,
+   410
+  ]
+ },
+ "stride": {
+  "walk": 0.55,
+  "run": 1.12
+ },
+ "worlds": {
+  "forest": {
+   "door": [
+    -0.9,
+    -0.35
+   ],
+   "spot": [
+    -0.6,
+    0.6
+   ],
+   "goals": [
+    {
+     "id": "go-tree",
+     "say": "Go to the tree",
+     "zh": "走到树那儿",
+     "move": "go",
+     "to": "tree1",
+     "for": [
+      "kid"
+     ],
+     "hears": [
+      "go to the tree",
+      "tree",
+      "trees",
+      "three",
+      "free",
+      "chree"
+     ]
+    },
+    {
+     "id": "go-house",
+     "say": "Go to the house",
+     "zh": "走到房子那儿",
+     "move": "go",
+     "to": "cottage",
+     "for": [
+      "kid"
+     ],
+     "hears": [
+      "go to the house",
+      "house",
+      "home",
+      "horse",
+      "how"
+     ]
+    }
+   ]
+  }
+ },
+ "lines": {
+  "blank": {
+   "en": "Hello! Color me!",
+   "zh": "你好！给我涂上颜色吧！",
+   "told": "它说：给我涂上颜色吧！"
+  },
+  "ready": {
+   "en": "Hello! Let's play!",
+   "zh": "你好！我们一起玩吧！",
+   "told": "它说：我们一起玩吧！"
+  }
+ }
+}

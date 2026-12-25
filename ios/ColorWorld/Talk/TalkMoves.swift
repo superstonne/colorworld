@@ -7,6 +7,8 @@ extension Command.Move {
     func steps(for actor: Actor, in world: World3D) -> [Step] {
         switch self {
         case .hop: return [.hop(aloud: true)]
+        // 这两个只有小人会（KidTalk.swift）
+        case .sit, .go: return Command.Move.jump.steps(for: actor, in: world)
         case .jump: return [.bounce(3, high: max(0.35, actor.height * 0.55)), .hop(aloud: true)]
         case .spin: return [.whirl(2, seconds: 1.8), .hop(aloud: true)]
         case .dance: return [.sway(2.7), .whirl(1, seconds: 0.8), .hop(aloud: true)]

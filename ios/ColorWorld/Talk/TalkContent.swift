@@ -39,18 +39,20 @@ struct TalkContent: Decodable {
 /// 一个口令：孩子说 "Jump!"，小动物就跳。
 struct Command: Decodable, Equatable {
     /// 会做的动作，怎么动在 TalkMoves.swift。
-    enum Move: String, Decodable { case hop, jump, run, fly, swim, sleep, dance, spin }
+    enum Move: String, Decodable { case hop, jump, run, fly, swim, sleep, dance, spin, sit, go }
 
     let id: String
     let say: String
     let zh: String
     let move: Move
-    /// 哪些动物会（内容包里的 behavior）。没写就是都会。
+    /// 哪些动物会（内容包里的 behavior），小人是 kid。没写就是都会。
     let behaviors: [String]?
     /// 幼儿发音不准，系统常听成别的词，听到这些都算。
     let hears: [String]
+    /// go：走到世界里的哪个东西那儿（元素 id）。
+    var to: String?
 
-    enum CodingKeys: String, CodingKey { case id, say, zh, move, behaviors = "for", hears }
+    enum CodingKeys: String, CodingKey { case id, say, zh, move, behaviors = "for", hears, to }
 
     func fits(_ behavior: String?) -> Bool { behaviors?.contains(behavior ?? "walk") ?? true }
     /// 掌握度里的名字，和东西的词分开记。

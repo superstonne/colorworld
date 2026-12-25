@@ -117,6 +117,31 @@ def shared(out: Lines) -> None:
         out.add(friend["id"], f"Hello! I'm {article(friend['word'])}!")
         out.zh("host", f"这是{friend['zh']}，它说你好！", first=True)
 
+    kid(out)
+
+
+def kid(out: Lines) -> None:
+    """孩子操控的小人：它自己说的、照口令做时喊的，和主播念的发型、衣服。"""
+    content = json.loads((APP / "Resources" / "kid" / "kid.json").read_text(encoding="utf-8"))
+    talk = load_talk()
+    for line in content["lines"].values():
+        out.add("kid", line["en"], first=True)
+        out.zh("host", line["told"], first=True)
+    for piece in content["hairs"] + content["outfits"]:
+        out.add("host", piece["say"] + "!", first=True)
+        out.zh("host", piece["zh"], first=True)
+    for c in talk["commands"]:
+        if not c.get("for") or "kid" in c["for"]:
+            # 按按钮喊一遍，开口说之后喊两遍
+            out.add("kid", f"{c['say']}!", first=True)
+            out.add("kid", f"{c['say']}! {c['say']}!", first=True)
+            out.zh("host", c["zh"], first=True)
+    for place in content["worlds"].values():
+        for c in place["goals"]:
+            out.add("kid", c["say"] + "!", first=True)
+            out.add("host", talk["ask"]["en"].replace("{say}", c["say"] + "!"), first=True)
+            out.zh("host", talk["ask"]["zh"].replace("{zh}", c["zh"]), first=True)
+
 
 def day_lines() -> dict[str, tuple[str, str]]:
     """每天的惊喜里的固定句子：（英文，主播说的中文，{} 是小动物的名字）。从 DayGift.swift 读，改了那里这里跟着变。"""

@@ -45,6 +45,7 @@ struct RootView: View {
                             TalkMark(world: world, who: who, mouth: { model.voice.mouth }).id(who).transition(.opacity)
                         }
                         DayOverlay(days: model.days, world: world, isClear: model.board == nil && !model.showUniverse && !model.showCreations && model.worldVisible)
+                        KidMenu(kids: model.kids, talk: model.talk, world: world)
                         if let lit = model.lit, model.board == nil { TapRing(world: world, lit: lit).id(lit.id) }
                         if let pen = model.pen, model.board == nil, !Demo.isShot { PenPrompt(pen: pen, action: model.usePen).id(pen.id).transition(.asymmetric(insertion: .identity, removal: .opacity)) }
                         if let ripple = model.ripple, model.board == nil { TouchRipple(ripple: ripple).id(ripple.id) }
@@ -152,6 +153,7 @@ struct RootView: View {
 /// 截图和测试用的演示模式：启动参数 -demo world|rainbow|board|awake|door|universe|parent|wish|wishrainbow|wishunicorn|wishboard|wishsay|talk|teach|gems|gatequest|gateopen|skyfew|skymany|skyrainbow|skypink|skycastle|tour|gate|relay|motions|alive|stories|child（后七个录像用，child 见 DemoChild.swift）。
 /// 每天的惊喜：daygift 门口有颗蛋，dayhatch 蛋打开，dayguest、dayflower、dayletter 另外三种，daydusk 傍晚，daynight 晚上大家睡着。
 /// 森林画面：half 涂了一半（一半东西涂好，兔子和一棵树只画了一点）；repaint 录像用，一棵树涂好、重涂，再关掉、打开新画面。
+/// 小人：kid 在涂好的森林里走、过桥、坐下，kidmenu 头顶亮着动作按钮，kidboard 挑发型衣服，kidtalk 听口令（假耳朵）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -266,6 +268,8 @@ enum Demo {
                     model.finishBoard()
                 }
             }
+        case "kid", "kidmenu", "kidboard", "kidtalk":
+            Demo.kid(model)
         case "gems":
             // 宝石小任务：先凑近看一样东西，再出题，镜头要自己退回来，宝石都看得见。题目一直留着
             Task { @MainActor in

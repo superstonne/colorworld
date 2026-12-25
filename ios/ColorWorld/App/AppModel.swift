@@ -19,6 +19,8 @@ final class AppModel: ObservableObject {
     @Published var talking = false
     /// 每天的惊喜、小动物记得她、白天黑夜。
     private(set) lazy var days = Days(model: self)
+    /// 孩子自己操控的小人（Kid/）。
+    private(set) lazy var kids = Kids(model: self)
 
     @Published private(set) var world: World3D?
     @Published private(set) var loadError: String?
@@ -140,7 +142,9 @@ final class AppModel: ObservableObject {
         var wish: Wish?
         /// 正在画的惊喜。
         var gift: DayGift?
-        var id: String { element?.id ?? wish?.id ?? gift?.id ?? "" }
+        /// 正在给小人涂色、挑发型和衣服。
+        var isKid = false
+        var id: String { element?.id ?? wish?.id ?? gift?.id ?? (isKid ? "kid" : "") }
     }
 
     /// 小动物正在许的愿。
@@ -490,6 +494,7 @@ final class AppModel: ObservableObject {
         self.world = world
         updateCreated()
         days.enter(world)
+        kids.enter(world)
         Task { [weak self] in
             while !world.hasRendered { try? await Task.sleep(nanoseconds: 50_000_000) }
             // 第一次打开时显卡还在准备着色器，这时揭开只看得到半成品：小岛多飞一会儿
@@ -531,9 +536,15 @@ final class AppModel: ObservableObject {
     /// point 是手指在画面上的位置；演示脚本点实体时不给，就用它在画面上的中心。
     func tapped(_ entity: Entity, at point: CGPoint? = nil) {
         guard board == nil, let world else { return }
-        if talk.tapped(world.element(for: entity)?.id) { return }
+        if talk.tapped(kids.isKid(entity) ? Kid.id : world.element(for: entity)?.id) { return }
         if days.tapped(at: point, over: entity) { return }
         hidePen()
+        if kids.isKid(entity) {
+            autoOpen?.cancel()
+            focused = nil
+            kids.tappedSelf()
+            return
+        }
         // 乌云正在送东西：点到什么只弹一下、念名字，不进画板
         if isDelivering {
             guard let element = world.element(for: entity) else { return }
@@ -566,6 +577,12 @@ final class AppModel: ObservableObject {
         let awake = saved?.isAwake == true
         // 正在请她涂的那个也直接进画板
         let hero = world.pack.isHero(element.id) || world.invited == element.id
+        // 涂好的草地、沙地：小人走过去，不冒小画笔，也不一直念名字。想换颜色还是长按
+        if awake, element.isBackdrop, element.place == .ground, let point, kids.walk(to: point) {
+            focused = nil
+            ripple(at: point)
+            return
+        }
         let again = lastNamed.map { $0.id == element.id && Date().timeIntervalSince($0.at) < 8 } ?? false
         lastNamed = (element.id, Date())
         touched(element, at: point, in: world)
@@ -573,6 +590,8 @@ final class AppModel: ObservableObject {
         // 草地、树这些不是主角的：镜头不动，手指旁边冒出小画笔，点它才进画板
         if !awake, !hero {
             focused = nil
+            // 没涂的地面：小画笔照旧，小人也走过去
+            if element.isBackdrop, element.place == .ground, let point { kids.walk(to: point) }
             showPen(for: element, at: point ?? world.circle(around: element.id)?.center ?? CGPoint(x: world.viewSize.width / 2, y: world.viewSize.height / 2), again: again)
             return
         }
@@ -590,6 +609,7 @@ final class AppModel: ObservableObject {
         // 涂好的留在原地招呼她，镜头不动；旁边冒出小画笔，想换颜色就点它
         if awake {
             showPen(for: element, at: beside(element, point), says: false)
+            kids.visit(element, at: point)
         } else {
             world.focus(on: element, close: false)
         }
@@ -679,11 +699,15 @@ final class AppModel: ObservableObject {
 
     /// 长按这个能不能进画板。
     func canRepaint(_ entity: Entity) -> Bool {
-        board == nil && quest == nil && !awakening && !isDelivering && world?.element(for: entity) != nil
+        board == nil && quest == nil && !awakening && !isDelivering && (world?.element(for: entity) != nil || kids.canPaint(entity))
     }
 
     /// 长按 1 秒：接着上次的画重新画（SPEC 5.4）。
     func longPressed(_ entity: Entity) {
+        if canRepaint(entity), kids.canPaint(entity) {
+            sound.tone(660, 0.12, volume: 0.1)
+            return paintKid()
+        }
         guard canRepaint(entity), let world, let element = world.element(for: entity) else { return }
         sound.tone(660, 0.12, volume: 0.1)
         open(element)
@@ -739,6 +763,7 @@ final class AppModel: ObservableObject {
         }
         if board?.element != nil { world?.leaveBoard() }
         if let board, let gift = board.gift { days.paused(gift, engine: board.engine) }
+        if let board, board.isKid { kids.paused(board.engine) }
         let wasForWish = board?.wish != nil
         withAnimation(Ease.page) { board = nil }
         // 没画完：它还在那儿等着，画过的留着下次接着画
@@ -751,6 +776,11 @@ final class AppModel: ObservableObject {
     /// 画好了：存起来，回到世界活过来。
     func finishBoard() {
         guard let board, let world else { return }
+        if board.isKid {
+            sparkles = UUID()
+            withAnimation(Ease.page) { self.board = nil }
+            return kids.finished(board.engine)
+        }
         guard let element = board.element else { return board.gift == nil ? serve(board) : unwrap(board) }
         let engine = board.engine
         guard let image = engine.textureImage() else { return }
@@ -938,6 +968,29 @@ final class AppModel: ObservableObject {
             self.world?.wishes.end()
             self.clearWish()
         }
+    }
+
+    // MARK: 小人（Kid/）
+
+    /// 给小人涂色、挑发型和衣服。
+    func paintKid() {
+        guard board == nil, quest == nil, !awakening, !isDelivering, let world, let engine = kids.paper() else { return }
+        autoOpen?.cancel()
+        focused = nil
+        hidePen()
+        talk.cancel()
+        hushRole()
+        dropWish()
+        world.relay.pause()
+        kids.preview(engine)
+        boardSpot = kids.place2D.map { UnitPoint($0, in: world.viewSize) } ?? .center
+        withAnimation(Ease.page) { board = Board(element: nil, engine: engine, isKid: true) }
+    }
+
+    /// 画板上换了一种发型或者一套衣服：纸换成新的，画板不关。
+    func changeKid(_ engine: PaperEngine) {
+        guard board?.isKid == true else { return }
+        board = Board(element: nil, engine: engine, isKid: true)
     }
 
     // MARK: 每天的惊喜（Days/）
@@ -1494,6 +1547,7 @@ final class AppModel: ObservableObject {
             board = nil
             clearWish()
             days.leave()
+            kids.leave()
             pen = nil
             lit = nil
             loadError = nil
@@ -1527,6 +1581,7 @@ final class AppModel: ObservableObject {
         clearWish()
         wishes.forget()
         days.forget()
+        kids.forget()
         store.clearAll()
         book.reset()
         progress.reset(first: packs.first?.id)

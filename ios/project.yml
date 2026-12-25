@@ -19,7 +19,7 @@ targets:
     platform: iOS
     sources:
       - path: ColorWorld
-        excludes: ["Resources/worlds", "Resources/sounds", "Resources/voices"]
+        excludes: ["Resources/worlds", "Resources/sounds", "Resources/voices", "Resources/kid"]
       - path: ColorWorld/Resources/worlds
         type: folder
         buildPhase: resources
@@ -27,6 +27,9 @@ targets:
         type: folder
         buildPhase: resources
       - path: ColorWorld/Resources/voices # 录好的台词，每个人一个文件夹
+        type: folder
+        buildPhase: resources
+      - path: ColorWorld/Resources/kid # 小人的模型和涂色纸，每一身一个文件夹，里面的文件同名
         type: folder
         buildPhase: resources
     settings:

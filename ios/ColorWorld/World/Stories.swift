@@ -55,6 +55,8 @@ final class Stories {
     var kinds: [Kind] { plan?.kinds ?? [] }
     /// 镂空的栏杆是哪个元素。
     var rail: String? { plan?.bridge?.rail }
+    /// 过桥的路，从这头到那头，小人也走这条。没有桥就是空的。
+    var bridgeWay: [SIMD3<Float>] { plan?.bridge?.way.map(\.vec3) ?? [] }
     /// 孩子在哪边。
     var child: SIMD2<Float> { SIMD2(world.eye.x, world.eye.z) }
 

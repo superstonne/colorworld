@@ -49,6 +49,15 @@ class VoiceLines(unittest.TestCase):
             self.assertIn(want, texts)
         self.assertNotIn(("fish", "A surprise!"), texts)
 
+    def test_kid_lines(self):
+        out = tool.Lines()
+        tool.shared(out)
+        texts = {(x["who"], x["text"]) for x in out.all.values()}
+        for want in [("kid", "Hello! Color me!"), ("kid", "Jump! Jump!"), ("kid", "Sit down!"), ("kid", "Go to the tree!"),
+                     ("host", "Say: Go to the tree!"), ("host", "Pigtails!"), ("host", "裙子"), ("host", "坐下")]:
+            self.assertIn(want, texts)
+        self.assertNotIn(("kid", "Fly!"), texts)
+
 
 if __name__ == "__main__":
     unittest.main()

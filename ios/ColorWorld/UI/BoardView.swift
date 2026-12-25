@@ -81,15 +81,26 @@ struct BoardView: View {
     }
 
     private func paper(_ width: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 28 * u, style: .continuous)
-        return PaperHost(engine: engine) { _, changed in
-            if changed { model.sound.tone(660, 0.08, volume: 0.08) }
+        let shape = RoundedRectangle(cornerRadius: 28 * u, style: .continuous), page = ObjectIdentifier(engine)
+        // 小人换发型、衣服时换一张纸：旧的淡掉，新的淡进来
+        return ZStack {
+            PaperHost(engine: engine) { _, changed in
+                if changed { model.sound.tone(660, 0.08, volume: 0.08) }
+                blank = engine.isBlank
+            }
+            .id(page)
+            .transition(.opacity)
+        }
+        .animation(Ease.fade, value: page)
+        .onChange(of: page) {
+            apply()
             blank = engine.isBlank
         }
         .frame(width: width, height: width * 3 / 4)
         .demoFrame("paper")
         .background(shape.fill(Color.white))
         .shadow(color: .black.opacity(0.1), radius: 20 * u, y: 8 * u)
+        .overlay { if board.isKid { KidPicker(kids: model.kids, engine: engine) } }
     }
 
     /// 小 3D 预览从这个圆里透出来，所以里面不能有底色。
