@@ -1,3 +1,4 @@
+import RealityKit
 import XCTest
 @testable import ColorWorld
 
@@ -148,6 +149,65 @@ final class DaysTests: XCTestCase {
                 XCTAssertTrue(skin.contains(k + 2) != (shape.fills(main: "#ff0000")[String(k + 2)] != nil), "\(shape.id) 第 \(k) 块没有颜色")
             }
         }
+    }
+
+    // MARK: 统一画法
+
+    /// 换成暖色的线：只有印好的线变，她画的一点不动。
+    func testWarmLinesLeaveHerPaintAlone() throws {
+        let content = try content()
+        for shape in [content.egg, content.letter, try XCTUnwrap(content.friends.first)] {
+            let sheet = try XCTUnwrap(DayDress.sheet(shape)), engine = PaperEngine(artID: shape.id, sheet: sheet, fills: ["2": "#0a84ff", "3": "#ff3b30"])
+            let old = try XCTUnwrap(engine.textureImage()), new = Toy.relined(old, by: engine), line = try XCTUnwrap(engine.lineImage(in: Toy.warm))
+            let before = try bytes(old), after = try bytes(new), ink = try bytes(line)
+            var moved = 0, dyed = 0
+            for i in stride(from: 0, to: before.count, by: 4) {
+                let isSame = (0..<3).allSatisfy { abs(Int(before[i + $0]) - Int(after[i + $0])) <= 1 }
+                if ink[i + 3] == 0, !isSame { moved += 1 }
+                if ink[i + 3] == 255, !isSame { dyed += 1 }
+            }
+            XCTAssertEqual(moved, 0, "\(shape.id)：线以外的颜色变了")
+            XCTAssertGreaterThan(dyed, 1000, "\(shape.id)：线没有换颜色")
+        }
+    }
+
+    private func bytes(_ image: CGImage) throws -> [UInt8] {
+        let context = try XCTUnwrap(Paper.makeContext(width: image.width, height: image.height))
+        context.draw(image, in: Paper.bounds(context))
+        let data = try XCTUnwrap(context.data), row = context.bytesPerRow
+        return (0..<image.height).flatMap { y in [UInt8](UnsafeRawBufferPointer(start: data + y * row, count: image.width * 4)) }
+    }
+
+    /// 出现和消失都是一点点来的，不冲过头。
+    func testThingsComeAndGoGently() {
+        let thing = DayThing(gift: DayGift(kind: .egg, shape: "egg", world: "forest"), toy: Entity(), size: 0.5, at: .zero, scale: 0)
+        var last = thing.holder.scale.x
+        func run(up: Bool) {
+            for _ in 0..<60 {
+                thing.update(dt: 1.0 / 60, time: 0, eye: [0, 1, 5])
+                let now = thing.holder.scale.x
+                XCTAssertLessThan(abs(now - last), 0.04)
+                XCTAssertGreaterThanOrEqual((now - last) * (up ? 1 : -1), 0)
+                XCTAssertLessThanOrEqual(now, 1)
+                last = now
+            }
+        }
+        thing.grow(to: 1)
+        run(up: true)
+        XCTAssertEqual(last, 1, accuracy: 0.001)
+        thing.leave()
+        run(up: false)
+        XCTAssertTrue(thing.isGone)
+        XCTAssertLessThan(last, 0.002)
+    }
+
+    /// 旧画面里的东西不描边、影子照旧；没有新画面时换样子也不留下旧的。
+    func testOldPictureStaysAsItWas() {
+        let thing = DayThing(gift: DayGift(kind: .guest, shape: "bear", world: "rainbow"), toy: Entity(), size: 0.5, at: .zero, scale: 1), new = Entity()
+        thing.dress(in: nil)
+        thing.wear(new, in: nil)
+        XCTAssertTrue(thing.toy === new)
+        XCTAssertTrue(new.children.isEmpty)
     }
 
     // MARK: 记得她

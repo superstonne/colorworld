@@ -6,10 +6,10 @@
 // 每个材质的几个空位这样用（和 Lush.swift 的 dress、LushAir 对应）：
 //   roughness：scale 活过来几成；贴图是云图（颜色已乘厚度，a 是厚度）
 //   metallic：scale 颜色深浅变化有多明显；贴图是地面图（红：水面离岸多远，绿：看得到几成天，蓝：晒到几成太阳，a：地面多高），天空上换成她涂了哪里（颜色已乘涂了几成，a 是几成）
-//   specular：scale 是换画的时候旧画还剩几成（平常是 0）；贴图是每帧的消息（小动物、眼睛、时间）
+//   specular：scale 是换画的记号（平常是 0，见 ToonShared.h 的 toonMelt）；贴图是每帧的消息（小动物、眼睛、时间）
 //   clearcoat：scale 1 是完整的画法，0 是省着画（慢的机器），降档时从 1 慢慢到 0；贴图是换掉的那张旧画，换完就拿走
 
-/// 每帧的消息：一行 19 个点。0~15 是 8 只小动物，每只两个点（位置和宽，再加多高、是不是在水里）；16 是眼睛（w 是 1 就不换成 P3）；17 是时间（整数、小数、过了几个 1024 秒）和新画面打开了几成；18 是她涂的天空的平均颜色和涂了几成。
+/// 每帧的消息：一行 20 个点。0~15 是 8 只小动物，每只两个点（位置和宽，再加多高、是不是在水里）；16 是眼睛（w 是 1 就不换成 P3）；17 是时间（整数、小数、过了几个 1024 秒）和新画面打开了几成；18 是她涂的天空的平均颜色和涂了几成；19 是颜色正从纸上哪里晕开、走到第几步。
 static float4 newsAt(texture2d<half> news, uint i) { return float4(news.read(uint2(i, 0))); }
 static float clockIn(texture2d<half> news) { float4 t = newsAt(news, 17); return t.z * 1024.0 + t.x + t.y; }
 
@@ -41,10 +41,7 @@ static void lushOutput(realitykit::surface_parameters params, float3 seen)
 /// 孩子的画。刚换过一张时，从旧的慢慢变成新的，不一下子跳过去。
 static float3 lushPaper(realitykit::surface_parameters params)
 {
-    half3 now = toonSheet(params, params.textures().base_color());
-    float old = params.material_constants().specular_scale();
-    if (old > 0.0) { now = mix(now, toonSheet(params, params.textures().clearcoat()), half(old)); }
-    return toonPaper(params, now);
+    return toonPaper(params, toonMelt(params, newsAt(params.textures().specular(), 19).xyz));
 }
 
 /// 画板的小预览：颜色和世界里一样准，那里没有影子，也没有纹路。
@@ -370,8 +367,11 @@ static float3 paintAt(realitykit::geometry_parameters params, float mip)
 {
     constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);
     half3 now = params.textures().base_color().sample(s, params.geometry().uv0(), level(mip)).rgb;
-    float old = params.material_constants().specular_scale();
-    if (old > 0.0) { now = mix(now, params.textures().clearcoat().sample(s, params.geometry().uv0(), level(mip)).rgb, half(old)); }
+    float told = params.material_constants().specular_scale();
+    if (told > 0.0) {
+        half3 old = params.textures().clearcoat().sample(s, params.geometry().uv0(), level(mip)).rgb;
+        now = toonMelt(now, old, told, params.geometry().uv0(), newsAt(params.textures().specular(), 19).xyz);
+    }
     return lushOwn(pow(max(float3(now), 0.0), 1.0 / 2.2));
 }
 

@@ -45,7 +45,8 @@ enum Toy {
     /// 最长的一边 size 米，底边在 y = 0，正面朝 +Z。白纸上什么都没画时是 nil。wearing：不用纸上的，贴这一张。
     /// isLush：新画面里的样子，印好的线换成暖色，外面套一圈细描边。
     static func make(_ engine: PaperEngine, size: Float, wearing picture: CGImage? = nil, isLush: Bool = false) -> ModelEntity? {
-        guard let mask = mask(of: engine), let puff = Puff.make(mask: mask, size: size, skip: skip(engine.sheet)), let image = picture ?? engine.textureImage(ink: isLush ? warm : nil),
+        guard let mask = mask(of: engine), let puff = Puff.make(mask: mask, size: size, skip: skip(engine.sheet)),
+              let image = picture.map({ isLush ? relined($0, by: engine) : $0 }) ?? engine.textureImage(ink: isLush ? warm : nil),
               let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return nil }
         var shape = MeshDescriptor(name: "toy")
         shape.positions = MeshBuffer(puff.positions)
@@ -57,6 +58,16 @@ enum Toy {
         toy.name = "toy"
         if isLush { Lush.outline(toy, width: size * 0.012) }
         return toy
+    }
+
+    /// 存下来的画里线是墨色的：同一个位置盖上暖色的线，正好盖住，孩子画的一点不动。
+    static func relined(_ picture: CGImage, by engine: PaperEngine) -> CGImage {
+        guard let line = engine.lineImage(in: warm), let context = Paper.makeContext(width: picture.width, height: picture.height) else { return picture }
+        let all = Paper.bounds(context)
+        context.interpolationQuality = .high
+        context.draw(picture, in: all)
+        context.draw(line, in: all)
+        return context.makeImage() ?? picture
     }
 
     /// 新画面里涂好的东西描边的颜色，和 Toon.metal 的 inkSurface 一致。

@@ -12,7 +12,7 @@ final class DayThing {
         var time: Float = 0
     }
 
-    private static let growTime: Float = 0.7, hopTime: Float = 0.5, hopHigh: Float = 0.16
+    private static let growTime: Float = 0.7, meltTime: Float = 0.45, hopTime: Float = 0.5, hopHigh: Float = 0.16
     /// 影子：脚下一小团淡淡的暗。
     private static let shade = Mood.light(UIColor(white: 0.1, alpha: 0.42))
 
@@ -22,7 +22,14 @@ final class DayThing {
     let bob = Entity()
     /// 跳、晃、呼吸都在这一层。
     private let body = Entity()
-    private var toy: Entity
+    private(set) var toy: Entity
+    /// 脚下的影子，和现在几成浓。
+    private var foot: Entity?
+    private var pale: Float = 1
+    /// 做的时候还没有新画面，描边是后来补上的。
+    private var isBare = false
+    /// 刚换了样子，旧的颜色正在化成新的：过了几秒。
+    private var melting: Float?
     /// 画出来最长的一边多长（米）。
     let size: Float
     private(set) var at: SIMD3<Float>
@@ -62,6 +69,7 @@ final class DayThing {
             e.name = "shadow_day"
             e.position.y = 0.012
             holder.addChild(e)
+            foot = e
         }
         holder.position = at
         holder.scale = SIMD3(repeating: max(scale, 0.001))
@@ -108,11 +116,34 @@ final class DayThing {
         at = there
     }
 
-    /// 换成她画好的样子。
-    func wear(_ new: Entity) {
+    /// 换成她画好的样子。形状一样，只有颜色慢慢从旧的化成新的。
+    func wear(_ new: Entity, in lush: Lush?) {
+        let old = Lush.paper(of: toy)
         toy.removeFromParent()
         toy = new
+        isBare = false
         body.addChild(new)
+        dress(in: lush)
+        guard lush != nil else { return }
+        Lush.keepOld(new, paper: old)
+        melting = 0
+    }
+
+    /// 用花园里小动物那样的画法和描边。新画面后来才打开的，描边现在补上，从没有慢慢长出来。
+    func dress(in lush: Lush?) {
+        guard let lush else { return }
+        if toy.children.isEmpty {
+            isBare = true
+            Lush.outline(toy, width: size * 0.012)
+        }
+        lush.adoptFriend(toy, isBare: isBare)
+    }
+
+    /// 影子和小动物脚下的一样浓。
+    func shade(_ much: Float) {
+        guard much != pale else { return }
+        pale = much
+        foot?.components.set(OpacityComponent(opacity: much))
     }
 
     // MARK: 每帧
@@ -122,10 +153,13 @@ final class DayThing {
         if grown < Self.growTime {
             grown = min(grown + dt, Self.growTime)
             let k = grown / Self.growTime
-            // 变大时冲过头一点再收回来；变小时稳稳缩回去
-            let x = k - 1, over = 1 + 2.7 * x * x * x + 1.7 * x * x
-            scale = from + (wanted - from) * (wanted > from && !isGentle ? over : Ease.smooth(k))
+            scale = from + (wanted - from) * Ease.smooth(k)
             holder.scale = SIMD3(repeating: max(scale, 0.001))
+        }
+        if let was = melting {
+            let time = was + dt, old = LushMix.old(time, of: Self.meltTime)
+            melting = old > 0 ? time : nil
+            Lush.blend(toy, old: old)
         }
         if var now = leap {
             now.time += dt

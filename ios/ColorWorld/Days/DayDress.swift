@@ -34,8 +34,8 @@ enum DayDress {
     }
 
     /// 存下来的惊喜重新做成立体的；打开世界时用。
-    static func toy(_ shape: DayShape, wearing picture: CGImage?, size: Float) -> ModelEntity? {
+    static func toy(_ shape: DayShape, wearing picture: CGImage?, size: Float, isLush: Bool) -> ModelEntity? {
         guard let sheet = sheet(shape) else { return nil }
-        return Toy.make(PaperEngine(artID: shape.id, sheet: sheet), size: size, wearing: picture)
+        return Toy.make(PaperEngine(artID: shape.id, sheet: sheet), size: size, wearing: picture, isLush: isLush)
     }
 }

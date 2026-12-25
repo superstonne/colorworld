@@ -4,6 +4,7 @@
 #include <RealityKit/RealityKit.h>
 using namespace metal;
 #include "HourMath.h"
+#include "RippleMath.h"
 
 // 奶白黏土着色的几步，Toon.metal 和 Lush.metal 共用。
 
@@ -45,6 +46,26 @@ static half3 toonSheet(realitykit::surface_parameters params, texture2d<half> sh
     float2 uv = params.geometry().uv0();
     uv.y = 1.0 - uv.y;
     return sheet.sample(s, uv).rgb;
+}
+
+// 换画：旧的那张放在 clearcoat 贴图里，specular 的 scale 是记号（Lush.swift 的 keepOld、blend 填的）：
+//   0 平常，没有旧画；0 到 0.5 是旧画整张还剩几成的一半；1 是新画正从她下笔的地方一圈圈晕开。
+/// uv 是纸上哪里（从左上角数），ripple 是中心和走到第几步。now 和 old 是从贴图读出来的颜色。
+static half3 toonMelt(half3 now, half3 old, float told, float2 uv, float3 ripple)
+{
+    if (told <= 0.75) { return mix(now, old, half(min(told * 2.0, 1.0))); }
+    float share = rippleShare(uv, ripple);
+    // 半透的那一圈按画纸上的数值混，和直接画在纸上一样
+    float3 a = pow(max(float3(old), 0.0), 1.0 / 2.2), b = pow(max(float3(now), 0.0), 1.0 / 2.2);
+    return half3(pow(mix(a, b, share), 2.2));
+}
+static half3 toonMelt(realitykit::surface_parameters params, float3 ripple)
+{
+    half3 now = toonSheet(params, params.textures().base_color());
+    float told = params.material_constants().specular_scale();
+    if (told <= 0.0) { return now; }
+    float2 uv = params.geometry().uv0();
+    return toonMelt(now, toonSheet(params, params.textures().clearcoat()), told, float2(uv.x, 1.0 - uv.y), ripple);
 }
 
 /// 第一步：贴图上的颜色（sRGB），没涂的褪成奶白。base 是 toonSheet 取的。

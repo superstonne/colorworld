@@ -2,10 +2,12 @@
 
 // 奶白黏土（第 3 版）：孩子的画（贴图）× 暖色的太阳、偏蓝紫的背光面、树荫和缝隙里的暗，远处化进空气里。
 // 颜色全程按 sRGB 数值算，和试玩版一致，最后才换成线性。描边由模型里的反向外壳（ink 材质）负责。
+// 晕开时中心在 roughness、metallic 的 scale 里，走到第几步（÷ 10）在 clearcoat 的 scale 里；平常这三个不用。
 [[visible]]
 void toonSurface(realitykit::surface_parameters params)
 {
-    float3 seen = toonLight(params, toonPaper(params), 0.0), at = params.geometry().world_position();
+    float3 ripple = float3(params.material_constants().roughness_scale(), params.material_constants().metallic_scale(), params.material_constants().clearcoat_scale() * 10.0);
+    float3 seen = toonLight(params, toonPaper(params, toonMelt(params, ripple)), 0.0), at = params.geometry().world_position();
     if (at.y > -100.0) { seen = toonHour(params.textures().emissive_color(), seen, at, toonOwn(params)); }
     toonOutput(params, seen);
 }

@@ -1010,7 +1010,10 @@ final class AppModel: ObservableObject {
             self.days.store.save(gift, engine: engine)
         }
         world.relay.pause()
-        if let toy = Toy.make(engine, size: 1) { world.preview.show(toy, engine: engine) }
+        if let toy = Toy.make(engine, size: 1, isLush: world.lush != nil) {
+            world.lush?.adoptFriend(toy)
+            world.preview.show(toy, engine: engine, ink: world.lush == nil ? nil : Toy.warm)
+        }
         boardSpot = days.place(of: gift).map { UnitPoint($0, in: world.viewSize) } ?? .center
         withAnimation(Ease.page) { board = Board(element: nil, engine: engine, gift: gift) }
     }

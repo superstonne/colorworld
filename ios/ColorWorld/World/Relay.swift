@@ -16,6 +16,9 @@ final class Relay {
     private unowned let world: World3D
     private var pack: WorldPack { world.pack }
     private var wash = WashInk()
+    /// 图变了还没传；再过几秒才能传。晕得很慢，一秒传 30 次就看不出一格一格的。
+    private var isWet = false, washWait: Float = 0
+    private static let washBeat: Float = 0.03
     /// 每样涂好的东西用了哪些颜色。
     private var colors: [String: [SIMD3<Float>]] = [:]
     private var waits: [(time: Float, act: @MainActor () -> Void)] = []
@@ -315,7 +318,13 @@ final class Relay {
                 leader?.last = p
             }
         }
-        if wash.step(min(dt, 0.05)) { Wash.upload(wash) }
+        if wash.step(min(dt, 0.05)) { isWet = true }
+        washWait -= dt
+        if isWet, washWait <= 0 {
+            isWet = false
+            washWait = Self.washBeat
+            Wash.upload(wash)
+        }
 
         if world.isAwakening || fresh != nil {
             idle = 0

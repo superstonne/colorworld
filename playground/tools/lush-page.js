@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { volume, field } from '/src/toon.js'
 import { VOLUME as V } from '/src/volume.js'
+import { days } from './lush-days.js'
 
 const text = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.text() })
 const g3 = a => `vec3(${a.map(v => v.toFixed(4)).join(', ')})`
@@ -32,10 +33,18 @@ function rounder(old) {
 }
 
 /** skyInk：假装她把左边半片天涂成了橙红色。 */
-export async function lush(world, files, clock = 4, skyInk = false, localSea = false) {
+export async function lush(world, files, clock = 4, skyInk = false, localSea = false, gifts = null) {
+  // 晕开：ripple 是中心和第几步，told 是记号（0 没有在换，1 正在晕开），和 ToonShared.h 的 toonMelt 一样
+  const melts = {}, ripple = { value: new THREE.Vector3(0.5, 0.5, 0) }
+  for (const id of Object.keys(world.papers)) melts[id] = { was: { value: null }, told: { value: 0 } }
   const state = { alive: { value: 1 }, line: { value: 1 }, rich: { value: 1 }, still: { value: 0 } }
   const math = (await text(files.math)).replace(/^\s*#(ifndef|define|endif).*$/gm, '').replace(/\bstatic /g, '')
     .replace(/float([234])\b/g, 'vec$1').replace(/\batan2\(/g, 'atan(')
+  const clean = t => t.replace(/^\s*#(ifndef|define|endif).*$/gm, '').replace(/\bstatic /g, '').replace(/float([234])\b/g, 'vec$1')
+  const MELT = `uniform sampler2D was; uniform float told; uniform vec3 ripple;
+${clean(await text(files.ripple))}
+vec3 melt(vec3 now, vec3 old, vec2 at) { return told < 0.75 ? now : mix(old, now, rippleShare(at, ripple)); }
+`
   const plan = JSON.parse(await text(files.plan)), bin = new Uint8Array(await fetch(files.bin).then(r => r.arrayBuffer()))
   const form = new DataView(await fetch(files.form).then(r => r.arrayBuffer()))
   const P = plan.shorePixels, shore = new THREE.DataTexture(bin.slice(0, P * P), P, P, THREE.RedFormat)
@@ -116,9 +125,9 @@ vec4 cloudIn(vec3 d) { return textureLod(clouds, lushCloudSpot(d, clock), 0.0); 
     if (!world.awake.has(patch.paper)) continue
     const tex = world.papers[patch.paper].texture
     Object.assign(tex, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true })
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, toneMapped: false, uniforms: { ...shared, map: { value: tex } },
-      vertexShader: `${head}attribute vec3 root, side; attribute vec2 paper; attribute vec3 more; varying vec3 tint;
-vec3 paint(float mip) { return textureLod(map, paper, mip).rgb; }
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, toneMapped: false, uniforms: { ...shared, ...melts[patch.paper], ripple, map: { value: tex } },
+      vertexShader: `${head}${MELT}attribute vec3 root, side; attribute vec2 paper; attribute vec3 more; varying vec3 tint;
+vec3 paint(float mip) { return melt(textureLod(map, paper, mip).rgb, textureLod(was, paper, mip).rgb, paper); }
 void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, size = more.y, extra = more.z; ${BODY[patch.kind]} gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0); }`,
       fragmentShader: 'varying vec3 tint; void main() { gl_FragColor = vec4(tint, 1.0); }' }))
     m.frustumCulled = false
@@ -175,9 +184,18 @@ void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, 
     for (const k of ['field', 'volume', 'baked', 'sunMap', 'sunMatrix', 'map']) if (m.uniforms[k]) m.uniforms[k] = world.oldUniforms(o, k)
     Object.assign(m.uniforms, shared, { sunk }, uniforms)
     m.fragmentShader = change(m.fragmentShader)
+    let e = o
+    while (e && !e.userData.element) e = e.parent
+    const mine = melts[e?.userData.element.id]
+    if (mine) {
+      Object.assign(m.uniforms, mine, { ripple })
+      m.fragmentShader = `${MELT}${m.fragmentShader.replace('c *= texture2D(map, vUv2);', 'c *= texture2D(map, vUv2); if (told > 0.75) c.rgb = melt(c.rgb, texture2D(was, vUv2).rgb, vUv2);')}`
+    }
     m.needsUpdate = true
   }
   const lib = head.replace(/uniform sampler2D volume, clouds, shore, map;/, 'uniform sampler2D clouds, shore;').replace(/vec2 stored\([\s\S]*?\n}\n/, '').replace(/vec2 lightAt.*\n/, '')
+  // 每天的惊喜：和小动物一样的画法。gifts 是 'old' 就照以前的样子
+  const things = gifts ? days(world, JSON.parse(await text(files.daily)), gifts === 'old') : []
   const keep = new Map()
   world.scene.traverse(o => { if (o.isMesh && o.material.uniforms) keep.set(o, o.material.uniforms) })
   world.oldUniforms = (o, k) => keep.get(o)[k]
@@ -213,6 +231,13 @@ void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, 
       world.scene.add(m)
       state.soft = [...(state.soft ?? []), m]
     }
+  }
+  if (gifts !== 'old') for (const { skin, ink } of things) {
+    patch(skin, s => s.replace(/vec2 light = baked[^;]*;/, `vec3 e1 = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), e2 = cross(e1, n);
+  vec2 light = mix(stored(vP + n * 0.14), (stored(vP + n * 0.2 + e1 * 0.1) + stored(vP + n * 0.2 - e1 * 0.1) + stored(vP + n * 0.2 + e2 * 0.1) + stored(vP + n * 0.2 - e2 * 0.1)) * 0.25, 0.8 * alive * rich);`)
+      .replace('void main() {', `${lib}\nvoid main() {`).replace('#ifdef SHADE\n  vec3 n', `c.rgb = lushGrain(c.rgb, vP, ${plan.grain.actors.toFixed(3)} * alive, rich);\n  #ifdef SHADE\n  vec3 n`))
+    ink.material.vertexShader = ink.material.vertexShader.replace('(abs(uv.x) * s), 0.0, 1.0)', '(abs(uv.x) * s), -0.5, 1.0)')
+    lines.push({ ink: ink.material.uniforms.ink, tint: ink.material.uniforms.tint, line: state.line, loses: false })
   }
   for (const id of ['duck', 'fish']) world.entities[id]?.traverse(o => { if (o.isMesh && o.userData.material?.startsWith('shadow_')) o.visible = false }) // 水波圈由水面自己画
   const sea = plan.sea && world.scene.getObjectByName(plan.sea)
@@ -275,5 +300,5 @@ void main() { day(); gl_FragColor.rgb = hourSeen(clamp(gl_FragColor.rgb, 0.0, 1.
   Object.assign(state, { night, glow })
   /** 一样东西的正中间和对角线多长。 */
   const measure = id => { const b = new THREE.Box3().setFromObject(world.entities[id] ?? world.scene.getObjectByName(id)); return { mid: b.getCenter(new THREE.Vector3()).toArray(), long: b.getSize(new THREE.Vector3()).length() } }
-  return { triangles, plan, state, hits, measure }
+  return { triangles, plan, state, hits, measure, melts, ripple }
 }
