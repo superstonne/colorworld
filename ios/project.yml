@@ -44,6 +44,8 @@ targets:
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         ITSAppUsesNonExemptEncryption: false
+        NSMicrophoneUsageDescription: 孩子对小动物说英语时用来听。声音只在这台 iPad 上处理，不上传，也不保存录音。
+        NSSpeechRecognitionUsageDescription: 用来听懂孩子说的英语口令。只用这台 iPad 自带的识别，不联网。
   ColorWorldTests:
     type: bundle.unit-test
     platform: iOS

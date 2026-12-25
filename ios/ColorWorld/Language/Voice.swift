@@ -70,6 +70,9 @@ final class Voice {
 
     func sayChinese(_ text: String, as who: Speaker = .host) { speak(text, .chinese, as: who, cue: UUID()) }
 
+    /// 正在念，或者还有排着队没念的。
+    var isBusy: Bool { queue.playing != nil || !queue.waiting.isEmpty }
+
     func stop() {
         cancelLater()
         hush()

@@ -1,0 +1,86 @@
+import RealityKit
+import simd
+
+/// 听到口令以后怎么动。借小故事的办法一步步做（Role.swift），不改 Actor。
+extension Command.Move {
+    @MainActor
+    func steps(for actor: Actor, in world: World3D) -> [Step] {
+        switch self {
+        case .hop: return [.hop(aloud: true)]
+        case .jump: return [.bounce(3, high: max(0.35, actor.height * 0.55)), .hop(aloud: true)]
+        case .spin: return [.whirl(2, seconds: 1.8), .hop(aloud: true)]
+        case .dance: return [.sway(2.7), .whirl(1, seconds: 0.8), .hop(aloud: true)]
+        case .swim:
+            return [.run { $0.stories.splash(at: $0.actor.spot, big: 0.8) }, .whirl(2, seconds: 3),
+                    .run { $0.stories.splash(at: $0.actor.spot, big: 1) }, .hop(aloud: true)]
+        case .sleep: return [.sleep { $0.memo.time > 4 }, .hop(aloud: true)]
+        case .run:
+            let here = actor.entity.position, back = SIMD2(here.x, here.z)
+            guard let far = actor.landings(right: world.right).first else { return Command.Move.jump.steps(for: actor, in: world) }
+            return [.go(SIMD2(far.x, far.z)), .go(back), .face(nil), .hop(aloud: true)]
+        case .fly:
+            // 从落脚的地方起飞，在旁边绕一个小圈，回到原处
+            let from = actor.entity.position, side = world.right * 0.7
+            let up = from + side + SIMD3<Float>(0, 0.6, 0), over = from - side + SIMD3<Float>(0, 0.8, 0)
+            return [.fly { _ in up }, .fly { _ in over }, .fly { _ in from }, .run { $0.isAway = false }, .face(nil), .hop(aloud: true)]
+        }
+    }
+}
+
+extension Step {
+    /// 等一个信号，一直等。
+    static func cue(_ cue: TalkCue) -> Step { .until(always: true) { _ in cue.isGiven } }
+
+    /// 原地跳几下，跳得高高的。
+    static func bounce(_ times: Int, high: Float) -> Step {
+        Step { role, dt, _ in
+            let actor = role.actor, from = role.memo.from ?? actor.entity.position, k = role.memo.time / 0.6
+            role.memo.from = from
+            // 半路收场：落完这一下再走，不在半空中断掉
+            if role.isMissing, role.memo.index == 0 { role.memo.index = max(1, Int(k.rounded(.up))) }
+            role.isLeaping = k < Float(role.memo.index > 0 ? min(role.memo.index, times) : times)
+            actor.stand(dt: dt)
+            let share = k - k.rounded(.down)
+            actor.entity.position = from + SIMD3<Float>(0, role.isLeaping ? 4 * high * share * (1 - share) : 0, 0)
+            return !role.isLeaping
+        }
+    }
+
+    /// 原地转圈，两头慢中间快。
+    static func whirl(_ turns: Float, seconds: Float) -> Step {
+        Step { role, _, _ in
+            let k = min(1, role.memo.time / seconds), share = Ease.smooth(k)
+            role.isLeaping = k < 1
+            role.actor.paddle()
+            role.actor.entity.orientation = simd_quatf(angle: k < 1 ? share * turns * 2 * .pi : 0, axis: [0, 1, 0]) * role.actor.upright
+            return k >= 1
+        }
+    }
+
+    /// 左右摇着跳舞。身体朝 +X，所以绕 X 轴是左右摆。0.45 秒摆一下，seconds 要是它的整数倍，正好停在站直的时候。
+    static func sway(_ seconds: Float) -> Step {
+        Step { role, dt, _ in
+            let actor = role.actor, t = role.memo.time, from = role.memo.from ?? actor.entity.position
+            role.memo.from = from
+            if role.isMissing, role.memo.index == 0 { role.memo.index = max(1, Int((t / 0.45).rounded(.up))) }
+            role.isLeaping = t < (role.memo.index > 0 ? min(Float(role.memo.index) * 0.45, seconds) : seconds)
+            actor.stand(dt: dt)
+            let beat = sin(t * 2 * .pi / 0.9)
+            actor.entity.orientation = actor.upright * simd_quatf(angle: role.isLeaping ? beat * 0.24 : 0, axis: [1, 0, 0])
+            actor.entity.position = from + SIMD3<Float>(0, role.isLeaping ? abs(beat) * actor.height * 0.12 : 0, 0)
+            return !role.isLeaping
+        }
+    }
+}
+
+/// 「可以动了」的信号。
+@MainActor
+final class TalkCue { var isGiven = false }
+
+extension Role {
+    /// 放它走。跳在半空、转到一半的，做完这一下自己散场，不会突然跳回地上。
+    func dismiss() {
+        guard !isOver else { return }
+        if isLeaping { giveUp() } else { leave() }
+    }
+}
