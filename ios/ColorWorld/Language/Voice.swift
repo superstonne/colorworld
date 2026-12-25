@@ -5,8 +5,11 @@ import Foundation
 @MainActor
 final class Voice {
     var enabled = true { didSet { if !enabled { stop() } } }
-    /// 声音从哪来，排在前面的先问。以后有预录的，放到最前面。
-    var sources: [any LineSource] = Demo.isOn ? [SilentSpeech()] : [SystemSpeech()]
+    /// 小动物开口后面的中文谁来说。true：主播转述（「兔子想吃苹果！」），动物只说英文；false：动物自己说（「我想吃苹果！」）。
+    /// 只改这一处就能换回来，句子、声音、头像都跟着走。
+    static var hostSpeaksChinese = true
+    /// 声音从哪来，排在前面的先问。录好的先放，没录的那句用系统朗读。
+    var sources: [any LineSource] = Demo.isOn ? [SilentSpeech()] : [RecordedSpeech(), SystemSpeech()]
     /// 这个世界里谁是什么声音。
     var cast = Cast.bundled
     /// 换人说了，或者同一个人换了一句（真的出声的那一刻）；都说完了是 nil。
@@ -32,16 +35,20 @@ final class Voice {
 
     /// 说一句英语，像对小朋友说话。
     /// chinese 接在后面说；给了 seconds 就先等这么久，孩子没反应才说。
+    /// helper 是换个人来说中文，头像跟着换；不写就还是他自己，算同一次开口。
     /// interrupts: false 是等前面的人说完再说，两个角色一问一答时用。
-    func say(_ text: String, chinese: String? = nil, after seconds: Double? = nil, as who: Speaker = .host, cue: UUID = UUID(), interrupts: Bool = true) {
+    func say(_ text: String, chinese: String? = nil, after seconds: Double? = nil, as who: Speaker = .host, cue: UUID = UUID(),
+             helper: (who: Speaker, cue: UUID)? = nil, interrupts: Bool = true) {
         speak(text, .english, as: who, cue: cue, interrupts: interrupts)
         guard let chinese else { return }
-        guard let seconds, interrupts else { return speak(chinese, .chinese, as: who, cue: cue, interrupts: false) }
+        let helper = helper ?? (who, cue)
+        guard let seconds, interrupts else { return speak(chinese, .chinese, as: helper.who, cue: helper.cue, interrupts: false) }
+        // 记的是原来说话的人：离开小动物时，替它转述的也不用说了
         laterWho = who
         later = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard !Task.isCancelled else { return }
-            self?.speak(chinese, .chinese, as: who, cue: cue, interrupts: false)
+            self?.speak(chinese, .chinese, as: helper.who, cue: helper.cue, interrupts: false)
         }
     }
 

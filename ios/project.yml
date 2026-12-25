@@ -19,8 +19,14 @@ targets:
     platform: iOS
     sources:
       - path: ColorWorld
-        excludes: ["Resources/worlds"]
+        excludes: ["Resources/worlds", "Resources/sounds", "Resources/voices"]
       - path: ColorWorld/Resources/worlds
+        type: folder
+        buildPhase: resources
+      - path: ColorWorld/Resources/sounds # 音乐和音效，App 按文件夹找
+        type: folder
+        buildPhase: resources
+      - path: ColorWorld/Resources/voices # 录好的台词，每个人一个文件夹
         type: folder
         buildPhase: resources
     settings:

@@ -14,6 +14,7 @@
 5. **算光照。** `node playground/tools/bake-light.mjs <id> <public/worlds 里的目录>`，再打包一次。
 6. **小岛。** `ios/ColorWorld/Resources/universe.json` 里已经有八座岛；第九座在那里加一行，图放进 `Resources/ui/`。
 7. **检查。** `python ios/tools/check-world.py <id>`，到没有「错」为止。编译前云端也会查一遍所有世界。
+8. **声音。** `python ios/tools/voice-lines.py <id>` 列出这个世界要说的每一句、还差哪些没录；没录的先用系统朗读。背景音乐放 `ios/ColorWorld/Resources/sounds/<id>-music.m4a`，动物叫声放 `sounds/<元素 id>.m4a`，没有就安静。
 
 ### 说话人 cast.json
 
@@ -25,7 +26,7 @@
 
 - `face`：头像取它那张线稿的哪一块，`[中心 x, 中心 y, 边长]`。x 是画宽的几成，y 和边长是画高的几成。
 - `mouth`：嘴，`[中心 x, 中心 y, 宽, 张到最大时的高]`。线稿里嘴本来张得很大的，再加第五个数：最小张到几成才盖得住。
-- `voice`：`pitch` 高低、`rate` 快慢，每只要不一样；`name` 留给预录的声音认人。
+- `voice`：`pitch` 高低、`rate` 快慢，每只要不一样；`name` 是录音用的文件夹，不写就用元素 id。
 
 少写一只，检查时会报错。主播在 `Resources/host.json`，所有世界共用。
 

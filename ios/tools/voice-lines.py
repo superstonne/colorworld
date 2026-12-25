@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""App 会说的每一句话，和哪些还没录。只用 Python 自带的库。
+
+用法：python ios/tools/voice-lines.py              每个世界、每个人还差几句
+      python ios/tools/voice-lines.py farm --list   列出这个世界没录的句子（给生成语音用，JSON）
+
+新世界不用手写句子：词、颜色、大小、问法都从内容包来，这里照 App 的说法拼出来。App 里改了说法，这里也要改：
+    Voice.describe / describeChinese、Ladder.questions / naming、Quest.prompt、Wish.asking / thanks、AppModel 里的固定句子（content/voice.json）
+没录的句子 App 会自动用系统朗读，不会不出声。
+
+录音放在 ios/ColorWorld/Resources/voices/<谁>/<编号>.m4a。编号从「语言|快慢|句子」算出来，和 RecordedSpeech.swift 一样，所以不用对照表。
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / "ios" / "ColorWorld"
+VOICES = APP / "Resources" / "voices"
+SIZE_ZH = {"big": "大", "small": "小", "long": "长", "short": "短"}
+SHAPE_ZH = {"circle": "圆形", "square": "正方形", "triangle": "三角形", "star": "星星", "heart": "爱心"}
+OPPOSITE = {"big": "small", "small": "big", "long": "short", "short": "long"}
+
+
+def number(text: str, language: str, slow: bool = False) -> str:
+    """文件名。和 RecordedSpeech.number 一样。"""
+    key = f"{language}|{'slow' if slow else 'normal'}|{text}"
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+def article(phrase: str) -> str:
+    return ("an " if phrase[0] in "aeiou" and not phrase.startswith("uni") else "a ") + phrase
+
+
+def capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def describe(word: str, color: str | None = None, size: str | None = None) -> str:
+    parts = [p for p in (size, color, word) if p]
+    return capital(word if len(parts) == 1 else article(" ".join(parts))) + "!"
+
+
+def palette() -> list[tuple[str, str | None]]:
+    """所有颜色：（念出来的中文名，英文名）。从 Palette.swift 读，颜色改了这里跟着变。"""
+    text = (APP / "Paint" / "Palette.swift").read_text(encoding="utf-8")
+    found = re.findall(r'\.init\(name: "([^"]+)", hex: "#\w+"(?:, en: "(\w+)")?\)', text)
+    return [(n if n.endswith("色") else n + "色", en or None) for n, en in found]
+
+
+class Lines:
+    """收句子：同一个人的同一句只留一份。first 是先录的，孩子一开始就会听到。"""
+
+    def __init__(self) -> None:
+        self.all: dict[tuple, dict] = {}
+
+    def add(self, who: str, text: str, language: str = "en-US", slow: bool = False, first: bool = False) -> None:
+        key = (who, language, text, slow)
+        old = self.all.setdefault(key, {"who": who, "language": language, "text": text, "slow": slow, "first": first,
+                                        "file": f"{number(text, language, slow)}.m4a"})
+        old["first"] = old["first"] or first
+
+    def zh(self, who: str, text: str, first: bool = False) -> None:
+        self.add(who, text, "zh-CN", first=first)
+
+
+def shared(out: Lines) -> None:
+    """哪个世界都会说的。"""
+    fixed = json.loads((ROOT / "content" / "voice.json").read_text(encoding="utf-8"))
+    for en, zh in fixed["host"]:
+        if en:
+            out.add("host", en, first=True)
+        if zh:
+            out.zh("host", zh, first=True)
+    for zh, en in palette():
+        out.zh("host", zh, first=en is None)
+        if en:
+            out.add("host", en, first=True)
+    for food in json.loads((APP / "Resources" / "wishes.json").read_text(encoding="utf-8"))["foods"]:
+        out.add("host", capital(food["word"]) + "!", first=True)
+        out.zh("host", food["zh"], first=True)
+        for zh, en in palette():
+            if en:
+                out.add("host", describe(food["word"], en))
+
+
+    talk = load_talk()
+    for c in talk["commands"]:
+        out.add("host", talk["ask"]["en"].replace("{say}", c["say"] + "!"), first=True)
+        out.zh("host", talk["ask"]["zh"].replace("{zh}", c["zh"]), first=True)
+    for line in talk["bear"].values():
+        if "{" not in line["en"]:
+            out.add("bear", line["en"], first=True)
+        if "{" not in line["told"]:
+            out.zh("host", line["told"], first=True)
+    for en in sorted({en for _, en in palette() if en}):
+        out.add("bear", talk["bear"]["hmm"]["en"].replace("{color}", capital(en)), first=True)
+
+
+def load_talk() -> dict:
+    """「开口说」和「教小熊」的话。"""
+    return json.loads((APP / "Resources" / "talk.json").read_text(encoding="utf-8"))
+
+
+def world(world_id: str, out: Lines) -> None:
+    pack = json.loads((APP / "Resources" / "worlds" / world_id / "world.json").read_text(encoding="utf-8"))
+    colors = sorted({en for _, en in palette() if en})
+    prompts = pack.get("lesson", {}).get("prompts") or ["Find the {}.", "Where is the {}?"]
+    rungs = set(pack.get("lesson", {}).get("rungs") or ["word"])
+
+    def ask(phrase: str, chinese: str | None, first: bool = False) -> None:
+        for p in prompts:
+            out.add("host", p.replace("{}", phrase), first=first)
+        out.add("host", f"Yes! The {phrase}!", first=first)
+        out.add("host", phrase, slow=True, first=first)
+        if chinese:
+            out.zh("host", chinese)
+
+    out.add("host", pack["en"] + "!", first=True)
+    out.add("host", f"A new world! {pack['en']}!", first=True)
+    out.zh("host", pack["name"], first=True)
+    out.zh("host", f"新的世界，{pack['name']}！", first=True)
+
+    sizes: dict[str, set] = {}
+    nouns: dict[str, str] = {}
+    for e in pack["elements"]:
+        spoken, zh = e.get("word") or e.get("say"), e.get("zh") or e["name"]
+        if not spoken:
+            continue
+        out.add("host", describe(spoken), first=True)
+        out.zh("host", zh, first=True)
+        out.add("host", f"That's {article(spoken)}!", first=True)
+        for c in colors:
+            out.add("host", describe(spoken, c), first=True)
+        if e.get("size") and not e.get("also"):
+            sizes.setdefault(spoken, set()).add(e["size"])
+            out.add("host", describe(spoken, size=e["size"]))
+            out.zh("host", SIZE_ZH[e["size"]] + zh)
+            for c in colors:
+                out.add("host", describe(spoken, c, e["size"]))
+        if e.get("word"):
+            nouns.setdefault(e["word"], zh)
+        if e["id"] in ({pack.get("first")} | set((pack.get("leads") or {}).values())):
+            out.add("host", f"Color the {spoken}!", first=True)
+            out.zh("host", f"给{zh}涂颜色", first=True)
+    for noun, zh in nouns.items():
+        ask(noun, zh, first=True)
+        if "size" in rungs:
+            for s in sorted(sizes.get(noun, ())):
+                if OPPOSITE[s] in sizes[noun]:
+                    ask(f"{s} {noun}", SIZE_ZH[s] + zh)
+                    out.add("host", f"That's {article(f'{s} {noun}')}!")
+        if "color" in rungs and sum((e.get("word") == noun or e.get("also") == noun) for e in pack["elements"]) > 1:
+            for c in colors:
+                if c != "white":
+                    ask(f"{c} {noun}", None)
+                out.add("host", f"That's {article(f'{c} {noun}')}!")
+    gems = pack.get("gems") or []
+    tint = {en: zh for zh, en in palette()[:14] if en}
+    for g in gems:
+        shape = SHAPE_ZH[g["shape"]]
+        for rung, phrase, zh in (("shape", g["shape"], shape), ("pair", f"{g['color']} {g['shape']}", f"{tint[g['color']]}的{shape}"),
+                                 ("trio", f"{g['size']} {g['color']} {g['shape']}", f"{SIZE_ZH[g['size']]}的{tint[g['color']]}{shape}")):
+            if rung in rungs:
+                ask(phrase, zh)
+                out.add("host", f"That's {article(phrase)}!")
+
+    # 小熊问的、孩子教会它的；动物照口令做时跟着喊
+    talk = load_talk()
+    bear = talk["bear"]
+    for e in pack["elements"]:
+        if e["kind"] != "actor" or not e.get("word"):
+            continue
+        for c in colors:
+            phrase = article(f"{c} {e['word']}")
+            out.add("bear", bear["ask"]["en"].replace("{phrase}", phrase))
+            for key in ("oh", "remember"):
+                out.add("bear", bear[key]["en"].replace("{color}", capital(c)).replace("{phrase}", capital(phrase)))
+        for c in talk["commands"]:
+            if not c.get("for") or e.get("behavior") in c["for"]:
+                out.add(e["id"], f"{c['say']}! {c['say']}!")
+
+    # 会来许愿的小动物：走得到地上东西跟前的
+    wishes = json.loads((APP / "Resources" / "wishes.json").read_text(encoding="utf-8"))
+    for e in pack["elements"]:
+        if e["kind"] != "actor" or e.get("behavior") not in ("walk", "hop"):
+            continue
+        # 中文由主播转述，见 Voice.hostSpeaksChinese、Wish.Line.retold
+        name = e.get("zh") or e["name"]
+        told = ["想要一个惊喜，画什么都行！", "好喜欢！它说谢谢你！", "说真好吃！谢谢你！"]
+        told += [f"想吃{f['zh']}！" for f in wishes["foods"]] + [f"想变成{tint[c]}！" for c in wishes["colors"]]
+        for text in told:
+            out.zh("host", name + text, first=True)
+        for text in ("Surprise me!", "I love it! Thank you!", "Yummy! Thank you!"):
+            out.add(e["id"], text, first=True)
+        for food in wishes["foods"]:
+            out.add(e["id"], f"I want {article(food['word'])}!", first=True)
+            out.add(e["id"], capital(food["word"]) + "!", first=True)
+        for c in wishes["colors"]:
+            out.add(e["id"], f"Paint me {c}, please!", first=True)
+            out.add(e["id"], capital(c) + "!", first=True)
+
+
+def voice_names(world_id: str) -> dict[str, str]:
+    """谁用哪个声音文件夹：cast.json 里 voice.name，没写就用元素 id。"""
+    f = ROOT / "content" / "worlds" / world_id / "cast.json"
+    roles = json.loads(f.read_text(encoding="utf-8")).get("roles", {}) if f.exists() else {}
+    return {k: (v.get("voice") or {}).get("name") or k for k, v in roles.items()}
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    ids = args or sorted(p.parent.name for p in (APP / "Resources" / "worlds").glob("*/world.json"))
+    missing = []
+    for w in ["(共用)"] * (not args) + ids:
+        out = Lines()
+        shared(out) if w == "(共用)" else world(w, out)
+        names = {} if w == "(共用)" else voice_names(w)
+        for line in out.all.values():
+            line["voice"] = names.get(line["who"], line["who"])
+            line["done"] = (VOICES / line["voice"] / line["file"]).exists()
+        missing += [x for x in out.all.values() if not x["done"]]
+        if "--list" in sys.argv:
+            continue
+        print(f"{w}：共 {len(out.all)} 句，还差 {sum(not x['done'] for x in out.all.values())} 句")
+        for who in sorted({x["who"] for x in out.all.values()}, key=lambda x: (x != "host", x)):
+            mine = [x for x in out.all.values() if x["who"] == who]
+            first = [x for x in mine if x["first"]]
+            print(f"  {who:10} 英文 {sum(x['language'] == 'en-US' for x in mine):4}  中文 {sum(x['language'] == 'zh-CN' for x in mine):4}"
+                  f"  先录的 {len(first):4}（差 {sum(not x['done'] for x in first)}）")
+    if "--list" in sys.argv:
+        print(json.dumps(missing, ensure_ascii=False, indent=1))
+
+
+if __name__ == "__main__":
+    main()

@@ -201,8 +201,8 @@ final class TalkDirector: ObservableObject {
     }
 
     /// 这两个玩法里所有的话都从这里说。英文总是先说，中文按家长选的中文帮助补；头像、嘴、气泡跟着说话的人换。
-    private func speak(_ en: String, as who: Speaker, key: String, chinese: String? = nil, symbols: [String]) {
-        model?.say(en, symbols: symbols, word: key, chinese: chinese, waits: false, as: who)
+    private func speak(_ en: String, as who: Speaker, key: String, chinese: String? = nil, told: String? = nil, symbols: [String]) {
+        model?.say(en, symbols: symbols, word: key, chinese: chinese, told: told, waits: false, as: who)
     }
 
     // MARK: 听
@@ -216,11 +216,17 @@ final class TalkDirector: ObservableObject {
     }
 
     /// 开始听；麦克风打不开就返回 false，当作不能说话接着玩。
-    private func listen(for words: [String]) -> Bool {
+    private func listen(for words: [String]) async -> Bool {
         gate = VoiceGate()
         lines = []
         guard canListen else { return false }
         hush(true)
+        // 一开麦克风，系统会马上掐掉正在放的声音，所以先等音乐淡完
+        try? await Task.sleep(nanoseconds: UInt64(Sound.fade * 1_000_000_000))
+        guard !Task.isCancelled else {
+            hush(false)
+            return false
+        }
         do {
             try ears.start(words: words, heard: { [weak self] in self?.lines = $0 }, level: { [weak self] loud, seconds in
                 guard let self else { return }
@@ -304,7 +310,7 @@ extension TalkDirector {
             speak(ask.en, as: .host, key: command.key, chinese: ask.zh, symbols: Turn.symbols)
             model.book.heard(command.key, in: "talk")
             try await untilSaid()
-            guard !isSkipped, listen(for: words) else { break }
+            guard !isSkipped, await listen(for: words) else { break }
             turn?.phase = .listening
             var time = 0.0
             while !isSkipped {
@@ -454,7 +460,7 @@ extension TalkDirector {
 
         lessonNow?.isOpen = true
         var tries = 0, isTaught = false, time = 0.0
-        var isListening = listen(for: lesson.choices.flatMap { [$0.en] + (content?.colors[$0.en] ?? []) })
+        var isListening = await listen(for: lesson.choices.flatMap { [$0.en] + (content?.colors[$0.en] ?? []) })
         lessonNow?.isListening = isListening
         while time < Self.solveAfter {
             try await pause(0.08)
@@ -517,7 +523,7 @@ extension TalkDirector {
             words["phrase"] = line.en.contains("Is it {phrase}") ? phrase : phrase.capitalizedFirst
         }
         let said = line.filled(words)
-        speak(said.en, as: Bear.speaker, key: key, chinese: said.zh, symbols: ["paintpalette.fill"])
+        speak(said.en, as: Bear.speaker, key: key, chinese: said.zh, told: said.told, symbols: ["paintpalette.fill"])
         if key.hasPrefix("teach:") { model.book.heard(key, in: "teach") }
     }
 }

@@ -65,6 +65,8 @@ final class WishTests: XCTestCase {
         XCTAssertEqual(apple.asking(knows: true, newFrame: true).key, "wish:want", "第一次听整句，中文按句式补，不按 apple")
         XCTAssertEqual(apple.asking(knows: true).key, "apple")
         XCTAssertEqual(blue.asking(knows: true).zh, "把我涂成蓝色吧！")
+        XCTAssertEqual(blue.asking(knows: true).told(by: "小猫"), "小猫想变成蓝色！", "主播转述时说它的名字")
+        XCTAssertEqual(apple.thanks.told(by: "兔子"), "兔子说真好吃！谢谢你！")
     }
 
     // MARK: 存

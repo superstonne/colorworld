@@ -60,11 +60,14 @@ struct Wish: Codable, Identifiable, Equatable {
 
     // MARK: 说什么
 
-    /// 一句话：英文、中文，和记「听过几次」用的名字（决定要不要跟着说中文）。
+    /// 一句话：英文、它自己说的中文、主播转述的中文（{} 换成它的名字），和记「听过几次」用的名字（决定要不要跟着说中文）。
     struct Line: Equatable {
         let en: String
         let zh: String
+        let retold: String
         let key: String
+
+        func told(by name: String) -> String { retold.replacingOccurrences(of: "{}", with: name) }
     }
 
     /// 句式，和里面的词分开记听过几遍。惊喜那句没有要换的词。
@@ -83,14 +86,14 @@ struct Wish: Codable, Identifiable, Equatable {
         switch kind {
         case .food:
             let word = word ?? "", name = Food.find(word)?.zh ?? word
-            return Line(en: knows ? "I want \(Voice.article(word))!" : word.capitalizedFirst + "!", zh: "我想吃\(name)！",
+            return Line(en: knows ? "I want \(Voice.article(word))!" : word.capitalizedFirst + "!", zh: "我想吃\(name)！", retold: "{}想吃\(name)！",
                         key: knows && newFrame ? frame ?? word : word)
         case .color:
             let word = word ?? "", name = tint?.spokenName ?? word
-            return Line(en: knows ? "Paint me \(word), please!" : word.capitalizedFirst + "!", zh: "把我涂成\(name)吧！",
+            return Line(en: knows ? "Paint me \(word), please!" : word.capitalizedFirst + "!", zh: "把我涂成\(name)吧！", retold: "{}想变成\(name)！",
                         key: knows && newFrame ? frame ?? word : key ?? word)
         case .surprise, .keepsake:
-            return Line(en: "Surprise me!", zh: "给我一个惊喜吧，画什么都行！", key: "wish:surprise")
+            return Line(en: "Surprise me!", zh: "给我一个惊喜吧，画什么都行！", retold: "{}想要一个惊喜，画什么都行！", key: "wish:surprise")
         }
     }
 
@@ -111,7 +114,7 @@ struct Wish: Codable, Identifiable, Equatable {
 
     /// 谢谢的那句。
     var thanks: Line {
-        kind == .color ? Line(en: "I love it! Thank you!", zh: "我好喜欢！谢谢你！", key: "wish:love")
-            : Line(en: "Yummy! Thank you!", zh: "真好吃！谢谢你！", key: "wish:yummy")
+        kind == .color ? Line(en: "I love it! Thank you!", zh: "我好喜欢！谢谢你！", retold: "{}好喜欢！它说谢谢你！", key: "wish:love")
+            : Line(en: "Yummy! Thank you!", zh: "真好吃！谢谢你！", retold: "{}说真好吃！谢谢你！", key: "wish:yummy")
     }
 }
