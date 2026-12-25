@@ -34,10 +34,17 @@ final class AppModel: ObservableObject {
             // 画画时后面的世界看不见，让它歇着，手指底下的线才跟得上；一退出马上接着动
             worldRest?.cancel()
             guard board != nil else {
+                boardLingers = boardSettled || boardLingers
                 boardSettled = false
                 world?.rest(false)
+                // 镜头转回来以后要过几帧才画出世界，这时底色先垫着，不露出最下面的夜空蓝
+                worldRest = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    if !Task.isCancelled { self?.boardLingers = false }
+                }
                 return
             }
+            boardLingers = false
             worldRest = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 1_100_000_000)
                 guard let self, !Task.isCancelled, self.board != nil else { return }
@@ -49,6 +56,8 @@ final class AppModel: ObservableObject {
     private var worldRest: Task<Void, Never>?
     /// 世界的镜头已经转去拍预览：画板自己的底色可以撤掉，露出下面的预览。
     @Published private(set) var boardSettled = false
+    /// 画板刚收起，底色还垫在世界后面。
+    @Published private(set) var boardLingers = false
     /// 正在进行的语言任务或守护者挑战。
     @Published private(set) var quest: Quest?
     // 家长区的设置，存在 UserDefaults

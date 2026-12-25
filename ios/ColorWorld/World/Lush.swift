@@ -153,14 +153,25 @@ final class Lush {
     /// 家长关掉了：草收回去、颜色慢慢变回来，都收完再撤。还没打开好就直接撤。
     func retire() {
         guard !isOver, isReady else { return close() }
-        isLeaving = true
         world?.lushWatch.canWalk = false
+        // 收完要换回旧画法，也先预演好
+        let stand = Entity()
+        for part in parts.values { Self.double(part.entity, into: stand) }
+        for prop in props { if let entity = prop.entity { Self.double(entity, into: stand) } }
+        if let sea { Self.double(sea, into: stand) }
+        dye(stand, look: .plain)
+        Task { [weak self] in
+            await self?.rehearse(stand, as: "plain")
+            guard let self, !self.isOver, !LushGate.shared.isOpen else { return }
+            self.isLeaving = true
+        }
     }
 
     /// 还没收完又打开了：从现在的样子长回来。
     func stay() {
-        guard isLeaving else { return }
+        guard !isOver else { return }
         isLeaving = false
+        guard isReady else { return }
         world?.lushWatch.canWalk = plan.walk != nil
     }
 

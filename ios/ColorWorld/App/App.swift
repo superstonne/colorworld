@@ -26,7 +26,7 @@ struct RootView: View {
                 // 和启动画面同一种夜空蓝，打开时不闪白
                 Color("LaunchSky").ignoresSafeArea()
                 // 垫在预览后面，和画板自己的底色一样，直接换上；淡的是画板那一层
-                if model.boardSettled { BoardView.backdrop.ignoresSafeArea().transition(.identity) }
+                if model.boardSettled || model.boardLingers { BoardView.backdrop.ignoresSafeArea().transition(.identity) }
                 if let world = model.world {
                     WorldView(world: world, onTap: { model.tapped($0, at: $1) }, onTapNothing: { model.tappedSky(at: $0) }, onLongPress: { model.longPressed($0) },
                               canHold: { model.canRepaint($0) })
