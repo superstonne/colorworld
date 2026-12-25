@@ -3,6 +3,7 @@
 #include <metal_stdlib>
 #include <RealityKit/RealityKit.h>
 using namespace metal;
+#include "HourMath.h"
 
 // 奶白黏土着色的几步，Toon.metal 和 Lush.metal 共用。
 
@@ -20,6 +21,21 @@ static float2 stored(texture2d<half> volume, float3 p)
     float2 a = float2(volume.sample(s, (float2(fmod(low, tiles.x), floor(low / tiles.x)) * res.xz + cell) / (tiles * res.xz), level(0.0)).rg);
     float2 b = float2(volume.sample(s, (float2(fmod(high, tiles.x), floor(high / tiles.x)) * res.xz + cell) / (tiles * res.xz), level(0.0)).rg);
     return mix(a, b, y - low);
+}
+
+/// 现在几点：光照图的蓝是白天有多亮（1 白天、0 夜里），透明是 1 减晚霞几成。整张图都一样，查一点就够（DayLight.swift 填的）。
+/// own：自己发光几成，夜里不变暗（Toon.glowOwn 给月亮、星星做的记号）。画板的小预览不能调这个，那里永远是白天。
+static float3 toonHour(texture2d<half> volume, float3 seen, float3 at, float own)
+{
+    constexpr sampler s(filter::nearest);
+    float4 now = float4(volume.sample(s, float2(0.5), level(0.0)));
+    return hourSeen(seen, at, 1.0 - now.b, 1.0 - now.a, own);
+}
+/// 记号：绿的是自己发光；白的（远处化进空气里）和黑的（不化）都不是。
+static float toonOwn(realitykit::surface_parameters params)
+{
+    float3 mark = float3(params.material_constants().emissive_color());
+    return step(0.5, mark.g - mark.r);
 }
 
 /// 第一步：贴图上的颜色（sRGB），没涂的褪成奶白。

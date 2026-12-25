@@ -62,6 +62,7 @@ struct ParentView: View {
                 } footer: {
                     Text("中文帮助：英文总是先说。「需要时说」是新词头两次跟着说中文，之后孩子没反应、点错或再点一下时才说。守护者挑战的题目里不说中文。\n动物小故事：涂好的动物会自己排队过桥、玩水、打盹、互相问好。")
                 }
+                DaySection(days: model.days, light: model.days.light) { model.showParent = false }
                 Section {
                     Button("试玩守护者挑战") { model.rehearse(.challenge) }
                     Button("看进入新世界的过场") { model.rehearse(.passage) }

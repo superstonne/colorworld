@@ -42,9 +42,9 @@ extension Food {
 /// 孩子画好的东西鼓成立体的，正面就是她的画，一笔不少。
 @MainActor
 enum Toy {
-    /// 最长的一边 size 米，底边在 y = 0，正面朝 +Z。白纸上什么都没画时是 nil。
-    static func make(_ engine: PaperEngine, size: Float) -> ModelEntity? {
-        guard let mask = mask(of: engine), let puff = Puff.make(mask: mask, size: size, skip: skip(engine.sheet)), let image = engine.textureImage(),
+    /// 最长的一边 size 米，底边在 y = 0，正面朝 +Z。白纸上什么都没画时是 nil。wearing：不用纸上的，贴这一张。
+    static func make(_ engine: PaperEngine, size: Float, wearing picture: CGImage? = nil) -> ModelEntity? {
+        guard let mask = mask(of: engine), let puff = Puff.make(mask: mask, size: size, skip: skip(engine.sheet)), let image = picture ?? engine.textureImage(),
               let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return nil }
         var shape = MeshDescriptor(name: "toy")
         shape.positions = MeshBuffer(puff.positions)

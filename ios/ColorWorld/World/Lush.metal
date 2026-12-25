@@ -29,6 +29,7 @@ static float4 cloudIn(texture2d<half> clouds, float3 d, float clock)
 /// 新画面刚打开的一两秒里从旧画面的亮度慢慢换成准的，不会一下子变亮。
 static void lushOutput(realitykit::surface_parameters params, float3 seen)
 {
+    seen = toonHour(params.textures().emissive_color(), clamp(seen, 0.0, 1.0), params.geometry().world_position(), toonOwn(params));
     toonOutput(params, seen);
     float4 told = newsAt(params.textures().specular(), 16), time = newsAt(params.textures().specular(), 17);
     float3 before = lushWide(lushLinear(clamp(seen, 0.0, 1.0))) * 1.49;
@@ -193,7 +194,9 @@ void lushMistSurface(realitykit::surface_parameters params)
     float4 cloud = lushMist(at, normalize(params.geometry().normal()), v, back, clockIn(news), distance(newsAt(news, 16).xyz, at), params.geometry().uv0().x);
     cloud.rgb = lushWarm(cloud.rgb, mine.rgb, mine.a);
     lushOutput(params, cloud.rgb);
-    params.surface().set_opacity(half(lushVeil(cloud.rgb, back, cloud.a * life, newsAt(news, 16).w)));
+    // 盖多厚按夜里的颜色算，边上才化得一样干净
+    texture2d<half> volume = params.textures().emissive_color();
+    params.surface().set_opacity(half(lushVeil(toonHour(volume, clamp(cloud.rgb, 0.0, 1.0), at, 0.0), toonHour(volume, clamp(back, 0.0, 1.0), at, 0.0), cloud.a * life, newsAt(news, 16).w)));
 }
 
 // ---- 色卡（DemoLush.swift 的 lush-chart），量画面上的颜色准不准 ----
@@ -228,7 +231,8 @@ void lushChartSurface(realitykit::surface_parameters params)
 static float4 plantColor(realitykit::geometry_parameters params, float3 seen)
 {
     texture2d<half> news = params.textures().specular();
-    float3 before = lushWide(lushLinear(clamp(seen, 0.0, 1.0))) * 1.49;
+    seen = toonHour(params.textures().emissive_color(), clamp(seen, 0.0, 1.0), float3(0.0), 0.0);
+    float3 before = lushWide(lushLinear(seen)) * 1.49;
     return float4(mix(before, lushSend(seen, newsAt(news, 16).w), newsAt(news, 17).w) * 0.5, 1.0);
 }
 

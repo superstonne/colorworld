@@ -44,6 +44,7 @@ struct RootView: View {
                         if let who = model.cue?.speaker.role, model.board == nil, !(model.wishShown && model.wish?.who == who) {
                             TalkMark(world: world, who: who, mouth: { model.voice.mouth }).id(who).transition(.opacity)
                         }
+                        DayOverlay(days: model.days, world: world, isClear: model.board == nil && !model.showUniverse && !model.showCreations && model.worldVisible)
                         if let lit = model.lit, model.board == nil { TapRing(world: world, lit: lit).id(lit.id) }
                         if let pen = model.pen, model.board == nil, !Demo.isShot { PenPrompt(pen: pen, action: model.usePen).id(pen.id).transition(.asymmetric(insertion: .identity, removal: .opacity)) }
                         if let ripple = model.ripple, model.board == nil { TouchRipple(ripple: ripple).id(ripple.id) }
@@ -148,6 +149,7 @@ struct RootView: View {
 }
 
 /// 截图和测试用的演示模式：启动参数 -demo world|rainbow|board|awake|door|universe|parent|wish|wishrainbow|wishunicorn|wishboard|wishsay|talk|teach|gems|gatequest|gateopen|skyfew|skymany|skyrainbow|skypink|skycastle|tour|gate|relay|motions|alive|stories|child（后七个录像用，child 见 DemoChild.swift）。
+/// 每天的惊喜：daygift 门口有颗蛋，dayhatch 蛋打开，dayguest、dayflower、dayletter 另外三种，daydusk 傍晚，daynight 晚上大家睡着。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -227,6 +229,24 @@ enum Demo {
                 let rest = max(6, 48 - Date().timeIntervalSince(began))
                 try? await Task.sleep(nanoseconds: UInt64(rest * 1_000_000_000))
                 world.setCamera(yaw: world.yaw + 2.2, pitch: world.pitch * 0.5, distance: world.distance)
+            }
+        case "daygift", "dayhatch", "dayguest", "dayflower", "dayletter", "daydusk", "daynight":
+            Task { @MainActor in
+                while !model.worldVisible { try? await Task.sleep(nanoseconds: 200_000_000) }
+                paintAll(model)
+                switch screen {
+                case "daydusk": model.days.light.preview = .dusk
+                case "daynight": model.days.light.preview = .night
+                default:
+                    model.days.demo(screen == "dayguest" ? .guest : screen == "dayflower" ? .flower : screen == "dayletter" ? .letter : .egg)
+                    guard screen != "daygift", let gift = model.days.store.waiting else { return }
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    model.paint(gift)
+                    guard let engine = model.board?.engine else { return }
+                    paint(engine, colors: ["#5ac8fa", "#ffd60a", "#ff8fa3"], scribble: true)
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    model.finishBoard()
+                }
             }
         case "gems":
             // 宝石小任务：先凑近看一样东西，再出题，镜头要自己退回来，宝石都看得见。题目一直留着

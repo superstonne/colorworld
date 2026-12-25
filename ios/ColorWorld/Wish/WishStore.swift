@@ -65,6 +65,12 @@ final class WishStore {
         return arts.texture(world: wish.world, element: wish.id).map { UIImage(cgImage: $0) }
     }
 
+    /// 那张画用得最多的颜色。
+    func color(of wish: Wish) -> String? {
+        arts.flush()
+        return arts.art(world: wish.world, element: wish.id)?.mainColor
+    }
+
     /// 换颜色之前，把它现在的样子整份收起来。同一个愿分几次画，只收第一次的，后面的已经是涂了一半的新画。
     func keep(for wish: Wish) {
         let world = wish.world, element = wish.who

@@ -1,6 +1,6 @@
 # 世界内容包怎么做
 
-一个世界的美术和配置放在 `content/worlds/<id>/source/`，运行 `python ios/tools/build-world.py <id>` 生成 App 用的内容包 `ios/ColorWorld/Resources/worlds/<id>/`。App 代码里不写死任何世界。小动物许愿想吃的东西和颜色两个世界共用，不属于哪个世界，写在 `ios/ColorWorld/Resources/wishes.json`（见 SPEC 5.7）。
+一个世界的美术和配置放在 `content/worlds/<id>/source/`，运行 `python ios/tools/build-world.py <id>` 生成 App 用的内容包 `ios/ColorWorld/Resources/worlds/<id>/`。App 代码里不写死任何世界。小动物许愿想吃的东西和颜色两个世界共用，不属于哪个世界，写在 `ios/ColorWorld/Resources/wishes.json`（见 SPEC 5.7）。每天的惊喜会来什么、每个世界的门口在哪，写在 `ios/ColorWorld/Resources/daily.json`（见 SPEC 5.10）；新世界没写门口也行，自己会找空地。
 
 加一个新世界的完整步骤见 [`NEW-WORLD.md`](NEW-WORLD.md)。
 

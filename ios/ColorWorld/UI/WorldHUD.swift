@@ -315,6 +315,8 @@ struct CreationsView: View {
         let works: [Work]
         /// 给小动物许愿画的，和换颜色前的旧样子。
         let wishes: [Wish]
+        /// 每天的小惊喜。
+        let gifts: [DayGift]
         var id: String { pack.id }
     }
 
@@ -324,7 +326,8 @@ struct CreationsView: View {
                 .filter { model.store.art(world: pack.id, element: $0.id)?.isAwake == true }
                 .map { Work(world: pack, element: $0) }
             let wishes = model.wishes.gallery(in: pack.id)
-            return works.isEmpty && wishes.isEmpty ? nil : Shelf(pack: pack, works: works, wishes: wishes)
+            let gifts = model.days.store.gallery(in: pack.id)
+            return works.isEmpty && wishes.isEmpty && gifts.isEmpty ? nil : Shelf(pack: pack, works: works, wishes: wishes, gifts: gifts)
         }
     }
 
@@ -372,6 +375,7 @@ struct CreationsView: View {
                                     // 一张接一张冒出来；往下翻时新露出来的那排也是
                                     ForEach(Array(shelf.works.enumerated()), id: \.element.id) { i, work in card(work).popIn(order: i % 6) }
                                     ForEach(Array(shelf.wishes.enumerated()), id: \.element.id) { i, wish in card(wish, in: shelf.pack).popIn(order: (shelf.works.count + i) % 6) }
+                                    ForEach(Array(shelf.gifts.enumerated()), id: \.element.id) { i, gift in card(gift).popIn(order: (shelf.works.count + shelf.wishes.count + i) % 6) }
                                 }
                             }
                         }
@@ -386,10 +390,19 @@ struct CreationsView: View {
     /// 为许愿画的：点一下念它的名字。
     private func card(_ wish: Wish, in pack: WorldPack) -> some View {
         let name = wish.word ?? (wish.kind == .keepsake ? pack.element(wish.who)?.spoken : nil) ?? "surprise"
-        return PressButton(name: name, action: { model.voice.say(name.capitalizedFirst + "!") }) {
+        return card(name, image: model.wishes.picture(of: wish), symbol: wish.kind == .keepsake ? "clock.arrow.circlepath" : wish.kind == .surprise ? "gift.fill" : "heart.fill")
+    }
+
+    /// 每天的惊喜，打开以后的样子。
+    private func card(_ gift: DayGift) -> some View {
+        card(model.days.content?.shape(gift.form)?.word ?? "surprise", image: model.days.store.picture(of: gift), symbol: "sun.max.fill")
+    }
+
+    private func card(_ name: String, image: UIImage?, symbol: String) -> some View {
+        PressButton(name: name, action: { model.voice.say(name.capitalizedFirst + "!") }) {
             VStack(spacing: 6 * u) {
                 Group {
-                    if let image = model.wishes.picture(of: wish) {
+                    if let image {
                         Image(uiImage: image).resizable().scaledToFit()
                     } else {
                         Image(systemName: "photo").foregroundStyle(.secondary)
@@ -398,7 +411,7 @@ struct CreationsView: View {
                 .frame(width: 148 * u, height: 111 * u)
                 .background(RoundedRectangle(cornerRadius: 16 * u, style: .continuous).fill(Color.white))
                 .clipShape(RoundedRectangle(cornerRadius: 16 * u, style: .continuous))
-                Image(systemName: wish.kind == .keepsake ? "clock.arrow.circlepath" : wish.kind == .surprise ? "gift.fill" : "heart.fill")
+                Image(systemName: symbol)
                     .font(.system(size: 16 * u, weight: .bold))
                     .foregroundStyle(Color.hex("#ff6fae"))
             }

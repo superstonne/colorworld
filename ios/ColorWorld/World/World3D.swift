@@ -74,6 +74,9 @@ final class World3D {
             if let talker { actors[talker]?.attend(lookingAt: driver.pose.eye) }
         }
     }
+    /// 每天的惊喜（Days/）：每帧叫一次；站在地上、小动物要绕开的东西。
+    var onFrame: ((Float) -> Void)?
+    var extras: [Presence] = []
     /// 正在请孩子涂的那个。
     private(set) var invited: String?
     /// 正在醒来的背景，之前就是白的（请她涂的那个），颜色直接换上，不从灰色里回来。
@@ -206,7 +209,10 @@ final class World3D {
             }
             entities[element.id] = entity
             shapes[element.id] = Self.tapShapes(of: entity)
-            if element.isInTheSky, element.place != .far { Toon.keepClear(entity) }
+            if element.isInTheSky, element.place != .far {
+                // 月亮、星星夜里自己发光，别的跟着天色变暗
+                if element.id.hasPrefix("moon") || element.id.hasPrefix("star") { Toon.glowOwn(entity) } else { Toon.keepClear(entity) }
+            }
             // 没画过的是黑白的：白底加墨线
             let saved = store.art(world: pack.id, element: element.id)
             let drawn = saved == nil ? nil : store.freshTexture(world: pack.id, element: element.id, sheet: { pack.sheet(for: element) })
@@ -859,7 +865,7 @@ final class World3D {
         screenPoint(entity.visualBounds(relativeTo: nil).center, in: size)
     }
 
-    private func screenPoint(_ p: SIMD3<Float>, in size: CGSize) -> CGPoint? {
+    func screenPoint(_ p: SIMD3<Float>, in size: CGSize) -> CGPoint? {
         let v = camera.transformMatrix(relativeTo: nil).inverse * SIMD4(p, 1)
         guard v.z < -0.01, size.height > 0 else { return nil }
         let t = tan(camera.camera.fieldOfViewInDegrees * .pi / 360)
@@ -1378,7 +1384,7 @@ final class World3D {
             entity.transform = t
         }
         for actor in actors.values where !Demo.isShot {      // 云端截图时站在家里不动，每次拍的才好比
-            let others = actors.values.filter { $0 !== actor }.map(\.presence)
+            let others = actors.values.filter { $0 !== actor }.map(\.presence) + extras
             actor.eye = driver.pose.eye
             actor.update(dt: dt, among: others)
         }
@@ -1388,6 +1394,7 @@ final class World3D {
         gate.update(dt: dt)
         wishes.update(dt: dt)
         stories.update(dt: dt)
+        onFrame?(dt)
         lush?.update(dt: dt)
         mood.step(time: time, dt: dt, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {

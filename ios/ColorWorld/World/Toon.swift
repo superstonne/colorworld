@@ -65,7 +65,11 @@ enum Toon {
     private static let inkLine: Float = 0.0014, softLine: Float = 0.0012
 
     private static func inkMaterial() -> any Material {
-        if let inkShader { return inkShader }
+        if var m = inkShader {
+            // 几点了存在光照图里，夜里线也跟着暗。每个世界一张图，所以做的时候才贴
+            m.emissiveColor = CustomMaterial.EmissiveColor(color: .white, texture: LightVolume.current.map { CustomMaterial.Texture($0) })
+            return m
+        }
         var m = UnlitMaterial(color: ink)
         m.faceCulling = .back
         return m
@@ -138,6 +142,19 @@ enum Toon {
             entity.components.set(component)
         }
         for child in entity.children { keepClear(child) }
+    }
+
+    /// 月亮、星星：在天上，不加空气感；夜里自己发光，不跟着变暗。
+    static func glowOwn(_ entity: Entity) {
+        if var component = entity.components[ModelComponent.self] {
+            component.materials = component.materials.map { old in
+                guard var m = old as? CustomMaterial, m.custom.value.w != inkMark else { return old }
+                m.emissiveColor.color = UIColor(displayP3Red: 0, green: 1, blue: 0, alpha: 1)
+                return m
+            }
+            entity.components.set(component)
+        }
+        for child in entity.children { glowOwn(child) }
     }
 
     /// 让一个东西安静下来（没涂的背景：淡灰底、细浅线）或者恢复醒目。
