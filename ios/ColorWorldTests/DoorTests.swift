@@ -38,6 +38,39 @@ final class DoorTests: XCTestCase {
         XCTAssertFalse(Ladder.isDoorDue(in: rainbow, awake: Set(rainbow.elements.map(\.id)), book: book))
     }
 
+    /// 开门规则在内容文件里选：同一个森林换成「先学会」，光涂完就不开，学会八成才开。
+    func testTheRuleComesFromThePack() throws {
+        let url = try pack("forest").folder.appendingPathComponent("world.json")
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        json["lesson"] = ["rungs": ["word"], "prompts": ["Touch the {}."],
+                          "door": ["opens": "mastered", "asks": "heroNames", "questions": 3]] as [String: Any]
+        let strict = try JSONDecoder().decode(WorldPack.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertFalse(Ladder.isDoorDue(in: strict, awake: Set(strict.heroIDs), book: book))
+        for w in strict.coreWords { book.heard(w, in: "tap") }
+        day += 1
+        for w in strict.coreWords { book.answered(w, correct: true, firstTry: true, hinted: false, picked: nil, inChallenge: false) }
+        XCTAssertTrue(Ladder.isDoorDue(in: strict, awake: [], book: book))
+        let asked = Quest.challenge(world: strict, book: book).questions
+        XCTAssertEqual(asked.count, 3)
+        for one in asked { XCTAssertEqual(one.prompt, "Touch the \(one.word).") }
+    }
+
+    /// 彩虹王国换成「涂完就开」也行，而且只考名字时不必先练宝石。
+    func testAGemWorldCanOpenEarlyToo() throws {
+        let url = try pack("rainbow").folder.appendingPathComponent("world.json")
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var lesson = try XCTUnwrap(json["lesson"] as? [String: Any])
+        lesson["door"] = ["opens": "heroesAwake", "asks": "heroNames", "questions": 10] as [String: Any]
+        json["lesson"] = lesson
+        let early = try JSONDecoder().decode(WorldPack.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertTrue(Ladder.isDoorDue(in: early, awake: Set(early.heroIDs), book: book))
+        XCTAssertFalse(Quest.challenge(world: early, book: book).questions.isEmpty)
+        for w in early.coreWords { book.heard(w, in: "tap") }
+        day += 1
+        for w in early.coreWords { book.answered(w, correct: true, firstTry: true, hinted: false, picked: nil, inChallenge: false) }
+        XCTAssertTrue(Ladder.isReadyForChallenge(early, book: book))
+    }
+
     /// 森林考的就是她涂活的八只，一只一题，每只都回得了家；最熟的打头，接着最不熟的。
     func testForestAsksEachHeroOnce() throws {
         let forest = try pack("forest")

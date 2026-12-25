@@ -1,0 +1,670 @@
+#!/usr/bin/env python3
+"""检查世界的内容齐不齐、对不对，缺什么直接说。只用 Python 自带的库，云端编译前也会跑。
+
+用法：python ios/tools/check-world.py            查所有已经打包的世界；还在做的只列出缺什么，不算错
+      python ios/tools/check-world.py farm       只查这一个，缺一样都算错
+
+分三步查：
+    内容文件  content/worlds/<id>/world.src.json、stories.json
+    内容包    ios/ColorWorld/Resources/worlds/<id>/（build-world.py 打包出来的）
+    App 里    宇宙地图 universe.json 有没有这座岛、几个世界的先后顺序
+
+「错」要改好才能编译；「提醒」不影响运行，自己看要不要改。
+"""
+from __future__ import annotations
+
+import array
+import io
+import json
+import re
+import struct
+import sys
+import zipfile
+import zlib
+from collections import Counter
+from functools import lru_cache
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+W, H = 1600, 1200
+MIN_REGION = 80
+# 下面几样 App 代码认得的说法。加新的要先改代码，再加到这里。
+SIZES = {"big": "small", "small": "big", "long": "short", "short": "long"}         # Ladder.opposites
+SHAPES = {"circle", "square", "triangle", "star", "heart"}                          # Ladder.shapeNames
+COLORS = {"red", "orange", "yellow", "green", "blue", "purple", "pink", "brown", "black", "white"}  # PaintColor.en
+MOTIONS = {"flow", "sway", "bloom", "drift", "glow", "twinkle", "none"}             # World3D.update
+BEHAVIORS = {"walk", "hop", "fly", "swim", "float"}                                 # Actor
+PLACES = {"sky", "aloft", "far", "ground", "water", "land"}                         # WorldPack.Element.Place
+RUNGS = ("word", "size", "color", "shape", "pair", "trio")                            # Ladder.Rung
+GEM_RUNGS = {"shape", "pair", "trio"}
+OPENS, ASKS = {"heroesAwake", "mastered"}, {"heroNames", "gems"}                    # DoorRule
+STORIES = {"bridge", "water", "nap", "hello"}                                       # StoryPlan.Kind
+MOVES = ("idle", "move", "happy")
+MORE_MOVES = ("sleep", "idle2", "idle3")
+
+
+class Report:
+    def __init__(self) -> None:
+        self.errors: list[str] = []
+        self.notes: list[str] = []
+
+    def bad(self, text: str) -> None:
+        self.errors.append(text)
+
+    def note(self, text: str) -> None:
+        self.notes.append(text)
+
+
+def read_json(file: Path, r: Report, name: str) -> dict | None:
+    """读一个 JSON；读不出来说清楚第几行。"""
+    if not file.exists():
+        r.bad(f"缺少 {name}")
+        return None
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        r.bad(f"{name} 写坏了：{error}")
+        return None
+    if not isinstance(data, dict):
+        r.bad(f"{name} 最外面要是一对花括号")
+        return None
+    return data
+
+
+def type_of(eid: str, info: dict, types: dict) -> str | None:
+    """和 build-world.py 的 type_of 一样（那边要装 numpy，云端没有），test_check_world.py 会核对。"""
+    if "type" in info:
+        return info["type"] if info["type"] in types else None
+    base = re.sub(r"\d+$", "", eid)
+    return next((name for name in (base, base.split("_")[0]) if name in types), None)
+
+
+# MARK: 内容文件
+
+def check_source(root: Path, world_id: str, r: Report) -> dict | None:
+    folder = root / "content" / "worlds" / world_id
+    src = read_json(folder / "world.src.json", r, f"content/worlds/{world_id}/world.src.json")
+    if src is None:
+        return None
+    if src.get("id") != world_id:
+        r.bad(f"world.src.json 的 id 是 {src.get('id')!r}，要和文件夹名 {world_id!r} 一样")
+    for key, what in (("name", "中文名"), ("en", "英文名")):
+        if not isinstance(src.get(key), str) or not src[key].strip():
+            r.bad(f"world.src.json 缺少 {key}（{what}）")
+    if type(src.get("level")) is not int or src["level"] < 1:
+        r.bad("world.src.json 缺少 level（第几个世界，从 1 起的整数）")
+    elements = src.get("elements")
+    if not isinstance(elements, dict) or not elements:
+        r.bad("world.src.json 的 elements 是空的：至少要写上能涂的东西和它们的词")
+        src["elements"] = {}
+        return src
+    for eid, info in list(elements.items()):
+        if not isinstance(info, dict):
+            r.bad(f"{eid}：要写成 {{\"name\": …, \"word\": …}}")
+            elements[eid] = {}
+            continue
+        check_words(eid, info, r)
+    words = {i.get("word") for i in elements.values()} - {None}
+    if not words:
+        r.bad("没有一样东西写了 word：没有词可学，门永远不会开")
+    for eid, info in elements.items():
+        if info.get("also") and info["also"] not in {i.get(k) for i in elements.values() for k in ("word", "say", "also")} - {None}:
+            r.bad(f"{eid}：also 写的 {info['also']!r} 不是词")
+    check_sizes(elements, r)
+    check_heroes(src, elements, r)
+    check_lesson(src, elements, r)
+    for other in src.get("borrow", []):
+        if not (root / "content" / "worlds" / other).is_dir():
+            r.bad(f"borrow 里的 {other!r} 没有这个世界")
+    return src
+
+
+def check_words(eid: str, info: dict, r: Report) -> None:
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", eid):
+        r.bad(f"{eid}：id 只能用小写英文、数字和下划线，要和 Blender 里的 el_{eid} 对上")
+    if not info.get("name"):
+        r.bad(f"{eid}：缺少 name（中文名）")
+    if not info.get("word") and not info.get("say"):
+        r.bad(f"{eid}：没有英文。要考的写 word，只念不考的写 say")
+    if info.get("word") and info.get("say"):
+        r.note(f"{eid}：word 和 say 都写了，只会用 word")
+    for key in ("word", "say", "also"):
+        text = info.get(key)
+        if text is not None and not re.fullmatch(r"[a-z]+( [a-z]+)*", str(text)):
+            r.bad(f"{eid}：{key} 写的 {text!r} 要是小写英文，不带冠词和标点")
+        elif text and text.split()[0] in ("a", "an", "the"):
+            r.bad(f"{eid}：{key} 写的 {text!r} 不要带冠词，App 自己会加")
+    if "size" in info and info["size"] not in SIZES:
+        r.bad(f"{eid}：size 写的 {info['size']!r} 不认识，只能是 {'、'.join(SIZES)}")
+
+
+def check_sizes(elements: dict, r: Report) -> None:
+    """只有大的、没有小的，这个大小就永远不会拿来问。"""
+    groups: dict[str, set[str]] = {}
+    for info in elements.values():
+        if info.get("size") in SIZES:
+            for noun in {info.get("word"), info.get("also")} - {None}:
+                groups.setdefault(noun, set()).add(info["size"])
+    for eid, info in elements.items():
+        size = info.get("size")
+        nouns = {info.get("word"), info.get("also")} - {None}
+        if size in SIZES and not any(SIZES[size] in groups.get(n, set()) for n in nouns):
+            r.bad(f"{eid}：写了 {size}，可是没有同一种东西是 {SIZES[size]} 的，这个大小问不出来")
+
+
+def check_heroes(src: dict, elements: dict, r: Report) -> None:
+    heroes = src.get("heroes")
+    if not isinstance(heroes, list) or not heroes:
+        r.bad("缺少 heroes（主角，按推荐涂色的先后排）")
+        heroes = []
+    elif len(heroes) < 3:
+        r.bad(f"heroes 只有 {len(heroes)} 个，至少要 3 个")
+    elif len(heroes) < 4:
+        r.note("heroes 不到 4 个：全部涂好以后小动物才会开始许愿")
+    for eid, count in Counter(heroes).items():
+        if count > 1:
+            r.bad(f"heroes 里 {eid} 写了 {count} 次")
+    links = [("heroes", h) for h in heroes]
+    links += [("first", src["first"])] if src.get("first") else []
+    links += [("leads", x) for pair in src.get("leads", {}).items() for x in pair]
+    links += [("moveRate", x) for x in src.get("moveRate", {})]
+    for where, eid in links:
+        if eid not in elements:
+            r.bad(f"{where} 里的 {eid} 不在 elements 里")
+
+
+def check_lesson(src: dict, elements: dict, r: Report) -> None:
+    """教哪几级、怎么问、门怎么开。宝石在模型那边，要打包以后才核对得了。"""
+    lesson = src.get("lesson")
+    if not isinstance(lesson, dict):
+        r.bad("缺少 lesson：教哪几级（rungs）、怎么问（prompts）、门怎么开（door）")
+        return
+    rungs = lesson.get("rungs") or []
+    if "word" not in rungs:
+        r.bad("lesson 的 rungs 至少要有 word：先认得名字，才能往上加")
+    for one in rungs:
+        if one not in RUNGS:
+            r.bad(f"lesson 的 rungs 里 {one!r} 不认识，现在会的是 {'、'.join(RUNGS)}")
+    sized = any(i.get("size") for i in elements.values())
+    if "size" in rungs and not sized:
+        r.bad("lesson 要教 size，可是没有一样东西写了 size")
+    if "size" not in rungs and sized:
+        r.note("有东西写了 size，lesson 的 rungs 里没有 size，不会拿来问")
+    for need, by in (("size", "color"), ("size", "shape"), ("shape", "pair"), ("pair", "trio")):
+        if by in rungs and need not in rungs and (need != "size" or sized):     # 没有大小可学就不用等它
+            r.bad(f"lesson 教 {by} 之前要先教 {need}")
+    prompts = lesson.get("prompts")
+    if not prompts or any(not isinstance(p, str) or p.count("{}") != 1 for p in prompts):
+        r.bad('lesson 的 prompts 每句都要有一个 {}，例如 "Find the {}."')
+    door = lesson.get("door") or {}
+    if door.get("opens") not in OPENS or door.get("asks") not in ASKS or type(door.get("questions")) is not int or door["questions"] < 1:
+        r.bad(f"lesson 的 door 要写 opens（{'、'.join(sorted(OPENS))}）、asks（{'、'.join(sorted(ASKS))}）、questions（最多几题）")
+    if door.get("asks") == "gems" and "trio" not in rungs:
+        r.bad("门要考宝石（大小、颜色、形状一起听），rungs 里要有 trio，不然孩子没练过就考")
+    if door.get("asks") == "heroNames" and elements and src.get("heroes") and not any((elements.get(h) or {}).get("word") for h in src["heroes"]):
+        r.bad("门要考主角的名字，可是主角都没有 word")
+
+
+def check_stories(plan: dict, actors: set[str] | None, elements: set[str], r: Report) -> None:
+    """actors 是 None 时还没有模型，只核对名字。"""
+    def who(where: str, ids) -> None:
+        for one in ids:
+            if one not in elements:
+                r.bad(f"小故事 {where}：没有 {one}")
+            elif actors is not None and one not in actors:
+                r.bad(f"小故事 {where}：{one} 不是会动的角色")
+
+    needs = {"bridge": ("spark", "rail", "cast", "gate", "way", "deck", "look", "jumper", "leap", "parks"),
+             "water": ("spark", "spots", "diver", "duck", "jumper", "leaps"), "nap": ("spark", "spots", "guest", "crown"), "hello": ("cast",)}
+    for kind, part in plan.items():
+        if kind not in STORIES:
+            r.bad(f"小故事 {kind}：App 还不会演，现在会的是 {'、'.join(sorted(STORIES))}")
+            continue
+        missing = [key for key in needs[kind] if key not in part]
+        if missing:
+            r.bad(f"小故事 {kind}：缺少 {'、'.join(missing)}（缺一样，整个文件都不会用）")
+            continue
+        for spark in part.get("spark", []):
+            if spark not in elements:
+                r.bad(f"小故事 {kind}：spark 里的 {spark} 没有这个元素")
+        who(kind, part.get("cast", []))
+        who(kind, part.get("spots", {}))
+        who(kind, [part[k] for k in ("jumper", "diver", "guest") if k in part])
+        if kind == "bridge":
+            if part["rail"] not in elements:
+                r.bad(f"小故事 bridge：rail 写的 {part['rail']} 没有这个元素")
+            if len(part["gate"]) < len(part["cast"]):
+                r.bad(f"小故事 bridge：{len(part['cast'])} 只动物，gate 只有 {len(part['gate'])} 个排队的地方")
+            for one in part["cast"]:
+                if not part["parks"].get(one):
+                    r.bad(f"小故事 bridge：parks 里没写 {one} 下桥后站哪")
+        if kind == "water":
+            for one in part["spots"]:
+                if len(part["leaps"].get(one, [])) != 2:
+                    r.bad(f"小故事 water：leaps 里 {one} 要写两处（从哪跳到哪）")
+        if kind == "nap":
+            for one in part["spots"]:
+                if one not in part["crown"]:
+                    r.note(f"小故事 nap：crown 里没写 {one} 的头顶，它最高时 {part['guest']} 不会飞来")
+
+
+# MARK: 内容包
+
+def png_size(file: Path) -> tuple[int, int] | None:
+    head = file.read_bytes()[:24]
+    return struct.unpack(">II", head[16:24]) if head[:8] == b"\x89PNG\r\n\x1a\n" and len(head) == 24 else None
+
+
+def lz4(data: bytes, size: int) -> bytes:
+    """解开一段 LZ4，usdc 里的名字表是这样压的。"""
+    out = bytearray()
+    i = 0
+
+    def more(n: int) -> int:
+        nonlocal i
+        if n == 15:
+            while True:
+                n += data[i]
+                i += 1
+                if data[i - 1] != 255:
+                    break
+        return n
+
+    while i < len(data):
+        token = data[i]
+        i += 1
+        n = more(token >> 4)
+        out += data[i:i + n]
+        i += n
+        if i >= len(data):
+            break
+        back = data[i] | data[i + 1] << 8
+        i += 2
+        n = more(token & 15) + 4
+        if back == 0 or back > len(out):
+            raise ValueError("LZ4 数据不对")
+        for _ in range(n):
+            out.append(out[-back])
+    if len(out) != size:
+        raise ValueError("LZ4 长度不对")
+    return bytes(out)
+
+
+def usd_names(file: Path) -> set[str]:
+    """usdz 里出现过的所有名字：实体、材质、动画……。读不懂就抛 ValueError。"""
+    return names_in(file.read_bytes())
+
+
+@lru_cache(maxsize=64)
+def names_in(usdz: bytes) -> set[str]:
+    try:
+        with zipfile.ZipFile(io.BytesIO(usdz)) as z:
+            inner = next((n for n in z.namelist() if n.endswith((".usdc", ".usda", ".usd"))), None)
+            if inner is None:
+                raise ValueError("里面没有模型")
+            data = z.read(inner)
+        if data[:8] != b"PXR-USDC":
+            return set(re.findall(r'"([^"\n]+)"', data.decode("utf-8")))
+        toc = struct.unpack_from("<q", data, 16)[0]
+        for k in range(struct.unpack_from("<Q", data, toc)[0]):
+            name, start, _ = struct.unpack_from("<16sqq", data, toc + 8 + k * 32)
+            if name.rstrip(b"\0") != b"TOKENS":
+                continue
+            _, size, packed = struct.unpack_from("<QQQ", data, start)
+            body = data[start + 24:start + 24 + packed]
+            if body[0] == 0:
+                raw = lz4(body[1:], size)
+            else:
+                # 很大的表分成几段压，每段最多这么长
+                raw, at, chunk = b"", 1, 0x7E000000
+                for _ in range(body[0]):
+                    n = struct.unpack_from("<i", body, at)[0]
+                    raw += lz4(body[at + 4:at + 4 + n], min(chunk, size - len(raw)))
+                    at += 4 + n
+            return {t.decode("utf-8", "replace") for t in raw.split(b"\0")}
+        raise ValueError("里面没有名字表")
+    except (zipfile.BadZipFile, struct.error, IndexError, UnicodeDecodeError) as error:
+        raise ValueError(f"文件坏了（{error}）") from error
+
+
+def numbers(value, count: int) -> bool:
+    return isinstance(value, list) and len(value) == count and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in value)
+
+
+@lru_cache(maxsize=512)
+def region_sizes(packed: bytes) -> tuple[int, Counter]:
+    """labels.bin 有几格、每一块多少像素。几个世界借同一个角色时，同一张纸只数一次。"""
+    labels = array.array("H")
+    labels.frombytes(zlib.decompress(packed, -15))
+    if sys.byteorder == "big":
+        labels.byteswap()
+    return len(labels), Counter(labels)
+
+
+def check_sheet(folder: Path, e: dict, r: Report) -> None:
+    """一张涂色纸：线稿、色块、哪些块能涂。"""
+    eid, sheet = e["id"], folder / e.get("sheet", f"elements/{e['id']}")
+    missing = [n for n in ("labels.bin", "lines.png", "sheet.json") if not (sheet / n).exists()]
+    if missing:
+        r.bad(f"{eid}：涂色纸缺少 {'、'.join(missing)}")
+        return
+    if png_size(sheet / "lines.png") != (W, H):
+        r.bad(f"{eid}：lines.png 要是 {W}×{H} 的 PNG")
+    try:
+        cells, counts = region_sizes((sheet / "labels.bin").read_bytes())
+        info = json.loads((sheet / "sheet.json").read_text(encoding="utf-8"))
+        inside = info["inside"]
+    except (zlib.error, ValueError, KeyError) as error:
+        r.bad(f"{eid}：涂色纸读不出来（{error}）")
+        return
+    if cells != W * H:
+        r.bad(f"{eid}：labels.bin 要是 {W}×{H} 格")
+        return
+    if not inside:
+        r.bad(f"{eid}：没有可涂的块")
+    for region in inside:
+        if counts[region] < MIN_REGION:
+            r.bad(f"{eid}：第 {region} 块只有 {counts[region]} 像素，孩子点不中（至少 {MIN_REGION}）")
+    if e.get("earnsColors") and len(info.get("bands", [])) != 7:
+        r.note(f"{eid}：写了 earnsColors，sheet.json 里最好有 7 条 bands，现在 {len(info.get('bands', []))} 条")
+    if e.get("blank") == "model" and not (sheet / "base.png").exists():
+        r.bad(f"{eid}：没涂时用模型自己的样子，要有 base.png（运行 build-world.py {folder.name} --bases）")
+
+
+def check_pack(root: Path, world_id: str, src: dict | None, types: dict, r: Report) -> dict | None:
+    folder = root / "ios" / "ColorWorld" / "Resources" / "worlds" / world_id
+    world = read_json(folder / "world.json", r, "内容包的 world.json")
+    if world is None:
+        return None
+    if world.get("id") != world_id:
+        r.bad(f"world.json 的 id 是 {world.get('id')!r}，要和文件夹名一样")
+    for key in ("version", "name", "en", "level", "scene", "camera", "elements"):
+        if key not in world:
+            r.bad(f"world.json 缺少 {key}")
+    camera = world.get("camera", {})
+    if not numbers(camera.get("target"), 3) or not all(isinstance(camera.get(k), (int, float)) for k in ("distance", "pitch", "yaw")):
+        r.bad("world.json 的 camera 要有 target（三个数）、distance、pitch、yaw")
+    elements = [e for e in world.get("elements", []) if isinstance(e, dict) and "id" in e]
+    for eid, count in Counter(e["id"] for e in elements).items():
+        if count > 1:
+            r.bad(f"{eid}：id 重复了 {count} 次")
+
+    names: set[str] | None = None
+    scene = folder / world.get("scene", "scene.usdz")
+    if not scene.exists():
+        r.bad(f"缺少 {scene.name}（整座岛的模型）")
+    else:
+        try:
+            names = usd_names(scene)
+        except ValueError as error:
+            r.bad(f"{scene.name} 读不出来：{error}")
+    for e in elements:
+        check_element(folder, e, names, r)
+    skies = [e["id"] for e in elements if e.get("place") == "sky"]
+    if len(skies) != 1:
+        r.bad(f"要正好有一个天空（type 是 sky），现在有 {len(skies)} 个：点空白处涂天空要用它")
+    earning = [e["id"] for e in elements if e.get("earnsColors")]
+    if len(earning) > 1:
+        r.bad(f"earnsColors 只能写在一样东西上，现在有 {'、'.join(earning)}")
+    check_gems(world, names, r)
+    check_nav(world, elements, r)
+
+    if not numbers(world.get("door"), 3):
+        r.bad("缺少 door（守护者之门站在哪，三个数）：没有它门不会出现，也就去不了下一个世界")
+    for name, why in (("door.usdz", "会用一个简单的发光拱门代替"), ("light.png", "没有提前算好的光影，运行 playground/tools/bake-light.mjs")):
+        if not (folder / name).exists():
+            r.note(f"没有 {name}：{why}")
+    check_lush(folder, {e["id"] for e in elements}, r)
+    stories = folder / "stories.json"
+    if stories.exists():
+        plan = read_json(stories, r, "内容包的 stories.json")
+        if plan is not None:
+            check_stories(plan, {e["id"] for e in elements if e.get("kind") == "actor"}, {e["id"] for e in elements}, r)
+    else:
+        r.note("没有 stories.json：这个世界不会演小故事")
+    if src is not None:
+        check_fresh(root, world_id, src, world, elements, types, r)
+    return world
+
+
+def check_element(folder: Path, e: dict, names: set[str] | None, r: Report) -> None:
+    eid = e["id"]
+    look = e.get("paintCamera", {})
+    if not all(numbers(look.get(k), 3) for k in ("position", "lookAt", "up")) or not isinstance(look.get("orthoHeight"), (int, float)):
+        r.bad(f"{eid}：paintCamera 不全")
+    if e.get("place", "land") not in PLACES:
+        r.bad(f"{eid}：place 写的 {e['place']!r} 不认识")
+    if "tone" in e and not (numbers(e["tone"], 3) and all(0 <= x <= 1 for x in e["tone"])):
+        r.bad(f"{eid}：tone 要是三个 0 到 1 的数")
+    check_sheet(folder, e, r)
+    if e.get("kind") == "scenery":
+        entity = e.get("entity")
+        if not entity:
+            r.bad(f"{eid}：缺少 entity（岛的模型里叫什么）")
+        elif names is not None and entity not in names:
+            r.bad(f"{eid}：scene.usdz 里没有 {entity}")
+        if e.get("motion", "none") not in MOTIONS:
+            r.bad(f"{eid}：motion 写的 {e['motion']!r} 不认识，它会一动不动")
+    elif e.get("kind") == "actor":
+        if not numbers(e.get("home"), 3):
+            r.bad(f"{eid}：缺少 home（站在哪，三个数）")
+        if e.get("behavior") not in BEHAVIORS:
+            r.bad(f"{eid}：behavior 写的 {e.get('behavior')!r} 不认识，只能是 {'、'.join(sorted(BEHAVIORS))}")
+        anims = e.get("anims") or {}
+        for move in MOVES:
+            span = anims.get(move)
+            if not numbers(span, 2) or span[0] >= span[1]:
+                r.bad(f"{eid}：动作 {move} 没有帧段")
+        lost = [m for m in MORE_MOVES if m not in anims]
+        if lost:
+            r.note(f"{eid}：没有动作 {'、'.join(lost)}，平时会呆一些")
+        if not e.get("file") or not (folder / e["file"]).exists():
+            r.bad(f"{eid}：缺少模型 {e.get('file') or 'actors/' + eid + '.usdz'}")
+        else:
+            try:
+                usd_names(folder / e["file"])
+            except ValueError as error:
+                r.bad(f"{eid}：{e['file']} 读不出来：{error}")
+    else:
+        r.bad(f"{eid}：kind 只能是 actor 或 scenery")
+
+
+def check_gems(world: dict, names: set[str] | None, r: Report) -> None:
+    gems = world.get("gems", [])
+    lesson = world.get("lesson") or {}
+    wants = GEM_RUNGS & set(lesson.get("rungs", []))
+    if not gems:
+        if wants or (lesson.get("door") or {}).get("asks") == "gems":
+            r.bad("lesson 要用魔法宝石，可是没有 gems")
+        return
+    if not wants:
+        r.note("有魔法宝石，lesson 里没有 shape、pair、trio，宝石不会拿来问")
+    seen = Counter((g.get("size"), g.get("color"), g.get("shape")) for g in gems)
+    for (size, color, shape), count in seen.items():
+        if count > 1:
+            r.bad(f"有 {count} 颗宝石都是 {size} {color} {shape}，问的时候分不清")
+    for g in gems:
+        name = g.get("entity", "?")
+        for key, known in (("size", SIZES), ("color", COLORS), ("shape", SHAPES)):
+            if g.get(key) not in known:
+                r.bad(f"宝石 {name}：{key} 写的 {g.get(key)!r} 不认识，只能是 {'、'.join(sorted(known))}")
+        if not numbers(g.get("show"), 3):
+            r.bad(f"宝石 {name}：缺少 show（出题时摆在哪）")
+        if names is not None and name not in names:
+            r.bad(f"宝石 {name}：scene.usdz 里没有它")
+
+
+def check_nav(world: dict, elements: list[dict], r: Report) -> None:
+    """能走的地图：和 App 里 NavGrid 的写法一样，每格一个 0–9 的数，乘 unit 是离障碍多远。"""
+    nav = world.get("nav")
+    if nav is None:
+        r.note("没有 nav（能走的地图）：动物只在自己家附近的圆圈里活动")
+        return
+    grids = [nav.get("land"), nav.get("water")]
+    if not numbers(nav.get("origin"), 2) or not all(isinstance(nav.get(k), (int, float)) and nav[k] > 0 for k in ("cell", "unit")) \
+            or not all(isinstance(g, list) and g and len({len(row) for row in g}) == 1 and all(re.fullmatch(r"[0-9]+", row) for row in g) for g in grids):
+        r.bad("nav 的格式不对：要有 origin、cell、unit，land 和 water 每行一样长、只有数字")
+        return
+    for e in elements:
+        if e.get("kind") != "actor" or e.get("behavior") not in ("walk", "swim", "float") or not numbers(e.get("home"), 3):
+            continue
+        grid = grids[0 if e["behavior"] == "walk" else 1]
+        col = int((e["home"][0] - nav["origin"][0]) // nav["cell"])
+        row = int((e["home"][2] - nav["origin"][1]) // nav["cell"])
+        if not (0 <= row < len(grid) and 0 <= col < len(grid[0])) or grid[row][col] == "0":
+            r.bad(f"{e['id']}：家不在能{'走' if e['behavior'] == 'walk' else '游'}的地方，它会卡住")
+
+
+def check_lush(folder: Path, ids: set[str], r: Report) -> None:
+    if not (folder / "lush.json").exists():
+        r.note("没有 lush.json：没有会长的草、花和水波，用普通画面")
+        return
+    plan = read_json(folder / "lush.json", r, "lush.json")
+    for name in ("lush.bin", "lush-clouds.jpg", "lush-ground.png"):
+        if not (folder / name).exists():
+            r.bad(f"有 lush.json 却没有 {name}，新画面会打不开")
+    if plan is None:
+        return
+    used = {p[k] for p in plan.get("patches", []) for k in ("paper", "follow") if p.get(k)} | set(plan.get("water", [])) | ({plan["sky"]} if plan.get("sky") else set())
+    for one in sorted(used - ids):
+        r.bad(f"lush.json 里的 {one} 没有这个元素，模型改了以后要重跑 bake-lush.mjs")
+    bin_file = folder / "lush.bin"
+    if bin_file.exists() and bin_file.stat().st_size != plan.get("shorePixels", 0) ** 2 + plan.get("records", 0) * 16:
+        r.bad("lush.bin 和 lush.json 对不上，重跑 bake-lush.mjs")
+
+
+def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: list[dict], types: dict, r: Report) -> None:
+    """内容文件改了，内容包要跟着更新。"""
+    words = f"运行 python ios/tools/build-world.py {world_id} --words"
+    old = []
+    for e in elements:
+        info = src["elements"].get(e["id"])
+        if info is None:
+            r.bad(f"{e['id']}：模型里有，world.src.json 里没有它的名字和词")
+            continue
+        traits = {}
+        if e.get("kind") == "scenery":
+            kind = type_of(e["id"], info, types)
+            if kind is None:
+                r.bad(f"{e['id']}：不知道是哪一类，给它写 type（类型见 content/types.json，普通东西写 thing）")
+                continue
+            traits = types[kind]
+        want = {k: info.get(k, traits.get(k)) for k in ("name", "word", "say", "zh", "size", "also", "place", "tone", "isSpread", "earnsColors", "visitSound")}
+        if any(e.get(k) != v for k, v in want.items()):
+            old.append(e["id"])
+    if old:
+        r.bad(f"内容包里的名字、词或类型是旧的（{'、'.join(old[:6])}{'……' if len(old) > 6 else ''}）：{words}")
+    for key in ("symbol", "lesson"):
+        if world.get(key) != src.get(key):
+            r.bad(f"内容包里的 {key} 是旧的：{words}")
+    for key in ("name", "en", "level", "heroes", "first", "leads"):
+        if world.get(key) != src.get(key, {} if key == "leads" else None):
+            r.bad(f"内容包里的 {key} 和 world.src.json 不一样，要重新打包")
+    lost = sorted(set(src["elements"]) - {e["id"] for e in elements})
+    if lost:
+        r.bad(f"world.src.json 里写了、模型里没有：{'、'.join(lost)}")
+    home = root / "content" / "worlds" / world_id
+    pack = root / "ios" / "ColorWorld" / "Resources" / "worlds" / world_id
+    for name in ("stories.json", "light.png", "lush.json", "lush.bin", "lush-clouds.jpg", "lush-ground.png"):
+        a, b = home / name, pack / name
+        if a.exists() and (not b.exists() or a.read_bytes().replace(b"\r\n", b"\n") != b.read_bytes().replace(b"\r\n", b"\n")):
+            r.bad(f"内容包里的 {name} 是旧的" + (f"：运行 python ios/tools/build-world.py {world_id} --stories" if name == "stories.json" else "，要重新打包"))
+
+
+# MARK: App 里
+
+def check_app(root: Path, worlds: dict[str, dict], r: Report) -> dict[int, dict]:
+    """宇宙地图和几个世界的先后。返回第几座岛 → 岛。"""
+    resources = root / "ios" / "ColorWorld" / "Resources"
+    plan = read_json(resources / "universe.json", r, "universe.json")
+    planets = {}
+    for p in (plan or {}).get("planets", []):
+        level = p.get("level")
+        if type(level) is not int or not p.get("name") or not p.get("art"):
+            r.bad(f"universe.json 里有一座岛没写全 level、art、name：{p}")
+            continue
+        if level in planets:
+            r.bad(f"universe.json 里有两座岛都是第 {level} 座")
+        planets[level] = p
+        if not numbers(p.get("at"), 2) or not all(0 < x < 1 for x in p["at"]):
+            r.bad(f"universe.json 第 {level} 座岛的 at 要是两个 0 到 1 之间的数")
+        if not any((resources / "ui" / f"{p['art']}.{kind}").exists() for kind in ("png", "jpg")):
+            r.bad(f"宇宙地图第 {level} 座岛缺少图片 Resources/ui/{p['art']}.png")
+    if plan is not None and plan.get("planets") and plan["planets"][0].get("level") != 1:
+        r.bad("universe.json 里第一座要是 level 1：它摆在正中间")
+    levels: dict[int, list[str]] = {}
+    for world_id, world in worlds.items():
+        levels.setdefault(world.get("level"), []).append(world_id)
+    for level, ids in levels.items():
+        if len(ids) > 1:
+            r.bad(f"{'、'.join(ids)} 都是第 {level} 个世界，只会有一个进得去")
+        if planets and level not in planets:
+            r.bad(f"{ids[0]} 是第 {level} 个世界，universe.json 里没有这座岛，孩子进不去")
+    numbered = sorted(x for x in levels if type(x) is int)
+    for k, level in enumerate(numbered, 1):
+        if k != level:
+            r.bad(f"世界的先后断了：没有第 {k} 个，后面的 {levels[level][0]} 永远打不开")
+            break
+    return planets
+
+
+def check(root: Path, only: str | None = None) -> tuple[int, str]:
+    """返回错了几处，和要打印的话。"""
+    made, wip = root / "ios" / "ColorWorld" / "Resources" / "worlds", root / "content" / "worlds"
+    packed = {p.name for p in made.iterdir() if p.is_dir()} if made.is_dir() else set()
+    planned = {p.name for p in wip.iterdir() if p.is_dir()} if wip.is_dir() else set()
+    lines: list[str] = []
+    total = 0
+
+    def show(title: str, r: Report) -> None:
+        nonlocal total
+        total += len(r.errors)
+        lines.append(f"{title}：{'没有错' if not r.errors else f'{len(r.errors)} 处错'}")
+        lines.extend(f"  错    {x}" for x in r.errors)
+        lines.extend(f"  提醒  {x}" for x in r.notes)
+
+    r = Report()
+    table = read_json(root / "content" / "types.json", r, "content/types.json")
+    types = (table or {}).get("types", {})
+    worlds: dict[str, dict] = {}
+    for world_id in [only] if only else sorted(packed | planned):
+        if only is None and world_id not in packed:
+            one = Report()
+            check_source(root, world_id, one)
+            lines.append(f"{world_id}：还没打包，App 里先没有它" + (f"；内容文件还有 {len(one.errors)} 处要补" if one.errors else "；内容文件齐了，等模型"))
+            lines.extend(f"  待补  {x}" for x in one.errors)
+            continue
+        one = Report()
+        src = check_source(root, world_id, one)
+        story_file = wip / world_id / "stories.json"
+        if src is not None and world_id not in packed and story_file.exists():
+            plan = read_json(story_file, one, "stories.json")
+            if plan is not None:
+                check_stories(plan, None, set(src["elements"]), one)
+        if world_id in packed:
+            check_pack(root, world_id, src, types, one)
+        else:
+            one.bad(f"还没有内容包：把 Blender 交付物放进 content/worlds/{world_id}/blender/，再运行 python ios/tools/build-world.py {world_id}")
+        show(world_id, one)
+    for world_id in packed:
+        file = made / world_id / "world.json"
+        try:
+            worlds[world_id] = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+    if only and only not in worlds:
+        src = read_json(wip / only / "world.src.json", Report(), "")
+        if src:
+            worlds[only] = src
+    check_app(root, worlds, r)
+    show("App", r)
+    lines.append("可以编译" if total == 0 else f"一共 {total} 处错，改好再编译")
+    return total, "\n".join(lines)
+
+
+if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):      # Windows 的命令行默认不是 UTF-8
+        stream.reconfigure(encoding="utf-8")
+    count, text = check(ROOT, sys.argv[1] if len(sys.argv) > 1 else None)
+    print(text)
+    sys.exit(1 if count else 0)

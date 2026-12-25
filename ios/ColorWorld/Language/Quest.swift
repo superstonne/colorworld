@@ -1,14 +1,14 @@
 import Foundation
 
-/// 一个世界的守护者之门：什么时候出现、考什么、考几题。以后可以写进内容包，现在按有没有宝石来定。
-struct DoorRule: Equatable {
-    enum Opens {
+/// 一个世界的守护者之门：什么时候出现、考什么、考几题。写在内容包 lesson 的 door 里。
+struct DoorRule: Equatable, Decodable {
+    enum Opens: String, Decodable {
         /// 主角都涂活了就出现：当天就有下一步，学得慢也不会卡在门外。会不会的，由后面每一级自己把关（Ladder.isOpen）。
         case heroesAwake
         /// 要考的说法都练过才出现：没练过的听不懂。
         case mastered
     }
-    enum Asks {
+    enum Asks: String, Decodable {
         /// 主角的名字，一个一题，正好一个个带回家。
         case heroNames
         /// 找魔法宝石，同时听懂大小、颜色、形状。
@@ -20,10 +20,21 @@ struct DoorRule: Equatable {
     let questions: Int
 }
 
+/// 一个世界教什么、怎么问、门怎么开，写在内容包的 lesson 里。
+struct Lesson: Equatable, Decodable {
+    /// 学到阶梯的哪几级，见 Ladder.Rung。写了的才会出题。
+    let rungs: [Ladder.Rung]
+    /// 问法，轮着用；{} 换成要找的东西，例如 "Find the {}."
+    let prompts: [String]
+    let door: DoorRule
+
+    static let usualPrompts = ["Find the {}.", "Where is the {}?"]
+    /// 内容包没写时：只教名字。
+    static let words = Lesson(rungs: [.word], prompts: usualPrompts, door: DoorRule(opens: .heroesAwake, asks: .heroNames, questions: 10))
+}
+
 extension WorldPack {
-    var doorRule: DoorRule {
-        gems.isEmpty ? DoorRule(opens: .heroesAwake, asks: .heroNames, questions: 10) : DoorRule(opens: .mastered, asks: .gems, questions: 10)
-    }
+    var doorRule: DoorRule { lesson.door }
 }
 
 /// 一次语言任务（世界里的一问）或一场守护者挑战（一串问题）。和界面无关，可以单独测试。
@@ -176,9 +187,9 @@ final class Quest: ObservableObject {
 
     // MARK: 出题
 
-    /// 听音识物。两种问法轮着来，框架句在游戏里早就听熟了。
-    static func prompt(for word: String, variant: Int) -> String {
-        variant % 2 == 0 ? "Find the \(word)." : "Where is the \(word)?"
+    /// 听音识物。几种问法轮着来，框架句在游戏里早就听熟了。
+    static func prompt(for word: String, variant: Int, from prompts: [String] = Lesson.usualPrompts) -> String {
+        prompts[variant % prompts.count].replacingOccurrences(of: "{}", with: word)
     }
 
     /// 守护者挑战，考什么、几题在 DoorRule。考名字时先来一个最熟的开个好头，后面从最不熟的开始。
@@ -193,7 +204,7 @@ final class Quest: ObservableObject {
         var order = world.coreWords.filter { heroes.isEmpty || heroes.contains($0) }.sorted { book.level($0) < book.level($1) }
         if let best = order.popLast() { order.insert(best, at: 0) }
         let questions = order.prefix(count).enumerated().map { k, word in
-            Question(word: word, prompt: prompt(for: word, variant: k), targets: world.elements(for: word))
+            Question(word: word, prompt: prompt(for: word, variant: k, from: world.lesson.prompts), targets: world.elements(for: word))
         }
         return Quest(kind: .challenge, world: world.id, questions: questions, book: book)
     }

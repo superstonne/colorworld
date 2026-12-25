@@ -237,7 +237,7 @@ final class AppModel: ObservableObject {
         if let hero = pack.heroes.first(where: { !awake.contains($0.id) }) { return hero }
         let blank = pack.elements.filter { !awake.contains($0.id) }
         // 天空最后才推荐：一涂整个画面都变
-        return blank.first { $0.word != nil } ?? blank.first { !$0.id.hasPrefix("sky") } ?? blank.first
+        return blank.first { $0.word != nil } ?? blank.first { $0.place != .sky } ?? blank.first
     }
 
     /// 世界的名牌只在刚进来时露一会儿，不一直挡着天空。
@@ -269,7 +269,7 @@ final class AppModel: ObservableObject {
     /// 所以小画笔离手指远一点，在原地连着点几下也不会进画板。
     func tappedSky(at point: CGPoint) {
         hidePen()
-        guard board == nil, quest == nil, !awakening, !isDelivering, let sky = pack?.elements.first(where: { $0.id.hasPrefix("sky") }) else { return }
+        guard board == nil, quest == nil, !awakening, !isDelivering, let sky = pack?.sky else { return }
         autoOpen?.cancel()
         focused = nil
         showPen(for: sky, at: Self.aside(point, in: world?.viewSize ?? .zero))
@@ -1210,7 +1210,7 @@ final class AppModel: ObservableObject {
     /// 演示录像用：出一个指定的小任务（平常按掌握度挑词）。
     func demoTask(word: String) {
         guard quest == nil, let pack else { return }
-        let q = Quest.Question(word: word, prompt: Quest.prompt(for: word, variant: 1), targets: pack.elements(for: word),
+        let q = Quest.Question(word: word, prompt: Quest.prompt(for: word, variant: 1, from: pack.lesson.prompts), targets: pack.elements(for: word),
                                chinese: pack.elements.first { $0.word == word }?.chinese)
         start(Quest(kind: .task, world: pack.id, questions: [q], book: book))
     }

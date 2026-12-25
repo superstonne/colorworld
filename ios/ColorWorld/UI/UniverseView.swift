@@ -43,24 +43,9 @@ struct UniverseView: View {
     @State private var burst: Int?
     @State private var isBig = false
 
-    /// 八个世界：图片、英文名、在 D01 里的位置（屏幕比例）。第 1 阶梯在正中间。
-    private struct Planet {
-        let level: Int
-        let art: String
-        let name: String
-        let spot: CGPoint
-    }
-
-    private static let planets: [Planet] = [
-        Planet(level: 1, art: "island-forest", name: "Forest of Life", spot: CGPoint(x: 0.47, y: 0.50)),
-        Planet(level: 2, art: "island-rainbow", name: "Rainbow Kingdom", spot: CGPoint(x: 0.28, y: 0.25)),
-        Planet(level: 3, art: "island-farm", name: "Happy Farm", spot: CGPoint(x: 0.17, y: 0.49)),
-        Planet(level: 4, art: "island-park", name: "Wonder Park", spot: CGPoint(x: 0.26, y: 0.74)),
-        Planet(level: 5, art: "island-seaside", name: "Seaside Town", spot: CGPoint(x: 0.56, y: 0.80)),
-        Planet(level: 6, art: "island-ocean", name: "Ocean Mystery", spot: CGPoint(x: 0.76, y: 0.58)),
-        Planet(level: 7, art: "island-castle", name: "Dream Castle", spot: CGPoint(x: 0.51, y: 0.21)),
-        Planet(level: 8, art: "island-stars", name: "Star Adventure", spot: CGPoint(x: 0.75, y: 0.28)),
-    ]
+    /// 有哪些岛、图片、英文名、摆在哪，写在 Resources/universe.json。第一座在正中间。
+    private typealias Planet = UniverseMap.Planet
+    private static let planets = UniverseMap.bundled
 
     /// 某个世界的小岛图，加载画面也用它。
     static func art(level: Int) -> UIImage? {
@@ -344,13 +329,13 @@ struct UniverseView: View {
                 .font(.system(size: 30 * u))
                 .foregroundStyle(Color.hex("#ffc83d"))
             VStack(alignment: .leading, spacing: 6 * u) {
-                Text("\(unlockedCount) / 8")
+                Text("\(unlockedCount) / \(Self.planets.count)")
                     .font(.system(size: 24 * u, weight: .heavy, design: .rounded))
                     .foregroundStyle(Style.ink)
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.6))
                     Capsule().fill(LinearGradient(colors: [Color.hex("#ffd36b"), Color.hex("#ffb020")], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: 110 * u * CGFloat(unlockedCount) / 8)
+                        .frame(width: 110 * u * CGFloat(unlockedCount) / CGFloat(Self.planets.count))
                 }
                 .frame(width: 110 * u, height: 10 * u)
             }
@@ -359,7 +344,7 @@ struct UniverseView: View {
         .padding(.vertical, 14 * u)
         .glass(RoundedRectangle(cornerRadius: 26 * u, style: .continuous))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("已经打开 \(unlockedCount) 个世界，一共 8 个")
+        .accessibilityLabel("已经打开 \(unlockedCount) 个世界，一共 \(Self.planets.count) 个")
     }
 }
 

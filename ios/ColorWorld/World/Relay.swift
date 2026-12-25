@@ -203,7 +203,7 @@ final class Relay {
         }
         if comes {
             meet = from
-            if next == "butterfly" { play?("butterfly", 0.5, 0) }
+            if pack.element(next)?.visitSound == true { play?(next, 0.5, 0) }
         }
         flight = Flight(from: from, id: next, seconds: comes ? 0.7 : min(max(gap / Self.orbSpeed, 0.7), 1.4),
                         guest: comes ? guest : nil, over: from + SIMD3<Float>(0, size.y / 2 + 0.35, 0), wait: Self.late)

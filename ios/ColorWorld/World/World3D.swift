@@ -178,7 +178,7 @@ final class World3D {
             }
             entities[element.id] = entity
             shapes[element.id] = Self.tapShapes(of: entity)
-            if element.isInTheSky, !element.id.hasPrefix("mountain") { Toon.keepClear(entity) }
+            if element.isInTheSky, element.place != .far { Toon.keepClear(entity) }
             // 没画过的是黑白的：白底加墨线
             let saved = store.art(world: pack.id, element: element.id)
             let drawn = saved == nil ? nil : store.freshTexture(world: pack.id, element: element.id, sheet: { pack.sheet(for: element) })
@@ -210,7 +210,7 @@ final class World3D {
     /// 没涂的背景退到后面，主角和涂好的醒目。fade：正在活过来时，颜色还剩几成没回来。
     private func hush(_ id: String, fade: Float = 0) {
         guard let entity = entities[id] else { return }
-        let awake = awakeIDs.contains(id), hero = pack.isHero(id), quiet = Mood.quiet(id)
+        let awake = awakeIDs.contains(id), hero = pack.isHero(id), quiet = Mood.quiet(pack.element(id))
         Toon.hush(entity, tone: quiet.tone, amount: hero || invited == id ? 0 : awake || drafts.contains(id) ? quiet.amount * fade : quiet.amount)
         let glows = actors[id] != nil && hero || invited == id && pack.element(id)?.isBackdrop != true
         if glows, !awake { mood.lightUp(id, isAir: actors[id]?.medium == .air, in: root) } else { mood.putOut(id) }
@@ -240,7 +240,7 @@ final class World3D {
     func length(of id: String) -> Float { actors[id]?.size ?? box(id).extents.max() }
     /// 花草、石头这种小布景。
     func isSmall(_ element: WorldPack.Element) -> Bool {
-        element.kind == .scenery && !element.isBackdrop && !element.isInTheSky && !element.id.hasPrefix("leaves")
+        element.kind == .scenery && !element.isBackdrop && !element.isInTheSky && element.isSpread != true
             && entities[element.id] != nil && box(element.id).extents.max() < Self.smallThing
     }
     func isOnScreen(_ p: SIMD3<Float>) -> Bool {
@@ -515,7 +515,7 @@ final class World3D {
 
     /// 彩虹：孩子在这个世界里每用一种新颜色，彩虹就多亮一道（最多七道）。她自己画过彩虹就用她的画。
     func refreshRainbow(colors: [String]) {
-        guard let element = pack.element("rainbow"), store.art(world: pack.id, element: "rainbow")?.isAwake != true,
+        guard let element = pack.elements.first(where: { $0.earnsColors == true }), store.art(world: pack.id, element: element.id)?.isAwake != true,
               let sheet = pack.sheet(for: element) else { return }
         // 色带从外到内：块越高越靠外
         let w = TracedArt.width
@@ -529,8 +529,8 @@ final class World3D {
         let stripes = sheet.bands.isEmpty ? sheet.inside.sorted { height($0) > height($1) } : sheet.bands
         var fills: [String: String] = [:]
         for (stripe, color) in zip(stripes, colors.prefix(7)) { fills[String(stripe)] = color }
-        let engine = PaperEngine(artID: "rainbow", sheet: sheet, fills: fills)
-        if let image = engine.textureImage() { paint("rainbow", with: image) }
+        let engine = PaperEngine(artID: element.id, sheet: sheet, fills: fills)
+        if let image = engine.textureImage() { paint(element.id, with: image) }
     }
 
     func isDoor(_ hit: Entity) -> Bool {
@@ -648,7 +648,8 @@ final class World3D {
     func struck(at point: CGPoint) -> Entity? {
         let eye = camera.position(relativeTo: nil), way = simd_normalize(ray(through: point))
         var best: (far: Float, entity: Entity)?
-        for (id, entity) in entities where !id.hasPrefix("sky") {
+        let dome = pack.sky?.id
+        for (id, entity) in entities where id != dome {
             if let far = reach(id, from: eye, along: way), far < best?.far ?? .infinity { best = (far, entity) }
         }
         let special = root.scene?.raycast(origin: eye, direction: way, length: 200, query: .all, mask: .all, relativeTo: nil) ?? []
@@ -783,10 +784,8 @@ final class World3D {
         for element in pack.elements where element.kind == .scenery && element.motion != "drift" {
             guard let entity = entities[element.id] else { continue }
             // 天上的和远山不算；草地、沙地下面都算实心。和 playground/src/world.js 的 measure 一致
-            let id = element.id, isBase = id.hasPrefix("cloud_base")
-            if !isBase, ["sky", "sun", "moon", "star", "cloud", "mountain"].contains(where: { id.hasPrefix($0) }) { continue }
-            let isGround = isBase || ["grass", "sand", "path"].contains(where: { id.hasPrefix($0) })
-            var piece = CameraField.Piece(corners: [], isGround: isGround)
+            if element.isInTheSky { continue }
+            var piece = CameraField.Piece(corners: [], isGround: element.place == .ground)
             Self.visitModels(entity) { model in
                 guard !Toon.isShadow(model), let mesh = model.components[ModelComponent.self]?.mesh else { return }
                 let contents = mesh.contents, toWorld = model.transformMatrix(relativeTo: nil)

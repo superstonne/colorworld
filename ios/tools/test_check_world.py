@@ -1,0 +1,188 @@
+"""检查工具自己的测试：把彩虹王国复制成第三个世界，一样一样弄坏，看报不报得出来。
+运行：python -m unittest discover -s ios/tools -p "test_*.py"
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parent
+REPO = TOOLS.parents[1]
+
+
+def tool(name: str):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), TOOLS / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+checker, maker = tool("check-world"), tool("new-world")
+
+
+class NewWorld(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        shutil.copytree(REPO / "content" / "worlds", self.root / "content" / "worlds", ignore=shutil.ignore_patterns("blender"))
+        shutil.copy2(REPO / "content" / "types.json", self.root / "content" / "types.json")
+        for part in ("ui", "worlds"):
+            shutil.copytree(REPO / "ios" / "ColorWorld" / "Resources" / part, self.root / "ios" / "ColorWorld" / "Resources" / part)
+        shutil.copy2(REPO / "ios" / "ColorWorld" / "Resources" / "universe.json", self.root / "ios" / "ColorWorld" / "Resources" / "universe.json")
+        self.home = self.root / "content" / "worlds" / "third"
+        self.pack = self.root / "ios" / "ColorWorld" / "Resources" / "worlds" / "third"
+        shutil.copytree(self.root / "content" / "worlds" / "rainbow", self.home)
+        shutil.copytree(self.pack.with_name("rainbow"), self.pack)
+        for file in (self.home / "world.src.json", self.pack / "world.json"):
+            self.edit(file, lambda d: d.update(id="third", level=3))
+
+    def edit(self, file: Path, change) -> None:
+        data = json.loads(file.read_text(encoding="utf-8"))
+        change(data)
+        file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    def world(self, change) -> None: self.edit(self.pack / "world.json", change)
+    def source(self, change) -> None: self.edit(self.home / "world.src.json", change)
+
+    def element(self, eid: str, **values) -> None:
+        self.world(lambda d: next(e for e in d["elements"] if e["id"] == eid).update(values))
+
+    def finds(self, *wanted: str, only: str | None = "third") -> None:
+        count, text = checker.check(self.root, only)
+        self.assertGreater(count, 0, "弄坏了却没查出来")
+        errors = "\n".join(x for x in text.splitlines() if x.startswith("  错"))
+        for one in wanted:
+            self.assertIn(one, errors)
+
+    def test_third_world_needs_no_code(self):
+        count, text = checker.check(self.root)
+        self.assertEqual(count, 0, text)
+
+    def test_missing_files(self):
+        (self.pack / "actors" / "unicorn.usdz").unlink()
+        (self.pack / "elements" / "gate" / "labels.bin").unlink()
+        (self.pack / "elements" / "sky" / "base.png").unlink()
+        (self.pack / "elements" / "sun" / "lines.png").write_bytes(b"x")
+        self.finds("unicorn：缺少模型 actors/unicorn.usdz", "gate：涂色纸缺少 labels.bin", "sky：没涂时用模型自己的样子", "sun：lines.png 要是")
+
+    def test_missing_scene(self):
+        (self.pack / "scene.usdz").write_bytes(b"not a model")
+        self.finds("scene.usdz 读不出来")
+
+    def test_model_does_not_match(self):
+        self.element("gate", entity="el_nothing")
+        self.element("unicorn", home=[50, 0, 50], anims={"idle": [1, 69]})
+        self.world(lambda d: d["gems"][0].update(entity="gem_lost", color="gold"))
+        self.finds("gate：scene.usdz 里没有 el_nothing", "unicorn：家不在能走的地方", "unicorn：动作 move 没有帧段",
+                   "宝石 gem_lost：scene.usdz 里没有它", "宝石 gem_lost：color 写的 'gold' 不认识")
+
+    def test_broken_sheet(self):
+        self.edit(self.pack / "elements" / "gate" / "sheet.json", lambda d: d.update(inside=[999]))
+        self.finds("gate：第 999 块只有 0 像素")
+
+    def test_words(self):
+        def change(d):
+            d["elements"]["unicorn"].update(word="A Unicorn!")
+            d["elements"]["rabbit"].pop("word")
+            d["elements"]["bird_small"].pop("size")
+            d["elements"]["sun"].pop("name")
+            d["heroes"].append("dragon")
+        self.source(change)
+        self.finds("unicorn：word 写的 'A Unicorn!'", "rabbit：没有英文", "bird_big：写了 big", "sun：缺少 name", "heroes 里的 dragon 不在 elements 里")
+
+    def test_lesson(self):
+        def change(d):
+            d["lesson"].update(rungs=["word", "size", "trio", "verb"], prompts=["Find it."], door={"opens": "always", "asks": "gems", "questions": 10})
+        self.source(change)
+        self.finds("'verb' 不认识", "教 trio 之前要先教 pair", "每句都要有一个 {}", "door 要写 opens", "内容包里的 lesson 是旧的")
+
+    def test_lesson_needs_gems(self):
+        self.world(lambda d: d.update(gems=[]))
+        self.finds("lesson 要用魔法宝石，可是没有 gems")
+
+    def test_pack_is_older_than_the_words(self):
+        self.source(lambda d: d["elements"]["unicorn"].update(word="horse"))
+        self.finds("内容包里的名字、词或类型是旧的（unicorn）")
+
+    def test_unknown_type(self):
+        """以前 starfish 会被当成天上的星星；现在认不出就要写明。"""
+        self.assertIsNone(checker.type_of("starfish", {}, self.types()))
+        self.assertEqual(checker.type_of("starfish", {"type": "thing"}, self.types()), "thing")
+        self.source(lambda d: d["elements"]["gate"].update(type="gatee"))
+        self.finds("gate：不知道是哪一类")
+
+    def test_two_skies_or_none(self):
+        self.world(lambda d: next(e for e in d["elements"] if e["id"] == "sky").pop("place"))
+        self.finds("要正好有一个天空")
+
+    def test_stories(self):
+        (self.home / "stories.json").write_text(json.dumps({"hello": {"cast": ["unicorn", "gate", "dragon"]}, "dance": {}, "water": {}}), encoding="utf-8")
+        shutil.copy2(self.home / "stories.json", self.pack / "stories.json")
+        self.finds("小故事 hello：gate 不是会动的角色", "小故事 hello：没有 dragon", "小故事 dance：App 还不会演", "小故事 water：缺少 spark")
+
+    def test_order_and_universe(self):
+        for level, wanted in ((2, "都是第 2 个世界"), (5, "没有第 3 个"), (9, "universe.json 里没有这座岛")):
+            for file in (self.home / "world.src.json", self.pack / "world.json"):
+                self.edit(file, lambda d: d.update(level=level))
+            self.finds(wanted)
+        (self.root / "ios" / "ColorWorld" / "Resources" / "ui" / "island-farm.png").unlink()
+        self.finds("第 3 座岛缺少图片")
+
+    def test_broken_json_says_where(self):
+        (self.home / "world.src.json").write_text('{"id": "third",\n "name": }', encoding="utf-8")
+        self.finds("world.src.json 写坏了", "line 2")
+
+    def test_template(self):
+        maker.create(self.root, "farm", "欢乐农场", "Happy Farm")
+        src = json.loads((self.root / "content" / "worlds" / "farm" / "world.src.json").read_text(encoding="utf-8"))
+        self.assertEqual((src["id"], src["name"], src["level"]), ("farm", "欢乐农场", 4))
+        self.assertRaises(ValueError, maker.create, self.root, "farm", "x", "x")
+        self.assertRaises(ValueError, maker.create, self.root, "Big Farm", "x", "x")
+        self.finds("还没有内容包", "缺少 heroes", only="farm")
+        count, text = checker.check(self.root)
+        self.assertEqual(count, 0, "还在做的世界不拦着别的世界编译")
+        self.assertIn("farm：还没打包", text)
+
+    def types(self) -> dict:
+        return json.loads((self.root / "content" / "types.json").read_text(encoding="utf-8"))["types"]
+
+
+class SameRules(unittest.TestCase):
+    """两边各写了一份的，不能走样。"""
+
+    def test_type_rule_matches_the_builder(self):
+        def body(name: str) -> str:
+            text = (TOOLS / name).read_text(encoding="utf-8")
+            code = re.search(r"def type_of\(.*?\n\n\n", text, re.S).group()
+            return re.sub(r'""".*?"""', "", code, flags=re.S)
+        self.assertEqual(body("check-world.py"), body("build-world.py"))
+
+    def test_known_words_match_the_app(self):
+        def app(path: str) -> str: return (REPO / "ios" / "ColorWorld" / path).read_text(encoding="utf-8")
+        ladder = app("Language/Ladder.swift")
+        def table(name: str) -> dict[str, str]:
+            return dict(re.findall(r'"(\w+)": "([^"]+)"', re.search(rf"static let {name} = \[(.*?)\]", ladder).group(1)))
+        self.assertEqual(checker.SIZES, table("opposites"))
+        self.assertEqual(set(checker.SIZES), set(table("sizeNames")))
+        self.assertEqual(checker.SHAPES, set(table("shapeNames")))
+        self.assertEqual(checker.COLORS, set(re.findall(r'en: "(\w+)"', app("Paint/Palette.swift"))))
+        rungs = re.search(r"enum Rung: .*?var title", ladder, re.S).group()
+        self.assertEqual(list(checker.RUNGS), re.findall(r"^        case (\w+)$", rungs, re.M))
+        quest = app("Language/Quest.swift")
+        for known, name in ((checker.OPENS, "Opens"), (checker.ASKS, "Asks")):
+            self.assertEqual(known, set(re.findall(r"case (\w+)", re.search(rf"enum {name}: .*?\n    }}", quest, re.S).group())))
+        places = re.search(r"enum Place: String, Decodable \{ case (.*?) \}", app("World/WorldPack.swift")).group(1)
+        self.assertEqual(checker.PLACES, set(places.split(", ")))
+        kinds = re.search(r"enum Kind: String, CaseIterable \{ case (.*?) \}", app("World/StoryPlan.swift")).group(1)
+        self.assertEqual(checker.STORIES, set(kinds.split(", ")))
+        moves = re.search(r"switch motion \{(.*?)default:", app("World/World3D.swift"), re.S).group(1)
+        self.assertEqual(checker.MOTIONS, set(re.findall(r'case "(\w+)"', moves)) | {"none"})
+
+
+if __name__ == "__main__":
+    unittest.main()

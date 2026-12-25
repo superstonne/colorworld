@@ -193,7 +193,7 @@ enum Demo {
             Task { @MainActor in
                 while !model.worldVisible { try? await Task.sleep(nanoseconds: 200_000_000) }
                 paintAll(model)
-                guard let world = model.world, let sky = pack.elements.first(where: { $0.id.hasPrefix("sky") }), let sheet = pack.sheet(for: sky) else { return }
+                guard let world = model.world, let sky = pack.sky, let sheet = pack.sheet(for: sky) else { return }
                 let engine = PaperEngine(artID: sky.id, sheet: sheet)
                 paintSky(engine, how: screen)
                 guard let image = engine.textureImage() else { return }

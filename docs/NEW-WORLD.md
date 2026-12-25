@@ -1,0 +1,68 @@
+# 怎么加一个新世界
+
+加一个世界主要是填内容文件、放模型，App 代码里不写死任何世界。缺什么、写错什么，检查工具会直接说。
+
+## 步骤
+
+1. **开头。** 生成模板，同时列出还缺什么：
+   ```
+   python ios/tools/new-world.py farm --name 欢乐农场 --en "Happy Farm"
+   ```
+2. **填内容。** 改 `content/worlds/<id>/world.src.json`：有哪些东西、英语词、主角是谁、教到阶梯哪几级、门怎么开。
+3. **放模型。** 按 [`ASSET-CONTRACT.md`](ASSET-CONTRACT.md) 把 Blender 交付物放进 `content/worlds/<id>/blender/`。
+4. **打包。** `python ios/tools/build-world.py <id>`。之后只改名字、词、类型、教学规则时加 `--words`，不用交付物。
+5. **算光照。** `node playground/tools/bake-light.mjs <id> <public/worlds 里的目录>`，再打包一次。
+6. **小岛。** `ios/ColorWorld/Resources/universe.json` 里已经有八座岛；第九座在那里加一行，图放进 `Resources/ui/`。
+7. **检查。** `python ios/tools/check-world.py <id>`，到没有「错」为止。编译前云端也会查一遍所有世界。
+
+小故事（`stories.json`）和会长的草、花、水波（`lush.json`）可以后补，没有也能玩，检查时只提醒。
+
+## world.src.json 里的规则
+
+| 字段 | 写什么 |
+|---|---|
+| `level` | 第几个世界，从 1 开始，不能重复；和 `universe.json` 里的岛对上 |
+| `symbol` | 名牌上的小图标（SF Symbols 名字），不写用星星 |
+| `borrow` | 从哪些世界借现成的模型，例如 `["forest"]` |
+| `heroes` | 主角，涂活它们门才出现 |
+| `first`、`leads` | 先请孩子涂哪个；涂好这个带到哪个。不写就近找 |
+| `lesson` | 教什么、怎么问、门怎么开，见下 |
+
+### lesson
+
+```json
+"lesson": {
+ "rungs": ["word", "size"],
+ "prompts": ["Find the {}.", "Where is the {}?"],
+ "door": {"opens": "heroesAwake", "asks": "heroNames", "questions": 10}
+}
+```
+
+- `rungs`：学到语言阶梯的哪几级。`word` 名字、`size` 大小、`color` 颜色、`shape` 形状、`pair` 颜色加形状、`trio` 大小加颜色加形状。后三级要有魔法宝石。每一级仍然等上一级听懂了才开。
+- `prompts`：问法，轮着用，`{}` 换成要找的东西。这里只改英文题目，中文帮助不跟着变。
+- `door.opens`：门什么时候出现。`heroesAwake` 主角都涂活了就出现（词先学会了也出现）；`mastered` 要考的先学会：名字八成能自己听懂，考宝石的还要练过宝石。
+- `door.asks`：考什么。`heroNames` 主角的名字，一个一题；`gems` 魔法宝石。
+- `door.questions`：最多几题。
+
+`opens` 和 `asks` 可以随意搭配。改完运行 `build-world.py <id> --words`。
+
+### 每样东西
+
+名字和词怎么写见 [`CONTENT.md`](CONTENT.md)。另外：
+
+| 字段 | 写什么 |
+|---|---|
+| `type` | 是哪一类，对应 `content/types.json`。不写就用 id 去掉末尾数字或 `_` 后面的部分，`tree2`、`tree_big` 都是 `tree` |
+| `earnsColors` | 涂好别的东西，它就多亮一种颜色，像彩虹王国的彩虹 |
+| `visitSound` | 飞过来时有声音，像蝴蝶 |
+
+`content/types.json` 写着每一类在哪一层（天上、地面、水里…）、是不是大块背景、没涂时的底色。新的一类先在那里加一行；没有特别之处的写 `"type": "thing"`。没见过的类型打包时会报错，不会乱猜。
+
+## 哪些填文件就行，哪些要写代码
+
+| 填文件就行 | 第一次要写代码，之后的世界都能用 |
+|---|---|
+| 新的东西、动物、词、主角、先后引导 | 新的玩法（喂食、数数、摆放） |
+| 教哪几级、问法、门的规则 | 语言阶梯新的一级（数量、位置、动作） |
+| 宇宙里的岛、名牌图标、没涂时的底色 | 新的小故事种类（现有搭桥、玩水、打盹、打招呼） |
+| 现有四种小故事换角色、换地点 | 门的新考法 |

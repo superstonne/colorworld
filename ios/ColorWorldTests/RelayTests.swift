@@ -41,7 +41,7 @@ final class RelayTests: XCTestCase {
 
     func testLeadsPointAtRealElements() throws {
         let packs = WorldPack.bundled()
-        XCTAssertEqual(packs.count, 2)
+        XCTAssertGreaterThanOrEqual(packs.count, 2)
         let forest = try XCTUnwrap(packs.first { $0.id == "forest" })
         XCTAssertEqual(forest.first, "rabbit")
         XCTAssertEqual(forest.leads["rabbit"], "flower3")

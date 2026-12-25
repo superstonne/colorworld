@@ -5,6 +5,7 @@
 - 产品与开发规格：[`docs/SPEC.md`](docs/SPEC.md)
 - 设计来源：和 ChatGPT 的完整设计对话，存在本机仓库旁边的 `colorworld-private/` 文件夹，不进仓库
 - 内容包怎么做：[`docs/CONTENT.md`](docs/CONTENT.md)
+- 加一个新世界：[`docs/NEW-WORLD.md`](docs/NEW-WORLD.md)
 - 给 AI 编程助手的约束：[`AGENTS.md`](AGENTS.md)
 
 ## 文件夹里有什么
@@ -18,6 +19,9 @@
 | `ios/ColorWorld/UI/` | 涂色画板、按钮样式（玻璃材质） |
 | `ios/ColorWorld/Resources/worlds/` | 世界内容包，由工具生成，不要手改 |
 | `ios/tools/build-world.py` | 美术源文件 → 内容包 |
+| `ios/tools/new-world.py` | 给新世界生成内容模板 |
+| `ios/tools/check-world.py` | 检查世界缺什么、写错什么，编译前也会跑 |
+| `content/types.json` | 各类东西在哪一层、没涂时的底色，所有世界共用 |
 | `ios/tools/placeholder-art.py` | 代码画的占位森林和兔子，正式美术到位前用 |
 | `content/worlds/<世界>/source/` | 美术源文件和世界配置 |
 | `.github/workflows/ios.yml` | 云端 Mac 编译、测试、截图、出未签名安装包 |

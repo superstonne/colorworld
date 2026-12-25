@@ -20,6 +20,12 @@ enum Ladder {
         /// "Find the big red heart."
         case trio
 
+        /// 内容包里的写法：word、size、color、shape、pair、trio。
+        nonisolated init?(name: String) {
+            guard let rung = Self.allCases.first(where: { "\($0)" == name }) else { return nil }
+            self = rung
+        }
+
         var title: String {
             switch self {
             case .word: return "东西的名字"
@@ -53,10 +59,11 @@ enum Ladder {
 
     /// 上一级听懂得差不多了才开下一级。
     static func isOpen(_ rung: Rung, in world: WorldPack, book: LanguageBook) -> Bool {
+        guard world.lesson.rungs.contains(rung) else { return false }
         switch rung {
         case .word: return true
-        case .size: return world.level >= 2 && !keys(.size, in: world).isEmpty
-        case .color: return world.level >= 2 && share(keys(.size, in: world), of: .m3, book) >= 0.5
+        case .size: return !keys(.size, in: world).isEmpty
+        case .color: return share(keys(.size, in: world), of: .m3, book) >= 0.5
         case .shape: return !world.gems.isEmpty && share(keys(.size, in: world), of: .m3, book) >= 0.5
         case .pair: return !world.gems.isEmpty && share(keys(.shape, in: world), of: .m3, book) >= 0.6
         case .trio: return keys(.pair, in: world).filter(book.didAlone).count >= 3
@@ -81,10 +88,10 @@ enum Ladder {
         return world.doorRule.opens == .heroesAwake && !world.heroIDs.isEmpty && world.heroIDs.allSatisfy(awake.contains)
     }
 
-    /// 挑战要考的都学会了没有：名字有八成能独立听懂；有宝石的世界，挑战要考的大小、颜色、形状也都练过，三个一起听的也自己答对过一半。
+    /// 挑战要考的都学会了没有：名字有八成能独立听懂；门要考宝石的世界，大小、颜色、形状也都练过，三个一起听的也自己答对过一半。
     static func isReadyForChallenge(_ world: WorldPack, book: LanguageBook) -> Bool {
         guard book.shareIndependent(world.coreWords) >= 0.8 else { return false }
-        guard !world.gems.isEmpty else { return true }
+        guard world.doorRule.asks == .gems, !world.gems.isEmpty else { return true }
         let trios = keys(.trio, in: world)
         let tested = Set(world.gems.map { size($0.size) }).sorted() + keys(.color, in: world) + keys(.shape, in: world)
         return share(tested, of: .m3, book) >= 0.8 && trios.filter(book.didAlone).count * 2 >= trios.count
@@ -151,7 +158,7 @@ enum Ladder {
 
     static func questions(_ rung: Rung, in world: WorldPack, book: LanguageBook, painted: [String: Painted],
                           variant: Int = 0) -> [Quest.Question] {
-        func ask(_ phrase: String) -> String { Quest.prompt(for: phrase, variant: variant) }
+        func ask(_ phrase: String) -> String { Quest.prompt(for: phrase, variant: variant, from: world.lesson.prompts) }
         /// 只拿会了的名字来带新东西。
         func knows(_ noun: String) -> Bool { book.level(noun) >= .m3 }
         switch rung {
@@ -234,6 +241,14 @@ enum Ladder {
         if question?.rung == .size, element.also == nil, let s = element.size { return "\(s) \(word)" }
         if question?.rung == .color, let c = painted?.main { return "\(c) \(word)" }
         return word
+    }
+}
+
+extension Ladder.Rung: Decodable {
+    nonisolated init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer(), name = try c.decode(String.self)
+        guard let rung = Self(name: name) else { throw DecodingError.dataCorruptedError(in: c, debugDescription: "语言阶梯没有这一级：\(name)") }
+        self = rung
     }
 }
 

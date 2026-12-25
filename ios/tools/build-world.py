@@ -14,7 +14,7 @@
     elements/<元素>/base.png     没涂时的样子（80×60），只有天空这种 blank 是 model 的才有
 
 用法：python ios/tools/build-world.py forest
-      python ios/tools/build-world.py forest --words            只更新名字和词，不用 Blender 交付物
+      python ios/tools/build-world.py forest --words            只更新名字、词和类型，不用 Blender 交付物
       python ios/tools/build-world.py forest --export export_v2   用第 2 版交付物（manifest.json 在 export_v2 里面）
       python ios/tools/build-world.py forest --bases    只从已有的 scene.usdz 重新取 base.png，不用 Blender 交付物
 """
@@ -23,6 +23,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import re
 import shutil
 import sys
 import zipfile
@@ -36,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[2]
 W, H = 1600, 1200
 MIN_REGION = 80
 EXTRA_WORDS = ("zh", "size", "also")  # world.src.json 里不一定写的词，见 docs/CONTENT.md
+TRAITS = ("place", "backdrop", "tone", "isSpread", "earnsColors", "visitSound")  # 从 content/types.json 来，world.src.json 里写了的优先
 
 
 class BuildError(Exception):
@@ -45,6 +47,37 @@ class BuildError(Exception):
 _spec = importlib.util.spec_from_file_location("thin_lines", Path(__file__).with_name("thin-lines.py"))
 thin_lines = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(thin_lines)
+
+
+def type_of(eid: str, info: dict, types: dict) -> str | None:
+    """这样东西是哪一类：写了 type 就用它；没写就看 id（tree2 是 tree，tree_big 也是 tree）。认不出是 None。"""
+    if "type" in info:
+        return info["type"] if info["type"] in types else None
+    base = re.sub(r"\d+$", "", eid)
+    return next((name for name in (base, base.split("_")[0]) if name in types), None)
+
+
+def describe(item: dict, info: dict, types: dict) -> None:
+    """把 world.src.json 里的名字、词和类型带来的特点写进一个元素。--words 时也走这里，所以先清掉旧的。"""
+    item.update(name=info["name"], word=info.get("word"), say=info.get("say"))
+    for key in EXTRA_WORDS:
+        item.pop(key, None)
+        if key in info:
+            item[key] = info[key]
+    traits = {}
+    if item["kind"] == "scenery":
+        kind = type_of(item["id"], info, types)
+        if kind is None:
+            raise BuildError(f"{item['id']}: 不知道是哪一类，在 world.src.json 给它写 type（类型见 content/types.json，普通东西写 thing）")
+        traits = types[kind]
+    for key in TRAITS:
+        item.pop(key, None)
+        if key in info or key in traits:
+            item[key] = info.get(key, traits.get(key))
+
+
+def load_types() -> dict:
+    return json.loads((ROOT / "content" / "types.json").read_text(encoding="utf-8"))["types"]
 
 
 def sheet(element: str, src: Path, dst: Path, bands: list[str] | None = None) -> int:
@@ -119,8 +152,10 @@ def build(world_id: str, export_name: str = "export") -> Path:
         shutil.rmtree(out)
     (out / "actors").mkdir(parents=True)
     shutil.copy2(export / "scene.usdz", out / "scene.usdz")
-    # 守护者之门：两个世界共用一个模型，放在森林的 export/props 里
-    for door in (export / "props" / "door.usdz", ROOT / "content" / "worlds" / "forest" / "blender" / "export" / "props" / "door.usdz"):
+    # 自己没有的模型向 world.src.json 的 borrow 里写的世界借，按先后找
+    lenders = [ROOT / "content" / "worlds" / other / "blender" / "export" for other in src.get("borrow", [])]
+    # 守护者之门：几个世界共用一个模型
+    for door in (folder / "props" / "door.usdz" for folder in [export, *lenders]):
         if door.exists():
             shutil.copy2(door, out / "door.usdz")
             break
@@ -136,7 +171,7 @@ def build(world_id: str, export_name: str = "export") -> Path:
     elements = []
     missing_words = []
     skipped = []
-    forest_export = ROOT / "content" / "worlds" / "forest" / "blender" / "export"
+    types = load_types()
     for e in manifest["elements"]:
         eid = e["id"]
         info = src["elements"].get(eid)
@@ -145,13 +180,15 @@ def build(world_id: str, export_name: str = "export") -> Path:
             info = {"name": eid}
         paint = export / "paint" / eid
         if e["kind"] == "actor":
-            # 别的世界借来的角色（例如彩虹王国里的兔子、大小鸟）：模型和涂色纸都从森林拿
+            # 别的世界借来的角色（例如彩虹王国里的兔子、大小鸟）：模型和涂色纸都从那里拿
             stem = Path(e["file"]).stem
-            if not (export / e["file"]).exists() and (forest_export / e["file"]).exists():
+            model = next((folder / e["file"] for folder in lenders if (folder / e["file"]).exists()), None)
+            if not (export / e["file"]).exists() and model:
                 (export / "actors").mkdir(exist_ok=True)
-                shutil.copy2(forest_export / e["file"], export / e["file"])
-            if not paint.exists() and (forest_export / "paint" / stem).exists():
-                paint = forest_export / "paint" / stem
+                shutil.copy2(model, export / e["file"])
+            borrowed = next((folder / "paint" / stem for folder in lenders if (folder / "paint" / stem).exists()), None)
+            if not paint.exists() and borrowed:
+                paint = borrowed
             if not (export / e["file"]).exists() or not paint.exists():
                 skipped.append(eid)
                 continue
@@ -173,9 +210,7 @@ def build(world_id: str, export_name: str = "export") -> Path:
                     item[key] = e[key]
         else:
             item.update(entity=e["entity"], motion=e.get("motion", "none"))
-        for key in EXTRA_WORDS:
-            if key in info:
-                item[key] = info[key]
+        describe(item, info, types)
         item["paintCamera"] = cam
         for key in ("blank", "backdrop"):
             if key in e:
@@ -187,6 +222,7 @@ def build(world_id: str, export_name: str = "export") -> Path:
              "level": src["level"], "heroes": src["heroes"],
              "first": src.get("first"), "leads": src.get("leads", {}), "scene": "scene.usdz", "camera": manifest["camera"], "door": manifest.get("door"),
              "elements": elements, "gems": manifest.get("gems", [])}
+    headline(world, src)
     if "nav" in manifest:  # 能走的地图
         world["nav"] = manifest["nav"]
     (out / "world.json").write_text(json.dumps(world, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -200,6 +236,14 @@ def build(world_id: str, export_name: str = "export") -> Path:
     return out
 
 
+def headline(world: dict, src: dict) -> None:
+    """名牌上的图标、教哪几级和怎么开门；没写就用 App 里默认的。"""
+    for key in ("symbol", "lesson"):
+        world.pop(key, None)
+        if key in src:
+            world[key] = src[key]
+
+
 def stories(world_id: str) -> None:
     """小故事：谁来演、站在哪。没有这个文件的世界就没有小故事。"""
     source = ROOT / "content" / "worlds" / world_id / "stories.json"
@@ -209,17 +253,14 @@ def stories(world_id: str) -> None:
 
 
 def refresh_words(world_id: str) -> None:
-    """只把 world.src.json 里的名字和词写进已有的 world.json，模型和涂色纸不动。"""
+    """只把 world.src.json 里的名字、词和类型写进已有的 world.json，模型和涂色纸不动。"""
     src = json.loads((ROOT / "content" / "worlds" / world_id / "world.src.json").read_text(encoding="utf-8"))
     file = ROOT / "ios" / "ColorWorld" / "Resources" / "worlds" / world_id / "world.json"
     world = json.loads(file.read_text(encoding="utf-8"))
+    headline(world, src)
+    types = load_types()
     for item in world["elements"]:
-        info = src["elements"].get(item["id"], {"name": item["id"]})
-        item.update(name=info["name"], word=info.get("word"), say=info.get("say"))
-        for key in EXTRA_WORDS:
-            item.pop(key, None)
-            if key in info:
-                item[key] = info[key]
+        describe(item, src["elements"].get(item["id"], {"name": item["id"]}), types)
     file.write_text(json.dumps(world, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"完成：{world_id} 的名字和词")
 
@@ -228,7 +269,11 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if "--words" in args:
         args.remove("--words")
-        refresh_words(args[0] if args else "forest")
+        try:
+            refresh_words(args[0] if args else "forest")
+        except BuildError as error:
+            print("出错：", error)
+            sys.exit(1)
         sys.exit()
     if "--stories" in args:
         args.remove("--stories")

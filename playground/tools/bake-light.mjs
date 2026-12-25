@@ -1,4 +1,4 @@
-// 给每个世界算一张光照图：node tools/bake-light.mjs
+// 给世界算一张光照图：node tools/bake-light.mjs [世界 public/worlds 里的目录]，不写就算森林和彩虹王国
 // 存到 content/worlds/<世界>/light.png（build-world.py 打包时会带上），并直接放进 App 的内容包。
 // 模型挪了位置、换了太阳方向以后要重算。
 import { spawnSync } from 'node:child_process'
@@ -7,7 +7,8 @@ import path from 'node:path'
 import { APP, withPage } from '../test/play.mjs'
 
 const ROOT = path.dirname(APP)
-for (const [world, dir] of [['forest', 'forest-v4_1'], ['rainbow', 'rainbow-v4_1']]) {
+const [one, folder = `${one}-v4_1`] = process.argv.slice(2)
+for (const [world, dir] of one ? [[one, folder]] : [['forest', 'forest-v4_1'], ['rainbow', 'rainbow-v4_1']]) {
   await withPage(`world=${dir}&seed=1&test=1&play=1`, async (page, errors) => {
     const r = await page.evaluate(async () => {
       const { bake } = await import('/src/bake.js'), t = performance.now(), { width, height, data } = bake(app.world, app.renderer)

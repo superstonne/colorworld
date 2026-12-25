@@ -99,7 +99,7 @@ struct TitlePlate: View {
 
     var body: some View {
         HStack(spacing: 12 * u) {
-            Image(systemName: pack.level == 1 ? "leaf.fill" : "sparkles")
+            Image(systemName: pack.symbol ?? "sparkles")
                 .font(.system(size: 22 * u, weight: .bold))
                 .foregroundStyle(Style.ink.opacity(0.7))
             VStack(spacing: 0) {

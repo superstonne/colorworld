@@ -1,0 +1,12 @@
+{
+  "planets": [
+    {"level": 1, "art": "island-forest", "name": "Forest of Life", "at": [0.47, 0.5]},
+    {"level": 2, "art": "island-rainbow", "name": "Rainbow Kingdom", "at": [0.28, 0.25]},
+    {"level": 3, "art": "island-farm", "name": "Happy Farm", "at": [0.17, 0.49]},
+    {"level": 4, "art": "island-park", "name": "Wonder Park", "at": [0.26, 0.74]},
+    {"level": 5, "art": "island-seaside", "name": "Seaside Town", "at": [0.56, 0.8]},
+    {"level": 6, "art": "island-ocean", "name": "Ocean Mystery", "at": [0.76, 0.58]},
+    {"level": 7, "art": "island-castle", "name": "Dream Castle", "at": [0.51, 0.21]},
+    {"level": 8, "art": "island-stars", "name": "Star Adventure", "at": [0.75, 0.28]}
+  ]
+}
