@@ -100,6 +100,15 @@ struct Wish: Codable, Identifiable, Equatable {
     /// 想要的颜色。
     var tint: PaintColor? { kind == .color ? PaintColor.all.last { $0.en == word } : nil }
 
+    /// 说的时候头像旁边的气泡里放什么；想吃的直接放那张图。
+    var symbols: [String] {
+        switch kind {
+        case .food: return []
+        case .color: return ["paintbrush.pointed.fill"]
+        case .surprise, .keepsake: return ["gift.fill"]
+        }
+    }
+
     /// 谢谢的那句。
     var thanks: Line {
         kind == .color ? Line(en: "I love it! Thank you!", zh: "我好喜欢！谢谢你！", key: "wish:love")

@@ -33,6 +33,12 @@ TEMPLATE = """{{
 }}
 """
 
+# 说话人：每个会动的角色一行，照着换掉；格式见 docs/NEW-WORLD.md
+CAST = """{
+ "roles": {}
+}
+"""
+
 
 def next_level(root: Path) -> int:
     levels = [json.loads(f.read_text(encoding="utf-8")).get("level", 0) for f in (root / "content" / "worlds").glob("*/world.src.json")]
@@ -48,6 +54,7 @@ def create(root: Path, world_id: str, name: str, en: str, level: int | None = No
     text = TEMPLATE.format(level=level or next_level(root), **{k: json.dumps(v, ensure_ascii=False) for k, v in (("id", world_id), ("name", name), ("en", en))})
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(text, encoding="utf-8")
+    (file.parent / "cast.json").write_text(CAST, encoding="utf-8")
     return file
 
 

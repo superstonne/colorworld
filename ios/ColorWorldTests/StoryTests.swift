@@ -250,7 +250,13 @@ final class StoryTests: XCTestCase {
     func testButterflyLeavesWhenTheNapIsCutShort() async throws {
         let world = try await load(), guest = try XCTUnwrap(world.actors["butterfly"])
         run(world, 10)
-        XCTAssertTrue(begin(.nap, in: world))
+        // 蝴蝶正在扇翅膀打转时不会被请来（大家照样睡、自己醒）；等它空下来再开始，才测得到散场
+        for _ in 0..<Int(120 / Self.step) where !world.stories.isPlaying {
+            if guest.canPlay(flying: true), world.stories.start(.nap) { break }
+            world.update(dt: Self.step)
+        }
+        XCTAssertTrue(world.stories.isPlaying, "没有开始打盹")
+        XCTAssertNotNil(guest.script, "没有请蝴蝶")
         run(world, 15)
         func isComing() -> Bool { guest.script?.isAway == true && Geo.distance(guest.spot, SIMD2(guest.home.x, guest.home.z)) > 0.5 }
         for _ in 0..<Int(60 / Self.step) where !isComing() { world.update(dt: Self.step) }

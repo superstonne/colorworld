@@ -155,6 +155,8 @@ final class Actor {
     var isGuiding: Bool { guide != nil }
     /// 轮到涂它了：在原地等孩子，不走开。
     var isInvited = false
+    /// 站住了，正对着孩子说话。
+    private var isAttending = false
     /// 正在演小故事：身体听它的（Stories.swift）。
     private(set) var script: Role?
     /// 演的时候身子前后倒了多少（弧度）。
@@ -640,6 +642,25 @@ final class Actor {
         lean(toward: 0, limit: .infinity)
         rest = min(rest, 1)
         social = max(social, 6)
+    }
+
+    // MARK: 说话（Talk.swift）
+
+    /// 开口说话：闲着的、在逛的站住，转过来看着孩子。正在演小故事、开心、去吃东西、飞着的，接着做手里的，边做边说。
+    func attend(lookingAt eye: SIMD3<Float>) {
+        guard script == nil, !inCeremony, leap == nil, guide == nil, !isAnswering, medium != .air || isPerched else { return }
+        halt()
+        settle = Geo.heading(from: spot, to: SIMD2(eye.x, eye.z))
+        isAttending = true
+    }
+
+    /// 说着话时每帧叫一次，别走开。孩子点了它，它照样回应。
+    func keepTalking() { if isAttending { hold() } }
+
+    func doneTalking() {
+        guard isAttending else { return }
+        isAttending = false
+        rest = min(rest, 1)
     }
 
     /// 别人在许愿：地上的先原地待着，不走到镜头前面，也不踩到掉下来的东西。

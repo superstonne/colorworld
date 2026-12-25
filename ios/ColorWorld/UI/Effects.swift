@@ -201,6 +201,7 @@ struct WishBubble: View {
     let picture: UIImage?
     let action: () -> Void
     @State private var start = Date()
+    @State private var isShown = false
 
     var body: some View {
         let w = max(190 * u, 160), h = w * 0.78
@@ -213,8 +214,14 @@ struct WishBubble: View {
                 let y = min(max(circle.center.y - circle.radius * 0.8 - h / 2 - 16 * u, h / 2 + 90 * u), max(h, world.viewSize.height - h))
                 PressButton(name: wish.asking(knows: true).zh + "点这里开始画", action: action) { card(w, h) }
                     .demoFrame("wish")
+                    // 从它头顶上冒出来
+                    .scaleEffect(isShown ? 1 : 0.2, anchor: .bottom)
                     .position(x: x, y: y + bob)
             }
+        }
+        .onAppear {
+            guard !UIAccessibility.isReduceMotionEnabled else { return isShown = true }
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.55)) { isShown = true }
         }
     }
 

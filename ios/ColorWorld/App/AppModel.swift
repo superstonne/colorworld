@@ -85,22 +85,39 @@ final class AppModel: ObservableObject {
     @Published private(set) var loading: WorldPack?
     /// 我的创作（孩子涂过的东西，按世界分组）。
     @Published var showCreations = false
-    /// 引导角色正在说的那句话，气泡里用图和动作表示；几秒后自己收起。
-    struct Speech: Equatable {
-        let id = UUID()
+    /// 有人开口了：左下角的头像、气泡、世界里它的身体，都看这一个，所以一起换、一起停。
+    struct Cue: Identifiable, Equatable {
+        let id: UUID
+        let speaker: Speaker
         /// 只给读屏用，不显示。
         let text: String
         /// 做什么：画笔、放大镜……（SF Symbols）
-        let symbols: [String]
+        var symbols: [String] = []
         /// 说的是谁。
-        let picture: UIImage?
-        static func == (a: Speech, b: Speech) -> Bool { a.id == b.id }
+        var picture: UIImage?
+        /// 说话人的脸，出声时才取。
+        var portrait: Portrait?
+        static func == (a: Cue, b: Cue) -> Bool { a.id == b.id }
     }
 
-    @Published private(set) var speech: Speech?
+    /// 现在谁在说；没人说话是 nil，左下角是主播。声音真的出来那一刻才换，说完停一小会儿再收。
+    @Published private(set) var cue: Cue? {
+        didSet {
+            guard cue != oldValue else { return }
+            world?.talker = cue?.speaker.role
+        }
+    }
+    /// 正在出声。说完那一刻嘴、小喇叭马上停，头像和气泡再留一小会儿。
+    @Published private(set) var isTalking = false
+    /// 排着队、还没出声的，气泡里要放什么先记着。
+    private var cues: [Cue] = []
+    /// 说完以后，头像和气泡一起再留几秒。
+    private static let linger = 1.0
+    /// 孩子画出来的新朋友：不在内容包里，也能开口。
+    private var guests: [String: Portrait] = [:]
     /// 刚念过名字的东西；很快又点它，就是在问「这是什么」。
     private var lastNamed: (id: String, at: Date)?
-    private var speechTimer: Task<Void, Never>?
+    private var cueTimer: Task<Void, Never>?
     private var playedSeconds = 0
     private var restTimer: Task<Void, Never>?
 
@@ -124,6 +141,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var lit: Lit?
     /// 点了主角以外的东西（草地、树……）后冒出来的小画笔，点它才进画板。
     @Published private(set) var pen: Pen?
+    /// 手指刚点到的一块背景，荡开一圈光。
+    @Published private(set) var ripple: Ripple?
+    /// 正飞向计数的那颗星星；计数现在在画面的哪里（StarCount 告诉它）。
+    @Published private(set) var star: Star?
+    var starSpot: CGPoint?
     private var penTimer: Task<Void, Never>?
     private var litTimer: Task<Void, Never>?
 
@@ -133,6 +155,21 @@ final class AppModel: ObservableObject {
         let at = Date()
         /// 光圈亮多久（秒）。
         static let seconds = 1.5
+    }
+
+    struct Ripple: Identifiable {
+        let id = UUID()
+        /// 手指点的位置（画面上的点）。
+        let point: CGPoint
+        let at = Date()
+        static let seconds = 0.6
+    }
+
+    struct Star: Identifiable {
+        let id = UUID()
+        let from: CGPoint
+        let to: CGPoint
+        let at = Date()
     }
 
     struct Pen: Identifiable {
@@ -166,27 +203,33 @@ final class AppModel: ObservableObject {
         sound.enabled = soundOn
         voice.enabled = voiceOn
         showUniverse = !Demo.isOn
+        voice.onTurn = { [weak self] line in self?.turned(to: line) }
         startRestTimer()
     }
 
-    /// 引导角色说一句英文，气泡里出图。给了 chinese 就按规则决定要不要补中文；
-    /// 没给 word 的是整句提示，不算某个词，开着中文帮助就跟着说。
+    /// 说一句英文，头像换成说话的人，气泡里出图。小动物开口都走这里：say("I'm sleepy!", as: .role("rabbit"))。
+    /// 给了 chinese 就按规则决定要不要补中文；没给 word 的是整句提示，不算某个词，开着中文帮助就跟着说。
+    /// interrupts: false 是等前面的人说完再说，两个角色一问一答时用。
     func say(_ text: String, symbols: [String] = [], picture: UIImage? = nil, word: String? = nil, chinese: String? = nil,
-             again: Bool = false, waits: Bool = true, tone: Voice.Tone = .guide) {
-        // 小动物说话时，左下角引导角色的气泡不出来
-        if voiceOn, tone == .guide { show(speech: Speech(text: text, symbols: symbols, picture: picture)) }
-        guard voiceOn, let chinese else { return voice.say(text, tone: tone) }
+             again: Bool = false, waits: Bool = true, as who: Speaker = .host, interrupts: Bool = true) {
+        guard voiceOn else { return }
+        let now = Cue(id: UUID(), speaker: who, text: text, symbols: symbols, picture: picture)
+        cues = cues.suffix(7) + [now]
+        func speak(_ chinese: String? = nil, after seconds: Double? = nil) {
+            voice.say(text, chinese: chinese, after: seconds, as: who, cue: now.id, interrupts: interrupts)
+        }
+        guard let chinese else { return speak() }
         let timing: ChineseTiming
         if let word { timing = WordRecord.chinese(for: book.words[word], help: chineseHelp, again: again) }
         else { timing = chineseHelp == .off ? .silent : .now }
         switch timing {
-        case .silent: voice.say(text, tone: tone)
+        case .silent: speak()
         case .now:
-            voice.say(text, chinese: chinese, tone: tone)
+            speak(chinese)
             if let word { book.introduced(word) }
         case .later:
             // 不等反应的场合（活过来、选颜色）就只说英文
-            if waits { voice.say(text, chinese: chinese, after: 4, tone: tone) } else { voice.say(text, tone: tone) }
+            if waits { speak(chinese, after: 4) } else { speak() }
         }
     }
 
@@ -208,15 +251,48 @@ final class AppModel: ObservableObject {
         book.heard(Ladder.color(en), in: "paint")
     }
 
-    /// 引导角色的气泡：显示这句话，5 秒后收起（任务进行中的题目一直显示在任务气泡里）。
-    private func show(speech now: Speech) {
-        speechTimer?.cancel()
-        withAnimation(.easeOut(duration: 0.25)) { speech = now }
-        speechTimer = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
-            guard !Task.isCancelled, let self else { return }
-            withAnimation(.easeIn(duration: 0.4)) { self.speech = nil }
+    /// 真的轮到谁出声了；nil 是都说完了。
+    private func turned(to line: SpokenLine?) {
+        cueTimer?.cancel()
+        if isTalking != (line != nil) { isTalking = line != nil }
+        guard let line else {
+            cueTimer = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(Self.linger * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                self?.cue = nil
+            }
+            return
         }
+        // 同一次开口（英文后面接中文）：头像和气泡都不动
+        guard cue?.id != line.cue else { return }
+        var now = cues.first { $0.id == line.cue } ?? Cue(id: line.cue, speaker: line.speaker, text: line.text)
+        now.portrait = portrait(of: line.speaker)
+        cue = now
+    }
+
+    /// 要离开这里了（进画板、回宇宙、换世界）：小动物的话说到一半也停下，不留在别的画面上。主播的话照说。
+    private func hushRole() {
+        voice.stopRoles()
+        guard cue?.speaker.role != nil else { return }
+        cueTimer?.cancel()
+        cue = nil
+    }
+
+    // MARK: 头像
+
+    /// 说话人的头像。小动物用孩子自己涂的那张画，取脸的那一块。
+    func portrait(of who: Speaker) -> Portrait {
+        guard let id = who.role else { return Portrait(image: Art.image("guide"), mouth: voice.cast.look(of: .host)?.mouth.map { Portrait.Mouth($0) }) }
+        if let guest = guests[id] { return guest }
+        return Portrait.of(picture(of: id), look: voice.cast.look(of: who))
+    }
+
+    /// 让内容包里没有的（孩子画出来的新朋友）也能开口，之后 say(..., as: .role(id)) 就行。
+    /// look 里的脸、嘴、声音都可以不给：头像用整张画，声音从名字算出来。body 是世界里跟着说话一动一动的那个实体。
+    func join(_ id: String, picture: UIImage, look: Cast.Role = Cast.Role(), body: Entity? = nil) {
+        voice.cast.add(id, look)
+        guests[id] = Portrait.of(picture, look: voice.cast.look(of: .role(id)))
+        world?.talk.join(id, body: body)
     }
 
     /// 右上角的星星计数。
@@ -269,6 +345,7 @@ final class AppModel: ObservableObject {
     /// 所以小画笔离手指远一点，在原地连着点几下也不会进画板。
     func tappedSky(at point: CGPoint) {
         hidePen()
+        if board == nil { ripple(at: point) }
         guard board == nil, quest == nil, !awakening, !isDelivering, let sky = pack?.sky else { return }
         autoOpen?.cancel()
         focused = nil
@@ -381,6 +458,9 @@ final class AppModel: ObservableObject {
             self?.sound.tone(523 * pow(2, Double(steps[min(k, steps.count - 1)]) / 12), 0.35, volume: 0.16)
         }
         let isFirstVisit = !hasArt(in: pack.id)
+        voice.cast = Cast.bundled.adding(Cast.load(pack.url("cast.json")))
+        guests = [:]
+        world.talk.mouth = { [weak self] in self?.voice.mouth ?? 0 }
         self.world = world
         Task { [weak self] in
             while !world.hasRendered { try? await Task.sleep(nanoseconds: 50_000_000) }
@@ -426,8 +506,8 @@ final class AppModel: ObservableObject {
         hidePen()
         // 乌云正在送东西：点到什么只弹一下、念名字，不进画板
         if isDelivering {
-            guard let element = world.element(for: entity), !element.isBackdrop else { return }
-            light(element, in: world)
+            guard let element = world.element(for: entity) else { return }
+            touched(element, at: point, in: world)
             return
         }
         // 点许愿的那只，和点它头上的泡泡一样
@@ -440,13 +520,14 @@ final class AppModel: ObservableObject {
             return
         }
         if let gem = world.gem(for: entity), let q = quest {
+            world.pressGem(gem.id)
             guard isAsking else { return }
             answer(id: gem.id, word: gem.phrase, in: q)
             return
         }
         guard let element = world.element(for: entity) else { return }
         if quest != nil {
-            if !element.isBackdrop { light(element, in: world) }
+            touched(element, at: point, in: world)
             if isAsking { answer(element) }
             return
         }
@@ -457,7 +538,8 @@ final class AppModel: ObservableObject {
         let hero = world.pack.isHero(element.id) || world.invited == element.id
         let again = lastNamed.map { $0.id == element.id && Date().timeIntervalSince($0.at) < 8 } ?? false
         lastNamed = (element.id, Date())
-        if !element.isBackdrop { light(element, in: world) }
+        touched(element, at: point, in: world)
+        if awake, !element.isBackdrop { world.glitter(element.id) }
         // 草地、树这些不是主角的：镜头不动，手指旁边冒出小画笔，点它才进画板
         if !awake, !hero {
             focused = nil
@@ -483,6 +565,35 @@ final class AppModel: ObservableObject {
         }
         // 还没涂过的：念完名字停一下，自己进画板
         if !awake { openSoon(element) }
+    }
+
+    /// 点到东西了：小的亮一圈、弹一下；草地、河水这些大块的，在手指那里荡开一圈光。
+    private func touched(_ element: WorldPack.Element, at point: CGPoint?, in world: World3D) {
+        if !element.isBackdrop { light(element, in: world) } else if let point { ripple(at: point) }
+    }
+
+    private func ripple(at point: CGPoint) {
+        let now = Ripple(point: point)
+        ripple = now
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64((Ripple.seconds + 0.05) * 1_000_000_000))
+            guard let self, self.ripple?.id == now.id else { return }
+            self.ripple = nil
+        }
+    }
+
+    /// 刚活过来的那个变出一颗星星，飞进右上角的计数。
+    private func sendStar(from id: String, in world: World3D) {
+        guard !UIAccessibility.isReduceMotionEnabled, let to = starSpot, let from = world.circle(around: id)?.center else { return }
+        // 它在画面外面时，从边上飞出来
+        let size = world.viewSize
+        let now = Star(from: CGPoint(x: min(max(from.x, 40), max(size.width - 40, 40)), y: min(max(from.y, 40), max(size.height - 40, 40))), to: to)
+        star = now
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64((StarFlight.seconds + 0.3) * 1_000_000_000))
+            guard let self, self.star?.id == now.id else { return }
+            self.star = nil
+        }
     }
 
     /// 马上看得出点中了谁：一圈金光，东西自己弹一下。
@@ -511,7 +622,7 @@ final class AppModel: ObservableObject {
         penTimer = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(Pen.seconds * 1_000_000_000))
             guard !Task.isCancelled, let self, self.pen?.id == pen.id else { return }
-            self.pen = nil
+            withAnimation(.easeIn(duration: 0.25)) { self.pen = nil }
         }
     }
 
@@ -535,9 +646,14 @@ final class AppModel: ObservableObject {
         open(element)
     }
 
+    /// 长按这个能不能进画板。
+    func canRepaint(_ entity: Entity) -> Bool {
+        board == nil && quest == nil && !awakening && !isDelivering && world?.element(for: entity) != nil
+    }
+
     /// 长按 1 秒：接着上次的画重新画（SPEC 5.4）。
     func longPressed(_ entity: Entity) {
-        guard board == nil, quest == nil, !awakening, !isDelivering, let world, let element = world.element(for: entity) else { return }
+        guard canRepaint(entity), let world, let element = world.element(for: entity) else { return }
         sound.tone(660, 0.12, volume: 0.1)
         open(element)
     }
@@ -550,6 +666,7 @@ final class AppModel: ObservableObject {
         focused = nil
         hidePen()
         guard board == nil, !isDelivering, let world, let sheet = world.pack.sheet(for: element) else { return }
+        hushRole()
         if wish == nil { dropWish() }
         let pack = world.pack
         world.relay.pause()
@@ -632,7 +749,9 @@ final class AppModel: ObservableObject {
     private func endAwakening() {
         guard awakening, let world else { return }
         awakening = false
+        let before = awakeIDs
         updateCreated()
+        if let new = awakeIDs.subtracting(before).first { sendStar(from: new, in: world) }
         refreshDoor()
         world.refreshRainbow(colors: colorsUsed(in: world.pack))
         // 去涂别的时愿望已经放下了，所以这里涂好的就是许愿的那只
@@ -654,7 +773,7 @@ final class AppModel: ObservableObject {
             guard let wish else { return }
             sound.play(wish.who, volume: 0.6)
             let whole = canSayWhole(wish), newFrame = wish.frame.map { !Ladder.knowsFrame($0, book: book) } ?? false
-            say(wish.asking(knows: whole, newFrame: newFrame), as: wish.who)
+            say(wish.asking(knows: whole, newFrame: newFrame), as: wish.who, symbols: wish.symbols, picture: wishPicture)
             if whole, let frame = wish.frame { book.heard(frame, in: "wish") }
             if let key = wish.key { book.heard(key, in: "wish") }
             withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { wishShown = true }
@@ -672,18 +791,18 @@ final class AppModel: ObservableObject {
                     chinese: Voice.describeChinese(name: Food.find(word)?.zh ?? word, color: color), waits: false)
                 book.heard(word, in: "paint")
             } else {
-                voice.say("Wow!")
+                say("Wow!", symbols: ["sparkles"], picture: wishPicture)
             }
         case .thanks:
             guard let wish else { return }
             sound.play(wish.who, volume: 0.5)
-            say(wish.thanks, as: wish.who)
+            say(wish.thanks, as: wish.who, symbols: ["heart.fill"])
         }
     }
 
-    /// 小动物自己开口。
-    private func say(_ line: Wish.Line, as who: String) {
-        say(line.en, word: line.key, chinese: line.zh, tone: .animal(who))
+    /// 小动物说许愿的那几句。
+    private func say(_ line: Wish.Line, as who: String, symbols: [String], picture: UIImage? = nil) {
+        say(line.en, symbols: symbols, picture: picture, word: line.key, chinese: line.zh, as: .role(who))
     }
 
     /// 说整句还是只说那个词。
@@ -733,6 +852,7 @@ final class AppModel: ObservableObject {
             guard board != nil else { return }
         } else {
             guard let sheet = Food.sheet(wish.word.flatMap { Food.find($0) }) else { return }
+            hushRole()
             let engine = wishes.open(wish, sheet: sheet)
             engine.stayInside = stayInside
             engine.onEdit = { [weak self, weak engine] in
@@ -767,7 +887,7 @@ final class AppModel: ObservableObject {
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             guard let self, self.wish?.id == wish.id else { return }
-            self.say(wish.thanks, as: wish.who)
+            self.say(wish.thanks, as: wish.who, symbols: ["heart.fill"])
             self.world?.greet(wish.who)
             try? await Task.sleep(nanoseconds: 3_500_000_000)
             guard self.wish?.id == wish.id else { return }
@@ -898,7 +1018,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 题目念出来了，点到的才算回答。
-    private var isAsking = true
+    private(set) var isAsking = true
 
     /// 过几秒念现在这一题，开始计时给帮助。
     private func askNext(_ q: Quest, after seconds: Double) {
@@ -979,7 +1099,7 @@ final class AppModel: ObservableObject {
     /// 念题（也是「再听一遍」按钮）。
     func ask() {
         guard isAsking, let quest, let q = quest.current else { return }
-        voice.say(q.prompt)
+        say(q.prompt, symbols: ["magnifyingglass", "questionmark"])
         for word in [q.word] + q.skills { quest.book.heard(word, in: "task") }
     }
 
@@ -998,18 +1118,19 @@ final class AppModel: ObservableObject {
             sound.right()
             world.greet(id)
             world.cheerGem(id)
+            world.praise(id)
             if q.kind == .challenge { world.bringHome(id, index: index, of: q.questions.count) }
-            voice.say("Yes! The \(word)!")
+            say("Yes! The \(word)!", symbols: ["star.fill"], picture: picture(of: id))
             if q.kind == .task { refreshDoor() }
             if q.isOver { finish(q) } else { askNext(q, after: 1.6) }
         case .other(let word):
             // 不说错：只说她点的是什么，再念一遍题，让对的东西发光
-            voice.say(word.map { "That's \(Voice.article($0))!" } ?? "Hmm!")
+            say(word.map { "That's \(Voice.article($0))!" } ?? "Hmm!", picture: picture(of: id))
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 1_300_000_000)
                 guard let self, self.quest === q, q.index == index, let current = q.current else { return }
                 // 点错了：英文再说一遍，后面补中文；挑战里不补
-                self.voice.say(current.prompt, chinese: q.kind == .task && self.chineseHelp != .off ? current.chinese : nil)
+                self.say(current.prompt, symbols: ["magnifyingglass", "questionmark"], chinese: q.kind == .task ? current.chinese : nil)
                 for id in current.targets { world.greet(id); world.cheerGem(id) }
             }
         case .finished:
@@ -1264,6 +1385,7 @@ final class AppModel: ObservableObject {
     func openUniverse() {
         worldTouched()
         dropWish()
+        hushRole()
         withAnimation(.easeInOut(duration: 0.45)) { showUniverse = true }
     }
 
@@ -1293,6 +1415,7 @@ final class AppModel: ObservableObject {
 
     /// 家长区：重置全部进度和作品（第一个世界保留解锁）。
     func resetEverything() {
+        hushRole()
         clearWish()
         wishes.forget()
         store.clearAll()

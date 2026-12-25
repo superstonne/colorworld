@@ -27,7 +27,8 @@ struct RootView: View {
                 Color("LaunchSky").ignoresSafeArea()
                 if model.boardSettled { BoardView.backdrop.ignoresSafeArea() }
                 if let world = model.world {
-                    WorldView(world: world, onTap: { model.tapped($0, at: $1) }, onTapNothing: { model.tappedSky(at: $0) }, onLongPress: { model.longPressed($0) })
+                    WorldView(world: world, onTap: { model.tapped($0, at: $1) }, onTapNothing: { model.tappedSky(at: $0) }, onLongPress: { model.longPressed($0) },
+                              canHold: { model.canRepaint($0) })
                         // 上面盖着别的画面时，手指碰不到世界
                         .allowsHitTesting(model.worldVisible && model.board == nil && !model.showUniverse && !model.showCreations)
                         .ignoresSafeArea()
@@ -38,8 +39,13 @@ struct RootView: View {
                         if model.wishShown, let wish = model.wish, model.board == nil, model.quest == nil {
                             WishBubble(world: world, wish: wish, picture: model.wishPicture, action: model.acceptWish).id(wish.id).transition(.opacity)
                         }
+                        // 许愿的泡泡已经在它头上了，就不再冒声波
+                        if let who = model.cue?.speaker.role, model.board == nil, !(model.wishShown && model.wish?.who == who) {
+                            TalkMark(world: world, who: who, mouth: { model.voice.mouth }).id(who).transition(.opacity)
+                        }
                         if let lit = model.lit, model.board == nil { TapRing(world: world, lit: lit).id(lit.id) }
-                        if let pen = model.pen, model.board == nil, !Demo.isShot { PenPrompt(pen: pen, action: model.usePen).id(pen.id) }
+                        if let pen = model.pen, model.board == nil, !Demo.isShot { PenPrompt(pen: pen, action: model.usePen).id(pen.id).transition(.asymmetric(insertion: .identity, removal: .opacity)) }
+                        if let ripple = model.ripple, model.board == nil { TouchRipple(ripple: ripple).id(ripple.id) }
                     }
                     .ignoresSafeArea()
                 }
@@ -65,6 +71,7 @@ struct RootView: View {
                         .id(board.id)
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
+                if let star = model.star { StarFlight(star: star).id(star.id).ignoresSafeArea() }
                 if let burst = model.sparkles {
                     SparkleBurst().id(burst).allowsHitTesting(false)
                 }
@@ -117,6 +124,7 @@ struct RootView: View {
                 if Demo.screen == "preview" { await Demo.preview(model) }
                 if Demo.screen == "gate" { await Demo.gate(model) }
                 if Demo.screen == "relay" { await Demo.relay(model) }
+                if Demo.screen == "motions" { await Demo.motions(model) }
                 if Demo.screen == "alive" { await Demo.alive(model) }
                 if Demo.screen == "stories" { await Demo.stories(model) }
                 if Demo.screen == "child" { await Demo.child(model) }
@@ -127,7 +135,7 @@ struct RootView: View {
     }
 }
 
-/// 截图和测试用的演示模式：启动参数 -demo world|rainbow|board|awake|door|universe|parent|wish|wishrainbow|wishunicorn|wishboard|wishsay|gems|gatequest|gateopen|skyfew|skymany|skyrainbow|skypink|skycastle|tour|gate|relay|alive|stories|child（后六个录像用，child 见 DemoChild.swift）。
+/// 截图和测试用的演示模式：启动参数 -demo world|rainbow|board|awake|door|universe|parent|wish|wishrainbow|wishunicorn|wishboard|wishsay|gems|gatequest|gateopen|skyfew|skymany|skyrainbow|skypink|skycastle|tour|gate|relay|motions|alive|stories|child（后七个录像用，child 见 DemoChild.swift）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -380,6 +388,58 @@ enum Demo {
             await wait(k < 3 ? 9 : 6)
         }
         await wait(30)
+    }
+
+    /// 录像用：把点按、涂色、完成、答对这些小动作各放一遍，约一分钟，查动画有没有漏、顺不顺。
+    @MainActor
+    static func motions(_ model: AppModel) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        func tap(_ id: String) async {
+            guard let world = model.world, let entity = world.entities[id] else { return }
+            model.tapped(entity, at: world.circle(around: id)?.center)
+            await wait(2)
+        }
+        while !model.worldVisible { await wait(0.5) }
+        await wait(5)
+        guard let world = model.world, let tree = world.pack.element("tree1") else { return }
+        // 天空、草地荡开一圈光，树摇一摇
+        model.tappedSky(at: CGPoint(x: world.viewSize.width * 0.3, y: world.viewSize.height * 0.15))
+        await wait(2)
+        await tap("grass1")
+        await tap("tree1")
+        // 填色溅起颜色，撤销淡淡退掉
+        model.open(tree)
+        await wait(2)
+        if let engine = model.board?.engine {
+            await paintSlowly(engine)
+            await wait(1)
+            for _ in 0..<2 {
+                engine.undo()
+                await wait(0.8)
+            }
+        }
+        // 活过来，星星飞进计数；再点它，散开她用过的颜色
+        model.finishBoard()
+        while model.awakening { await wait(0.2) }
+        await wait(6)
+        await tap("tree1")
+        // 小动物开口：头像、嘴、泡泡、身体一起换；说到一半换另一只；一问一答；说到一半点别的，换回主播
+        model.say("I am a rabbit!", symbols: ["heart.fill"], chinese: "我是兔子！", as: .role("rabbit"))
+        await wait(5)
+        model.say("Do you want to play with me today?", symbols: ["gift.fill"], as: .role("cat"))
+        await wait(1)
+        model.say("Hello, my friend!", symbols: ["hand.wave.fill"], as: .role("dog"))
+        model.say("Hello, dog!", symbols: ["heart.fill"], as: .role("cat"), interrupts: false)
+        await wait(3.2)
+        await tap("rabbit")
+        await wait(4)
+        // 答对一题
+        model.demoTask(word: "rabbit")
+        await wait(3)
+        await tap("rabbit")
+        await wait(3)
+        model.openUniverse()
+        await wait(4)
     }
 
     /// 录像用：整个世界一下子全涂上颜色、全活过来，镜头慢慢绕岛转，看「涂完以后」的整体样子。

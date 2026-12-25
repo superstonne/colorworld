@@ -15,6 +15,20 @@
 6. **小岛。** `ios/ColorWorld/Resources/universe.json` 里已经有八座岛；第九座在那里加一行，图放进 `Resources/ui/`。
 7. **检查。** `python ios/tools/check-world.py <id>`，到没有「错」为止。编译前云端也会查一遍所有世界。
 
+### 说话人 cast.json
+
+每个会动的角色都能开口，一开口左下角的头像就换成它。`content/worlds/<id>/cast.json` 里一只一行，改完运行 `build-world.py <id> --cast`：
+
+```json
+{"roles": {"cat": {"face": [0.547, 0.42, 0.66], "mouth": [0.55, 0.515, 0.07, 0.075], "voice": {"pitch": 1.4, "rate": 0.37}}}}
+```
+
+- `face`：头像取它那张线稿的哪一块，`[中心 x, 中心 y, 边长]`。x 是画宽的几成，y 和边长是画高的几成。
+- `mouth`：嘴，`[中心 x, 中心 y, 宽, 张到最大时的高]`。线稿里嘴本来张得很大的，再加第五个数：最小张到几成才盖得住。
+- `voice`：`pitch` 高低、`rate` 快慢，每只要不一样；`name` 留给预录的声音认人。
+
+少写一只，检查时会报错。主播在 `Resources/host.json`，所有世界共用。
+
 小故事（`stories.json`）和会长的草、花、水波（`lush.json`）可以后补，没有也能玩，检查时只提醒。
 
 ## world.src.json 里的规则

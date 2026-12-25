@@ -15,6 +15,7 @@
 
 用法：python ios/tools/build-world.py forest
       python ios/tools/build-world.py forest --words            只更新名字、词和类型，不用 Blender 交付物
+      python ios/tools/build-world.py forest --cast             只更新说话人（cast.json：脸、嘴、声音）
       python ios/tools/build-world.py forest --export export_v2   用第 2 版交付物（manifest.json 在 export_v2 里面）
       python ios/tools/build-world.py forest --bases    只从已有的 scene.usdz 重新取 base.png，不用 Blender 交付物
 """
@@ -167,6 +168,7 @@ def build(world_id: str, export_name: str = "export") -> Path:
             shutil.copy2(base / name, out / name)
 
     stories(world_id)
+    cast(world_id)
 
     elements = []
     missing_words = []
@@ -252,6 +254,14 @@ def stories(world_id: str) -> None:
         print(f"  {world_id} 的小故事")
 
 
+def cast(world_id: str) -> None:
+    """说话人：每个角色的脸、嘴在画的哪里，什么声音。没写的也能说话，头像用整张画。"""
+    source = ROOT / "content" / "worlds" / world_id / "cast.json"
+    if source.exists():
+        shutil.copy2(source, ROOT / "ios" / "ColorWorld" / "Resources" / "worlds" / world_id / "cast.json")
+        print(f"  {world_id} 的说话人")
+
+
 def refresh_words(world_id: str) -> None:
     """只把 world.src.json 里的名字、词和类型写进已有的 world.json，模型和涂色纸不动。"""
     src = json.loads((ROOT / "content" / "worlds" / world_id / "world.src.json").read_text(encoding="utf-8"))
@@ -278,6 +288,10 @@ if __name__ == "__main__":
     if "--stories" in args:
         args.remove("--stories")
         stories(args[0] if args else "forest")
+        sys.exit()
+    if "--cast" in args:
+        args.remove("--cast")
+        cast(args[0] if args else "forest")
         sys.exit()
     if "--bases" in args:
         args.remove("--bases")

@@ -15,6 +15,8 @@ final class PaperView: UIView {
     private let engine: PaperEngine
     private let fillLayer = CALayer(), revealLayer = CALayer(), brushLayer = CALayer(), lineLayer = CALayer()
     private let content = CALayer()
+    /// 溅起的颜色、橡皮的圈，只给看，不进作品。
+    private let sparks = PaperSparks()
     private var layers: [CALayer] { [fillLayer, revealLayer, brushLayer, lineLayer] }
     private var active: UITouch?
     private var revealCount = 0
@@ -32,6 +34,7 @@ final class PaperView: UIView {
         for item in [fillLayer, revealLayer, brushLayer] { content.addSublayer(item) }
         // 颜色按元素轮廓裁掉；线放在外面，不然外圈的线只剩半边，里外粗细不一样
         layer.addSublayer(lineLayer)
+        layer.addSublayer(sparks.layer)
         if let silhouette = engine.sheet.silhouette {
             let mask = CALayer()
             mask.contents = silhouette.alphaMask()
@@ -42,6 +45,7 @@ final class PaperView: UIView {
         lineLayer.contents = engine.lineImage()
         engine.onFill = { [weak self] point in self?.showFill(from: point) }
         engine.onBrush = { [weak self] in self?.showBrush() }
+        engine.onUndo = { [weak self] in self?.fadeBack() }
     }
 
     @available(*, unavailable)
@@ -53,6 +57,7 @@ final class PaperView: UIView {
             content.frame = bounds
             content.mask?.frame = bounds
             for item in layers { item.frame = bounds }
+            sparks.layer.frame = bounds
         }
     }
 
@@ -66,6 +71,17 @@ final class PaperView: UIView {
     private func showBrush() {
         withoutAnimation { brushLayer.contents = engine.brushImage() }
         NotificationCenter.default.post(name: .paintChanged, object: engine)
+    }
+
+    /// 撤销：上一步淡淡地退掉，不是一下子没了。新颜色还在晕开时就直接换。
+    private func fadeBack() {
+        guard revealLayer.contents == nil else { return }
+        for item in [fillLayer, brushLayer] {
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = 0.22
+            item.add(fade, forKey: kCATransition)
+        }
     }
 
     /// 新颜色从手指处晕开。上一次还没晕完就先落定。
@@ -85,6 +101,7 @@ final class PaperView: UIView {
         }
         let k = bounds.width / Paper.size.width
         let center = CGPoint(x: point.x * k, y: point.y * k), radius = bounds.width * 1.3
+        sparks.splash(at: center, color: engine.color)
         func circle(_ r: CGFloat) -> CGPath {
             CGPath(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2), transform: nil)
         }
@@ -134,10 +151,16 @@ final class PaperView: UIView {
         }
         let p = paperPoint(touch)
         if engine.tool == .fill {
-            onTouch(.fill, engine.fill(at: p))
+            let changed = engine.fill(at: p)
+            // 点在外面、或者本来就是这个颜色：也让她看到点到了
+            if !changed { sparks.tap(at: touch.location(in: self)) }
+            onTouch(.fill, changed)
             return
         }
         active = touch
+        // 刚撤销就接着画：不等它淡完，手指底下马上出线
+        brushLayer.removeAnimation(forKey: kCATransition)
+        if engine.tool == .eraser { sparks.showEraser(at: touch.location(in: self), width: engine.size * 1.5 * bounds.width / Paper.size.width) }
         engine.begin(at: p, width: width(touch))
         onTouch(engine.tool, true)
     }
@@ -148,6 +171,7 @@ final class PaperView: UIView {
             engine.move(to: paperPoint(sample), width: width(sample))
         }
         engine.flush()
+        sparks.moveEraser(to: touch.location(in: self))
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { finish(touches) }
@@ -156,6 +180,7 @@ final class PaperView: UIView {
     private func finish(_ touches: Set<UITouch>) {
         guard let touch = active, touches.contains(touch) else { return }
         active = nil
+        sparks.hideEraser()
         engine.end()
     }
 }

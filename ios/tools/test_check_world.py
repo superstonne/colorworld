@@ -125,6 +125,19 @@ class NewWorld(unittest.TestCase):
         shutil.copy2(self.home / "stories.json", self.pack / "stories.json")
         self.finds("小故事 hello：gate 不是会动的角色", "小故事 hello：没有 dragon", "小故事 dance：App 还不会演", "小故事 water：缺少 spark")
 
+    def test_cast(self):
+        def change(d):
+            d["roles"].pop("unicorn")
+            d["roles"]["dragon"] = d["roles"]["rabbit"]
+            d["roles"]["rabbit"] = {"face": [0.5, 0.4], "mouth": [0.5, 0.5, 0.1, 0.1], "voice": {"pitch": 9, "rate": 0.4}}
+            d["roles"]["bird_big"]["mouth"] = [0.9, 0.9, 0.1, 0.1]
+            d["roles"]["bird_small"]["voice"] = d["roles"]["bird_big"]["voice"]
+        self.edit(self.pack / "cast.json", change)
+        self.finds("说话人 unicorn：cast.json 里没有它", "说话人 dragon：没有这个会动的角色", "说话人 rabbit：face 要是", "说话人 rabbit：voice 要有",
+                   "说话人 bird_big：嘴在脸的外面", "说话人 bird_small：声音和 bird_big 一模一样", "内容包里的 cast.json 是旧的：运行 python ios/tools/build-world.py third --cast")
+        (self.pack / "cast.json").unlink()
+        self.finds("缺少 内容包的 cast.json")
+
     def test_order_and_universe(self):
         for level, wanted in ((2, "都是第 2 个世界"), (5, "没有第 3 个"), (9, "universe.json 里没有这座岛")):
             for file in (self.home / "world.src.json", self.pack / "world.json"):

@@ -108,8 +108,8 @@ enum DemoLog {
 
     static func step(_ title: String) { add(["kind": "step", "text": title]) }
 
-    static func say(_ text: String) {
-        var event: [String: Any] = ["kind": "say", "text": text]
+    static func say(_ text: String, by who: Speaker = .host) {
+        var event: [String: Any] = ["kind": "say", "text": text, "who": who.role ?? "host"]
         if let zh = translate(text) { event["zh"] = zh }
         add(event)
     }

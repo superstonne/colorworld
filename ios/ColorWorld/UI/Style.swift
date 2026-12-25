@@ -33,28 +33,7 @@ enum Art {
     }
 }
 
-/// 引导角色：设计图左下角戴花环的小女孩，圆形，白色描边。
-struct GuideAvatar: View {
-    @Environment(\.unit) private var u
-    var size: CGFloat = 96
-
-    var body: some View {
-        Group {
-            if let image = Art.image("guide") {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Circle().fill(Color.hex("#ffd6e0"))
-            }
-        }
-        .frame(width: size * u, height: size * u)
-        .clipShape(Circle())
-        .overlay(Circle().stroke(Color.white, lineWidth: 4 * u))
-        .shadow(color: .black.opacity(0.18), radius: 10 * u, y: 4 * u)
-        .accessibilityHidden(true)
-    }
-}
-
-/// 引导角色的气泡：喇叭 + 做什么（图标）+ 说的是谁（小图）。孩子还不识字，气泡里不放字；text 只给读屏用。
+/// 说话人的气泡：小尖指着头像，喇叭 + 做什么（图标）+ 说的是谁（小图）。孩子还不识字，气泡里不放字；text 只给读屏用。
 struct SpeechBubble: View {
     /// 「找一个东西，给它涂颜色」
     static let findAndColor = ["hand.tap.fill", "paintbrush.pointed.fill"]
@@ -63,16 +42,23 @@ struct SpeechBubble: View {
     let text: String
     var symbols: [String] = []
     var picture: UIImage?
+    /// 正在出声：小喇叭才一格一格亮。
+    var isTalking = false
+    /// 头像在左边时伸一个小尖指着它。
+    var hasTail = true
 
     var body: some View {
         HStack(spacing: 16 * u) {
             Image(systemName: "speaker.wave.2.fill")
                 .font(.system(size: 22 * u, weight: .bold))
                 .foregroundStyle(Style.accent)
-            ForEach(symbols, id: \.self) { name in
+                .symbolEffect(.variableColor.iterative, options: .repeating, isActive: isTalking && !UIAccessibility.isReduceMotionEnabled)
+            // 一个接一个跳出来，照着顺序看
+            ForEach(Array(symbols.enumerated()), id: \.element) { i, name in
                 Image(systemName: name)
                     .font(.system(size: 34 * u, weight: .bold))
                     .foregroundStyle(Style.violet)
+                    .popIn(order: 2 + i * 4)
             }
             if let picture {
                 Image(uiImage: picture).resizable().scaledToFit()
@@ -83,7 +69,8 @@ struct SpeechBubble: View {
         }
         .padding(.horizontal, 24 * u)
         .padding(.vertical, 14 * u)
-        .glass(Capsule())
+        .padding(.leading, hasTail ? 14 * u : 0)
+        .glass(hasTail ? AnyShape(TalkBubble(tail: 14 * u)) : AnyShape(Capsule()))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text)
     }
@@ -139,15 +126,29 @@ struct PressButton<Label: View>: View {
     let action: () -> Void
     @ViewBuilder let label: () -> Label
     @GestureState private var isDown = false
+    /// 看上去按着没有。点得再快也压下去一小会儿，不然看不出按到了。
+    @State private var isPressed = false
+    @State private var rising: Task<Void, Never>?
 
     var body: some View {
         label()
             .contentShape(Rectangle())
-            .scaleEffect(isDown ? 0.92 : 1)
-            .animation(.easeOut(duration: 0.14), value: isDown)
+            .scaleEffect(isPressed ? 0.88 : 1)
+            // 压下去要快，松开时弹回来
+            .animation(isPressed ? Animation.easeOut(duration: 0.07) : Animation.spring(response: 0.34, dampingFraction: 0.45), value: isPressed)
             .gesture(DragGesture(minimumDistance: 0).updating($isDown) { _, state, _ in state = true })
             .onChange(of: isDown) { _, down in
-                if down { action() }
+                rising?.cancel()
+                if down {
+                    isPressed = true
+                    action()
+                } else {
+                    rising = Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 90_000_000)
+                        guard !Task.isCancelled else { return }
+                        isPressed = false
+                    }
+                }
             }
             .accessibilityElement()
             .accessibilityLabel(name)
@@ -163,6 +164,8 @@ struct RoundButton: View {
     let symbol: String
     var size: CGFloat = Style.secondary
     var tint: Color = Style.ink
+    /// 图标往回转了几圈，撤销用。
+    var turns: Double = 0
     let action: () -> Void
 
     var body: some View {
@@ -170,6 +173,7 @@ struct RoundButton: View {
             Image(systemName: symbol)
                 .font(.system(size: size * 0.4 * u, weight: .bold, design: .rounded))
                 .foregroundStyle(tint)
+                .rotationEffect(.degrees(-360 * turns))
                 .frame(width: size * u, height: size * u)
                 .glass(Circle())
         }

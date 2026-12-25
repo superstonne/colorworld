@@ -39,4 +39,11 @@ extension UIColor {
         self.init(red: CGFloat(value >> 16 & 0xff) / 255, green: CGFloat(value >> 8 & 0xff) / 255,
                   blue: CGFloat(value & 0xff) / 255, alpha: 1)
     }
+
+    /// 红绿蓝，0–1。
+    var rgb: SIMD3<Float> {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+        getRed(&r, green: &g, blue: &b, alpha: nil)
+        return SIMD3(Float(r), Float(g), Float(b))
+    }
 }

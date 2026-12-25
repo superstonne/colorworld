@@ -19,6 +19,9 @@ final class World3D {
     /// 魔法宝石：实体 → 宝石。
     private var gems: [ObjectIdentifier: WorldPack.Gem] = [:]
     private var gemEntities: [Entity] = []
+    /// 每颗宝石原来的大小和朝向，和现在弹到哪了（GemMotion.swift）。
+    private var gemRests: [Transform] = []
+    private var gemMotions: [GemMotion] = []
     private var motions: [(Entity, String, Transform)] = []
     private var time: Float = 0
     /// 已经画出第一帧（开场动画等到这时再淡出，中间不露空白）。
@@ -57,6 +60,17 @@ final class World3D {
     private(set) lazy var wishes = WishScene(world: self)
     /// 涂好的动物自己演的小故事。
     private(set) lazy var stories = Stories(world: self)
+    /// 正在说话的身体。
+    let talk = Talk()
+    /// 谁在说话（元素 id）；AppModel 换人时告诉它。
+    var talker: String? {
+        didSet {
+            guard talker != oldValue else { return }
+            talk.turn(to: talker)
+            if let oldValue { actors[oldValue]?.doneTalking() }
+            if let talker { actors[talker]?.attend(lookingAt: driver.pose.eye) }
+        }
+    }
     /// 正在请孩子涂的那个。
     private(set) var invited: String?
     /// 正在醒来的背景，之前就是白的（请她涂的那个），颜色直接换上，不从灰色里回来。
@@ -66,6 +80,11 @@ final class World3D {
     private var nextHint: Float = 3
     /// 刚点到、正在弹的东西：开始的时间和原来的大小。
     private var pops: [String: (start: Float, rest: SIMD3<Float>)] = [:]
+    /// 刚点到的树和草，从什么时候开始使劲摇。
+    private var shakes: [ObjectIdentifier: Float] = [:]
+    private var nextGlitter: Float = 0
+    /// 彩虹亮了几道。
+    private var litStripes = 0
     /// 正在进行的唤醒仪式，点一下跳过时直接落到结束的样子。
     private var ceremony: (id: String, image: CGImage, rest: Transform)?
 
@@ -152,6 +171,8 @@ final class World3D {
             e.isEnabled = false
             gems[ObjectIdentifier(e)] = gem
             gemEntities.append(e)
+            gemRests.append(e.transform)
+            gemMotions.append(GemMotion())
         }
         var painted: [String: CGImage] = [:]
         for element in pack.elements {
@@ -167,7 +188,11 @@ final class World3D {
                 Toon.apply(to: model)
                 let holder = Entity()
                 holder.name = element.id
-                holder.addChild(model)
+                // 中间这一层只管说话时的动作（Talk.swift）
+                let bob = Entity()
+                bob.addChild(model)
+                holder.addChild(bob)
+                talk.join(element.id, body: bob)
                 holder.position = element.home?.vec3 ?? .zero
                 holder.orientation = Actor.facing(element)
                 if let s = element.scale, s != 1 { model.scale *= SIMD3(repeating: s) }
@@ -499,18 +524,74 @@ final class World3D {
         return nil
     }
 
-    /// 挑战开始时宝石出现，结束时藏起来。
+    /// 挑战开始时宝石一颗接一颗冒出来，结束时缩回去。
     func showGems(_ visible: Bool) {
-        for e in gemEntities {
-            e.isEnabled = visible
-            guard visible, let gem = gems[ObjectIdentifier(e)], let spot = gem.show, spot.count == 3 else { continue }
-            e.setPosition(spot.vec3, relativeTo: nil)
+        for (i, e) in gemEntities.enumerated() {
+            guard visible else {
+                gemMotions[i].hide()
+                continue
+            }
+            if !e.isEnabled {
+                e.isEnabled = true
+                e.transform = gemRests[i]
+                if let spot = gems[ObjectIdentifier(e)]?.show, spot.count == 3 { e.setPosition(spot.vec3, relativeTo: nil) }
+                // 点选用的外框只量一次：趁它还是原来的大小先量好
+                _ = box(of: e)
+            }
+            gemMotions[i].show(after: Float(i) * 0.07)
         }
+        stepGems(0)
     }
 
     func cheerGem(_ id: String) {
-        guard let e = gemEntities.first(where: { gems[ObjectIdentifier($0)]?.id == id }) else { return }
-        bloom(e)
+        if let i = gemIndex(id) { gemMotions[i].cheer() }
+    }
+
+    /// 点到了这颗：不管对不对，先动一下。
+    func pressGem(_ id: String) {
+        if let i = gemIndex(id) { gemMotions[i].press() }
+    }
+
+    private func gemIndex(_ id: String) -> Int? { gemEntities.firstIndex { gems[ObjectIdentifier($0)]?.id == id } }
+
+    private func stepGems(_ dt: Float) {
+        for (i, e) in gemEntities.enumerated() where e.isEnabled {
+            if UIAccessibility.isReduceMotionEnabled { gemMotions[i].settle() } else { gemMotions[i].step(dt) }
+            let now = gemMotions[i]
+            e.scale = gemRests[i].scale * max(now.size, 0.01)
+            // 绕世界的竖直方向转；岛自己有转向，所以换到它的坐标里算
+            let up = simd_normalize(e.parent?.convert(direction: [0, 1, 0], from: nil) ?? [0, 1, 0])
+            e.orientation = simd_quatf(angle: now.angle, axis: up) * gemRests[i].rotation
+            if now.isGone { e.isEnabled = false }
+        }
+    }
+
+    /// 答对了：从它身上散开一团金光。宝石和动物都行。
+    func praise(_ id: String) {
+        if let i = gemIndex(id) {
+            sparkle(at: box(of: gemEntities[i]).center, size: 0.6, colors: [])
+        } else if entities[id] != nil {
+            sparkle(at: middle(of: id), size: max(length(of: id), 0.5), colors: [])
+        }
+    }
+
+    /// 点了涂好的花草、树、房子：散开几点她用过的颜色。动物会自己开心，不用这个。
+    func glitter(_ id: String) {
+        guard actors[id] == nil, awakeIDs.contains(id), entities[id] != nil, time > nextGlitter else { return }
+        nextGlitter = time + 0.4      // 连着点时不一层层叠上去
+        sparkle(at: middle(of: id), size: min(length(of: id), 1), colors: relay.inks(of: id))
+    }
+
+    /// 缩小消失，不是突然没了。
+    func shrinkAway(_ entity: Entity) {
+        guard entity.parent != nil, !UIAccessibility.isReduceMotionEnabled else { return entity.removeFromParent() }
+        var small = entity.transform
+        small.scale *= 0.02
+        entity.move(to: small, relativeTo: entity.parent, duration: 0.22, timingFunction: .easeIn)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 240_000_000)
+            entity.removeFromParent()
+        }
     }
 
     /// 彩虹：孩子在这个世界里每用一种新颜色，彩虹就多亮一道（最多七道）。她自己画过彩虹就用她的画。
@@ -531,6 +612,13 @@ final class World3D {
         for (stripe, color) in zip(stripes, colors.prefix(7)) { fills[String(stripe)] = color }
         let engine = PaperEngine(artID: element.id, sheet: sheet, fills: fills)
         if let image = engine.textureImage() { paint(element.id, with: image) }
+        // 多亮了一道：弹一下，撒几点那道颜色。刚打开世界时不算
+        let lit = min(colors.count, stripes.count)
+        if isShown, lit > litStripes, let new = colors.prefix(lit).last {
+            pop(element.id)
+            sparkle(at: middle(of: element.id), size: 2, colors: [UIColor(hex: new).rgb])
+        }
+        litStripes = lit
     }
 
     func isDoor(_ hit: Entity) -> Bool {
@@ -1232,7 +1320,7 @@ final class World3D {
             t.scale *= hintScale(entity) * popScale(entity)
             switch motion {
             case "sway":
-                t.rotation = rest.rotation * simd_quatf(angle: sin(time * 1.6) * 0.035, axis: [0, 0, 1])
+                t.rotation = rest.rotation * simd_quatf(angle: sin(time * 1.6) * 0.035 + shake(entity), axis: [0, 0, 1])
             case "drift":
                 t.translation = rest.translation + SIMD3(sin(time * 0.25) * 0.6, 0, 0)
             case "bloom":
@@ -1249,6 +1337,7 @@ final class World3D {
             entity.transform = t
         }
         stepPops()
+        stepGems(dt)
         for (id, hint) in hints {
             guard let entity = entities[id], !motions.contains(where: { $0.0 === entity }) else { continue }
             var t = hint.rest
@@ -1260,6 +1349,8 @@ final class World3D {
             actor.eye = driver.pose.eye
             actor.update(dt: dt, among: others)
         }
+        if let talker { actors[talker]?.keepTalking() }
+        talk.update(dt: dt)
         relay.update(dt: dt)
         gate.update(dt: dt)
         wishes.update(dt: dt)
@@ -1287,6 +1378,18 @@ final class World3D {
         endHint(id)
         actors[id]?.standStill()
         pops[id] = (time, entity.scale)
+        shakes[ObjectIdentifier(entity)] = time
+    }
+
+    /// 树、草、旗子点到以后多摇几下，0.9 秒停下来。只有本来就会摇的（sway）用。
+    private func shake(_ entity: Entity) -> Float {
+        guard let start = shakes[ObjectIdentifier(entity)] else { return 0 }
+        let t = time - start
+        guard t < 0.9 else {
+            shakes[ObjectIdentifier(entity)] = nil
+            return 0
+        }
+        return tapShake(t)
     }
 
     private func popScale(_ entity: Entity) -> Float {

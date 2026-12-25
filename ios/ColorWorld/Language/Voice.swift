@@ -1,89 +1,129 @@
-import AVFoundation
+import Foundation
 
-/// 念英语和中文。首期用 iOS 系统朗读（SPEC 第 12 节），以后换成预录音频时只换这里。
+/// 念英语和中文：排好先后，交给声音的来源（LineSource）去放，告诉界面现在是谁在说。
 /// 连着点时打断上一句，只念最后一个；iPad 静音时不念。
 @MainActor
 final class Voice {
-    var enabled = true
+    var enabled = true { didSet { if !enabled { stop() } } }
+    /// 声音从哪来，排在前面的先问。以后有预录的，放到最前面。
+    var sources: [any LineSource] = Demo.isOn ? [SilentSpeech()] : [SystemSpeech()]
+    /// 这个世界里谁是什么声音。
+    var cast = Cast.bundled
+    /// 换人说了，或者同一个人换了一句（真的出声的那一刻）；都说完了是 nil。
+    var onTurn: ((SpokenLine?) -> Void)?
+
+    private var queue = TurnQueue()
+    private weak var source: (any LineSource)?
     /// 等几秒再补的那句中文。说了别的、孩子动手了，就不补了。
     private var later: Task<Void, Never>?
-    private let synth = AVSpeechSynthesizer()
-    private lazy var english = Self.bestVoice("en-US")
-    private lazy var chinese = Self.bestVoice("zh-CN")
+    private var laterWho: Speaker?
+    /// 开口前停的那一下；和说完了没人报时的保险。
+    private var opening: Task<Void, Never>?
+    private var watchdog: Task<Void, Never>?
 
-    /// 系统里这个语言音质最好的声音。
-    private static func bestVoice(_ language: String) -> AVSpeechSynthesisVoice? {
-        let all = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == language }
-        return all.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: language)
+    /// 现在的说话人嘴张多大，0–1。头像和世界里的身体用同一个数，所以一起动、一起停。
+    var mouth: Float { queue.isSounding ? min(max(source?.mouth ?? 0, 0), 1) : 0 }
+
+    /// 小动物的话到这里为止，排着队的、等着补的中文都算；主播的照说。
+    func stopRoles() {
+        if (queue.waiting + [queue.playing].compactMap { $0 }).contains(where: { $0.speaker.role != nil }) { stop() }
+        if laterWho?.role != nil { cancelLater() }
     }
 
-    /// 谁在说。小动物各有各的声音：同一个系统声音，高低快慢不同。
-    struct Tone: Equatable {
-        var pitch: Float = 1.12
-        var rate: Float = 0.38
-        static let guide = Tone()
-
-        static func animal(_ id: String) -> Tone {
-            let k = (Actor.trait(.curious, of: id) - 0.75) / 0.55      // 0–1，每只固定
-            return Tone(pitch: 1.3 + k * 0.4, rate: 0.36 + (1 - k) * 0.03)
-        }
-    }
-
-    /// 英语：慢一点、稍高一点，像对小朋友说话。
+    /// 说一句英语，像对小朋友说话。
     /// chinese 接在后面说；给了 seconds 就先等这么久，孩子没反应才说。
-    func say(_ text: String, chinese: String? = nil, after seconds: Double? = nil, tone: Tone = .guide) {
-        speak(text, voice: english, rate: tone.rate, pitch: tone.pitch)
+    /// interrupts: false 是等前面的人说完再说，两个角色一问一答时用。
+    func say(_ text: String, chinese: String? = nil, after seconds: Double? = nil, as who: Speaker = .host, cue: UUID = UUID(), interrupts: Bool = true) {
+        speak(text, .english, as: who, cue: cue, interrupts: interrupts)
         guard let chinese else { return }
-        let pitch = tone == .guide ? 1.1 : tone.pitch
-        guard let seconds else { return addChinese(chinese, pitch: pitch) }
+        guard let seconds, interrupts else { return speak(chinese, .chinese, as: who, cue: cue, interrupts: false) }
+        laterWho = who
         later = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard !Task.isCancelled else { return }
-            self?.addChinese(chinese, pitch: pitch)
+            self?.speak(chinese, .chinese, as: who, cue: cue, interrupts: false)
         }
     }
 
     /// 接在正在说的英文后面，不打断它。
-    func addChinese(_ text: String, pitch: Float = 1.1) { speak(text, voice: chinese, rate: 0.45, pitch: pitch, interrupts: false) }
+    func addChinese(_ text: String, as who: Speaker = .host) {
+        let last = queue.waiting.last ?? queue.playing
+        speak(text, .chinese, as: who, cue: last?.speaker == who ? last?.cue ?? UUID() : UUID(), interrupts: false)
+    }
 
     /// 孩子动手了，等着补的中文不用说了。
     func cancelLater() {
         later?.cancel()
         later = nil
+        laterWho = nil
     }
 
     /// 慢慢地只说那个词，听不懂整句时用。
-    func saySlowly(_ word: String) { speak(word, voice: english, rate: 0.26, pitch: 1.1) }
+    func saySlowly(_ word: String, as who: Speaker = .host) { speak(word, .english, as: who, cue: UUID(), slow: true) }
 
-    func sayChinese(_ text: String) { speak(text, voice: chinese, rate: 0.45, pitch: 1.1) }
+    func sayChinese(_ text: String, as who: Speaker = .host) { speak(text, .chinese, as: who, cue: UUID()) }
 
     func stop() {
         cancelLater()
-        synth.stopSpeaking(at: .immediate)
+        hush()
+        queue.stop()
+        onTurn?(nil)
     }
 
-    private func speak(_ text: String, voice: AVSpeechSynthesisVoice?, rate: Float, pitch: Float, interrupts: Bool = true) {
+    private func speak(_ text: String, _ language: SpokenLine.Language, as who: Speaker, cue: UUID, interrupts: Bool = true, slow: Bool = false) {
         if interrupts { cancelLater() }
-        // 演示录像：不出声，记下来，之后配音、加字幕
-        if Demo.isOn {
-            guard DemoLog.on, enabled, !text.isEmpty else { return }
-            if interrupts { DemoLog.say(text); return }
-            // 接在英文后面的中文：录像里也晚一点出现，不和英文叠在一起
-            Task {
-                try? await Task.sleep(nanoseconds: 1_300_000_000)
-                DemoLog.say(text)
-            }
-            return
-        }
         guard enabled, !text.isEmpty else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: .mixWithOthers)
-        if interrupts { synth.stopSpeaking(at: .immediate) }
-        let u = AVSpeechUtterance(string: text)
-        u.voice = voice
-        u.rate = rate
-        u.pitchMultiplier = pitch
-        u.preUtteranceDelay = interrupts ? 0.05 : 0.35
-        synth.speak(u)
+        let line = SpokenLine(cue: cue, text: text, language: language, speaker: who, sound: cast.sound(of: who), isSlow: slow, gap: interrupts ? 0.05 : 0.35)
+        if interrupts {
+            hush()
+            queue.cut(in: line)
+        } else {
+            queue.add(line)
+        }
+        advance()
+    }
+
+    /// 正在放的马上停。
+    private func hush() {
+        opening?.cancel()
+        watchdog?.cancel()
+        source?.stop()
+        source = nil
+    }
+
+    private func advance() {
+        guard let line = queue.next() else { return }
+        opening = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(line.gap * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.play(line)
+        }
+    }
+
+    private func play(_ line: SpokenLine) {
+        source = sources.first { one in
+            one.play(line, onStart: { [weak self] in self?.started(line) }, onEnd: { [weak self] in self?.ended(line) })
+        }
+        guard source != nil else { return ended(line) }
+        // 声音那边一直没报说完：过一阵就当说完了，头像不会卡在别人身上
+        watchdog = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64((line.seconds * 2.5 + 4) * 1_000_000_000))
+            guard !Task.isCancelled, let self, self.queue.playing?.id == line.id else { return }
+            self.source?.stop()
+            self.ended(line)
+        }
+    }
+
+    private func started(_ line: SpokenLine) {
+        if queue.started(line.id) { onTurn?(line) }
+    }
+
+    private func ended(_ line: SpokenLine) {
+        guard queue.ended(line.id) else { return }
+        watchdog?.cancel()
+        source = nil
+        if queue.onAir == nil { onTurn?(nil) }
+        advance()
     }
 
     /// "A pink rabbit!"：颜色教过就念英文，没教过就只念名字。

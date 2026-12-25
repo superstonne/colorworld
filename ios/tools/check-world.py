@@ -5,7 +5,7 @@
       python ios/tools/check-world.py farm       只查这一个，缺一样都算错
 
 分三步查：
-    内容文件  content/worlds/<id>/world.src.json、stories.json
+    内容文件  content/worlds/<id>/world.src.json、stories.json、cast.json
     内容包    ios/ColorWorld/Resources/worlds/<id>/（build-world.py 打包出来的）
     App 里    宇宙地图 universe.json 有没有这座岛、几个世界的先后顺序
 
@@ -248,6 +248,39 @@ def check_stories(plan: dict, actors: set[str] | None, elements: set[str], r: Re
                     r.note(f"小故事 nap：crown 里没写 {one} 的头顶，它最高时 {part['guest']} 不会飞来")
 
 
+def check_cast(plan: dict, actors: set[str], r: Report) -> None:
+    """说话人（App 里是 Cast）：每个会动的角色都能开口，要写脸和嘴在它那张画的哪里、什么声音。"""
+    roles = plan.get("roles")
+    if not isinstance(roles, dict):
+        r.bad('cast.json 要有 roles：{"cat": {"face": …, "mouth": …, "voice": …}}')
+        return
+    for eid in sorted(actors - set(roles)):
+        r.bad(f"说话人 {eid}：cast.json 里没有它，开口时头像不知道脸在哪、嘴不会动")
+    for eid in sorted(set(roles) - actors):
+        r.bad(f"说话人 {eid}：没有这个会动的角色")
+    seen: dict[str, str] = {}
+    for eid, one in roles.items():
+        if not isinstance(one, dict):
+            r.bad(f"说话人 {eid}：要写成 {{\"face\": …, \"mouth\": …, \"voice\": …}}")
+            continue
+        face, mouth, voice = one.get("face"), one.get("mouth"), one.get("voice")
+        if not numbers(face, 3) or not all(0 < x <= 1 for x in face):
+            r.bad(f"说话人 {eid}：face 要是 [中心 x, 中心 y, 边长]，都在 0 到 1 之间")
+        if not (numbers(mouth, 4) or numbers(mouth, 5)) or not all(0 < x < 1 for x in mouth):
+            r.bad(f"说话人 {eid}：mouth 要是 [中心 x, 中心 y, 宽, 高]，都在 0 到 1 之间")
+        elif numbers(face, 3) and (abs(mouth[0] - face[0]) * W > face[2] * H / 2 or abs(mouth[1] - face[1]) > face[2] / 2):
+            r.bad(f"说话人 {eid}：嘴在脸的外面，头像里看不到")
+        if voice is None:
+            r.note(f"说话人 {eid}：没写 voice，声音从名字算出来")
+        elif not isinstance(voice, dict) or not all(numbers([voice.get(k)], 1) for k in ("pitch", "rate")) or not (0.5 <= voice["pitch"] <= 2 and 0 <= voice["rate"] <= 1):
+            r.bad(f"说话人 {eid}：voice 要有 pitch（0.5 到 2）和 rate（0 到 1）")
+        else:
+            key = json.dumps(voice, sort_keys=True)
+            if key in seen:
+                r.bad(f"说话人 {eid}：声音和 {seen[key]} 一模一样，听不出是谁")
+            seen[key] = eid
+
+
 # MARK: 内容包
 
 def png_size(file: Path) -> tuple[int, int] | None:
@@ -422,6 +455,9 @@ def check_pack(root: Path, world_id: str, src: dict | None, types: dict, r: Repo
             check_stories(plan, {e["id"] for e in elements if e.get("kind") == "actor"}, {e["id"] for e in elements}, r)
     else:
         r.note("没有 stories.json：这个世界不会演小故事")
+    plan = read_json(folder / "cast.json", r, "内容包的 cast.json（说话人）")
+    if plan is not None:
+        check_cast(plan, {e["id"] for e in elements if e.get("kind") == "actor"}, r)
     if src is not None:
         check_fresh(root, world_id, src, world, elements, types, r)
     return world
@@ -565,10 +601,10 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
         r.bad(f"world.src.json 里写了、模型里没有：{'、'.join(lost)}")
     home = root / "content" / "worlds" / world_id
     pack = root / "ios" / "ColorWorld" / "Resources" / "worlds" / world_id
-    for name in ("stories.json", "light.png", "lush.json", "lush.bin", "lush-clouds.jpg", "lush-ground.png"):
+    for name in ("stories.json", "cast.json", "light.png", "lush.json", "lush.bin", "lush-clouds.jpg", "lush-ground.png"):
         a, b = home / name, pack / name
         if a.exists() and (not b.exists() or a.read_bytes().replace(b"\r\n", b"\n") != b.read_bytes().replace(b"\r\n", b"\n")):
-            r.bad(f"内容包里的 {name} 是旧的" + (f"：运行 python ios/tools/build-world.py {world_id} --stories" if name == "stories.json" else "，要重新打包"))
+            r.bad(f"内容包里的 {name} 是旧的" + (f"：运行 python ios/tools/build-world.py {world_id} --{name[:-5]}" if name in ("stories.json", "cast.json") else "，要重新打包"))
 
 
 # MARK: App 里

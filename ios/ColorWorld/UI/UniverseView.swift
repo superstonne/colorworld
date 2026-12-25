@@ -42,6 +42,8 @@ struct UniverseView: View {
     @State private var isShaking = false
     @State private var burst: Int?
     @State private var isBig = false
+    /// 点了没解锁的小岛：晃一晃，像推了推锁着的门。每座岛点过几次。
+    @State private var knocks: [Int: CGFloat] = [:]
 
     /// 有哪些岛、图片、英文名、摆在哪，写在 Resources/universe.json。第一座在正中间。
     private typealias Planet = UniverseMap.Planet
@@ -74,8 +76,10 @@ struct UniverseView: View {
             ZStack {
                 background
                 orbit(in: geo.size)
-                ForEach(Self.planets, id: \.level) { p in
-                    planet(p, invited: p.level == invited, in: geo.size)
+                ZStack {
+                    ForEach(Self.planets, id: \.level) { p in
+                        planet(p, invited: p.level == invited, in: geo.size)
+                    }
                 }
                 chrome
             }
@@ -145,7 +149,11 @@ struct UniverseView: View {
         let width = (isCurrent ? 330 : 190) * u
         let at = spot(p)
         PressButton(name: open ? (pack?.en ?? p.name) : "还没打开的世界", action: {
-            guard let pack, open else { return }
+            guard let pack, open else {
+                model.sound.tone(330, 0.16, volume: 0.1, slide: 290)
+                playBeat(Binding(get: { knocks[p.level, default: 0] }, set: { knocks[p.level] = $0 }), seconds: 0.55)
+                return
+            }
             model.travel(to: pack)
         }) {
             VStack(spacing: (isCurrent ? -70 : -34) * u) {
@@ -170,13 +178,15 @@ struct UniverseView: View {
                 label(p, pack: pack, open: open, isCurrent: isCurrent)
             }
             .modifier(Floating(isOn: open, seconds: 1.1 + Double(p.level) * 0.12))
+            .beat(.wiggle, knocks[p.level, default: 0])
             .rotationEffect(.degrees(isNew && isShaking ? 5 : 0))
             .scaleEffect(burst == p.level && isBig ? 1.3 : 1)
             .overlay { if burst == p.level { SparkleBurst().allowsHitTesting(false) } }
         }
         .demoFrame("planet:\(p.level)")
         .position(x: size.width * at.x, y: size.height * at.y)
-        .allowsHitTesting(open)
+        // 能进的岛在上面：挨在一起时点到的是它
+        .zIndex(open ? 1 : 0)
     }
 
     /// 小岛下面的名字牌：英文名 + Lv。当前世界是金色牌子，其他是紫色；没解锁的上面挂一把小锁。
@@ -224,7 +234,7 @@ struct UniverseView: View {
                 VStack(alignment: .leading, spacing: 14 * u) {
                     logo
                     ZStack(alignment: .bottom) {
-                        GuideAvatar(size: 84)
+                        SpeakerAvatar(size: 84)
                         Text("Lv.\(currentLevel)")
                             .font(.system(size: 12 * u, weight: .bold, design: .rounded))
                             .foregroundStyle(Color.hex("#5a3a12"))
@@ -378,6 +388,7 @@ struct RestOverlay: View {
                 Image(systemName: "moon.zzz.fill")
                     .font(.system(size: 120 * u))
                     .foregroundStyle(Color.hex("#ffd45e"))
+                    .breathing(0.07, seconds: 2.4)
                 HoldButton(name: "家长长按继续", action: model.endRest) {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 26 * u, weight: .bold))

@@ -91,6 +91,9 @@ final class Relay {
         play?("spread", 0.4, 0)
     }
 
+    /// 她给这个用了哪些颜色。
+    func inks(of id: String) -> [SIMD3<Float>] { colors[id] ?? [] }
+
     /// 孩子碰了屏幕。
     func touch() { idle = 0 }
     /// 孩子自己在转世界、放大，或者点了回家。

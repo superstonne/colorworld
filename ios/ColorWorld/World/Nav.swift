@@ -91,6 +91,13 @@ func tapBounce(_ t: Float) -> Float {
     return 1 + 0.16 * sin(t / 0.6 * .pi * 3) * pow(1 - t / 0.6, 1.5)
 }
 
+/// 点到树和草时多摇几下，慢慢停。t 是过了多少秒，返回多歪几弧度。
+func tapShake(_ t: Float) -> Float {
+    guard t >= 0, t <= 0.9 else { return 0 }
+    let left = 1 - t / 0.9
+    return 0.09 * sin(t * 16) * left * left
+}
+
 /// 一张格子图：每格记着离最近的障碍还有多远（米）。
 struct NavGrid {
     let origin: SIMD2<Float>

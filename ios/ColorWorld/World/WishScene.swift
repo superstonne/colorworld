@@ -86,9 +86,9 @@ final class WishScene {
     /// 结束：东西和乌云收走，各玩各的。
     func end(rest: Float = WishScene.gap) {
         guard isActive else { return }
-        toy?.removeFromParent()
+        // 吃的缩小收走；乌云不收，自己慢慢飘走（leave）
+        if let toy { world.shrinkAway(toy) }
         toy = nil
-        if isDelivering { cloud.removeFromParent() }
         actor?.letGo()
         who = nil
         left = rest

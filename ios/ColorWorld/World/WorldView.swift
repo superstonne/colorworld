@@ -12,6 +12,10 @@ struct WorldView: View {
     var onTapNothing: (CGPoint) -> Void = { _ in }
     /// 长按 1 秒：重新画（SPEC 5.4）。
     var onLongPress: (Entity) -> Void = { _ in }
+    /// 按住它有没有用；有用才画光圈。
+    var canHold: (Entity) -> Bool = { _ in false }
+    /// 手指正按在哪，光圈画在那里。
+    @State private var held: CGPoint?
     @State private var updates: EventSubscription?
 
     var body: some View {
@@ -23,7 +27,11 @@ struct WorldView: View {
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { world.viewSize = $0 }
-        .overlay { TouchLayer(action: act) }
+        .overlay {
+            ZStack { if let held { HoldRing(point: held).transition(.scale(scale: 1.2).combined(with: .opacity)) } }
+                .animation(.easeOut(duration: 0.18), value: held)
+        }
+        .overlay { TouchLayer(action: act, onHold: hold) }
     }
 
     private func act(_ action: Fingers.Action) {
@@ -44,15 +52,25 @@ struct WorldView: View {
         }
     }
 
+    /// 按住了一小会儿：at 是手指的位置；nil 是松开了、挪开了，或者已经满了。
+    private func hold(_ at: CGPoint?) {
+        guard let at else { return held = nil }
+        if let entity = world.pick(at: at), canHold(entity) { held = at }
+    }
+
     private static func point(_ p: SIMD2<Float>) -> CGPoint { CGPoint(x: CGFloat(p.x), y: CGFloat(p.y)) }
 }
 
 /// 透明的一层，只收触摸。
 private struct TouchLayer: UIViewRepresentable {
     let action: @MainActor (Fingers.Action) -> Void
+    let onHold: @MainActor (CGPoint?) -> Void
 
-    func makeUIView(context: Context) -> TouchView { TouchView(action: action) }
-    func updateUIView(_ view: TouchView, context: Context) { view.action = action }
+    func makeUIView(context: Context) -> TouchView { TouchView(action: action, onHold: onHold) }
+    func updateUIView(_ view: TouchView, context: Context) {
+        view.action = action
+        view.onHold = onHold
+    }
 }
 
 /// 把 UIKit 的触摸交给 Fingers，长按的 1 秒在这里数。
@@ -60,9 +78,13 @@ private final class TouchView: UIView {
     var action: @MainActor (Fingers.Action) -> Void
     private var fingers = Fingers()
     private var holding: Task<Void, Never>?
+    /// 光圈正亮着。
+    private var isHolding = false
+    var onHold: @MainActor (CGPoint?) -> Void
 
-    init(action: @escaping @MainActor (Fingers.Action) -> Void) {
+    init(action: @escaping @MainActor (Fingers.Action) -> Void, onHold: @escaping @MainActor (CGPoint?) -> Void) {
         self.action = action
+        self.onHold = onHold
         super.init(frame: .zero)
         isMultipleTouchEnabled = true
         backgroundColor = .clear
@@ -81,15 +103,24 @@ private final class TouchView: UIView {
         if !fingers.isPressed {
             holding?.cancel()
             holding = nil
+            if isHolding {
+                isHolding = false
+                onHold(nil)
+            }
         }
         for item in actions { action(item) }
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches { perform(fingers.begin(finger(touch), time: touch.timestamp)) }
-        guard fingers.isPressed, holding == nil else { return }
+        guard fingers.isPressed, holding == nil, let at = touches.first?.location(in: self) else { return }
         holding = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(Fingers.holdSeconds * 1_000_000_000))
+            // 先等一小会儿再画光圈：只是点一下时不闪
+            try? await Task.sleep(nanoseconds: UInt64(HoldRing.wait * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.isHolding = true
+            self?.onHold(at)
+            try? await Task.sleep(nanoseconds: UInt64((Fingers.holdSeconds - HoldRing.wait) * 1_000_000_000))
             guard !Task.isCancelled, let self else { return }
             self.perform(self.fingers.hold())
         }

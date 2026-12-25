@@ -38,6 +38,8 @@ final class PaperEngine {
     /// 填色变了；带坐标时从那个点晕开。
     var onFill: ((CGPoint?) -> Void)?
     var onBrush: (() -> Void)?
+    /// 就要退回上一步了，画面可以慢慢换过去。
+    var onUndo: (() -> Void)?
     /// 完成了一次操作，该存了。
     var onEdit: (() -> Void)?
 
@@ -237,6 +239,7 @@ final class PaperEngine {
     @discardableResult
     func undo() -> Bool {
         guard stroke == nil, let step = history.pop() else { return false }
+        onUndo?()
         if !log.isEmpty { log.removeLast() }
         painted = step.painted
         if let old = step.brush, let brush {

@@ -14,6 +14,8 @@ struct BoardView: View {
     @State private var showMagic = false
     @State private var blank = true
     @State private var covered = false
+    /// 撤销了几次，按钮上的箭头跟着往回转。
+    @State private var undos = 0.0
 
     private var engine: PaperEngine { board.engine }
     static let backdrop = Color.hex("#eef0f6")
@@ -120,7 +122,7 @@ struct BoardView: View {
             Spacer()
             // 白纸上画之前不知道是什么形状，没有预览
             if !engine.sheet.brushOnly { ring.padding(.trailing, 20 * u) }
-            RoundButton(name: "撤销", symbol: "arrow.uturn.backward", size: 68, tint: Style.violet, action: undo)
+            RoundButton(name: "撤销", symbol: "arrow.uturn.backward", size: 68, tint: Style.violet, turns: undos, action: undo)
                 .opacity(blank ? 0.4 : 1)
             FinishButton(ready: !blank, action: model.finishBoard)
                 .demoFrame("done")
@@ -128,7 +130,10 @@ struct BoardView: View {
     }
 
     private func undo() {
-        engine.undo()
+        if engine.undo() {
+            model.sound.tone(560, 0.14, volume: 0.09, slide: 380)
+            if !UIAccessibility.isReduceMotionEnabled { withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) { undos += 1 } }
+        }
         blank = engine.isBlank
     }
 
@@ -138,9 +143,15 @@ struct BoardView: View {
     private var palette: some View {
         let columns = Array(repeating: GridItem(.fixed(82 * u), spacing: 0), count: 2)
         return VStack(spacing: 0) {
-            LazyVGrid(columns: columns, spacing: 0) {
-                ForEach(ColorBox.all[box].colors) { c in swatch(c) }
+            // 换一盒：旧的缩回去，新的弹出来
+            ZStack {
+                LazyVGrid(columns: columns, spacing: 0) {
+                    ForEach(ColorBox.all[box].colors) { c in swatch(c) }
+                }
+                .id(box)
+                .transition(.scale(scale: 0.82).combined(with: .opacity))
             }
+            .animation(.spring(response: 0.34, dampingFraction: 0.7), value: box)
             HStack(spacing: 0) {
                 ForEach(ColorBox.all.indices, id: \.self) { index in boxButton(index) }
             }
@@ -175,7 +186,7 @@ struct BoardView: View {
     private func boxButton(_ index: Int) -> some View {
         let on = box == index, item = ColorBox.all[index]
         let shape = RoundedRectangle(cornerRadius: 16 * u, style: .continuous)
-        return PressButton(name: item.name + "的颜色", isSelected: on, action: { box = index }) {
+        return PressButton(name: item.name + "的颜色", isSelected: on, action: { turn(to: index) }) {
             VStack(spacing: 2 * u) {
                 HStack(spacing: 2 * u) {
                     dot(item, 0)
@@ -191,6 +202,12 @@ struct BoardView: View {
             .overlay(shape.stroke(on ? Style.violet : Color.clear, lineWidth: 2.5 * u))
             .frame(width: 54 * u, height: 58 * u)
         }
+    }
+
+    private func turn(to index: Int) {
+        guard box != index else { return }
+        box = index
+        model.sound.tone(700, 0.08, volume: 0.08)
     }
 
     private func dot(_ item: ColorBox, _ index: Int) -> some View {
@@ -229,6 +246,7 @@ struct BoardView: View {
 
     private func choose(_ t: Tool) {
         if t == .magic, tool == .magic { showMagic.toggle() } else { showMagic = t == .magic }
+        if tool != t { model.sound.tone(740, 0.07, volume: 0.08) }
         tool = t
         apply()
     }
@@ -238,20 +256,28 @@ struct BoardView: View {
             Image(systemName: symbol(t))
                 .font(.system(size: 34 * u, weight: .semibold))
                 .foregroundStyle(toolColor(t))
+                .animation(.easeOut(duration: 0.2), value: color)
+                // 拿在手上的那支抬起来一点
+                .scaleEffect(t == tool ? 1.14 : 1)
+                .offset(y: t == tool ? -4 * u : 0)
                 .frame(width: 80 * u, height: 84 * u)
                 .background(chip(t == tool))
+                .animation(.spring(response: 0.3, dampingFraction: 0.5), value: tool)
         }
         .demoFrame("tool:\(t.rawValue)")
     }
 
     private func sizeButton(_ name: String, _ value: CGFloat, dot: CGFloat) -> some View {
         PressButton(name: name, isSelected: value == size, action: {
+            if size != value { model.sound.tone(value > size ? 520 : 780, 0.07, volume: 0.08) }
             size = value
             apply()
         }) {
             Circle().fill(Style.ink).frame(width: dot * u, height: dot * u)
+                .scaleEffect(value == size ? 1.15 : 1)
                 .frame(width: 58 * u, height: 84 * u)
                 .background(chip(value == size))
+                .animation(.spring(response: 0.3, dampingFraction: 0.5), value: size)
         }
     }
 

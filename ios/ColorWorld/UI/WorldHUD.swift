@@ -20,7 +20,9 @@ struct WorldControls: View {
                 }
                 Spacer()
                 HStack(spacing: 12 * u) {
-                    StarCount(done: model.paintedCount.done, total: model.paintedCount.total).allowsHitTesting(false)
+                    StarCount(count: StarCount.Count(done: model.paintedCount.done, total: model.paintedCount.total))
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.starSpot = CGPoint(x: $0.minX + 30 * u, y: $0.midY) }
+                        .allowsHitTesting(false)
                     RoundButton(name: "我的创作", symbol: "book.fill", tint: Style.violet) {
                         withAnimation { model.showCreations = true }
                     }
@@ -41,25 +43,26 @@ struct WorldControls: View {
                 if let world = model.world { WalkButton(world: world) }
             }
             .padding(.bottom, 20 * u)
-            HStack(alignment: .bottom, spacing: 14 * u) {
-                // 引导角色和气泡只是看的，点它们等于点后面的世界，不然左下角的花草点不到
-                GuideAvatar(size: 104).allowsHitTesting(false)
+            HStack(alignment: .bottom, spacing: 4 * u) {
+                // 头像和气泡只是看的，点它们等于点后面的世界，不然左下角的花草点不到
+                SpeakerAvatar().allowsHitTesting(false)
                 Group {
-                    if let s = model.speech {
-                        SpeechBubble(text: s.text, symbols: s.symbols, picture: s.picture)
+                    if let cue = model.cue {
+                        // 换一句就换一个气泡，从说话的人那里冒出来
+                        SpeechBubble(text: cue.text, symbols: cue.symbols, picture: cue.picture, isTalking: model.isTalking).id(cue.id)
                     } else if model.created == 0 && model.board == nil {
                         SpeechBubble(text: "Find something to give it color.", symbols: SpeechBubble.findAndColor)
                     }
                 }
                 .allowsHitTesting(false)
-                .transition(.scale(scale: 0.85, anchor: .leading).combined(with: .opacity))
+                .transition(.asymmetric(insertion: .scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity), removal: .opacity))
                 .padding(.bottom, 18 * u)
                 Spacer()
                 BrushButton(showHint: false, action: model.suggest)
             }
         }
         .padding(Style.margin * u)
-        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: model.speech)
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: model.cue)
     }
 }
 
@@ -118,11 +121,24 @@ struct TitlePlate: View {
     }
 }
 
-/// 右上的星星计数：活过来了几个 / 一共几个。主角没涂完时只数主角。
+/// 右上的星星计数：活过来了几个 / 一共几个。主角没涂完时只数主角。多了一个时，等星星飞到（StarFlight）才跳一下、加上去。
 struct StarCount: View {
+    struct Count: Equatable {
+        let done: Int
+        let total: Int
+    }
+
     @Environment(\.unit) private var u
-    let done: Int
-    let total: Int
+    let count: Count
+    /// 现在写着的数。
+    @State private var shown: Count
+    @State private var pops: CGFloat = 0
+    @State private var coming: Task<Void, Never>?
+
+    init(count: Count) {
+        self.count = count
+        _shown = State(initialValue: count)
+    }
 
     var body: some View {
         HStack(spacing: 8 * u) {
@@ -130,7 +146,8 @@ struct StarCount: View {
                 .font(.system(size: 24 * u))
                 .foregroundStyle(Color.hex("#ffc83d"))
                 .shadow(color: Color.hex("#ffb020").opacity(0.5), radius: 4 * u)
-            Text("\(done)/\(total)")
+                .beat(.pop, pops)
+            Text("\(shown.done)/\(shown.total)")
                 .font(.system(size: 22 * u, weight: .heavy, design: .rounded))
                 .foregroundStyle(Style.ink)
                 .contentTransition(.numericText())
@@ -139,7 +156,20 @@ struct StarCount: View {
         .frame(height: Style.secondary * u)
         .glass(Capsule())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("活过来了 \(done) 个，一共 \(total) 个")
+        .accessibilityLabel("活过来了 \(count.done) 个，一共 \(count.total) 个")
+        .onChange(of: count) { old, now in
+            coming?.cancel()
+            guard now.done > old.done, !UIAccessibility.isReduceMotionEnabled else {
+                withAnimation(.easeOut(duration: 0.4)) { shown = now }
+                return
+            }
+            coming = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(StarFlight.seconds * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { shown = now }
+                playBeat($pops, seconds: 0.4)
+            }
+        }
     }
 }
 
@@ -221,15 +251,19 @@ struct QuestOverlay: View {
                 Spacer()
             }
             .padding(.bottom, 20 * u)
-            HStack(alignment: .bottom, spacing: 14 * u) {
-                GuideAvatar(size: 104).allowsHitTesting(false)
-                if quest.kind == .challenge, let s = model.speech {
-                    // 出第一题之前先说要做什么
-                    SpeechBubble(text: s.text, symbols: s.symbols, picture: s.picture).allowsHitTesting(false).padding(.bottom, 18 * u)
+            HStack(alignment: .bottom, spacing: 4 * u) {
+                SpeakerAvatar().allowsHitTesting(false)
+                if let cue = model.cue, cue.speaker != .host || !model.isAsking {
+                    // 出题之前先说要做什么、答对了夸一句、小动物插一句：题目先让开，气泡里是正在说的那句
+                    SpeechBubble(text: cue.text, symbols: cue.symbols, picture: cue.picture, isTalking: model.isTalking)
+                        .id(cue.id)
+                        .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
+                        .allowsHitTesting(false)
+                        .padding(.bottom, 18 * u)
                 } else if let prompt = quest.current?.prompt {
                     if let image = model.picture(for: quest) { HelpPicture(image: image).allowsHitTesting(false) }
                     PressButton(name: "再听一遍", action: model.ask) {
-                        SpeechBubble(text: prompt, symbols: ["magnifyingglass", "questionmark"])
+                        SpeechBubble(text: prompt, symbols: ["magnifyingglass", "questionmark"], isTalking: model.isTalking)
                     }
                     .padding(.bottom, 18 * u)
                 }
@@ -237,6 +271,7 @@ struct QuestOverlay: View {
             }
         }
         .padding(Style.margin * u)
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: model.cue)
         .transition(.opacity)
     }
 }
@@ -317,8 +352,8 @@ struct CreationsView: View {
                 if groups.isEmpty {
                     Spacer()
                     VStack(spacing: 16 * u) {
-                        GuideAvatar(size: 120)
-                        SpeechBubble(text: "Color something, and it comes alive!", symbols: ["paintbrush.pointed.fill", "arrow.right", "sparkles"])
+                        SpeakerAvatar(size: 120)
+                        SpeechBubble(text: "Color something, and it comes alive!", symbols: ["paintbrush.pointed.fill", "arrow.right", "sparkles"], hasTail: false)
                     }
                     Spacer()
                 } else {
@@ -330,8 +365,9 @@ struct CreationsView: View {
                                     .foregroundStyle(.white)
                                     .shadow(color: .black.opacity(0.3), radius: 3 * u)
                                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(168 * u), spacing: 16 * u), count: 6), spacing: 16 * u) {
-                                    ForEach(shelf.works) { work in card(work) }
-                                    ForEach(shelf.wishes) { wish in card(wish, in: shelf.pack) }
+                                    // 一张接一张冒出来；往下翻时新露出来的那排也是
+                                    ForEach(Array(shelf.works.enumerated()), id: \.element.id) { i, work in card(work).popIn(order: i % 6) }
+                                    ForEach(Array(shelf.wishes.enumerated()), id: \.element.id) { i, wish in card(wish, in: shelf.pack).popIn(order: (shelf.works.count + i) % 6) }
                                 }
                             }
                         }
