@@ -137,6 +137,7 @@ struct RootView: View {
                 if Demo.screen == "preview" { await Demo.preview(model) }
                 if Demo.screen == "gate" { await Demo.gate(model) }
                 if Demo.screen == "relay" { await Demo.relay(model) }
+                if Demo.screen == "repaint" { await Demo.repaint(model) }
                 if Demo.screen == "motions" { await Demo.motions(model) }
                 if Demo.screen == "alive" { await Demo.alive(model) }
                 if Demo.screen == "stories" { await Demo.stories(model) }
@@ -150,6 +151,7 @@ struct RootView: View {
 
 /// 截图和测试用的演示模式：启动参数 -demo world|rainbow|board|awake|door|universe|parent|wish|wishrainbow|wishunicorn|wishboard|wishsay|talk|teach|gems|gatequest|gateopen|skyfew|skymany|skyrainbow|skypink|skycastle|tour|gate|relay|motions|alive|stories|child（后七个录像用，child 见 DemoChild.swift）。
 /// 每天的惊喜：daygift 门口有颗蛋，dayhatch 蛋打开，dayguest、dayflower、dayletter 另外三种，daydusk 傍晚，daynight 晚上大家睡着。
+/// 森林画面：half 涂了一半（一半东西涂好，兔子和一棵树只画了一点）；repaint 录像用，一棵树涂好、重涂，再关掉、打开新画面。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -201,6 +203,22 @@ enum Demo {
         guard let screen, let pack = model.pack,
               let rabbit = pack.elements.first(where: { $0.kind == .actor }) ?? pack.elements.first else { return }
         switch screen {
+        case "half":
+            Task { @MainActor in
+                while !model.worldVisible { try? await Task.sleep(nanoseconds: 200_000_000) }
+                let halfway = [rabbit.id, "tree1"]
+                paintAll(model) { !halfway.contains($0) && $1 % 2 == 0 }
+                for element in pack.elements where halfway.contains(element.id) {
+                    model.open(element)
+                    if let engine = model.board?.engine, let region = engine.sheet.inside.sorted().first, let p = engine.sheet.point(in: region) {
+                        engine.color = "#5ac8fa"
+                        engine.tool = .fill
+                        _ = engine.fill(at: p)
+                    }
+                    model.closeBoard()
+                    try? await Task.sleep(nanoseconds: 800_000_000)
+                }
+            }
         case "board":
             model.open(rabbit)
             if let engine = model.board?.engine { paint(engine) }
@@ -477,6 +495,30 @@ enum Demo {
         await wait(4)
     }
 
+    /// 录像用：看森林新画面变来变去顺不顺。一棵树第一次涂好、换颜色重涂，再像家长那样关掉、打开新画面。
+    @MainActor
+    static func repaint(_ model: AppModel) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        while !model.worldVisible { await wait(0.5) }
+        guard let world = model.world, let tree = world.pack.element("tree1") else { return }
+        paintAll(model) { id, _ in id != tree.id }
+        await wait(20)      // 等花草长完
+        for colors in [["#34c759", "#8e5a3c"], ["#ff8fa3", "#5ac8fa"]] {
+            model.open(tree)
+            await wait(2)
+            if let engine = model.board?.engine { paint(engine, colors: colors, scribble: false) }
+            await wait(1.5)
+            model.finishBoard()
+            while model.awakening { await wait(0.3) }
+            await wait(8)
+        }
+        for on in [false, true] {
+            UserDefaults.standard.set(on, forKey: LushSwitch.key)
+            world.refreshLush()
+            await wait(15)
+        }
+    }
+
     /// 录像用：整个世界一下子全涂上颜色、全活过来，镜头慢慢绕岛转，看「涂完以后」的整体样子。
     @MainActor
     static func alive(_ model: AppModel) async {
@@ -516,11 +558,11 @@ enum Demo {
 
     /// 每个元素都涂上随机的鲜艳颜色、画一笔，直接活过来。
     @MainActor
-    static func paintAll(_ model: AppModel) {
+    static func paintAll(_ model: AppModel, where wanted: (String, Int) -> Bool = { _, _ in true }) {
         guard let world = model.world else { return }
         let pack = world.pack
         let palette = ["#ff8fa3", "#5ac8fa", "#ffd60a", "#a259e6", "#34c759", "#ff9f0a", "#ff3b30", "#007aff", "#ffb3c7", "#8e5a3c"]
-        for element in pack.elements {
+        for (i, element) in pack.elements.enumerated() where wanted(element.id, i) {
             guard let sheet = pack.sheet(for: element) else { continue }
             let engine = model.store.open(world: pack.id, element: element.id, sheet: sheet)
             paint(engine, colors: backdrop(element.id) ?? palette.shuffled(), scribble: element.kind == .actor)
