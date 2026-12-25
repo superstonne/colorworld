@@ -118,7 +118,13 @@ jobs:
         run: |
           mkdir -p shots
           APP=com.colorworld.app
-          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/ColorWorld.app
+          # 测试代码编不过时 App 还没编出来：单独编一份，照样拍
+          BUILT=build/Build/Products/Debug-iphonesimulator/ColorWorld.app
+          if [ ! -d "$BUILT" ]; then
+            xcodebuild build -project ColorWorld.xcodeproj -scheme ColorWorld -destination "id=$UDID" -derivedDataPath build > app.log 2>&1 || { tail -40 app.log; exit 1; }
+          fi
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$BUILT"
           # 名字后面加 @night 拍晚上九点的样子，例如 gateopen@night，存成 gateopen-night
           for want in $SCREENS; do
             demo="${want%@night}"; screen="${want/@/-}"; HOUR=""
