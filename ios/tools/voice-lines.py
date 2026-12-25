@@ -88,6 +88,24 @@ def shared(out: Lines) -> None:
                 out.add("host", describe(food["word"], en))
 
 
+    talk = load_talk()
+    for c in talk["commands"]:
+        out.add("host", talk["ask"]["en"].replace("{say}", c["say"] + "!"), first=True)
+        out.zh("host", talk["ask"]["zh"].replace("{zh}", c["zh"]), first=True)
+    for line in talk["bear"].values():
+        if "{" not in line["en"]:
+            out.add("bear", line["en"], first=True)
+        if "{" not in line["told"]:
+            out.zh("host", line["told"], first=True)
+    for en in sorted({en for _, en in palette() if en}):
+        out.add("bear", talk["bear"]["hmm"]["en"].replace("{color}", capital(en)), first=True)
+
+
+def load_talk() -> dict:
+    """「开口说」和「教小熊」的话。"""
+    return json.loads((APP / "Resources" / "talk.json").read_text(encoding="utf-8"))
+
+
 def world(world_id: str, out: Lines) -> None:
     pack = json.loads((APP / "Resources" / "worlds" / world_id / "world.json").read_text(encoding="utf-8"))
     colors = sorted({en for _, en in palette() if en})
@@ -150,6 +168,21 @@ def world(world_id: str, out: Lines) -> None:
             if rung in rungs:
                 ask(phrase, zh)
                 out.add("host", f"That's {article(phrase)}!")
+
+    # 小熊问的、孩子教会它的；动物照口令做时跟着喊
+    talk = load_talk()
+    bear = talk["bear"]
+    for e in pack["elements"]:
+        if e["kind"] != "actor" or not e.get("word"):
+            continue
+        for c in colors:
+            phrase = article(f"{c} {e['word']}")
+            out.add("bear", bear["ask"]["en"].replace("{phrase}", phrase))
+            for key in ("oh", "remember"):
+                out.add("bear", bear[key]["en"].replace("{color}", capital(c)).replace("{phrase}", capital(phrase)))
+        for c in talk["commands"]:
+            if not c.get("for") or e.get("behavior") in c["for"]:
+                out.add(e["id"], f"{c['say']}! {c['say']}!")
 
     # 会来许愿的小动物：走得到地上东西跟前的
     wishes = json.loads((APP / "Resources" / "wishes.json").read_text(encoding="utf-8"))

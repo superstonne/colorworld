@@ -6,7 +6,7 @@ final class Sound {
     /// 关掉、打开时音乐各用 0.3 秒淡出、淡入，不突然停。听孩子说话时也是这样关一下。
     var enabled = true { didSet { if enabled != oldValue { fadeMusic() } } }
     private var pausing: Task<Void, Never>?
-    private static let fade = 0.3
+    static let fade = 0.3
     private let engine = AVAudioEngine()
     private let players = (0..<6).map { _ in AVAudioPlayerNode() }
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)

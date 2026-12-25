@@ -11,12 +11,12 @@
     {"id": "spin", "say": "Turn around", "zh": "转一圈", "move": "spin", "hears": ["turn around", "turn", "around", "turner", "spin", "round"]}
   ],
   "bear": {
-    "help": {"en": "Teacher! Help me!", "zh": "小老师，帮帮我！"},
-    "ask": {"en": "Is it {phrase}?", "zh": "它是{zh}吗？"},
-    "oh": {"en": "Oh! {color}! {phrase}!", "zh": "哦，是{zh}！"},
-    "hmm": {"en": "{color}? Hmm, let me look again.", "zh": "我再看看。"},
-    "thanks": {"en": "Thank you, teacher!", "zh": "谢谢小老师！"},
-    "remember": {"en": "I remember! {phrase}! You taught me!", "zh": "我记得！{zh}！是你教我的！"}
+    "help": {"en": "Teacher! Help me!", "zh": "小老师，帮帮我！", "told": "小熊说：小老师，帮帮我！"},
+    "ask": {"en": "Is it {phrase}?", "zh": "它是{zh}吗？", "told": "小熊问：它是{zh}吗？"},
+    "oh": {"en": "Oh! {color}! {phrase}!", "zh": "哦，是{zh}！", "told": "小熊知道了，是{zh}！"},
+    "hmm": {"en": "{color}? Hmm, let me look again.", "zh": "我再看看。", "told": "小熊再看一看。"},
+    "thanks": {"en": "Thank you, teacher!", "zh": "谢谢小老师！", "told": "小熊说：谢谢小老师！"},
+    "remember": {"en": "I remember! {phrase}! You taught me!", "zh": "我记得！{zh}！是你教我的！", "told": "小熊记住了{zh}，是你教它的！"}
   },
   "colors": {
     "red": ["red", "read", "bread", "rad", "wed"],

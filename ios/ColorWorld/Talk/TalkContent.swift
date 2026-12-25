@@ -5,11 +5,13 @@ struct TalkContent: Decodable {
     struct Line: Decodable {
         let en: String
         let zh: String
+        /// 主播转述小熊的话，见 Voice.hostSpeaksChinese。
+        var told: String?
 
         /// 把 {say}、{phrase} 这些换成真的词。
-        func filled(_ words: [String: String]) -> (en: String, zh: String) {
+        func filled(_ words: [String: String]) -> (en: String, zh: String, told: String?) {
             func fill(_ s: String) -> String { words.reduce(s) { $0.replacingOccurrences(of: "{\($1.key)}", with: $1.value) } }
-            return (fill(en), fill(zh))
+            return (fill(en), fill(zh), told.map(fill))
         }
     }
 
