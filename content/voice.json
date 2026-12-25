@@ -1,0 +1,14 @@
+{
+ "host": [
+  ["Find something to give it color.", "找一个东西，给它涂上颜色"],
+  ["Help me find the magic gems!", "帮我找回魔法宝石吧！"],
+  ["Oh no, they are lost! Help them come home!", "大家迷路了，帮它们回家吧！"],
+  ["You did it! The door is open!", "你做到了！门打开了！"],
+  ["Look! A magic door!", "看！魔法门出现了！"],
+  ["Tap the door!", "点一点这扇门"],
+  ["Wow!", null],
+  ["Hmm!", null],
+  ["Surprise!", null],
+  [null, "让眼睛休息一下吧"]
+ ]
+}

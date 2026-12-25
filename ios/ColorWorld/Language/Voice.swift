@@ -5,8 +5,8 @@ import Foundation
 @MainActor
 final class Voice {
     var enabled = true { didSet { if !enabled { stop() } } }
-    /// 声音从哪来，排在前面的先问。以后有预录的，放到最前面。
-    var sources: [any LineSource] = Demo.isOn ? [SilentSpeech()] : [SystemSpeech()]
+    /// 声音从哪来，排在前面的先问。录好的先放，没录的那句用系统朗读。
+    var sources: [any LineSource] = Demo.isOn ? [SilentSpeech()] : [RecordedSpeech(), SystemSpeech()]
     /// 这个世界里谁是什么声音。
     var cast = Cast.bundled
     /// 换人说了，或者同一个人换了一句（真的出声的那一刻）；都说完了是 nil。

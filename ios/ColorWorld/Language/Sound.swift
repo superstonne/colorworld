@@ -3,7 +3,10 @@ import AVFoundation
 /// 点按和完成时的提示音，用代码合成，不需要音频文件。iPad 静音时不出声。
 @MainActor
 final class Sound {
-    var enabled = true { didSet { if enabled { music?.play() } else { music?.pause() } } }
+    /// 关掉、打开时音乐各用 0.3 秒淡出、淡入，不突然停。听孩子说话时也是这样关一下。
+    var enabled = true { didSet { if enabled != oldValue { fadeMusic() } } }
+    private var pausing: Task<Void, Never>?
+    private static let fade = 0.3
     private let engine = AVAudioEngine()
     private let players = (0..<6).map { _ in AVAudioPlayerNode() }
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)
@@ -16,6 +19,25 @@ final class Sound {
 
     private static func file(_ name: String) -> URL? { Bundle.main.url(forResource: name, withExtension: "m4a", subdirectory: "sounds") }
     func has(_ name: String) -> Bool { Self.file(name) != nil }
+
+    private func fadeMusic() {
+        pausing?.cancel()
+        guard let music else { return }
+        if enabled {
+            if !music.isPlaying {
+                music.volume = 0
+                music.play()
+            }
+            music.setVolume(Self.musicVolume, fadeDuration: Self.fade)
+        } else {
+            music.setVolume(0, fadeDuration: Self.fade)
+            pausing = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(Self.fade * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                self?.music?.pause()
+            }
+        }
+    }
 
     /// 放一个录好的声音，音乐让一让。
     func play(_ name: String, volume: Float, after delay: Double = 0) {
@@ -33,7 +55,8 @@ final class Sound {
         music?.setVolume(Self.musicVolume * 0.4, fadeDuration: 0.2)
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64((delay + player.duration) * 1_000_000_000))
-            self?.music?.setVolume(Self.musicVolume, fadeDuration: 1)
+            guard let self, self.enabled else { return }      // 这会儿正安静着（在听孩子说话），别把音乐拉回来
+            self.music?.setVolume(Self.musicVolume, fadeDuration: 1)
         }
     }
 
@@ -42,7 +65,8 @@ final class Sound {
         music?.stop()
         music = nil
         guard !Demo.isOn, let url = Self.file(name), let player = try? AVAudioPlayer(contentsOf: url) else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: .mixWithOthers)
+        // 关着的时候不碰音频设置：可能正在听孩子说话
+        if enabled { try? AVAudioSession.sharedInstance().setCategory(.ambient, options: .mixWithOthers) }
         player.numberOfLoops = -1
         player.volume = 0
         music = player
@@ -50,7 +74,7 @@ final class Sound {
             player.play()
             player.setVolume(Self.musicVolume, fadeDuration: 3)
         } else {
-            player.volume = Self.musicVolume
+            player.volume = 0      // 打开时再淡入
         }
     }
 
@@ -101,6 +125,7 @@ final class Sound {
             if DemoLog.on { DemoLog.sound("right") }
             return
         }
+        if has("right") { return play("right", volume: 0.6) }
         for (i, f) in [784.0, 1047, 1319, 1568].enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.085) { [weak self] in
                 self?.tone(f, 0.32, volume: 0.18)
@@ -114,6 +139,7 @@ final class Sound {
             if DemoLog.on { DemoLog.sound("wrong") }
             return
         }
+        if has("again") { return play("again", volume: 0.5) }
         tone(300, 0.2, volume: 0.24, slide: 250)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             self?.tone(225, 0.3, volume: 0.24, slide: 180)
@@ -125,6 +151,7 @@ final class Sound {
             if DemoLog.on { DemoLog.sound("fanfare") }
             return
         }
+        if has("door") { return play("door", volume: 0.6) }
         for (i, f) in [523.0, 659, 784, 1047].enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.12) { [weak self] in
                 self?.tone(f, 0.22, volume: 0.18)
