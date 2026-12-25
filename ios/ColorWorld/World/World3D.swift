@@ -50,6 +50,9 @@ final class World3D {
     private(set) var awakeIDs: Set<String> = []
     /// 画过几笔、还没画完的：也要看得见她的颜色。
     private var drafts: Set<String> = []
+    /// 每样东西现在褪掉几成颜色；正在慢慢变的从几成到几成。
+    private var quiets: [String: Float] = [:]
+    private var dimming: [String: (from: Float, to: Float, t: Float)] = [:]
     /// 主角脚下的光；背景的灰调见 hush(_:)。
     private let mood = Mood()
     /// 涂好一个带出下一个。
@@ -233,13 +236,34 @@ final class World3D {
     // MARK: 画面的主次
 
     /// 没涂的背景退到后面，主角和涂好的醒目。fade：正在活过来时，颜色还剩几成没回来。
-    private func hush(_ id: String, fade: Float = 0) {
-        guard let entity = entities[id] else { return }
+    /// slowly：半秒里慢慢变白、变灰，不一下子换。
+    private func hush(_ id: String, fade: Float = 0, slowly: Bool = false) {
+        guard entities[id] != nil else { return }
         let awake = awakeIDs.contains(id), hero = pack.isHero(id), quiet = Mood.quiet(pack.element(id))
-        Toon.hush(entity, tone: quiet.tone, amount: hero || invited == id ? 0 : awake || drafts.contains(id) ? quiet.amount * fade : quiet.amount)
+        let goal: Float = hero || invited == id ? 0 : awake || drafts.contains(id) ? quiet.amount * fade : quiet.amount
+        if slowly, isShown, let now = quiets[id], now != goal {
+            dimming[id] = (now, goal, 0)
+        } else {
+            dimming[id] = nil
+            dim(id, to: goal)
+        }
         let glows = actors[id] != nil && hero || invited == id && pack.element(id)?.isBackdrop != true
         if glows, !awake { mood.lightUp(id, isAir: actors[id]?.medium == .air, in: root) } else { mood.putOut(id) }
+    }
+
+    private func dim(_ id: String, to amount: Float) {
+        guard let entity = entities[id] else { return }
+        Toon.hush(entity, tone: Mood.quiet(pack.element(id)).tone, amount: amount)
+        quiets[id] = amount
         lush?.dress(id)
+    }
+
+    private func stepDimming(_ dt: Float) {
+        for (id, one) in dimming {
+            let t = min(one.t + dt / 0.5, 1)
+            dimming[id] = t < 1 ? (one.from, one.to, t) : nil
+            dim(id, to: one.from + (one.to - one.from) * Ease.smooth(t))
+        }
     }
 
     /// 请孩子来涂这一个：它变白发光，别的主角暗一点。nil 是谁也不请。
@@ -247,7 +271,7 @@ final class World3D {
         let old = invited
         invited = id
         for (key, actor) in actors { actor.isInvited = key == id }
-        for one in [old, id].compactMap({ $0 }) { hush(one) }
+        for one in [old, id].compactMap({ $0 }) { hush(one, slowly: true) }
     }
 
     func showHint(_ id: String?) { if watch.hint != id { watch.hint = id } }
@@ -438,26 +462,34 @@ final class World3D {
         let c = point.map { CGPoint(x: $0.x * k, y: h - $0.y * k) } ?? CGPoint(x: w / 2, y: h / 2)
         let far = [CGPoint(x: 0, y: 0), CGPoint(x: w, y: 0), CGPoint(x: 0, y: h), CGPoint(x: w, y: h)]
             .map { hypot($0.x - c.x, $0.y - c.y) }.max() ?? w
-        let steps = 6
+        let steps = 10, all = CGRect(x: 0, y: 0, width: w, height: h)
+        // 圈只会变大：一直画在同一张上，每步只补外面新的一圈
+        guard let ctx = CGContext(data: nil, width: new.width, height: new.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            paint(id, with: new)
+            return
+        }
+        ctx.draw(old, in: all)
         for step in 1...steps {
             guard ceremony?.id == id, !Task.isCancelled else { return }
             let t = CGFloat(step) / CGFloat(steps)
-            let r = far * (1 - (1 - t) * (1 - t))
-            guard step < steps,
-                  let ctx = CGContext(data: nil, width: new.width, height: new.height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-            else {
+            guard step < steps else {
                 paint(id, with: new)
                 return
             }
-            let all = CGRect(x: 0, y: 0, width: w, height: h)
-            ctx.draw(old, in: all)
-            ctx.addEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
-            ctx.clip()
-            ctx.draw(new, in: all)
+            let r = far * (1 - (1 - t) * (1 - t))
+            // 外面淡淡的一圈先到，看不出一格一格的硬边
+            for (wide, alpha) in [(1.1, 0.45), (1, 1)] as [(CGFloat, CGFloat)] {
+                ctx.saveGState()
+                ctx.addEllipse(in: CGRect(x: c.x - r * wide, y: c.y - r * wide, width: r * 2 * wide, height: r * 2 * wide))
+                ctx.clip()
+                ctx.setAlpha(alpha)
+                ctx.draw(new, in: all)
+                ctx.restoreGState()
+            }
             if let frame = ctx.makeImage() { paint(id, with: frame) }
             hush(id, fade: wasInvited ? 0 : Float(1 - t))
-            try? await Task.sleep(nanoseconds: 130_000_000)
+            try? await Task.sleep(nanoseconds: 78_000_000)
         }
     }
 
@@ -1225,7 +1257,7 @@ final class World3D {
         guard visible != (door != nil), let spot = pack.door, spot.count == 3 else { return }
         if !visible {
             gate.attach(nil, growing: false)
-            door?.removeFromParent()
+            if let door { shrinkAway(door) }
             door = nil
             return
         }
@@ -1338,6 +1370,7 @@ final class World3D {
         }
         stepPops()
         stepGems(dt)
+        stepDimming(dt)
         for (id, hint) in hints {
             guard let entity = entities[id], !motions.contains(where: { $0.0 === entity }) else { continue }
             var t = hint.rest
@@ -1356,7 +1389,7 @@ final class World3D {
         wishes.update(dt: dt)
         stories.update(dt: dt)
         lush?.update(dt: dt)
-        mood.step(time: time, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
+        mood.step(time: time, dt: dt, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {
             glow.scale = SIMD3(repeating: (1 + sin(time * 2.4) * 0.04) * gate.swell)
         }

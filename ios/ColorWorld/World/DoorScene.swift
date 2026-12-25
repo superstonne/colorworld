@@ -166,12 +166,10 @@ final class DoorScene {
     /// 都收起来，门还在，和平常一样。
     func close() {
         for star in stars {
-            star.entity.removeFromParent()
-            star.glow?.removeFromParent()
+            world.shrinkAway(star.entity)
+            if let glow = star.glow { world.shrinkAway(glow) }
         }
-        for flyer in flyers { flyer.entity.removeFromParent() }
-        halo?.removeFromParent()
-        rays?.removeFromParent()
+        for one in flyers.map(\.entity) + [halo, rays].compactMap({ $0 }) { world.shrinkAway(one) }
         stars = []
         flyers = []
         halo = nil

@@ -21,10 +21,10 @@ struct WalkButton: View {
                         .contentShape(Circle())
                 }
                 .demoFrame("walk")
-                .transition(.scale(scale: 0.3).combined(with: .opacity))
+                .transition(.pop)
             }
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.6), value: isShown)
+        .animation(Ease.pop, value: isShown)
     }
 }
 

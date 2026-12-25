@@ -27,6 +27,11 @@ final class Mood {
     /// 正在请孩子涂某一个时，别的只剩几成亮。
     private static let others: Float = 0.3
     private var glows: [String: Entity] = [:]
+    /// 每团光亮到几成了；正在熄的留到全暗了再拿走。
+    private var levels: [String: Float] = [:]
+    private var leaving: Set<String> = []
+    /// 别的主角现在剩几成亮，请到谁、换到谁都慢慢变。
+    private var shares: [String: Float] = [:]
 
     /// 一样东西现在在哪、多大、脚底多高、会不会飞。
     struct Spot {
@@ -35,6 +40,7 @@ final class Mood {
 
     /// 给一个还没涂的东西点上光。会飞的衬在身后、朝着镜头；别的平铺在脚下，像聚光灯照着它。
     func lightUp(_ id: String, isAir: Bool, in root: Entity) {
+        leaving.remove(id)
         guard glows[id] == nil, let material = Self.material else { return }
         let glow = ModelEntity(mesh: isAir ? .generatePlane(width: 1, height: 1) : .generatePlane(width: 1, depth: 1), materials: [material])
         if isAir { glow.components.set(BillboardComponent()) }
@@ -44,18 +50,31 @@ final class Mood {
         glows[id] = glow
     }
 
-    func putOut(_ id: String) { glows.removeValue(forKey: id)?.removeFromParent() }
+    func putOut(_ id: String) { if glows[id] != nil { leaving.insert(id) } }
 
     /// 每帧：跟着主角走，很远很小时也看得见。invited 是正在请孩子涂的那个。
-    func step(time: Float, invited: String?, spot: (String) -> Spot?, eye: SIMD3<Float>, halfView: Float, viewHeight: Float) {
+    func step(time: Float, dt: Float, invited: String?, spot: (String) -> Spot?, eye: SIMD3<Float>, halfView: Float, viewHeight: Float) {
         for (k, id) in glows.keys.sorted().enumerated() {
             guard let glow = glows[id], let at = spot(id) else { continue }
+            let isLeaving = leaving.contains(id), level = min(max(levels[id, default: 0] + (isLeaving ? -dt : dt) / 0.4, 0), 1)
+            levels[id] = level
+            if isLeaving, level <= 0 {
+                glow.removeFromParent()
+                glows[id] = nil
+                levels[id] = nil
+                shares[id] = nil
+                leaving.remove(id)
+                continue
+            }
+            let goal: Float = invited == nil || invited == id ? 1 : Self.others
+            let share = shares[id, default: goal] + (goal - shares[id, default: goal]) * min(1, dt * 6)
+            shares[id] = share
             let away = at.center - eye, far = max(simd_length(away), 0.01)
             let size = max(at.size * Self.scale, Self.least / max(viewHeight, 1) * 2 * far * tan(halfView))
             glow.position = at.isAir ? at.center + away / far * at.size * 0.5 : at.foot + SIMD3(0, Self.lift, 0)
             glow.scale = SIMD3(repeating: size)
             let wave = UIAccessibility.isReduceMotionEnabled ? 1 : 0.72 + 0.28 * sin(time / Self.pulse * 2 * .pi + Float(k + 1) * 1.7)
-            glow.components.set(OpacityComponent(opacity: Self.alpha * wave * (invited == nil || invited == id ? 1 : Self.others)))
+            glow.components.set(OpacityComponent(opacity: Self.alpha * wave * level * share))
         }
     }
 

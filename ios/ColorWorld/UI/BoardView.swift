@@ -34,8 +34,8 @@ struct BoardView: View {
                 // 刚打开时看得到后面模糊的世界，随后变成一层柔和的底色：不用一直算模糊，画起来才跟手。
                 // 世界的镜头转去拍预览以后，这层撤掉，底色由 RootView 垫在预览后面
                 if !model.boardSettled {
-                    Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
-                    Self.backdrop.ignoresSafeArea().opacity(covered ? 1 : 0)
+                    Rectangle().fill(.ultraThinMaterial).ignoresSafeArea().transition(.opacity)
+                    Self.backdrop.ignoresSafeArea().opacity(covered ? 1 : 0).transition(.opacity)
                 }
                 layout(paperWidth(geo.size))
                     .frame(width: geo.size.width, height: geo.size.height)
@@ -124,6 +124,7 @@ struct BoardView: View {
             if !engine.sheet.brushOnly { ring.padding(.trailing, 20 * u) }
             RoundButton(name: "撤销", symbol: "arrow.uturn.backward", size: 68, tint: Style.violet, turns: undos, action: undo)
                 .opacity(blank ? 0.4 : 1)
+                .animation(Ease.quick, value: blank)
             FinishButton(ready: !blank, action: model.finishBoard)
                 .demoFrame("done")
         }
@@ -149,9 +150,9 @@ struct BoardView: View {
                     ForEach(ColorBox.all[box].colors) { c in swatch(c) }
                 }
                 .id(box)
-                .transition(.scale(scale: 0.82).combined(with: .opacity))
+                .transition(.pop)
             }
-            .animation(.spring(response: 0.34, dampingFraction: 0.7), value: box)
+            .animation(Ease.settle, value: box)
             HStack(spacing: 0) {
                 ForEach(ColorBox.all.indices, id: \.self) { index in boxButton(index) }
             }
@@ -201,6 +202,7 @@ struct BoardView: View {
             .background(shape.fill(on ? Self.chosen : Color.clear))
             .overlay(shape.stroke(on ? Style.violet : Color.clear, lineWidth: 2.5 * u))
             .frame(width: 54 * u, height: 58 * u)
+            .animation(Ease.quick, value: on)
         }
     }
 
@@ -231,6 +233,7 @@ struct BoardView: View {
                 sizeButton("粗", 46, dot: 30)
             }
             .opacity(tool == .fill ? 0.35 : 1)
+            .animation(Ease.quick, value: tool)
         }
         .padding(8 * u)
         .background(card)
@@ -238,10 +241,10 @@ struct BoardView: View {
             if showMagic {
                 magicPicker
                     .offset(y: -96 * u)
-                    .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
+                    .transition(.pop)
             }
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: showMagic)
+        .animation(Ease.settle, value: showMagic)
     }
 
     private func choose(_ t: Tool) {

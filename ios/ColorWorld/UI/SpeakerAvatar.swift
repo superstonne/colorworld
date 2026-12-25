@@ -56,8 +56,8 @@ struct SpeakerAvatar: View {
             // 换人：旧的缩下去，新的从下面蹦出来
             SpeakerFace(portrait: model.cue?.portrait ?? model.portrait(of: .host), side: size * u, isTalking: model.isTalking, mouth: { model.voice.mouth })
                 .id(who)
-                .transition(UIAccessibility.isReduceMotionEnabled ? .opacity
-                    : .asymmetric(insertion: .scale(scale: 0.3, anchor: .bottom).combined(with: .opacity), removal: .scale(scale: 0.6, anchor: .bottom).combined(with: .opacity)))
+                .transition(UIAccessibility.isReduceMotionEnabled ? AnyTransition.opacity
+                    : AnyTransition.asymmetric(insertion: .scale(scale: 0.3, anchor: .bottom).combined(with: .opacity), removal: .scale(scale: 0.6, anchor: .bottom).combined(with: .opacity)))
         }
         .animation(.spring(response: 0.34, dampingFraction: 0.62), value: who)
         .frame(width: size * u, height: size * u)

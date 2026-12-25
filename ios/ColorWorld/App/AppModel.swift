@@ -33,7 +33,7 @@ final class AppModel: ObservableObject {
                 try? await Task.sleep(nanoseconds: 1_100_000_000)
                 guard let self, !Task.isCancelled, self.board != nil else { return }
                 self.world?.rest(true)
-                self.boardSettled = true
+                withAnimation(Ease.fade) { self.boardSettled = true }
             }
         }
     }
@@ -85,6 +85,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var loading: WorldPack?
     /// 我的创作（孩子涂过的东西，按世界分组）。
     @Published var showCreations = false
+    /// 几张整页各从哪里长出来、关上时缩回哪里（画面的几成）：画板从要涂的东西，「我的创作」从它的按钮，宇宙朝着那座岛。
+    @Published private(set) var boardSpot = UnitPoint.center
+    @Published private(set) var creationsSpot = UnitPoint.top
+    @Published private(set) var universeSpot = UnitPoint.center
     /// 有人开口了：左下角的头像、气泡、世界里它的身体，都看这一个，所以一起换、一起停。
     struct Cue: Identifiable, Equatable {
         let id: UUID
@@ -392,7 +396,7 @@ final class AppModel: ObservableObject {
     /// 从「我的创作」点一件作品：去它所在的世界，镜头飞过去，它开心地动一下。
     func visit(world id: String, element elementID: String) {
         guard let target = packs.first(where: { $0.id == id }) else { return }
-        withAnimation {
+        withAnimation(Ease.page) {
             showCreations = false
             // 要换世界时由 travel 来收起主界面，加载画面才知道飞向哪座岛
             if pack?.id == id { showUniverse = false }
@@ -495,7 +499,7 @@ final class AppModel: ObservableObject {
         loadError = message
         loading = nil
         guard !Demo.isOn else { return }
-        withAnimation { showUniverse = true }
+        withAnimation(Ease.page) { showUniverse = true }
     }
 
     // MARK: 点世界
@@ -636,14 +640,15 @@ final class AppModel: ObservableObject {
 
     func hidePen() {
         penTimer?.cancel()
-        pen = nil
+        guard pen != nil else { return }
+        withAnimation(Ease.quick) { pen = nil }
     }
 
     /// 点了小画笔：进这块背景的画板。
     func usePen() {
-        guard let element = pen?.element else { return }
+        guard let pen else { return }
         hidePen()
-        open(element)
+        open(pen.element, at: pen.point)
     }
 
     /// 长按这个能不能进画板。
@@ -661,7 +666,8 @@ final class AppModel: ObservableObject {
     // MARK: 画板
 
     /// wish：是许愿想换颜色的那只，第一笔落下之前先把旧样子收起来。
-    func open(_ element: WorldPack.Element, for wish: Wish? = nil) {
+    /// point：点的是哪里，画板从那里长出来；没给就从它身上。
+    func open(_ element: WorldPack.Element, for wish: Wish? = nil, at point: CGPoint? = nil) {
         autoOpen?.cancel()
         focused = nil
         hidePen()
@@ -670,6 +676,7 @@ final class AppModel: ObservableObject {
         if wish == nil { dropWish() }
         let pack = world.pack
         world.relay.pause()
+        aimBoard(at: element.id, or: point)
         world.focus(on: element, close: true)
         let engine = store.open(world: pack.id, element: element.id, sheet: sheet)
         engine.stayInside = stayInside
@@ -685,7 +692,12 @@ final class AppModel: ObservableObject {
         }
         if let word = element.word { book.heard(word, in: "paint") }
         if let entity = world.model(of: element.id) { world.preview.show(entity, engine: engine) }
-        withAnimation(.easeInOut(duration: 0.35)) { board = Board(element: element, engine: engine, wish: wish) }
+        withAnimation(Ease.page) { board = Board(element: element, engine: engine, wish: wish) }
+    }
+
+    private func aimBoard(at id: String, or point: CGPoint? = nil) {
+        guard let world else { return }
+        boardSpot = (point ?? world.circle(around: id)?.center).map { UnitPoint($0, in: world.viewSize) } ?? .center
     }
 
     /// 不画了，回到世界。画过的都已经自动存了；画过一点就先换上贴图。
@@ -701,11 +713,11 @@ final class AppModel: ObservableObject {
         }
         if board?.element != nil { world?.leaveBoard() }
         let wasForWish = board?.wish != nil
-        withAnimation(.easeInOut(duration: 0.35)) { board = nil }
+        withAnimation(Ease.page) { board = nil }
         // 没画完：它还在那儿等着，画过的留着下次接着画
         if wasForWish, wish != nil {
             world?.wishes.keepWaiting()
-            withAnimation { wishShown = true }
+            withAnimation(Ease.pop) { wishShown = true }
         }
     }
 
@@ -722,7 +734,7 @@ final class AppModel: ObservableObject {
         if element.kind == .actor { world.paint(element.id, with: image) }
         // 0–0.4 秒：画板化成光点
         sparkles = UUID()
-        withAnimation(.easeInOut(duration: 0.35)) { self.board = nil }
+        withAnimation(Ease.page) { self.board = nil }
         if !sound.has("awaken") { sound.fanfare() }      // 有录好的声音时，由接力在活过来那一刻放
         awakening = true
         Task { [weak self] in
@@ -776,7 +788,7 @@ final class AppModel: ObservableObject {
             say(wish.asking(knows: whole, newFrame: newFrame), as: wish.who, symbols: wish.symbols, picture: wishPicture)
             if whole, let frame = wish.frame { book.heard(frame, in: "wish") }
             if let key = wish.key { book.heard(key, in: "wish") }
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { wishShown = true }
+            withAnimation(Ease.pop) { wishShown = true }
         case .ignored, .over:
             clearWish()
         case .bounce:
@@ -860,12 +872,13 @@ final class AppModel: ObservableObject {
                 self.wishes.save(wish, engine: engine)
             }
             world.relay.pause()
+            aimBoard(at: wish.who)
             // 左上角的小预览：白纸上还没画，先空着
             if !sheet.brushOnly, let toy = Toy.make(engine, size: 1) { world.preview.show(toy, engine: engine) }
-            withAnimation(.easeInOut(duration: 0.35)) { board = Board(element: nil, engine: engine, wish: wish) }
+            withAnimation(Ease.page) { board = Board(element: nil, engine: engine, wish: wish) }
         }
         world.wishes.startPainting()
-        withAnimation { wishShown = false }
+        withAnimation(Ease.fade) { wishShown = false }
     }
 
     /// 吃的画好了：存起来，交给乌云。
@@ -877,7 +890,7 @@ final class AppModel: ObservableObject {
         wishes.grant(wish)
         wishColor = engine.mainColor()
         sparkles = UUID()
-        withAnimation(.easeInOut(duration: 0.35)) { self.board = nil }
+        withAnimation(Ease.page) { self.board = nil }
         world.wishes.deliver(toy, colors: WashInk.colors(of: image))
     }
 
@@ -906,7 +919,7 @@ final class AppModel: ObservableObject {
     }
 
     private func clearWish() {
-        withAnimation { wishShown = false }
+        withAnimation(Ease.fade) { wishShown = false }
         wish = nil
         wishColor = nil
         wishPicture = nil
@@ -998,7 +1011,7 @@ final class AppModel: ObservableObject {
             // 宝石散在岛的前面一圈，镜头凑得很近时看不见，先退回来
             world?.overview(around: nil)
         }
-        withAnimation { quest = q }
+        withAnimation(Ease.fade) { quest = q }
         guard q.kind == .challenge else {
             isAsking = true
             ask()
@@ -1018,7 +1031,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 题目念出来了，点到的才算回答。
-    private(set) var isAsking = true
+    @Published private(set) var isAsking = true
 
     /// 过几秒念现在这一题，开始计时给帮助。
     private func askNext(_ q: Quest, after seconds: Double) {
@@ -1051,7 +1064,7 @@ final class AppModel: ObservableObject {
     }
 
     private func give(_ help: Quest.Help, for question: Quest.Question, in q: Quest) {
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { q.give(help) }
+        withAnimation(Ease.pop) { q.give(help) }
         let target = example(of: question)
         switch help {
         case .slowly:
@@ -1146,7 +1159,7 @@ final class AppModel: ObservableObject {
                 guard let self, self.quest == nil else { return }
                 self.world?.showGems(false)
             }
-            withAnimation { quest = nil }
+            withAnimation(Ease.fade) { quest = nil }
             return
         }
         // 走完就开门。马上记下来：这时退出去，新世界也已经是她的了
@@ -1163,7 +1176,7 @@ final class AppModel: ObservableObject {
             try? await Task.sleep(nanoseconds: 2_100_000_000)
             guard let self, self.quest === q else { return }
             self.world?.showGems(false)
-            withAnimation { self.quest = nil }
+            withAnimation(Ease.fade) { self.quest = nil }
             self.pass(to: next)
         }
     }
@@ -1216,8 +1229,9 @@ final class AppModel: ObservableObject {
     /// 光后面换成宇宙，光再慢慢散开。世界收拾好，回来时和平常一样。
     private func land(in next: WorldPack?) {
         guard passage != nil else { return }
+        universeSpot = .center
         // 光已经铺满时直接换；点一下跳过的，慢慢换
-        if next != nil { withAnimation(passage == .through ? nil : .easeInOut(duration: 0.45)) { showUniverse = true } }
+        if next != nil { withAnimation(passage == .through ? nil : Ease.page) { showUniverse = true } }
         world?.gate.close()
         world?.overview(around: nil, duration: next == nil ? 1.2 : 0)
         withAnimation(.easeOut(duration: 0.9)) { passage = nil }
@@ -1247,7 +1261,7 @@ final class AppModel: ObservableObject {
             // 后面没有世界的，过场看不全：去有下一个世界的那座
             let target = self.pack.flatMap { self.nextWorld(after: $0.id) == nil ? nil : $0 } ?? self.packs.first
             guard let target else { return }
-            if self.pack?.id != target.id { self.travel(to: target) } else { withAnimation { self.showUniverse = false } }
+            if self.pack?.id != target.id { self.travel(to: target) } else { withAnimation(Ease.page) { self.showUniverse = false } }
             while self.world?.pack.id != target.id || !self.worldVisible {
                 guard self.loadError == nil else { return }
                 try? await Task.sleep(nanoseconds: 100_000_000)
@@ -1351,7 +1365,7 @@ final class AppModel: ObservableObject {
     func leaveQuest() {
         world?.showGems(false)
         if quest?.kind == .challenge { world?.gate.close() }
-        withAnimation { quest = nil }
+        withAnimation(Ease.fade) { quest = nil }
     }
 
     // MARK: 休息提醒（只算在前台玩的时间）
@@ -1367,7 +1381,7 @@ final class AppModel: ObservableObject {
                 self.playedSeconds += 1
                 if self.playedSeconds >= self.restMinutes * 60 {
                     self.voice.stop()
-                    withAnimation { self.resting = true }
+                    withAnimation(Ease.dusk) { self.resting = true }
                 }
             }
         }
@@ -1376,7 +1390,7 @@ final class AppModel: ObservableObject {
     /// 家长长按小锁 2 秒，继续玩，计时归零。
     func endRest() {
         playedSeconds = 0
-        withAnimation { resting = false }
+        withAnimation(Ease.dusk) { resting = false }
     }
 
     // MARK: 世界之间
@@ -1386,11 +1400,21 @@ final class AppModel: ObservableObject {
         worldTouched()
         dropWish()
         hushRole()
-        withAnimation(.easeInOut(duration: 0.45)) { showUniverse = true }
+        universeSpot = .center      // 现在的世界摆在正中间
+        withAnimation(Ease.page) { showUniverse = true }
     }
 
+    /// 打开「我的创作」。spot 是按钮在画面的哪里，从那里长出来，关上时缩回去。
+    func openCreations(from spot: UnitPoint) {
+        creationsSpot = spot
+        withAnimation(Ease.page) { showCreations = true }
+    }
+
+    func closeCreations() { withAnimation(Ease.page) { showCreations = false } }
+
     /// 从「我的宇宙」进一个已解锁的世界。上次的世界还留着，再进去是马上的。
-    func travel(to pack: WorldPack) {
+    /// spot 是那座岛在画面的哪里，朝着它飞进去。
+    func travel(to pack: WorldPack, at spot: UnitPoint = .center) {
         guard progress.isUnlocked(pack.id), loading == nil else { return }
         // 还没画过的世界是新的，跟着说一次中文名
         newWorld = nil
@@ -1407,10 +1431,21 @@ final class AppModel: ObservableObject {
             awakeIDs = []
             created = 0
             loading = pack
-            Task { await enter(pack) }
+            Task {
+                // 先飞起来再开始加载，不然主线程一忙，飞的那一下会卡住
+                try? await Task.sleep(nanoseconds: 120_000_000)
+                guard loading?.id == pack.id else { return }      // 这一会儿里家长重置了
+                await enter(pack)
+            }
         }
         if pack.id == self.pack?.id { showTitle() }
-        withAnimation(.easeInOut(duration: 0.45)) { showUniverse = false }
+        universeSpot = spot
+        Task { [weak self] in
+            // 等一帧：让宇宙先知道朝哪座岛放大
+            try? await Task.sleep(nanoseconds: 34_000_000)
+            guard let self else { return }
+            withAnimation(Ease.page) { self.showUniverse = false }
+        }
     }
 
     /// 家长区：重置全部进度和作品（第一个世界保留解锁）。

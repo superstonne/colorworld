@@ -44,6 +44,8 @@ struct UniverseView: View {
     @State private var isBig = false
     /// 点了没解锁的小岛：晃一晃，像推了推锁着的门。每座岛点过几次。
     @State private var knocks: [Int: CGFloat] = [:]
+    /// 第一次离开宇宙以后就不再一座座浮出来：从世界回来是整个收回来，不叠两种动画。
+    private static var hasLaunched = Demo.isOn
 
     /// 有哪些岛、图片、英文名、摆在哪，写在 Resources/universe.json。第一座在正中间。
     private typealias Planet = UniverseMap.Planet
@@ -86,6 +88,7 @@ struct UniverseView: View {
         }
         .ignoresSafeArea()
         .task { await unlockNewWorld() }
+        .onDisappear { Self.hasLaunched = true }
     }
 
     /// 光散开以后：新小岛晃两下，锁掉下来，颜色回来，弹一下。
@@ -154,7 +157,7 @@ struct UniverseView: View {
                 playBeat(Binding(get: { knocks[p.level, default: 0] }, set: { knocks[p.level] = $0 }), seconds: 0.55)
                 return
             }
-            model.travel(to: pack)
+            model.travel(to: pack, at: UnitPoint(x: at.x, y: at.y))
         }) {
             VStack(spacing: (isCurrent ? -70 : -34) * u) {
                 Group {
@@ -183,6 +186,8 @@ struct UniverseView: View {
             .scaleEffect(burst == p.level && isBig ? 1.3 : 1)
             .overlay { if burst == p.level { SparkleBurst().allowsHitTesting(false) } }
         }
+        // 刚打开 App：小岛一座接一座浮出来
+        .popIn(order: Self.hasLaunched ? 0 : p.level + 4, isOn: !Self.hasLaunched)
         .demoFrame("planet:\(p.level)")
         .position(x: size.width * at.x, y: size.height * at.y)
         // 能进的岛在上面：挨在一起时点到的是它
@@ -302,7 +307,7 @@ struct UniverseView: View {
         HStack(spacing: 6 * u) {
             tab("My Universe", symbol: "house.fill", selected: true) {}
             tab("My Creations", symbol: "star.fill", selected: false) {
-                withAnimation { model.showCreations = true }
+                model.openCreations(from: UnitPoint(x: 0.57, y: 0.06))
             }
         }
         .padding(6 * u)
@@ -340,6 +345,7 @@ struct UniverseView: View {
                 .foregroundStyle(Color.hex("#ffc83d"))
             VStack(alignment: .leading, spacing: 6 * u) {
                 Text("\(unlockedCount) / \(Self.planets.count)")
+                    .contentTransition(.numericText())
                     .font(.system(size: 24 * u, weight: .heavy, design: .rounded))
                     .foregroundStyle(Style.ink)
                 ZStack(alignment: .leading) {

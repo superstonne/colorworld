@@ -42,7 +42,7 @@ struct Beat: ViewModifier, Animatable {
 extension View {
     func beat(_ kind: Beat.Kind, _ beats: CGFloat) -> some View { modifier(Beat(kind: kind, beats: beats)) }
     /// 一出现就弹出来。order：排第几个，一个接一个。
-    func popIn(order: Int = 0, from anchor: UnitPoint = .center) -> some View { modifier(PopIn(order: order, anchor: anchor)) }
+    func popIn(order: Int = 0, from anchor: UnitPoint = .center, isOn: Bool = true) -> some View { modifier(PopIn(order: order, anchor: anchor, isShown: !isOn)) }
     /// 一直轻轻地呼吸，看着是活的。
     func breathing(_ depth: CGFloat = 0.03, seconds: Double = 1.8) -> some View { modifier(Breathing(depth: depth, seconds: seconds)) }
 }
@@ -59,14 +59,21 @@ func playBeat(_ beats: Binding<CGFloat>, seconds: Double) {
 private struct PopIn: ViewModifier {
     let order: Int
     let anchor: UnitPoint
-    @State private var isShown = false
+    @State private var isShown: Bool
+
+    init(order: Int, anchor: UnitPoint, isShown: Bool) {
+        self.order = order
+        self.anchor = anchor
+        _isShown = State(initialValue: isShown)
+    }
 
     func body(content: Content) -> some View {
         content
             .scaleEffect(isShown || isGentle ? 1 : 0.4, anchor: anchor)
             .opacity(isShown ? 1 : 0)
             .onAppear {
-                let grow: Animation = isGentle ? .easeOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.6)
+                guard !isShown else { return }
+                let grow: Animation = isGentle ? Ease.quick : Ease.pop
                 withAnimation(grow.delay(Double(order) * 0.05)) { isShown = true }
             }
     }

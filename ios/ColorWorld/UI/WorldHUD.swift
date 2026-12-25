@@ -16,7 +16,8 @@ struct WorldControls: View {
                 }
                 Spacer()
                 if model.titleShown, let pack = model.pack {
-                    TitlePlate(pack: pack).allowsHitTesting(false).transition(.move(edge: .top).combined(with: .opacity))
+                    TitlePlate(pack: pack).allowsHitTesting(false)
+                        .transition(UIAccessibility.isReduceMotionEnabled ? AnyTransition.opacity : AnyTransition.move(edge: .top).combined(with: .opacity))
                 }
                 Spacer()
                 HStack(spacing: 12 * u) {
@@ -24,7 +25,7 @@ struct WorldControls: View {
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.starSpot = CGPoint(x: $0.minX + 30 * u, y: $0.midY) }
                         .allowsHitTesting(false)
                     RoundButton(name: "我的创作", symbol: "book.fill", tint: Style.violet) {
-                        withAnimation { model.showCreations = true }
+                        model.openCreations(from: UnitPoint(x: 0.92, y: 0.06))
                     }
                     HoldButton(name: "家长区，长按两秒", action: { model.showParent = true }) {
                         Image(systemName: "lock.fill")
@@ -55,14 +56,14 @@ struct WorldControls: View {
                     }
                 }
                 .allowsHitTesting(false)
-                .transition(.asymmetric(insertion: .scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity), removal: .opacity))
+                .transition(.bubble)
                 .padding(.bottom, 18 * u)
                 Spacer()
                 BrushButton(showHint: false, action: model.suggest)
             }
         }
         .padding(Style.margin * u)
-        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: model.cue)
+        .animation(Ease.settle, value: model.cue)
     }
 }
 
@@ -88,10 +89,10 @@ struct HomeButton: View {
                         .contentShape(Circle())
                 }
                 .demoFrame("home")
-                .transition(.scale(scale: 0.3).combined(with: .opacity))
+                .transition(.pop)
             }
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.6), value: away)
+        .animation(Ease.pop, value: away)
     }
 }
 
@@ -257,7 +258,7 @@ struct QuestOverlay: View {
                     // 出题之前先说要做什么、答对了夸一句、小动物插一句：题目先让开，气泡里是正在说的那句
                     SpeechBubble(text: cue.text, symbols: cue.symbols, picture: cue.picture, isTalking: model.isTalking)
                         .id(cue.id)
-                        .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
+                        .transition(.bubble)
                         .allowsHitTesting(false)
                         .padding(.bottom, 18 * u)
                 } else if let prompt = quest.current?.prompt {
@@ -271,7 +272,10 @@ struct QuestOverlay: View {
             }
         }
         .padding(Style.margin * u)
-        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: model.cue)
+        .animation(Ease.settle, value: model.cue)
+        .animation(Ease.settle, value: model.isAsking)
+        // 换下一题：上一题的小图收起来，不是突然没了
+        .animation(Ease.settle, value: quest.index)
         .transition(.opacity)
     }
 }
@@ -290,7 +294,7 @@ struct HelpPicture: View {
             .overlay(shape.stroke(Color.white, lineWidth: 5 * u))
             .shadow(color: .black.opacity(0.18), radius: 10 * u, y: 4 * u)
             .padding(.bottom, 10 * u)
-            .transition(.scale(scale: 0.4, anchor: .bottomLeading).combined(with: .opacity))
+            .transition(.bubble)
             .accessibilityHidden(true)
     }
 }
@@ -334,7 +338,7 @@ struct CreationsView: View {
             VStack(spacing: 18 * u) {
                 HStack {
                     RoundButton(name: "关上我的创作", symbol: "chevron.backward", tint: Style.violet) {
-                        withAnimation { model.showCreations = false }
+                        model.closeCreations()
                     }
                     Spacer()
                     HStack(spacing: 10 * u) {
@@ -377,7 +381,6 @@ struct CreationsView: View {
             }
             .padding(Style.margin * u)
         }
-        .transition(.opacity)
     }
 
     /// 为许愿画的：点一下念它的名字。

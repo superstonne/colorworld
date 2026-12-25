@@ -101,4 +101,19 @@ final class MotionTests: XCTestCase {
         XCTAssertEqual(count, 1)
         XCTAssertTrue(engine.isBlank)
     }
+
+    /// 页面从点的地方长出来：靠边的也不贴着边，画面大小还不知道时也不出错。
+    func testPagesGrowFromTheFinger() {
+        let size = CGSize(width: 1000, height: 800)
+        XCTAssertEqual(UnitPoint(CGPoint(x: 250, y: 400), in: size), UnitPoint(x: 0.25, y: 0.5))
+        XCTAssertEqual(UnitPoint(CGPoint(x: -50, y: 900), in: size), UnitPoint(x: 0.06, y: 0.94))
+        XCTAssertEqual(UnitPoint(CGPoint(x: 5, y: 5), in: .zero), UnitPoint(x: 0.94, y: 0.94))
+    }
+
+    func testSmoothStartsAndStopsGently() {
+        XCTAssertEqual(Ease.smooth(-1), 0)
+        XCTAssertEqual(Ease.smooth(0.5), 0.5)
+        XCTAssertEqual(Ease.smooth(2), 1)
+        XCTAssertLessThan(Ease.smooth(0.1), 0.05)
+    }
 }

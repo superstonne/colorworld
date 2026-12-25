@@ -25,7 +25,8 @@ struct RootView: View {
             ZStack {
                 // 和启动画面同一种夜空蓝，打开时不闪白
                 Color("LaunchSky").ignoresSafeArea()
-                if model.boardSettled { BoardView.backdrop.ignoresSafeArea() }
+                // 垫在预览后面，和画板自己的底色一样，直接换上；淡的是画板那一层
+                if model.boardSettled { BoardView.backdrop.ignoresSafeArea().transition(.identity) }
                 if let world = model.world {
                     WorldView(world: world, onTap: { model.tapped($0, at: $1) }, onTapNothing: { model.tappedSky(at: $0) }, onLongPress: { model.longPressed($0) },
                               canHold: { model.canRepaint($0) })
@@ -47,16 +48,21 @@ struct RootView: View {
                         if let pen = model.pen, model.board == nil, !Demo.isShot { PenPrompt(pen: pen, action: model.usePen).id(pen.id).transition(.asymmetric(insertion: .identity, removal: .opacity)) }
                         if let ripple = model.ripple, model.board == nil { TouchRipple(ripple: ripple).id(ripple.id) }
                     }
+                    // 小手、声波、小画笔换地方时淡出淡入
+                    .animation(Ease.fade, value: model.hintHero)
+                    .animation(Ease.fade, value: model.questHint)
+                    .animation(Ease.fade, value: model.cue)
+                    .animation(Ease.fade, value: model.board?.id)
                     .ignoresSafeArea()
                 }
                 // 世界还没画出第一帧时盖着加载画面：朝着她点的那座小岛飞过去，飞到了就穿进去
                 if model.loadError == nil, !model.worldVisible, !model.showUniverse {
                     LoadingView(pack: model.loading)
                         .ignoresSafeArea()
-                        .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 2.4).combined(with: .opacity)))
+                        .transition(.asymmetric(insertion: .opacity, removal: .dive(at: .center)))
                 }
                 if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !Demo.isShot {
-                    WorldControls()
+                    WorldControls().transition(.opacity)
                 }
                 if let quest = model.quest {
                     QuestOverlay(quest: quest)
@@ -69,14 +75,14 @@ struct RootView: View {
                 if let board = model.board {
                     BoardView(board: board)
                         .id(board.id)
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                        .transition(.grow(from: model.boardSpot))
                 }
                 if let star = model.star { StarFlight(star: star).id(star.id).ignoresSafeArea() }
                 if let burst = model.sparkles {
                     SparkleBurst().id(burst).allowsHitTesting(false)
                 }
                 if model.showUniverse {
-                    UniverseView(progress: model.progress).transition(.scale(scale: 1.3).combined(with: .opacity))
+                    UniverseView(progress: model.progress).transition(.dive(at: model.universeSpot))
                 }
                 if let step = model.passage {
                     PassageVeil(step: step, skip: model.skipPassage).transition(.opacity)
@@ -89,17 +95,20 @@ struct RootView: View {
                         .background(.regularMaterial, in: Capsule())
                         .frame(maxHeight: .infinity, alignment: .bottom)
                         .padding(.bottom, 24)
+                        .transition(.opacity)
                 }
                 if model.showCreations {
-                    CreationsView()
+                    CreationsView().transition(.grow(from: model.creationsSpot))
                 }
                 if model.resting {
                     RestOverlay().transition(.opacity)
                 }
+                if !Demo.isOn { LaunchVeil() }
                 if Demo.screen == "child" {
                     FingerOverlay()
                 }
             }
+            .animation(Ease.fade, value: model.loadError)
             .onReceive(NotificationCenter.default.publisher(for: .paintChanged)) { note in
                 guard let engine = model.board?.engine, (note.object as AnyObject?) === engine else { return }
                 model.world?.preview.refresh(engine)
@@ -299,7 +308,7 @@ enum Demo {
         model.leaveQuest()
         await wait(2)
         model.unlockAll()
-        withAnimation { model.showUniverse = true }
+        model.openUniverse()
         await wait(5)
         guard let rainbow = model.packs.first(where: { $0.id == "rainbow" }) else { return }
         model.travel(to: rainbow)
