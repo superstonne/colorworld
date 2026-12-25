@@ -205,7 +205,10 @@ jobs:
             if [ "$one" = child ]; then
               cp "$(xcrun simctl get_app_container "$UDID" $APP data)/Documents/demo-log.json" shots/child-log.json || true
             fi
+            pgrep -x ColorWorld >/dev/null || echo "::warning::$one 录完时 App 已经不在了，多半是崩了"
           done
+          # 崩过就把报告一起带回来
+          cp ~/Library/Logs/DiagnosticReports/ColorWorld*.ips shots/ 2>/dev/null || true
           ls -la shots
 
       # 原片一段有几百兆，压小了再传；压不成就传原片
