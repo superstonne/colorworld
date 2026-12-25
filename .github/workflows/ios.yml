@@ -128,34 +128,6 @@ jobs:
             xcrun simctl io "$UDID" screenshot "shots/$screen-2.png"
           done
 
-      - name: 录演示视频
-        if: ${{ !cancelled() && !inputs.pack_only && inputs.video }}
-        env:
-          DEMO: ${{ inputs.demo || 'tour' }}
-        run: |
-          mkdir -p shots
-          APP=com.colorworld.app
-          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/ColorWorld.app
-          # 可以一次录几段，例如 demo="tour alive"
-          for one in $DEMO; do
-            # 录屏开始的时间：孩子试玩的事件记录按它对齐配音和字幕
-            python3 -c 'import time; print(time.time())' > "shots/$one-rec-start.txt"
-            xcrun simctl io "$UDID" recordVideo --codec=h264 --force "shots/$one.mp4" &
-            REC=$!
-            sleep 2
-            xcrun simctl launch --terminate-running-process "$UDID" $APP -demo "$one"
-            # 每 6 秒记一次程序在忙什么，录像里看到卡顿时对着查
-            ( for i in $(seq 1 26); do sleep 5; P=$(pgrep -x ColorWorld | head -1); [ -n "$P" ] && sample "$P" 1 -file "shots/sample-$one-$i-$(date +%s).txt" >/dev/null 2>&1; done ) &
-            # tour：开场 + 两个世界的完整流程；alive：两个世界涂满后各绕一圈；child：孩子试玩
-            case "$one" in alive) sleep 170 ;; child) sleep 660 ;; *) sleep 260 ;; esac
-            kill -INT $REC
-            wait $REC || true
-            if [ "$one" = child ]; then
-              cp "$(xcrun simctl get_app_container "$UDID" $APP data)/Documents/demo-log.json" shots/child-log.json || true
-            fi
-          done
-          ls -la shots
-
       - name: 截图转成横屏、去掉黑边
         if: ${{ !cancelled() && !inputs.pack_only && inputs.screens != '' }}
         run: |
@@ -172,6 +144,49 @@ jobs:
               if box:
                   im.crop(box).save(f)
           PY2
+
+      # 录像偶尔会把云端的 Mac 卡死，连带最后的上传也做不了：截图和测试日志先传一份
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && !inputs.pack_only }}
+        with:
+          name: ColorWorld-shots
+          path: |
+            ios/shots
+            ios/build.log
+          retention-days: 14
+
+      - name: 录演示视频
+        if: ${{ !cancelled() && !inputs.pack_only && inputs.video }}
+        timeout-minutes: 32
+        env:
+          DEMO: ${{ inputs.demo || 'tour' }}
+        run: |
+          mkdir -p shots
+          APP=com.colorworld.app
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/ColorWorld.app
+          # 可以一次录几段，例如 demo="tour alive"
+          for one in $DEMO; do
+            # 录屏开始的时间：孩子试玩的事件记录按它对齐配音和字幕
+            python3 -c 'import time; print(time.time())' > "shots/$one-rec-start.txt"
+            xcrun simctl io "$UDID" recordVideo --codec=h264 --force "shots/$one.mp4" &
+            REC=$!
+            sleep 2
+            # 90 秒还没启动就不等了，录下一段
+            perl -e 'alarm 90; exec @ARGV' xcrun simctl launch --terminate-running-process "$UDID" $APP -demo "$one" || { echo "$one 没启动起来"; kill -9 $REC || true; continue; }
+            # 每 6 秒记一次程序在忙什么，录像里看到卡顿时对着查
+            ( for i in $(seq 1 26); do sleep 5; P=$(pgrep -x ColorWorld | head -1); [ -n "$P" ] && sample "$P" 1 -file "shots/sample-$one-$i-$(date +%s).txt" >/dev/null 2>&1; done ) &
+            # tour：开场 + 两个世界的完整流程；alive：两个世界涂满后各绕一圈；child：孩子试玩
+            case "$one" in alive) sleep 170 ;; child) sleep 660 ;; *) sleep 260 ;; esac
+            kill -INT $REC || true
+            # 收尾超过一分钟就是卡住了，放弃这一段
+            for i in $(seq 1 60); do kill -0 $REC 2>/dev/null || break; sleep 1; done
+            kill -9 $REC 2>/dev/null && echo "$one 的录像没能收尾"
+            wait $REC || true
+            if [ "$one" = child ]; then
+              cp "$(xcrun simctl get_app_container "$UDID" $APP data)/Documents/demo-log.json" shots/child-log.json || true
+            fi
+          done
+          ls -la shots
 
       - uses: actions/upload-artifact@v4
         if: ${{ always() && !inputs.pack_only }}
