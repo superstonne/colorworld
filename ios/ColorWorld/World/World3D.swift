@@ -94,6 +94,12 @@ final class World3D {
     private var litStripes = 0
     /// 正在进行的唤醒仪式，点一下跳过时直接落到结束的样子。
     private var ceremony: (id: String, image: CGImage, rest: Transform)?
+    /// 正在晕开颜色的那一样，走到哪了。
+    private var ripple: (id: String, shape: Ripple)?
+    /// 上一张还没换完又来了新的：等换完再换，不会闪。
+    private var held: [String: (image: CGImage, over: Float)] = [:]
+    /// 最近贴上的一张：同一张不再传一遍。仪式结束就放掉。
+    private var worn: (id: String, image: CGImage)?
 
     // 镜头：围着 target 转，distance 远，pitch 俯仰，yaw 水平角
     private var driver: CameraDriver
@@ -349,6 +355,7 @@ final class World3D {
     func showDraft(_ id: String, with image: CGImage) {
         drafts.insert(id)
         paint(id, with: image)
+        worn = nil
         hush(id, slowly: true)
     }
 
@@ -363,16 +370,57 @@ final class World3D {
 
     /// 把孩子的画换成这个元素所有模型的颜色贴图。新画面里旧的在 over 秒里慢慢化成新的。
     func paint(_ id: String, with image: CGImage, over: Float = 0.45) {
-        guard let entity = entities[id],
-              let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return }
+        if held[id].map({ $0.image === image }) ?? (worn?.id == id && worn?.image === image) { return }
+        if isShown, ripple?.id == id || lush?.isMelting(id) == true {
+            held[id] = (image, over)
+            return
+        }
+        guard entities[id] != nil, let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return }
         let old = lush?.paper(id)
+        put(texture, on: id, from: image)
+        lush?.repaint(id, from: old, over: over)
+    }
+
+    /// 贴上去，别的都不管。
+    private func put(_ texture: TextureResource, on id: String, from image: CGImage) {
+        guard let entity = entities[id] else { return }
         Self.visitModels(entity) { model in
             guard !Toon.isShadow(model), var component = model.components[ModelComponent.self] else { return }
             component.materials = component.materials.map { Toon.retexture($0, texture: texture) }
             model.components.set(component)
         }
         if pack.element(id)?.blank == "model" { skyCells = SoftPaint.cells(of: image) }
-        lush?.repaint(id, from: old, over: over)
+        if isShown { worn = (id, image) }
+    }
+
+    /// 每帧：晕开的走一步；等着换的，前一张换完了就换。
+    private func stepPaint(_ dt: Float) {
+        if var now = ripple {
+            let wasOver = now.shape.isOver
+            now.shape.step(min(dt, 0.1))
+            ripple = now.shape.isDone ? nil : now
+            showRipple()
+            if now.shape.isOver, !wasOver {
+                if let entity = entities[now.id] { Lush.blend(entity, old: 0) }
+                lush?.gather(now.id)
+            }
+        } else if let next = held.first(where: { lush?.isMelting($0.key) != true }) {
+            held[next.key] = nil
+            paint(next.key, with: next.value.image, over: next.value.over)
+        }
+    }
+
+    /// 走到哪了告诉着色器：新画面放在共用的消息里，旧画面放在材质自己的三个数里。
+    func showRipple() {
+        lush?.ripple = ripple?.shape
+        guard let ripple, lush?.paints(ripple.id) != true, let entity = entities[ripple.id] else { return }
+        let told = ripple.shape.told
+        Lush.change(entity) { m in
+            guard !Toon.isInk(m) else { return }
+            m.roughness.scale = told.x
+            m.metallic.scale = told.y
+            m.clearcoat.scale = told.z / Float(Ripple.steps)
+        }
     }
 
     private static func visitModels(_ entity: Entity, _ body: (Entity) -> Void) {
@@ -425,7 +473,7 @@ final class World3D {
             // 开心的动作播完再开始过日子
             guard await wait(0.25) else { return }
         } else {
-            await reveal(id, from: old ?? blankTexture(element), to: image, center: point)
+            await reveal(id, from: { old ?? self.blankTexture(element) }, to: image, center: point)
             guard ceremony?.id == id, !Task.isCancelled else { return }
             bloom(entity)
         }
@@ -436,7 +484,8 @@ final class World3D {
     func settleAwakening() {
         guard let current = ceremony else { return }
         ceremony = nil
-        paint(current.id, with: current.image)
+        paint(current.id, with: current.image)      // 已经贴着这张就不再传
+        if worn?.id == current.id { worn = nil }
         hush(current.id, slowly: true)
         if let entity = entities[current.id] {
             entity.stopAllAnimations(recursive: false)
@@ -462,45 +511,31 @@ final class World3D {
         actors[id]?.wake(true)
     }
 
-    /// 颜色从第一笔的地方一圈圈晕开：旧贴图上叠一个越来越大的圆，圆里是新画。
-    private func reveal(_ id: String, from old: CGImage?, to new: CGImage, center point: CGPoint?) async {
-        guard let old, old.width == new.width, old.height == new.height else {
-            paint(id, with: new)
-            return
+    /// 颜色从第一笔的地方一圈圈晕开。新的一张在后台传好，和旧的一起贴着，之后每帧只改走到第几步（stepPaint）。
+    /// 旧的就用现在贴着的那张；身上没有贴图的（没涂过的天空）才用 blank 另做一张。
+    private func reveal(_ id: String, from blank: () -> CGImage?, to new: CGImage, center point: CGPoint?) async {
+        func isOn() -> Bool { ceremony?.id == id && !Task.isCancelled }
+        // 上一次换的还没换完：等它
+        while isOn(), ripple != nil || held[id] != nil || lush?.isMelting(id) == true { try? await Task.sleep(nanoseconds: 16_000_000) }
+        guard isOn(), let entity = entities[id] else { return }
+        let texture = try? await TextureResource(image: new, options: .init(semantic: .color))
+        guard isOn() else { return }
+        var was = Lush.paper(of: entity)
+        if was == nil, let plain = blank(), let made = try? await TextureResource(image: plain, options: .init(semantic: .color)) {
+            was = CustomMaterial.BaseColor(tint: .white, texture: CustomMaterial.Texture(made))
         }
-        let w = CGFloat(new.width), h = CGFloat(new.height)
-        let k = w / Paper.size.width
-        let c = point.map { CGPoint(x: $0.x * k, y: h - $0.y * k) } ?? CGPoint(x: w / 2, y: h / 2)
-        let far = [CGPoint(x: 0, y: 0), CGPoint(x: w, y: 0), CGPoint(x: 0, y: h), CGPoint(x: w, y: h)]
-            .map { hypot($0.x - c.x, $0.y - c.y) }.max() ?? w
-        let steps = 10, all = CGRect(x: 0, y: 0, width: w, height: h)
-        // 圈只会变大：一直画在同一张上，每步只补外面新的一圈
-        guard let ctx = CGContext(data: nil, width: new.width, height: new.height, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            paint(id, with: new)
-            return
-        }
-        ctx.draw(old, in: all)
-        for step in 1...steps {
-            guard ceremony?.id == id, !Task.isCancelled else { return }
-            let t = CGFloat(step) / CGFloat(steps)
-            guard step < steps else {
-                paint(id, with: new)
-                return
-            }
-            let r = far * (1 - (1 - t) * (1 - t))
-            // 外面淡淡的一圈先到，看不出一格一格的硬边
-            for (wide, alpha) in [(1.1, 0.45), (1, 1)] as [(CGFloat, CGFloat)] {
-                ctx.saveGState()
-                ctx.addEllipse(in: CGRect(x: c.x - r * wide, y: c.y - r * wide, width: r * 2 * wide, height: r * 2 * wide))
-                ctx.clip()
-                ctx.setAlpha(alpha)
-                ctx.draw(new, in: all)
-                ctx.restoreGState()
-            }
-            if let frame = ctx.makeImage() { paint(id, with: frame, over: 0.09) }
-            hush(id, fade: wasInvited ? 0 : Float(1 - t), slowly: true, time: 0.09)
-            try? await Task.sleep(nanoseconds: 78_000_000)
+        guard isOn() else { return }
+        guard let texture, let was else { return paint(id, with: new) }
+        let shape = Ripple(from: point)
+        ripple = (id, shape)
+        put(texture, on: id, from: new)
+        Lush.keepOld(entity, paper: was, isSpreading: true)
+        showRipple()
+        lush?.spread(id, from: was, as: shape)
+        for step in 1..<Ripple.steps {
+            guard isOn() else { return }
+            hush(id, fade: wasInvited ? 0 : 1 - Float(step) / Float(Ripple.steps), slowly: true, time: 0.09)
+            try? await Task.sleep(nanoseconds: UInt64(Ripple.stepTime * 1_000_000_000))
         }
     }
 
@@ -1386,6 +1421,7 @@ final class World3D {
         stepPops()
         stepGems(dt)
         stepDimming(dt)
+        stepPaint(dt)
         for (id, hint) in hints {
             guard let entity = entities[id], !motions.contains(where: { $0.0 === entity }) else { continue }
             var t = hint.rest

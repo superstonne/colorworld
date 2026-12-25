@@ -11,12 +11,12 @@ final class LushAir {
     /// 她涂的天空的平均颜色，和涂了几成。
     private var mine = SIMD4<Float>.zero
     /// 天空正在从哪张换到哪张，换了多久。
-    private var turning: (from: LushSkyInk, to: LushSkyInk, time: Float)?
+    private var turning: (from: LushSkyInk, to: LushSkyInk, time: Float, ripple: Ripple?)?
     private var sky: LushSkyInk?
     private static let turnTime: Float = 0.45
     private let queue: MTLCommandQueue
     /// 消息有几个点，每个点 4 个数，见 Lush.metal 的 newsAt。
-    static let points = 19, animals = 8
+    static let points = 20, animals = 8
     /// 新增贴图一共多大（字节）。
     let bytes: Int
 
@@ -69,15 +69,25 @@ final class LushAir {
         commands.commit()
     }
 
-    /// 她改了天空：慢慢变过去。第一次直接是那样。
-    func dye(_ new: LushSkyInk) {
+    /// 她改了天空：慢慢变过去，ripple 是从她下笔的地方晕开。第一次直接是那样。
+    func dye(_ new: LushSkyInk, as ripple: Ripple? = nil) {
         guard let sky, sky.cells.count == new.cells.count else { return show(new) }
-        turning = (sky, new, 0)
+        turning = (sky, new, 0, ripple)
     }
 
     func step(_ dt: Float) {
         guard var now = turning else { return }
         now.time += dt
+        if var ripple = now.ripple {
+            ripple.step(dt)
+            now.ripple = ripple
+            turning = ripple.isOver ? nil : now
+            let k = Ease.smooth(ripple.turn / Float(Ripple.steps)), wide = SoftPaint.width
+            show(turning == nil ? now.to : LushSkyInk(from: now.from, to: now.to, k) { i in
+                ripple.share(at: [(Float(i % wide) + 0.5) / Float(wide), (Float(i / wide) + 0.5) / Float(SoftPaint.height)])
+            })
+            return
+        }
         turning = now.time < Self.turnTime ? now : nil
         show(turning == nil ? now.to : LushSkyInk(from: now.from, to: now.to, 1 - LushMix.old(now.time, of: Self.turnTime)))
     }
@@ -89,7 +99,7 @@ final class LushAir {
     }
 
     /// 每帧告诉着色器：小动物在哪（xyz、w 半个身子宽）、多高、是不是在水里，眼睛在哪，过了多久，新画面打开了几成。
-    func tell(animals: [(at: SIMD3<Float>, radius: Float, height: Float, swims: Bool)], eye: SIMD3<Float>, clock: Float, opened: Float) {
+    func tell(animals: [(at: SIMD3<Float>, radius: Float, height: Float, swims: Bool)], eye: SIMD3<Float>, clock: Float, opened: Float, ripple: Ripple?) {
         var list = [SIMD4<Float>](repeating: .zero, count: Self.points)
         for i in 0..<Self.animals {
             if i < animals.count {
@@ -104,6 +114,8 @@ final class LushAir {
         let whole = clock.rounded(.down), block = (whole / 1024).rounded(.down)
         list[17] = SIMD4<Float>(whole - block * 1024, clock - whole, block, opened)
         list[18] = mine
+        // 没有在晕开时停在第 0 步：下一次开始的那一帧还是旧画，不会先闪一下新的
+        list[19] = SIMD4<Float>(ripple?.told ?? [0.5, 0.5, 0], 0)
         list.withUnsafeBytes { Self.upload($0, to: live, width: Self.points, height: 1, row: Self.points * 16, queue: queue) }
     }
 

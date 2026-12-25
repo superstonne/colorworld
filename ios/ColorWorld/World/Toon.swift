@@ -19,6 +19,7 @@ enum Toon {
         // 提前算好的光；颜色是记号：白的在远处会化进空气里，黑的不会（天空、太阳这些）
         m.emissiveColor = CustomMaterial.EmissiveColor(color: .white, texture: LightVolume.current.map { CustomMaterial.Texture($0) })
         if let wash = Wash.resource { m.custom.texture = CustomMaterial.Texture(wash) }      // 地上晕开的颜色
+        m.specular = CustomMaterial.Specular(scale: 0, texture: nil)      // 没有在换画，见 ToonShared.h 的 toonMelt
         return m
     }
 

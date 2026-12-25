@@ -99,7 +99,7 @@ final class Lush {
     /// 截图用：风和水停在这一刻。
     var frozen: Float?
     /// 种好了，活过来的也都长完了。
-    var isGrown: Bool { isReady && life >= 1 && fades.isEmpty && parts.allSatisfy { world?.awakeIDs.contains($0.key) != true || $0.value.t >= 1 } }
+    var isGrown: Bool { isReady && life >= 1 && fades.isEmpty && ripple == nil && parts.allSatisfy { world?.awakeIDs.contains($0.key) != true || $0.value.t >= 1 } }
     var walk: LushPlan.View? { plan.walk }
     func view(_ name: String) -> LushPlan.View? { name == "walk" ? plan.walk : plan.demoViews?[name] }
 
@@ -167,6 +167,8 @@ final class Lush {
         guard !isOver else { return }
         isOver = true
         isReady = false
+        // 正在化的马上化完；正在晕开的带着旧画一起换回旧画面，接着晕
+        for id in fades.keys { if let entity = parts[id]?.entity { Self.blend(entity, old: 0) } }
         thinning = nil
         RefreshRate.shared.stop()
         world?.lushWatch.canWalk = false
@@ -198,6 +200,7 @@ final class Lush {
         parts = [:]
         air = nil
         if world?.lush === self { world?.lush = nil }
+        world?.showRipple()
         LushGate.shared.running(false)
     }
 
@@ -601,6 +604,13 @@ final class Lush {
                 n.metallic = CustomMaterial.Metallic(scale: grain, texture: CustomMaterial.Texture(look == .sky ? air.ink : air.shore))
                 n.specular = CustomMaterial.Specular(scale: 0, texture: CustomMaterial.Texture(air.news))
                 n.clearcoat = CustomMaterial.Clearcoat(scale: rich, texture: nil)
+            } else {
+                n.specular = CustomMaterial.Specular(scale: 0, texture: nil)
+            }
+            // 正在换画：旧的那张带过去，接着换
+            if let old = m.clearcoat.texture {
+                n.clearcoat.texture = old
+                n.specular.scale = m.specular.scale
             }
             m = n
             any = true
@@ -645,13 +655,13 @@ final class Lush {
 
     // MARK: 旧画慢慢化成新画（画板的小预览也用）
 
-    /// 换贴图前先把旧的留下来。只有新画面的材质用得到。
-    static func keepOld(_ entity: Entity, paper: CustomMaterial.BaseColor?) {
+    /// 换贴图前先把旧的留下来。isSpreading：新的从她下笔的地方晕开，不是整张一起化。
+    static func keepOld(_ entity: Entity, paper: CustomMaterial.BaseColor?, isSpreading: Bool = false) {
         guard let old = paper?.texture else { return }
         change(entity) { m in
             guard !Toon.isInk(m) else { return }
             m.clearcoat.texture = old
-            m.specular.scale = 1
+            m.specular.scale = isSpreading ? 1 : 0.5
         }
     }
 
@@ -659,7 +669,7 @@ final class Lush {
     static func blend(_ entity: Entity, old: Float) {
         change(entity) { m in
             guard !Toon.isInk(m) else { return }
-            m.specular.scale = old
+            m.specular.scale = old * 0.5      // 记号，见 ToonShared.h 的 toonMelt
             if old <= 0 { m.clearcoat.texture = nil }
         }
     }
@@ -682,10 +692,10 @@ final class Lush {
     // MARK: World3D 里发生了什么
 
     /// 她在天空上涂了哪里。没涂过、擦干净了就是没有。
-    private func readSky() {
+    private func readSky(as ripple: Ripple? = nil) {
         guard let air, let world, let sky = plan.sky, let painted = world.skyCells, let folder = world.pack.element(sky)?.sheet,
               let image = UIImage(contentsOfFile: world.pack.url(folder + "/base.png").path)?.cgImage, let base = SoftPaint.cells(of: image) else { return }
-        air.dye(LushSkyInk(painted: painted, base: base))
+        air.dye(LushSkyInk(painted: painted, base: base), as: ripple)
     }
 
     func paper(_ id: String) -> CustomMaterial.BaseColor? { parts[id].flatMap { Self.paper(of: $0.entity) } }
@@ -702,6 +712,34 @@ final class Lush {
             if fades[id] != nil { Self.keepOld(bed.entity, paper: old) }
             Self.change(bed.entity) { $0.baseColor = paper }
         }
+    }
+
+    // MARK: 颜色从她下笔的地方晕开（World3D 的 reveal）
+
+    /// 走到哪了，每帧由 World3D 告诉；nil 是没有。
+    var ripple: Ripple?
+    /// 这一样已经是新画面的材质了，中心和第几步从消息里读。
+    func paints(_ id: String) -> Bool { parts[id] != nil }
+    /// 上一次换的画还没化完。
+    func isMelting(_ id: String) -> Bool { fades[id] != nil }
+
+    /// 开始：新旧两张都贴好，草、花、叶、天空一起。之后只改走到第几步。
+    func spread(_ id: String, from old: CustomMaterial.BaseColor, as ripple: Ripple) {
+        self.ripple = ripple
+        fades[id] = nil
+        if id == plan.sky { readSky(as: ripple) }
+        if let paper = world?.entities[id].flatMap(Self.paper) {
+            for bed in beds where bed.sprig.paper == id {
+                Self.keepOld(bed.entity, paper: old, isSpreading: true)
+                Self.change(bed.entity) { $0.baseColor = paper }
+            }
+        }
+        if air != nil { tell() }
+    }
+
+    /// 晕完了：旧的那张放掉。
+    func gather(_ id: String) {
+        for bed in beds where bed.sprig.paper == id { Self.blend(bed.entity, old: 0) }
     }
 
     /// 安静、醒目变了：描边被重新设过，再细一次。
@@ -722,7 +760,7 @@ final class Lush {
         opened = min(1, max(0, opened + part(of: Self.leave) * (isLeaving ? -1 : 1)))
         air?.step(dt)
         tell()
-        var done: Float = 0, all: Float = 0, isGrowing = opened < 1 || !fades.isEmpty, isGone = opened <= 0
+        var done: Float = 0, all: Float = 0, isGrowing = opened < 1 || !fades.isEmpty || ripple != nil, isGone = opened <= 0
         for id in Array(parts.keys) {
             guard var one = parts[id] else { continue }
             let was = one, isAwake = world.awakeIDs.contains(id) && !isLeaving, isDrawn = isAwake || world.drafts.contains(id) && !isLeaving
@@ -791,7 +829,7 @@ final class Lush {
         guard let world, let air else { return }
         let animals = world.actors.keys.sorted().prefix(LushAir.animals).compactMap { world.actors[$0] }
         air.tell(animals: animals.map { (at: $0.entity.position, radius: max($0.wide / 2, 0.06), height: $0.height, swims: $0.medium == .water) },
-                 eye: world.camera.position(relativeTo: nil), clock: clock, opened: Ease.smooth(opened))
+                 eye: world.camera.position(relativeTo: nil), clock: clock, opened: Ease.smooth(opened), ripple: ripple)
     }
 
     /// 现在慢不算数，重新等平稳了再量。

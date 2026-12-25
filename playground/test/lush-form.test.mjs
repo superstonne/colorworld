@@ -106,3 +106,23 @@ test('硬云往里收、瀑布这两个式子处处连着', () => {
   }
   for (let i = 0; i < 1000; i++) assert.ok(Math.abs(fall(i / 1000) - fall((i + 1) / 1000)) < 0.005)
 })
+
+// ---- 晕开：直接跑 RippleMath.h 里的式子 ----
+test('颜色晕开：开头全旧、走完全新，中间和一步画一圈的老办法一样', () => {
+  const code = fs.readFileSync(fileURLToPath(new URL('../../ios/ColorWorld/World/RippleMath.h', import.meta.url)), 'utf8')
+    .replace(/^#.*$/gm, '').replace(/static float (rippleReach|rippleLeft)\(float (\w+)(?:, float (\w+))?\)/g, (_, name, a, b) => `function ${name}(${[a, b].filter(Boolean)})`)
+    .replace(/\/\/\/ at 是纸上[\s\S]*$/, '').replace(/\b(float|int) (?=\w+ =)/g, 'let ').replace(/float\(k\)/g, 'k')
+  const { rippleLeft, rippleReach } = new Function('smoothstep', 'step', `${code}; return { rippleLeft, rippleReach }`)(smoothstep, (a, x) => x < a ? 0 : 1)
+  for (let d = 0; d <= 1; d += 0.0137) {
+    assert.equal(rippleLeft(d, 0), 1)
+    assert.equal(rippleLeft(d, 10), 0)
+    let left = 1
+    for (let n = 1; n < 10; n++) {
+      if (d < rippleReach(n) * 1.1) left *= 0.55
+      if (d < rippleReach(n)) left = 0
+      const isEdge = [...Array(n).keys()].some(k => [1, 1.1].some(w => Math.abs(rippleReach(k + 1) * w - d) < 0.002))
+      if (!isEdge) assert.ok(Math.abs(rippleLeft(d, n) - left) < 1e-9, `d ${d} 第 ${n} 步`)
+      assert.ok(rippleLeft(d, n + 1) <= rippleLeft(d, n) + 1e-9)
+    }
+  }
+})

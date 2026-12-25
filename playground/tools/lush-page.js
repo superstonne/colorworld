@@ -34,9 +34,17 @@ function rounder(old) {
 
 /** skyInk：假装她把左边半片天涂成了橙红色。 */
 export async function lush(world, files, clock = 4, skyInk = false, localSea = false, gifts = null) {
+  // 晕开：ripple 是中心和第几步，told 是记号（0 没有在换，1 正在晕开），和 ToonShared.h 的 toonMelt 一样
+  const melts = {}, ripple = { value: new THREE.Vector3(0.5, 0.5, 0) }
+  for (const id of Object.keys(world.papers)) melts[id] = { was: { value: null }, told: { value: 0 } }
   const state = { alive: { value: 1 }, line: { value: 1 }, rich: { value: 1 }, still: { value: 0 } }
   const math = (await text(files.math)).replace(/^\s*#(ifndef|define|endif).*$/gm, '').replace(/\bstatic /g, '')
     .replace(/float([234])\b/g, 'vec$1').replace(/\batan2\(/g, 'atan(')
+  const clean = t => t.replace(/^\s*#(ifndef|define|endif).*$/gm, '').replace(/\bstatic /g, '').replace(/float([234])\b/g, 'vec$1')
+  const MELT = `uniform sampler2D was; uniform float told; uniform vec3 ripple;
+${clean(await text(files.ripple))}
+vec3 melt(vec3 now, vec3 old, vec2 at) { return told < 0.75 ? now : mix(old, now, rippleShare(at, ripple)); }
+`
   const plan = JSON.parse(await text(files.plan)), bin = new Uint8Array(await fetch(files.bin).then(r => r.arrayBuffer()))
   const form = new DataView(await fetch(files.form).then(r => r.arrayBuffer()))
   const P = plan.shorePixels, shore = new THREE.DataTexture(bin.slice(0, P * P), P, P, THREE.RedFormat)
@@ -117,9 +125,9 @@ vec4 cloudIn(vec3 d) { return textureLod(clouds, lushCloudSpot(d, clock), 0.0); 
     if (!world.awake.has(patch.paper)) continue
     const tex = world.papers[patch.paper].texture
     Object.assign(tex, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true })
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, toneMapped: false, uniforms: { ...shared, map: { value: tex } },
-      vertexShader: `${head}attribute vec3 root, side; attribute vec2 paper; attribute vec3 more; varying vec3 tint;
-vec3 paint(float mip) { return textureLod(map, paper, mip).rgb; }
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, toneMapped: false, uniforms: { ...shared, ...melts[patch.paper], ripple, map: { value: tex } },
+      vertexShader: `${head}${MELT}attribute vec3 root, side; attribute vec2 paper; attribute vec3 more; varying vec3 tint;
+vec3 paint(float mip) { return melt(textureLod(map, paper, mip).rgb, textureLod(was, paper, mip).rgb, paper); }
 void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, size = more.y, extra = more.z; ${BODY[patch.kind]} gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0); }`,
       fragmentShader: 'varying vec3 tint; void main() { gl_FragColor = vec4(tint, 1.0); }' }))
     m.frustumCulled = false
@@ -176,6 +184,13 @@ void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, 
     for (const k of ['field', 'volume', 'baked', 'sunMap', 'sunMatrix', 'map']) if (m.uniforms[k]) m.uniforms[k] = world.oldUniforms(o, k)
     Object.assign(m.uniforms, shared, { sunk }, uniforms)
     m.fragmentShader = change(m.fragmentShader)
+    let e = o
+    while (e && !e.userData.element) e = e.parent
+    const mine = melts[e?.userData.element.id]
+    if (mine) {
+      Object.assign(m.uniforms, mine, { ripple })
+      m.fragmentShader = `${MELT}${m.fragmentShader.replace('c *= texture2D(map, vUv2);', 'c *= texture2D(map, vUv2); if (told > 0.75) c.rgb = melt(c.rgb, texture2D(was, vUv2).rgb, vUv2);')}`
+    }
     m.needsUpdate = true
   }
   const lib = head.replace(/uniform sampler2D volume, clouds, shore, map;/, 'uniform sampler2D clouds, shore;').replace(/vec2 stored\([\s\S]*?\n}\n/, '').replace(/vec2 lightAt.*\n/, '')
@@ -285,5 +300,5 @@ void main() { day(); gl_FragColor.rgb = hourSeen(clamp(gl_FragColor.rgb, 0.0, 1.
   Object.assign(state, { night, glow })
   /** 一样东西的正中间和对角线多长。 */
   const measure = id => { const b = new THREE.Box3().setFromObject(world.entities[id] ?? world.scene.getObjectByName(id)); return { mid: b.getCenter(new THREE.Vector3()).toArray(), long: b.getSize(new THREE.Vector3()).length() } }
-  return { triangles, plan, state, hits, measure }
+  return { triangles, plan, state, hits, measure, melts, ripple }
 }
