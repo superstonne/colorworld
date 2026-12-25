@@ -46,7 +46,7 @@ struct LushForm {
         guard span.first >= 0, span.count > 0, span.first + span.count * markBytes <= bin.count else { return nil }
         var all: [SIMD3<Int32>: Mark] = [:]
         all.reserveCapacity(span.count)
-        bin.withUnsafeBytes { raw in
+        bin.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> Void in
             for i in 0..<span.count {
                 let o = span.first + i * markBytes
                 func word(_ k: Int) -> Int32 { Int32(raw[o + k * 2]) | Int32(raw[o + k * 2 + 1]) << 8 }
@@ -72,7 +72,7 @@ struct LushForm {
         let end = span.first + span.points * pointBytes + (span.corners + span.inkCorners) * 4
         guard span.first >= 0, span.points > 0, span.corners > 0, span.inkCorners >= 0, end <= bin.count else { return nil }
         var points: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], papers: [SIMD2<Float>] = [], corners: [UInt32] = []
-        bin.withUnsafeBytes { raw in
+        bin.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> Void in
             for i in 0..<span.points {
                 let o = span.first + i * pointBytes
                 func number(_ k: Int) -> Float { raw.loadUnaligned(fromByteOffset: o + k, as: Float.self) }

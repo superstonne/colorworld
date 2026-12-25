@@ -55,7 +55,8 @@ final class RippleTests: XCTestCase {
                 for y in stride(from: 1, to: h, by: 7) {
                     for x in stride(from: 1, to: w, by: 7) {
                         let old = Float(data[y * context.bytesPerRow + x * 4]) / 255
-                        let new = ripple.share(at: [(Float(x) + 0.5) / Float(w), (Float(y) + 0.5) / Float(h)])
+                        let u = (Float(x) + 0.5) / Float(w), v = (Float(y) + 0.5) / Float(h)
+                        let new = ripple.share(at: SIMD2<Float>(u, v))
                         if abs(old - new) > 0.02 { wrong += 1 }
                     }
                 }
