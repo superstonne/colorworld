@@ -96,6 +96,8 @@ final class Lush {
     private static let whole: Float = 1.15, thinTime: Float = 1.5
     private var logged: (average: Float, worst: Float)?
     private var isReady = false, isOver = false
+    /// 画过几帧了，见 rehearse。
+    private var frames = 0
     /// 截图用：风和水停在这一刻。
     var frozen: Float?
     /// 种好了，活过来的也都长完了。
@@ -228,13 +230,19 @@ final class Lush {
         var softs: [String: Entity] = [:]
         if let form = kit.form { softs = await reform(with: form) }
         guard !isOver else { return }
+        // 摆样子要用到 air，但还不能让每帧的 update 看见它：颜色得等真的换了材质才开始变
+        self.air = air
+        let stand = self.stand(softs: softs, mist: copy)
+        self.air = nil
+        await rehearse(stand, as: "things")
+        guard !isOver else { return }
         self.air = air
         readSky()
         tell()
         for element in world.pack.elements {
             guard let entity = world.entities[element.id] else { continue }
             let isFormed = world.lushKept.formed.contains(element.id), grain = plan.grain(of: element.id, isActor: element.kind == .actor)
-            let look: Look = element.id == plan.sky ? .sky : plan.water.contains(element.id) ? .water : plan.isGround(element.id) ? isFormed ? .soil : .ground : isFormed ? .skin : .alive
+            let look = self.look(of: element.id)
             guard dye(entity, look: look, grain: grain) else { continue }
             var part = Part(entity: entity, look: look, countsForSky: element.kind != .actor, losesLine: isFormed && (plan.nets?[element.id] != nil || softs[element.id] != nil))
             if let soft = softs[element.id] {
@@ -275,9 +283,86 @@ final class Lush {
             try? await Task.sleep(nanoseconds: 16_000_000)
         }
         guard !isOver else { return }
+        let plants = Entity()
+        for bed in beds { Self.double(bed.entity, into: plants) }
+        await rehearse(plants, as: "plants")
+        guard !isOver else { return }
         isReady = true
         world.lushWatch.canWalk = plan.walk != nil
         report()
+    }
+
+    private func look(of id: String) -> Look {
+        let isFormed = world?.lushKept.formed.contains(id) == true
+        if id == plan.sky { return .sky }
+        if plan.water.contains(id) { return .water }
+        if plan.isGround(id) { return isFormed ? .soil : .ground }
+        return isFormed ? .skin : .alive
+    }
+
+    // MARK: 换材质以前先预演
+
+    /// 一种材质第一次画某种网格时，系统要现编译绘制程序，编好以前干脆不画：满屏一起换，就会闪一下只剩描边的棕色影子。
+    /// 所以先把同样的网格和材质缩到不足一个像素，在镜头前画一会儿，编好了再真的换。
+    /// 编好的一直留到 App 关掉，同一个世界同一档只预演一次。
+    private func rehearse(_ stand: Entity, as part: String) async {
+        guard let world, !stand.children.isEmpty else { return }
+        let key = "\(world.pack.id) \(built) \(part)"
+        guard !Self.rehearsed.contains(key) else { return }
+        stand.name = "shadow_rehearsal"
+        stand.scale = SIMD3(repeating: 0.0001)
+        stand.position = [0, 0, -4]
+        world.camera.addChild(stand)
+        let start = Date(), from = frames
+        while !isOver {
+            let past = Date().timeIntervalSince(start)
+            if past >= Self.rehearsal.least, frames - from >= Self.rehearsal.frames {
+                Self.rehearsed.insert(key)
+                break
+            }
+            if past >= Self.rehearsal.most { break }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        stand.removeFromParent()
+    }
+    private static var rehearsed: Set<String> = []
+    /// 至少画这么多秒、这么多帧；画面停着时也不会一直等。
+    private static let rehearsal: (least: Double, frames: Int, most: Double) = (1.5, 24, 5)
+
+    /// 把 entity 里的每个模型照样子摆一份到 stand 里，只有网格和材质。
+    private static func double(_ entity: Entity, into stand: Entity) {
+        models(entity) { model in
+            guard let component = model.components[ModelComponent.self] else { return }
+            let copy = Entity()
+            copy.components.set(component)
+            stand.addChild(copy)
+        }
+    }
+
+    /// 接下来要换材质的每一样，都换好了摆一份。
+    private func stand(softs: [String: Entity], mist: Entity?) -> Entity {
+        let stand = Entity()
+        guard let world else { return stand }
+        func add(_ entity: Entity, _ change: (Entity) -> Void) {
+            let one = Entity()
+            Self.double(entity, into: one)
+            change(one)
+            stand.addChild(one)
+        }
+        for element in world.pack.elements {
+            guard let entity = world.entities[element.id] else { continue }
+            add(entity) { one in
+                dye(one, look: self.look(of: element.id))
+                if softs[element.id] != nil { dyeInk(one) }
+            }
+            if let soft = softs[element.id] { add(soft) { _ in } }
+        }
+        if let mist { add(mist) { dye($0, look: .mist) } }
+        if let name = plan.sea, let sea = world.root.findEntity(named: name) {
+            let sinks = mist != nil && world.lushKept.formed.contains(name)
+            add(sea) { dye($0, look: .sea, geometry: sinks ? "lushSeaSinkGeometry" : nil) }
+        }
+        return stand
     }
 
     /// 鼓起来以后会超出原来的外框。
@@ -751,6 +836,7 @@ final class Lush {
     // MARK: 每帧
 
     func update(dt: Float) {
+        frames += 1
         guard !isOver, let world, air != nil else { return }
         // 减弱动态效果：草和水都停着
         let isCalm = UIAccessibility.isReduceMotionEnabled
