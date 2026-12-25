@@ -11,6 +11,11 @@ final class PreviewStage {
     private var copy: Entity?
     private var waiting: Task<Void, Never>?
     private weak var current: PaperEngine?
+    /// 印好的线换成什么颜色（吃的用），见 PaperEngine.textureImage。
+    private var ink: UIColor?
+    /// 刚换上新的一笔：旧的还剩几秒化完。
+    private var fading: Float = 0
+    private static let fade: Float = 0.25
 
     func clear() {
         holder.children.removeAll()
@@ -19,8 +24,10 @@ final class PreviewStage {
         current = nil
     }
 
-    func show(_ model: Entity, engine: PaperEngine) {
+    func show(_ model: Entity, engine: PaperEngine, ink: UIColor? = nil) {
         clear()
+        self.ink = ink
+        fading = 0
         angle = 0
         current = engine
         let fit = Entity(), copy = model.clone(recursive: true)
@@ -30,6 +37,8 @@ final class PreviewStage {
         copy.transform = Transform(matrix: model.transformMatrix(relativeTo: nil))
         // 预览里永远是她画的原色，不跟着世界里没涂的背景一起变灰
         Toon.hush(copy, tone: .one, amount: 0)
+        Lush.undress(copy)
+        if ink != nil { Lush.line(copy, LushMix.line(soft: 0, warm: 1, gone: 0)) }      // 吃的：和世界里一样的细线
         hideShadows(copy)
         // 先把模型的中心挪到原点，再整体缩放，镜头对准原点
         fit.addChild(copy)
@@ -53,6 +62,9 @@ final class PreviewStage {
     func spin(_ dt: Float) {
         angle = (angle + dt * 0.6).truncatingRemainder(dividingBy: 2 * .pi)
         holder.orientation = simd_quatf(angle: angle, axis: [0, 1, 0])
+        guard fading > 0, let copy else { return }
+        fading = max(0, fading - dt)
+        Lush.blend(copy, old: LushMix.old(Self.fade - fading, of: Self.fade))
     }
 
     /// 停笔 0.25 秒后才换贴图。画线时完全不碰它，手指底下的线才跟得上。
@@ -68,10 +80,13 @@ final class PreviewStage {
 
     /// 贴图在后台准备好再换上，不挡住主线程。预览很小，半张大小就够清楚。
     private func wear(_ engine: PaperEngine) async {
-        guard engine === current, let copy, let image = engine.textureImage(scale: 1),
+        guard engine === current, let copy, let image = engine.textureImage(scale: 1, ink: ink),
               let texture = try? await TextureResource(image: image, options: .init(semantic: .color)),
               engine === current, copy === self.copy, !Task.isCancelled else { return }
+        // 旧的慢慢化成新的，不闪一下（只有新画面的材质会）
+        Lush.keepOld(copy, paper: Lush.paper(of: copy))
         apply(texture, to: copy)
+        fading = Self.fade
     }
 
     private func apply(_ texture: TextureResource, to entity: Entity) {

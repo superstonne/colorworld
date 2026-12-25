@@ -37,6 +37,7 @@ final class World3D {
     /// 森林新画面（Lush.swift）；没有或者关掉时是 nil，和以前一样。
     var lush: Lush?
     let lushWatch = LushWatch()
+    let lushKept = Lush.Kept()
     /// 天空现在的样子，缩得很小；新画面用来分清她涂了哪里。
     private(set) var skyCells: [SIMD4<Float>]?
     /// 每只动物站好不动的样子，画板的小预览用。正在跳的那只直接复制过去，会定在半空、跑出圆圈。
@@ -49,10 +50,10 @@ final class World3D {
     /// 已经活过来的元素。
     private(set) var awakeIDs: Set<String> = []
     /// 画过几笔、还没画完的：也要看得见她的颜色。
-    private var drafts: Set<String> = []
+    private(set) var drafts: Set<String> = []
     /// 每样东西现在褪掉几成颜色；正在慢慢变的从几成到几成。
     private var quiets: [String: Float] = [:]
-    private var dimming: [String: (from: Float, to: Float, t: Float)] = [:]
+    private var dimming: [String: (from: Float, to: Float, t: Float, time: Float)] = [:]
     /// 主角脚下的光；背景的灰调见 hush(_:)。
     private let mood = Mood()
     /// 涂好一个带出下一个。
@@ -79,7 +80,7 @@ final class World3D {
     var extras: [Presence] = []
     /// 正在请孩子涂的那个。
     private(set) var invited: String?
-    /// 正在醒来的背景，之前就是白的（请她涂的那个），颜色直接换上，不从灰色里回来。
+    /// 正在醒来的背景，之前就是白的（请她涂的那个）或者看得见她的颜色（画过、涂好过），颜色直接换上，不从灰色里回来。
     private var wasInvited = false
     /// 等她发现：没涂过的东西轮流轻轻「呼吸」一下。元素 → 开始的时间和原来的姿态。
     private var hints: [String: (start: Float, rest: Transform)] = [:]
@@ -242,13 +243,13 @@ final class World3D {
     // MARK: 画面的主次
 
     /// 没涂的背景退到后面，主角和涂好的醒目。fade：正在活过来时，颜色还剩几成没回来。
-    /// slowly：半秒里慢慢变白、变灰，不一下子换。
-    private func hush(_ id: String, fade: Float = 0, slowly: Bool = false) {
+    /// slowly：慢慢变白、变灰，不一下子换；time 是几秒。
+    private func hush(_ id: String, fade: Float = 0, slowly: Bool = false, time: Float = 0.5) {
         guard entities[id] != nil else { return }
         let awake = awakeIDs.contains(id), hero = pack.isHero(id), quiet = Mood.quiet(pack.element(id))
         let goal: Float = hero || invited == id ? 0 : awake || drafts.contains(id) ? quiet.amount * fade : quiet.amount
         if slowly, isShown, let now = quiets[id], now != goal {
-            dimming[id] = (now, goal, 0)
+            dimming[id] = (now, goal, 0, time)
         } else {
             dimming[id] = nil
             dim(id, to: goal)
@@ -266,11 +267,14 @@ final class World3D {
 
     private func stepDimming(_ dt: Float) {
         for (id, one) in dimming {
-            let t = min(one.t + dt / 0.5, 1)
-            dimming[id] = t < 1 ? (one.from, one.to, t) : nil
+            let t = min(one.t + dt / one.time, 1)
+            dimming[id] = t < 1 ? (one.from, one.to, t, one.time) : nil
             dim(id, to: one.from + (one.to - one.from) * Ease.smooth(t))
         }
     }
+
+    /// 线退到后面几成，见 Toon.soft。
+    func softness(of id: String) -> Float { Toon.soft(quiets[id] ?? 0) }
 
     /// 请孩子来涂这一个：它变白发光，别的主角暗一点。nil 是谁也不请。
     func invite(_ id: String?) {
@@ -345,7 +349,7 @@ final class World3D {
     func showDraft(_ id: String, with image: CGImage) {
         drafts.insert(id)
         paint(id, with: image)
-        hush(id)
+        hush(id, slowly: true)
     }
 
     /// 岛底下的云、泥土这些不能涂的布景也压暗一点，不比主角亮。
@@ -357,17 +361,18 @@ final class World3D {
 
     // MARK: 换贴图
 
-    /// 把孩子的画换成这个元素所有模型的颜色贴图。
-    func paint(_ id: String, with image: CGImage) {
+    /// 把孩子的画换成这个元素所有模型的颜色贴图。新画面里旧的在 over 秒里慢慢化成新的。
+    func paint(_ id: String, with image: CGImage, over: Float = 0.45) {
         guard let entity = entities[id],
               let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return }
+        let old = lush?.paper(id)
         Self.visitModels(entity) { model in
             guard !Toon.isShadow(model), var component = model.components[ModelComponent.self] else { return }
             component.materials = component.materials.map { Toon.retexture($0, texture: texture) }
             model.components.set(component)
         }
         if pack.element(id)?.blank == "model" { skyCells = SoftPaint.cells(of: image) }
-        lush?.repaint(id)
+        lush?.repaint(id, from: old, over: over)
     }
 
     private static func visitModels(_ entity: Entity, _ body: (Entity) -> Void) {
@@ -385,13 +390,13 @@ final class World3D {
         settleAwakening()
         endHint(id)
         let isFirst = !awakeIDs.contains(id)
-        wasInvited = invited == id
+        wasInvited = invited == id || drafts.contains(id) || !isFirst
         actors[id]?.standStill()
         if let pop = pops.removeValue(forKey: id) { entity.scale = pop.rest }
         awakeIDs.insert(id)
         ceremony = (id, image, entity.transform)
         relay.wakeUp(id, image: image, isFirst: isFirst)
-        hush(id, fade: actors[id] == nil && !wasInvited ? 1 : 0)
+        hush(id, fade: actors[id] == nil && !wasInvited ? 1 : 0, slowly: true)
         guard !UIAccessibility.isReduceMotionEnabled else {
             settleAwakening()
             return
@@ -432,7 +437,7 @@ final class World3D {
         guard let current = ceremony else { return }
         ceremony = nil
         paint(current.id, with: current.image)
-        hush(current.id)
+        hush(current.id, slowly: true)
         if let entity = entities[current.id] {
             entity.stopAllAnimations(recursive: false)
             entity.transform = current.rest
@@ -493,8 +498,8 @@ final class World3D {
                 ctx.draw(new, in: all)
                 ctx.restoreGState()
             }
-            if let frame = ctx.makeImage() { paint(id, with: frame) }
-            hush(id, fade: wasInvited ? 0 : Float(1 - t))
+            if let frame = ctx.makeImage() { paint(id, with: frame, over: 0.09) }
+            hush(id, fade: wasInvited ? 0 : Float(1 - t), slowly: true, time: 0.09)
             try? await Task.sleep(nanoseconds: 78_000_000)
         }
     }
@@ -1269,7 +1274,10 @@ final class World3D {
         }
         let arch = Entity()
         if let doorModel {
-            arch.addChild(doorModel.clone(recursive: true))
+            let model = doorModel.clone(recursive: true)
+            // 新画面里门框、星星、藤蔓和别的东西一个画法；门里的光保留原来的
+            if lush != nil { Lush.dressDoor(model) }
+            arch.addChild(model)
         } else {
             let glow = UnlitMaterial(color: UIColor(hex: "#fff3a3"))
             let frame = ModelEntity(mesh: .generateBox(width: 0.9, height: 1.4, depth: 0.12, cornerRadius: 0.4), materials: [glow])
@@ -1280,6 +1288,7 @@ final class World3D {
         arch.generateCollisionShapes(recursive: true)
         arch.components.set(InputTargetComponent())
         root.addChild(arch)
+        lush?.adopt(arch)
         door = arch
         _ = box(of: arch)      // 趁还是原来的大小先量好
         gate.attach(arch, growing: growing)

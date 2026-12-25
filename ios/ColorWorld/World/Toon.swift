@@ -62,9 +62,11 @@ enum Toon {
     }()
     private static let inkMark: Float = 7
     static func isInk(_ m: CustomMaterial) -> Bool { m.custom.value.w == inkMark }
-    private static let inkLine: Float = 0.0014, softLine: Float = 0.0012
+    nonisolated static let inkLine: Float = 0.0014, softLine: Float = 0.0012
+    /// 褪掉这么多颜色，线就退到后面几成。
+    nonisolated static func soft(_ amount: Float) -> Float { min(max(amount / 0.6, 0), 1) }
 
-    private static func inkMaterial() -> any Material {
+    static func inkMaterial() -> any Material {
         if var m = inkShader {
             // 几点了存在光照图里，夜里线也跟着暗。每个世界一张图，所以做的时候才贴
             m.emissiveColor = CustomMaterial.EmissiveColor(color: .white, texture: LightVolume.current.map { CustomMaterial.Texture($0) })
@@ -171,7 +173,8 @@ enum Toon {
         component.materials = component.materials.map { old in
             guard var m = old as? CustomMaterial else { return old }
             if m.custom.value.w == inkMark {
-                m.custom.value = [amount > 0 ? softLine : inkLine, amount > 0 ? 1 : 0, 0, inkMark]
+                let soft = Self.soft(amount)
+                m.custom.value = [inkLine + (softLine - inkLine) * soft, soft, 0, inkMark]
             } else {
                 m.custom.value = SIMD4(tone, amount)
             }

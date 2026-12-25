@@ -48,7 +48,7 @@ final class Stories {
     init(world: World3D) {
         self.world = world
         plan = StoryPlan.load(folder: world.pack.folder)
-        bits = StoryBits(root: world.root)
+        bits = StoryBits(root: world.root, isLush: { [weak world] in world?.lush != nil })
     }
 
     var isPlaying: Bool { now != nil }

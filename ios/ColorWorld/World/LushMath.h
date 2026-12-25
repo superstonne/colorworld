@@ -61,16 +61,15 @@ static float lushFbm(float3 p)
     return lushNoise(p) * 0.55 + lushNoise(p * 2.1 + 7.0) * 0.3 + lushNoise(p * 4.3 + 3.0) * 0.15;
 }
 
-// ---- 风：一阵阵的。xz 往哪边倒多少，y 是这阵风有多大。rich 是 0 时只有一条正弦，给慢的机器 ----
+// ---- 风：一阵阵的。xz 往哪边倒多少，y 是这阵风有多大。rich 是 0 时只有一条正弦，给慢的机器；降档时从 1 慢慢到 0 ----
 static float3 lushWind(float3 p, float clock, float rich)
 {
-    if (rich < 0.5) {
-        float s = 0.5 + 0.5 * sin(clock * 1.2 + p.x * 0.9 + p.z * 0.6);
-        return float3(0.25 + s * 0.8, s, 0.1 + s * 0.3);
-    }
+    float s = 0.5 + 0.5 * sin(clock * 1.2 + p.x * 0.9 + p.z * 0.6);
+    float3 plain = float3(0.25 + s * 0.8, s, 0.1 + s * 0.3);
+    if (rich <= 0.0) { return plain; }
     float gust = smoothstep(0.25, 0.85, lushNoise(float3(p.x * 0.55 - clock * 0.9, p.z * 0.55 - clock * 0.35, clock * 0.12)));
     float flutter = sin(clock * 3.1 + p.x * 4.0 + p.z * 3.0) * 0.25 + sin(clock * 5.3 + p.z * 9.0) * 0.1;
-    return float3(0.25 + gust * 0.9 + flutter, gust, 0.1 + gust * 0.35 + flutter * 0.5);
+    return mix(plain, float3(0.25 + gust * 0.9 + flutter, gust, 0.1 + gust * 0.35 + flutter * 0.5), rich);
 }
 
 // ---- 小动物 ----
@@ -137,13 +136,13 @@ static float lushBladeWidth(float3 root, float3 eye) { return mix(0.85, 1.0, smo
 
 static float lushBladeShade(float seed, float blade) { return fract(seed * 91.7 + blade * 0.377); }
 
-/// 一片草叶上的一个点。shape：x 往两边多少，y 多高（0 到 1）；blade 是一丛里的第几片（0 到 4）；push 是小动物们加起来的。
-static float3 lushBlade(float3 root, float tall, float seed, float blade, float2 shape, float up, float3 wind, float3 push, float thick)
+/// 一片草叶上的一个点。shape：x 往两边多少，y 多高（0 到 1）；blade 是一丛里的第几片（0 到 4）；push 是小动物们加起来的；hang 是岛边的草往外垂的方向，别处是 0。
+static float3 lushBlade(float3 root, float tall, float seed, float blade, float2 shape, float up, float3 wind, float3 push, float thick, float2 hang)
 {
     float k = lushBladeShade(seed, blade), turn = (seed * 7.0 + blade * 1.9) * 2.4, h = shape.y;
     float2 side = float2(cos(turn), sin(turn)), lean = float2(-side.y, side.x) * (0.25 + 0.5 * k);
-    float3 p = root + float3(side.x, 0.0, side.y) * 0.035 * (blade - 2.0) * 0.6 + float3(lean.x, 0.0, lean.y) * 0.02;
-    float2 bend = lean * 0.7 + wind.xz * 0.6 + push.xy;
+    float3 p = root + float3(side.x, 0.0, side.y) * 0.035 * (blade - 2.0) * 0.6 + float3(lean.x, 0.0, lean.y) * 0.02 + float3(hang.x, 0.0, hang.y) * 0.012;
+    float2 bend = lean * 0.7 + wind.xz * 0.6 + push.xy + hang * 1.3;
     float high = tall * (0.65 + 0.6 * k) * up * (1.0 - min(push.z, 1.0) * 0.45);
     float2 xz = side * shape.x * (0.0075 + 0.004 * k) * thick * up * (1.0 - h * 0.5) + bend * high * h * h;
     return p + float3(xz.x, high * h * (1.0 - 0.22 * min(dot(bend, bend), 1.6) * h) - 0.004, xz.y);
@@ -183,27 +182,32 @@ static float3 lushBloomColor(float3 paint, float part, float2 shape, float lit)
 }
 
 // ---- 树叶 ----
-/// 叶子往哪边搭：斜着往下，一片压一片，像瓦。
-static float3 lushLeafAlong(float3 n, float seed)
+/// 叶子往哪边搭：斜着往下，一片压一片，像瓦。turn 不小于 0 的是香蕉叶：从树中间往外长，turn 是绕着 n 转了多少（0 到 1，bake-lush.mjs 算好的）。
+static float3 lushLeafAlong(float3 n, float seed, float turn)
 {
     float a = seed * 60.0;
     float3 r = normalize(cross(n, float3(0.13, 1.0, 0.07))), f = cross(r, n);
+    if (turn >= 0.0) {
+        float3 away = r * cos(turn * 6.28318) + f * sin(turn * 6.28318);
+        return normalize(away + r * (fract(seed * 23.0) - 0.5) * 0.7 + n * 0.12);
+    }
     float down = f.y + 0.001 < 0.0 ? -1.0 : 1.0;
     return normalize(r * sin(a) * 0.9 - f * (0.55 + 0.45 * cos(a * 1.7)) * down + n * (0.45 + 0.35 * fract(seed * 31.0)));
 }
 
 /// 一片叶子上的一个点。shape：x 往两边，y 从叶柄（0）到叶尖（1）。
-static float3 lushLeaf(float3 root, float3 n, float size, float seed, float2 shape, float up, float3 wind, float clock)
+static float3 lushLeaf(float3 root, float3 n, float size, float seed, float2 shape, float up, float3 wind, float clock, float turn)
 {
-    float3 along = lushLeafAlong(n, seed), across = normalize(cross(along, n)), lift = normalize(cross(across, along));
+    float3 along = lushLeafAlong(n, seed, turn), across = normalize(cross(along, n)), lift = normalize(cross(across, along));
     float s = size * up, curl = abs(shape.x) > 0.01 ? 0.1 : 0.0;
-    float3 p = root + n * 0.01 + (across * shape.x + along * shape.y + lift * curl) * s;
+    float2 slim = turn >= 0.0 ? float2(0.7, 1.7) : float2(1.0, 1.0);
+    float3 p = root + n * 0.01 + (across * shape.x * slim.x + along * shape.y * slim.y + lift * curl) * s;
     return p + (float3(wind.x, 0.0, wind.z) * 0.12 + lift * sin(clock * 6.0 + seed * 50.0) * 0.12 * wind.y) * shape.y * s;
 }
 
-static float3 lushLeafColor(float3 paint, float3 n, float seed, float h, float lit, float open)
+static float3 lushLeafColor(float3 paint, float3 n, float seed, float h, float lit, float open, float turn)
 {
-    float3 along = lushLeafAlong(n, seed), across = normalize(cross(along, n)), lift = normalize(cross(across, along));
+    float3 along = lushLeafAlong(n, seed, turn), across = normalize(cross(along, n)), lift = normalize(cross(across, along));
     float3 face = normalize(n + along * 0.35 + lift * 0.25 * (fract(seed * 13.0) - 0.5));
     float k = fract(seed * 7.7), sun = smoothstep(-0.2, 0.8, dot(face, normalize(float3(-0.62, 0.8, 0.42)))) * lit;
     float3 c = paint * (1.0 + (k - 0.5) * float3(0.30, 0.16, -0.18)) * mix(0.80, 1.08, h);
@@ -215,8 +219,35 @@ static float3 lushLeafColor(float3 paint, float3 n, float seed, float h, float l
 static float3 lushGrain(float3 c, float3 at, float amount, float rich)
 {
     float fine = lushNoise(at * 26.0) - 0.5;
-    float broad = rich > 0.5 ? lushFbm(at * float3(3.2, 4.5, 3.2)) - 0.5 : (lushNoise(at * 3.4) - 0.5) * 0.8;
+    float broad = 0.0;
+    if (rich < 1.0) { broad = (lushNoise(at * 3.4) - 0.5) * 0.8 * (1.0 - rich); }
+    if (rich > 0.0) { broad = broad + (lushFbm(at * float3(3.2, 4.5, 3.2)) - 0.5) * rich; }
     return c * (1.0 + (broad * 0.42 + fine * 0.1) * amount);
+}
+
+// ---- 木纹、石纹、叶脉、泥土、山 ----
+/// 只调深浅，不换颜色。q 和 kind 是 bake-lush.mjs 给每个点算好的（见 lush-form.mjs 的 skin），up 是朝上几成，amount 是显出来几成。
+static float3 lushSkin(float3 c, float3 q, float kind, float up, float amount)
+{
+    float k = 0.0;
+    if (kind > 0.5 && kind < 1.5) {            // 木头：q.x 顺着木头长的方向
+        float3 bend = float3(lushNoise(q * float3(2.0, 3.0, 3.0)) * 0.05);
+        float a = lushNoise(float3(q.x * 2.2, (q.yz + bend.yz) * 24.0)), b = lushNoise(float3(q.x * 5.0 + 9.0, (q.yz + bend.yz) * 60.0));
+        k = (a - 0.5) * 0.34 + (b - 0.5) * 0.2 - smoothstep(0.66, 0.8, a) * 0.2;
+    } else if (kind > 1.5 && kind < 2.5) {     // 石头
+        k = (lushFbm(q * 7.0) - 0.5) * 0.7 + (lushNoise(q * 70.0) - 0.5) * 0.18 + (smoothstep(0.45, 0.6, lushNoise(q * float3(5.0, 16.0, 5.0) + 3.0)) - 0.5) * 0.14 + smoothstep(0.3, 1.0, up) * 0.06;
+    } else if (kind > 2.5 && kind < 3.5) {     // 叶片：q.x 从根到尖 0~1，q.y 从一边到另一边 -1~1，q.z 多长（米）
+        float side = abs(q.y), rib = 1.0 - smoothstep(0.03, 0.12, side);
+        float vein = smoothstep(0.55, 1.0, sin((q.x * q.z * 26.0 - side * 1.1) * 6.283) * 0.5 + 0.5);
+        k = mix(-0.26, 0.14, smoothstep(0.0, 0.85, q.x)) + rib * 0.16 - vein * 0.09 * (1.0 - rib) - smoothstep(0.7, 1.0, side) * 0.06;
+    } else if (kind > 3.5 && kind < 4.5) {     // 泥土：一层一层，夹着小石子
+        float bend = lushFbm(q * 0.9) * 0.7, layer = lushNoise(float3(q.x * 0.5, (q.y + bend) * 7.0, q.z * 0.5)), pebble = lushNoise(q * float3(7.0, 9.0, 7.0));
+        k = (layer - 0.5) * 0.42 + (lushNoise(q * 30.0) - 0.5) * 0.12 + smoothstep(0.74, 0.82, pebble) * 0.22;
+    } else if (kind > 4.5 && kind < 5.5) {     // 山
+        float ridge = abs(lushFbm(float3(q.x * 1.5, q.y * 0.45, q.z * 1.5)) - 0.5) * 2.0;
+        k = (ridge - 0.25) * 0.5 + (lushFbm(q * 3.5) - 0.5) * 0.22;
+    }
+    return c * (1.0 + k * amount * float3(1.0, 0.96, 0.86));
 }
 
 // ---- 天空 ----
@@ -264,8 +295,11 @@ static float3 lushRipple(float2 p, float clock)
     return normalize(float3((a - b) * 1.1, 1.0, (a - c) * 1.1));
 }
 
-/// 水的颜色，w 是闪光。n 水面朝向，v 朝着眼睛，sky 是水里映着的天，deep 离岸多远（0 岸边，1 中间）。
-static float4 lushWater(float3 paint, float3 at, float3 n, float3 v, float3 sky, float deep, float clock)
+/// 是不是往下流的水：up 是水面朝上几成（网格自己的朝向，不带波纹）。
+static float lushFall(float up) { return 1.0 - smoothstep(0.35, 0.7, abs(up)); }
+
+/// 水的颜色，w 是闪光。n 水面朝向，v 朝着眼睛，sky 是水里映着的天，deep 离岸多远（0 岸边，1 中间），fall 是不是往下流的那一段（见 lushFall）。
+static float4 lushWater(float3 paint, float3 at, float3 n, float3 v, float3 sky, float deep, float clock, float fall)
 {
     float3 seen = reflect(-v, n);
     float skin = 0.12 + 0.88 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
@@ -276,7 +310,29 @@ static float4 lushWater(float3 paint, float3 at, float3 n, float3 v, float3 sky,
     // 岸边一圈白沫，一涨一退
     float lap = deep + (lushNoise(float3(at.x * 7.0, at.z * 7.0, clock * 0.35)) - 0.5) * 0.34 + sin(clock * 0.9 + at.x * 1.5 + at.z) * 0.03;
     float foam = (1.0 - smoothstep(0.08, 0.17, lap)) * 0.8 + (1.0 - smoothstep(0.0, 0.03, abs(lap - 0.30))) * 0.4;
-    return float4(mix(c, float3(0.97, 0.99, 1.0), min(foam, 1.0)), glint * 0.9);
+    if (fall > 0.0) { // 瀑布：一条条往下跑的白水
+        float3 q = float3(at.x * 10.0, at.y * 1.3 + clock * 2.4, at.z * 10.0);
+        float line = lushNoise(q) * 0.6 + lushNoise(q * float3(2.6, 2.0, 2.6) + 5.0) * 0.4;
+        c = mix(c, mix(c * 0.88, float3(0.97, 0.99, 1.0), smoothstep(0.42, 0.72, line) * 0.85), fall);
+    }
+    return float4(mix(c, float3(0.97, 0.99, 1.0), min(foam, 1.0) * (1.0 - fall)), glint * 0.9);
+}
+
+// ---- 孩子涂的云：从硬硬的黏土变成软软的云 ----
+/// 硬的那朵往里收了几成（0 是原样，1 是收成一点）。软的从一开始就慢慢显出来，过了一半硬的才往里缩，缩完时软的已经盖满：哪一刻都不会突然少一块。
+/// 云海也一样。变回去时反过来走。
+static float lushSink(float alive) { return smoothstep(0.5, 0.97, alive); }
+
+static float lushSoftPuff(float3 at) { return 0.05 + (lushFbm(at * 2.6) - 0.4) * 0.42; }
+
+/// 软云的颜色和有多厚。paint 是她涂的颜色。
+static float4 lushSoft(float3 paint, float3 at, float3 n, float3 v, float clock)
+{
+    float3 q = at * 2.4 + float3(clock * 0.05, 0.0, 0.0);
+    float3 bump = float3(lushFbm(q * 1.7), lushFbm(q * 1.7 + 9.0), lushFbm(q * 1.7 + 21.0)) - 0.5;
+    float body = clamp(dot(n, v), 0.0, 1.0), a = smoothstep(0.10, 0.62, body + (lushFbm(q * 1.6) - 0.5) * 0.7);
+    float sun = smoothstep(-0.35, 0.75, dot(normalize(n + bump * 1.3), normalize(float3(-0.62, 0.8, 0.42))));
+    return float4(paint * mix(float3(0.74, 0.82, 0.95), float3(1.0, 0.99, 0.97), sun), a);
 }
 
 // ---- 岛底下的云海：从一个个圆球变成蓬松的云 ----

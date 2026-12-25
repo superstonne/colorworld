@@ -38,13 +38,18 @@ static float toonOwn(realitykit::surface_parameters params)
     return step(0.5, mark.g - mark.r);
 }
 
-/// 第一步：贴图上的颜色（sRGB），没涂的褪成奶白。
-static float3 toonPaper(realitykit::surface_parameters params)
+/// 孩子那张纸上这一点的颜色，还没换算。
+static half3 toonSheet(realitykit::surface_parameters params, texture2d<half> sheet)
 {
     constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);
     float2 uv = params.geometry().uv0();
     uv.y = 1.0 - uv.y;
-    half3 base = params.textures().base_color().sample(s, uv).rgb;
+    return sheet.sample(s, uv).rgb;
+}
+
+/// 第一步：贴图上的颜色（sRGB），没涂的褪成奶白。base 是 toonSheet 取的。
+static float3 toonPaper(realitykit::surface_parameters params, half3 base)
+{
     base *= half3(params.material_constants().base_color_tint());
     float3 seen = pow(max(float3(base), 0.0), 1.0 / 2.2);
     float3 at = params.geometry().world_position();
@@ -63,6 +68,8 @@ static float3 toonPaper(realitykit::surface_parameters params)
     }
     return seen;
 }
+
+static float3 toonPaper(realitykit::surface_parameters params) { return toonPaper(params, toonSheet(params, params.textures().base_color())); }
 
 /// 第二步的后半：lit 是晒到几成太阳，hollow 是缝隙里的暗要乘的颜色。
 static float3 toonShade(realitykit::surface_parameters params, float3 seen, float glint, float lit, float3 hollow)
@@ -113,6 +120,29 @@ static void toonOutput(realitykit::surface_parameters params, float3 seen)
     params.surface().set_emissive_color(color);
     params.surface().set_roughness(1.0);
     params.surface().set_metallic(0.0);
+}
+
+// 描边外壳：镜头凑近时往里收，线在屏幕上不会越来越粗。只收不放，远看和原来一样。
+// 外壳每个点的 uv0.x 是它沿法线的反方向外扩了多少米（外壳的法线朝里，所以加上法线就是往里收）；
+// 细线条（法线朝外的小管子）写负的半径；0 表示不动。
+static float3 inkShrink(realitykit::geometry_parameters params)
+{
+    float width = params.geometry().uv0().x;
+    if (abs(width) < 1e-5) { return float3(0.0); }
+    float3 normal = params.geometry().normal();
+    float size = length(normal);
+    if (size < 1e-4) { return float3(0.0); }
+    float4x4 toView = params.uniforms().model_to_view();
+    // 苹果文档的例子写的是「向量 × 矩阵」，和 Metal 平常的「矩阵 × 向量」相反。
+    // 仿射矩阵的平移只会在最后一列或最后一行：在最后一行就先转置，两种排法都算得对
+    if (any(float3(toView[0].w, toView[1].w, toView[2].w) != 0.0)) { toView = transpose(toView); }
+    float3 view = (toView * float4(params.geometry().model_position(), 1.0)).xyz;
+    // 模型有缩放时（例如大鸟小鸟），外扩的宽度跟着缩放
+    float scale = max(length(toView[0].xyz), 1e-4);
+    float world = abs(width) * scale;
+    float wanted = params.uniforms().custom_parameter().x * max(-view.z, 0.0);
+    float shrink = 1.0 - clamp(wanted / world, -0.5, 1.0);      // 负的是要收没的线：缩到表面里面去
+    return normal / size * width * shrink;
 }
 
 #endif

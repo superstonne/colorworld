@@ -29,18 +29,36 @@ final class StoryBits {
 
     private static let ringTime: Float = 1.3, heartTime: Float = 1.5
     private let root: Entity
+    /// 用不用新画面的准颜色；第一次建的时候问。
+    private let isLush: () -> Bool
     private var drops: [Drop] = []
     private var rings: [Ring] = []
     private var hearts: [Heart] = []
     private var next = 0
     private var isBusy = false
 
-    init(root: Entity) { self.root = root }
+    init(root: Entity, isLush: @escaping () -> Bool = { false }) {
+        self.root = root
+        self.isLush = isLush
+    }
 
     private func build() {
         guard drops.isEmpty else { return }
-        func many(_ count: Int, _ mesh: MeshResource, _ color: String) -> [Entity] {
-            let material = UnlitMaterial(color: UIColor(hex: color))
+        func many(_ count: Int, _ mesh: MeshResource, _ color: String, glows: Bool = false) -> [Entity] {
+            var material: any Material = UnlitMaterial(color: UIColor(hex: color))
+            if isLush() {
+                if glows {
+                    // 爱心自己发亮，夜里也看得清；不过曝光那一道，屏幕上就是这个颜色
+                    var flat = UnlitMaterial(applyPostProcessToneMap: false)
+                    flat.color = UnlitMaterial.BaseColor(tint: UIColor(hex: color))
+                    material = flat
+                } else {
+                    // 水花、水圈、泡泡和别的东西一样有明有暗，夜里跟着暗
+                    var plain = PhysicallyBasedMaterial()
+                    plain.baseColor = PhysicallyBasedMaterial.BaseColor(tint: UIColor(hex: color))
+                    material = Toon.convert(plain)
+                }
+            }
             return (0..<count).map { _ in
                 let e = ModelEntity(mesh: mesh, materials: [material])
                 e.name = "shadow_bit"      // 点不到它
@@ -51,7 +69,7 @@ final class StoryBits {
         }
         drops = many(24, .generateSphere(radius: 1), "#cbecff").map { Drop(entity: $0) }
         if let mesh = Self.ring() { rings = many(4, mesh, "#e7f7ff").map { Ring(entity: $0) } }
-        if let mesh = Self.heart() { hearts = many(9, mesh, "#ffacc7").map { Heart(entity: $0) } }
+        if let mesh = Self.heart() { hearts = many(9, mesh, "#ffacc7", glows: true).map { Heart(entity: $0) } }
     }
 
     // MARK: 放出来
@@ -117,7 +135,7 @@ final class StoryBits {
             drops[i].speed.y -= drop.pull * dt
             drop.entity.position += drops[i].speed * dt
             let k = drop.left / drop.last
-            let grown: Float = drop.pull > 0 ? min(1, k * 2.5) : min(1, (1 - k) * 4) * min(1, k * 6)
+            let grown: Float = drop.pull > 0 ? min(1, k * 2.5) * min(1, (1 - k) * 12) : min(1, (1 - k) * 4) * min(1, k * 6)
             drop.entity.scale = SIMD3(repeating: max(drop.size * grown, 0.0001))
         }
         for i in rings.indices where rings[i].time <= Self.ringTime {
@@ -127,7 +145,7 @@ final class StoryBits {
             any = true
             guard ring.entity.isEnabled else { continue }
             ring.entity.scale = SIMD3(repeating: 0.08 + t * 0.36 * ring.big)
-            ring.entity.components.set(OpacityComponent(opacity: 0.75 * (1 - t / Self.ringTime)))
+            ring.entity.components.set(OpacityComponent(opacity: 0.75 * (1 - t / Self.ringTime) * min(1, t * 6)))
         }
         for i in hearts.indices where hearts[i].time <= Self.heartTime {
             hearts[i].time += dt

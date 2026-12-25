@@ -37,8 +37,10 @@ final class WishScene {
     var onEvent: ((Event) -> Void)?
     private var clock: Float = 0
     private var left = WishScene.first
-    private lazy var cloud = Self.makeCloud()
+    private lazy var cloud = Self.makeCloud(isLush: world.lush != nil)
     private var toy: Entity?
+    /// 乌云飘远了，正在缩小收走。
+    private var isLeaving = false
     private var colors: [SIMD3<Float>] = []
     private var spot = SIMD3<Float>.zero
     private var from = SIMD3<Float>.zero, over = SIMD3<Float>.zero, away = SIMD3<Float>.zero
@@ -114,9 +116,12 @@ final class WishScene {
         size = Self.scale(for: actor)
         over = SIMD3(spot.x, spot.y + Self.high * size, spot.z)
         from = over - right * 6 + SIMD3<Float>(0, 0.35, 0)      // 从画面左边飘进来
+        isLeaving = false
         cloud.orientation = turned
         cloud.position = from
+        cloud.scale = SIMD3(repeating: size * 0.02)
         world.root.addChild(cloud)
+        world.lush?.adopt(cloud)
         toy.orientation = turned
         go(.cloud)
     }
@@ -124,11 +129,14 @@ final class WishScene {
     private func stepCloud() {
         let k = min(1, clock / 2.2), push = clock > 2.4 && clock < 3.1 ? sin((clock - 2.4) / 0.7 * .pi) : 0
         cloud.position = from + (over - from) * (k * k * (3 - 2 * k)) + SIMD3<Float>(0, sin(clock * 4) * 0.04, 0)
-        cloud.scale = SIMD3<Float>(1 + push * 0.18, 1 - push * 0.22, 1 + push * 0.18) * size      // 使劲一挤
+        // 一边飘进来一边变大，不突然冒出来；挤的时候扁一下
+        cloud.scale = SIMD3<Float>(1 + push * 0.18, 1 - push * 0.22, 1 + push * 0.18) * size * max(Ease.smooth(clock / 0.4), 0.02)
         guard clock >= 2.75, let toy else { return }
         drop = (over.y - 0.75 * size, 0, 0)
         toy.position = SIMD3(spot.x, drop.y, spot.z)
+        toy.scale = SIMD3(repeating: 0.02)
         world.root.addChild(toy)
+        world.lush?.adopt(toy)
         go(.fall)
     }
 
@@ -146,7 +154,7 @@ final class WishScene {
         if drop.hits >= 3 { drop.y = spot.y }
         toy.position.y = drop.y
         let press = drop.hits > 0 && drop.hits < 3 && drop.speed > 0 ? min(drop.speed * 0.08, 0.18) : 0
-        toy.scale = [1 + press, 1 - press, 1 + press]
+        toy.scale = SIMD3<Float>(1 + press, 1 - press, 1 + press) * max(Ease.smooth(clock / 0.3), 0.02)
         if drop.hits >= 3, clock > 1.2 {
             go(.landed)
             actor?.cheer()
@@ -156,10 +164,13 @@ final class WishScene {
 
     /// 送完慢慢飘走。
     private func leave(_ dt: Float) {
-        guard cloud.parent != nil, phase != .cloud, phase != .fall else { return }
+        guard cloud.parent != nil, !isLeaving, phase != .cloud, phase != .fall else { return }
         cloud.scale = SIMD3(repeating: size)
         cloud.position += (away * 1.6 + SIMD3<Float>(0, 0.25, 0)) * dt
-        if simd_distance(cloud.position, over) > 8 { cloud.removeFromParent() }
+        if simd_distance(cloud.position, over) > 8 {
+            isLeaving = true
+            world.shrinkAway(cloud)
+        }
     }
 
     // MARK: 吃掉
@@ -185,7 +196,7 @@ final class WishScene {
             world.sparkle(at: spot + SIMD3<Float>(0, 0.3 + lift, 0), size: 0.25, colors: colors)
             if n == Self.bites {
                 actor?.munch(0, dt: .infinity)
-                toy?.removeFromParent()
+                if let toy { world.shrinkAway(toy) }
                 toy = nil
                 world.relay.splash(at: spot, colors: colors)      // 她的颜色在草地上散开
                 actor?.cheer(lookingAt: world.eye)
@@ -269,7 +280,7 @@ final class WishScene {
     // MARK: 乌云
 
     /// 一朵胖乌云，有脸，不吓人。
-    private static func makeCloud() -> Entity {
+    private static func makeCloud(isLush: Bool) -> Entity {
         let cloud = Entity()
         cloud.name = "raincloud"
         func ball(_ at: SIMD3<Float>, _ radius: Float, _ material: any Material, depth: Float = 1) {
@@ -286,8 +297,14 @@ final class WishScene {
             ([0.28, 0.24, -0.05], 0.34), ([0, -0.1, 0.05], 0.38), ([-0.78, -0.12, 0], 0.2), ([0.82, -0.1, 0], 0.21),
         ]
         for (at, radius) in puffs { ball(at, radius, body) }
-        Toon.keepClear(cloud)
-        let ink = UnlitMaterial(color: Toon.ink), blush = UnlitMaterial(color: UIColor(hex: "#f2a0b5"))
+        if isLush { Lush.outline(cloud, width: 0.012) }
+        // 新画面里脸也用云身上的画法：颜色准，夜里跟着暗，不会自己发亮
+        func skin(_ color: UIColor) -> any Material {
+            guard isLush else { return UnlitMaterial(color: color) }
+            gray.baseColor = PhysicallyBasedMaterial.BaseColor(tint: color)
+            return Toon.convert(gray)
+        }
+        let ink = skin(isLush ? Toy.warm : Toon.ink), blush = skin(UIColor(hex: "#f2a0b5"))
         for side: Float in [-1, 1] {
             ball([side * 0.15, 0.1, 0.45], 0.045, ink)
             ball([side * 0.27, 0, 0.41], 0.06, blush, depth: 0.4)
@@ -296,6 +313,7 @@ final class WishScene {
             let a = Float.pi * (1 + Float(k) / 24)
             ball([cos(a) * 0.065, 0.05 + sin(a) * 0.065, 0.47], 0.013, ink)
         }
+        Toon.keepClear(cloud)
         return cloud
     }
 }

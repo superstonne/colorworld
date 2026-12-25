@@ -1,6 +1,6 @@
 // 给森林新画面算好草、小花、树叶长在哪，水面离岸多远：node tools/bake-lush.mjs [世界]
 // 读 content/worlds/<世界>/lush.src.json 和 public/worlds/<目录>/scene.glb（和 App 里的 scene.usdz 是同一份模型），
-// 写出 lush.json、lush.bin、lush-demo.json，存到 content/worlds/<世界>/（build-world.py 打包时会带上），并直接放进 App 的内容包。
+// 写出 lush.json、lush.bin、lush-form.bin（木纹石纹、磨圆的日月星、软云）、lush-demo.json，存到 content/worlds/<世界>/（build-world.py 打包时会带上），并直接放进 App 的内容包。
 // 模型挪了位置以后要重算。怎么撒和样张 lush.js 一样；随机数的种子固定，每次算出来都一样。
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as THREE from 'three'
 import { Rng } from '../src/rules.js'
+import * as form from './lush-form.mjs'
 
 const APP = path.dirname(path.dirname(fileURLToPath(import.meta.url))), ROOT = path.dirname(APP)
 const world = process.argv[2] ?? 'forest', dir = process.argv[3] ?? `${world}-v4_1`
@@ -32,28 +33,28 @@ function readModel(file) {
     for (let k = 0; k < a.count; k++) out.set(new T(bin.buffer.slice(bin.byteOffset + from + k * step, bin.byteOffset + from + k * step + w * T.BYTES_PER_ELEMENT)), k * w)
     return a.normalized ? Float32Array.from(out, x => x / (T === Uint16Array ? 65535 : 255)) : out
   }
-  const things = {}
+  const things = {}, inks = {}
   const visit = (i, parent) => {
     const o = j.nodes[i], m = new THREE.Matrix4()
     if (o.matrix) m.fromArray(o.matrix); else m.compose(new THREE.Vector3(...(o.translation ?? [0, 0, 0])), new THREE.Quaternion(...(o.rotation ?? [0, 0, 0, 1])), new THREE.Vector3(...(o.scale ?? [1, 1, 1])))
     m.premultiply(parent)
     if (o.mesh !== undefined) for (const p of j.meshes[o.mesh].primitives) {
       const name = j.materials[p.material].name.replace(/\.\d+$/, '')
-      if (name === 'ink' || name.startsWith('shadow')) continue
-      const id = name.replace(/^paint_/, ''), q = { P: read(p.attributes.POSITION).slice(), N: read(p.attributes.NORMAL).slice(), uv: read(p.attributes.TEXCOORD_0), I: read(p.indices) }, v = new THREE.Vector3(), turn = new THREE.Matrix3().getNormalMatrix(m)
+      if (name.startsWith('shadow')) continue
+      const id = name === 'ink' ? o.name?.replace(/^el_/, '') ?? '' : name.replace(/^paint_/, ''), to = name === 'ink' ? inks : things, q = { P: read(p.attributes.POSITION).slice(), N: read(p.attributes.NORMAL).slice(), uv: read(p.attributes.TEXCOORD_0), I: read(p.indices) }, v = new THREE.Vector3(), turn = new THREE.Matrix3().getNormalMatrix(m)
       for (let k = 0; k < q.P.length; k += 3) {
         v.fromArray(q.P, k).applyMatrix4(m).toArray(q.P, k)
         v.fromArray(q.N, k).applyMatrix3(turn).normalize().toArray(q.N, k)
       }
-      if (things[id]) throw new Error(`${id} 有两块网格`)
-      things[id] = q
+      if (to[id]) throw new Error(`${id} 有两块网格`)
+      to[id] = q
     }
     for (const c of o.children ?? []) visit(c, m)
   }
   for (const i of j.scenes[j.scene ?? 0].nodes) visit(i, new THREE.Matrix4())
-  return things
+  return { things, inks }
 }
-const things = readModel(path.join(SOURCE, 'scene.glb'))
+const { things, inks } = readModel(path.join(SOURCE, 'scene.glb'))
 const need = id => things[id] ?? (() => { throw new Error(`模型里没有 ${id}`) })()
 
 // ---- 从正上方看的地面：哪里不能种 ----
@@ -114,25 +115,8 @@ function scatter(q, each, keep, faces) {
   }
   return out
 }
-/** 树冠：连在一起的三角形里，面积大又在上面的那几块。苹果、树干不算。 */
-function crown(q) {
-  const up = new Map(), key = i => [0, 1, 2].map(k => q.P[i * 3 + k].toFixed(4)).join(), ids = Array.from({ length: q.P.length / 3 }, (_, i) => key(i))
-  const root = k => { while (up.get(k) !== k) { up.set(k, up.get(up.get(k))); k = up.get(k) } return k }
-  for (const k of ids) up.set(k, k)
-  for (let f = 0; f < q.I.length; f += 3) for (const k of [1, 2]) { const r = root(ids[q.I[f]]), s = root(ids[q.I[f + k]]); if (s !== r) up.set(s, r) }
-  const groups = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
-  let low = Infinity, top = -Infinity
-  for (let k = 1; k < q.P.length; k += 3) { low = Math.min(low, q.P[k]); top = Math.max(top, q.P[k]) }
-  for (let f = 0; f < q.I.length; f += 3) {
-    const r = root(ids[q.I[f]])
-    if (!groups.has(r)) groups.set(r, { faces: new Set(), area: 0, y: 0 })
-    a.fromArray(q.P, q.I[f] * 3); b.fromArray(q.P, q.I[f + 1] * 3); c.fromArray(q.P, q.I[f + 2] * 3)
-    const area = b.clone().sub(a).cross(c.clone().sub(a)).length(), g = groups.get(r)
-    g.faces.add(f); g.area += area; g.y += area * (a.y + b.y + c.y) / 3
-  }
-  const all = [...groups.values()], most = Math.max(...all.map(g => g.area)), line = (low + top) / 2 * 0.75 + low * 0.25
-  return new Set(all.filter(g => g.area > most * 0.4 && g.y / g.area > line).flatMap(g => [...g.faces]))
-}
+/** 每个元素分成几块、哪几块长叶子。 */
+const parts = Object.fromEntries(Object.entries(things).map(([id, q]) => { const list = form.pieces(q); return [id, { list, leaves: form.leafy(id, list) }] }))
 const wide = (x, z) => Math.sin(x * 1.7 + 1) * Math.cos(z * 1.3 + 2) * 0.5 + Math.sin(x * 0.7 - z * 0.9) * 0.5 // 高高低低、成片成片
 const near = (s, r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].map(([x, z]) => spot(s.p[0] + x, s.p[2] + z))
 const clear = s => {
@@ -151,17 +135,19 @@ function store(kind, paper, follow, list, rng = usual) {
   patches.push({ kind, paper, ...(follow && { follow }), first: records.length, count: order.length })
   for (const s of order) records.push(s)
 }
-const buds = []
+// 落叶埋在草里看不见：落叶底下和边上一圈的草矮一点，不是不长
+const short = new Uint8Array(N * N)
+for (const id of S.short.on) raster(need(id), N, N / SIZE * S.short.wide, i => { short[i] = 1 })
+const isOpen = (x, z) => !taken[spot(x, z)], isEdge = s => form.isEdge(s, (x, z) => under(x, z).y, isOpen)
+const buds = [], turf = []
 for (const id of grasses) {
-  const cells = new Map()
-  for (const s of scatter(need(id), S.grass.each, clear)) {
+  for (const s of scatter(need(id), S.grass.each, s => clear(s) || ((s.hang = isEdge(s)) && rng.next() < S.grass.edge))) {
     s.size = S.grass.tall[0] + (S.grass.tall[1] - S.grass.tall[0]) * (Math.max(0, wide(s.p[0], s.p[2])) * 0.65 + rng.next() * 0.35)
+    if (short[spot(s.p[0], s.p[2])]) s.size *= S.short.tall
     s.seed = rng.next()
-    const k = `${Math.round(s.p[0] / CELL)},${Math.round(s.p[2] / CELL)}`
-    if (!cells.has(k)) cells.set(k, [])
-    cells.get(k).push(s)
+    s.extra = s.hang ? 1 : 0
+    turf.push({ id, s })
   }
-  for (const list of cells.values()) store('grass', id, null, list)
   const patch = (x, z) => Math.sin(x * 2.3 + 0.7) * Math.sin(z * 2.1 + x * 0.8) + 0.35 * Math.sin(x * 6.1) * Math.cos(z * 5.3)
   buds.push(...scatter(need(id), S.bloom.each, s => clear(s) && near(s, 0.12).every(i => !taken[i]) && patch(s.p[0], s.p[2]) > 0.42 - rng.next() * 0.3))
 }
@@ -174,10 +160,38 @@ for (const id of grasses) {
     store('bloom', id, null, list)
   }
 }
-for (const [id, more] of Object.entries(S.leaf.on)) {
-  const list = scatter(need(id), S.leaf.each * more, () => true, crown(need(id)))
-  for (const s of list) { s.size = (S.leaf.size[0] + (S.leaf.size[1] - S.leaf.size[0]) * rng.next()) * (S.leaf.small[id] ?? 1); s.seed = rng.next() }
-  store('leaf', id, id, list)
+for (const id of S.leaf.on) {
+  const all = []
+  for (const { piece, each, size, frond } of parts[id].leaves) {
+    const list = scatter(need(id), S.leaf.each * each, () => true, new Set(piece.faces)), mid = [0, 1, 2].map(k => list.reduce((sum, s) => sum + s.p[k], 0) / list.length)
+    for (const s of list) {
+      s.size = (S.leaf.size[0] + (S.leaf.size[1] - S.leaf.size[0]) * rng.next()) * size
+      s.seed = rng.next()
+      s.extra = frond ? 1 + Math.round(form.frondTurn(s, mid) * 254) : 0
+    }
+    all.push(...list)
+  }
+  store('leaf', id, id, all)
+}
+{ // 三角形有上限：别的都种好了，剩下多少给草。超了就把整片草均匀变稀一点，哪里都不会秃
+  const count = { grass: 15, bloom: 22, leaf: 2 }, also = S.grass.also ?? []
+  const left = S.limit / count.grass - patches.reduce((n, p) => n + p.count * count[p.kind] / count.grass, 0) - also.reduce((n, a) => n + a.count, 0), keep = Math.min(1, left / turf.length), cells = new Map()
+  console.log(`草 ${turf.length} 丛（岛边 ${turf.filter(t => t.s.hang).length}），留 ${(keep * 100).toFixed(1)}%`)
+  for (const { id, s } of turf) {
+    if (rng.next() > keep) continue
+    const k = `${id},${Math.round(s.p[0] / CELL)},${Math.round(s.p[2] / CELL)}`
+    if (!cells.has(k)) cells.set(k, { id, list: [] })
+    cells.get(k).list.push(s)
+  }
+  // 一块画一次，块数有上限：最小的并到同一片草地上离它最近的那一块里
+  const mid = c => [0, 2].map(k => c.list.reduce((n, t) => n + t.p[k], 0) / c.list.length), all = [...cells.values()]
+  while (patches.length + all.length + also.length > S.patches) {
+    all.sort((x, y) => x.list.length - y.list.length)
+    const k = all.findIndex(c => all.some(d => d !== c && d.id === c.id)), one = all.splice(k, 1)[0], from = mid(one)
+    const to = all.filter(c => c.id === one.id).sort((x, y) => Math.hypot(...mid(x).map((v, i) => v - from[i])) - Math.hypot(...mid(y).map((v, i) => v - from[i])))[0]
+    to.list.push(...one.list)
+  }
+  for (const { id, list } of all) store('grass', id, null, list)
 }
 
 // 单独补几丛：盖住岸边露出来的硬边。用另一串随机数，别处的草不会跟着变
@@ -221,16 +235,67 @@ for (const [step, line] of [[1, M], [M, 1], [1, M], [M, 1]]) { // 横竖各抹�
 }
 
 // ---- 存 ----
-// lush.bin：先是 M×M 个字节的岸边图，然后每份 16 字节：x y z u v seed（各 2 字节，0~65535）、size（1 字节，÷ 255 × 0.3 米）、朝向（3 个有符号字节）
+// lush.bin：先是 M×M 个字节的岸边图，然后每份 16 字节：x y z u v 各 2 字节（0~65535）、extra（1 字节：草 1 是长在岛边往外垂的；香蕉叶 1~255 是朝哪边长，0 是普通叶子）、seed（1 字节）、size（1 字节，÷ 255 × 0.3 米）、朝向（3 个有符号字节）
 const bin = Buffer.alloc(M * M + records.length * 16), unit = v => Math.min(Math.max(Math.round(v * 65535), 0), 65535)
 Buffer.from(Uint8Array.from(shore, v => Math.round(v))).copy(bin)
 records.forEach((s, i) => {
   const o = M * M + i * 16
   ;[...s.p.map(v => v / 16 + 0.5), ...s.uv, s.seed].forEach((v, k) => bin.writeUInt16LE(unit(v), o + k * 2))
+  bin.writeUInt8(s.extra ?? 0, o + 10) // App 只用随机数的高 8 位，低 8 位空着
   bin.writeUInt8(Math.min(255, Math.max(1, Math.round(s.size / 0.3 * 255))), o + 12)
   s.n.forEach((v, k) => bin.writeInt8(Math.round(v * 127), o + 13 + k))
 })
-const json = { version: 1, shorePixels: M, records: records.length, patches, ground: S.ground, water: S.water, sky: S.sky, sea: S.sea, grain: S.grain, walk: S.walk, demoViews: S.demoViews }
+// lush-form.bin：木纹石纹的坐标，和磨圆的日月星、软云的网格。App 按位置把坐标对回 scene.usdz 里的点（见 LushForm.swift）
+// skins：每份 20 字节：x y z（各 2 字节，同上）、种类（1 字节）、空 1 字节、坐标（3 个小数）
+// nets：先是点，每个 24 字节：x y z（3 个小数）、朝向（3 个有符号字节）、空 1 字节、u v（2 个小数，v 从下往上，和 scene.usdz 一样；描边是外扩多少米）；再是下标（各 4 字节），先画面再描边
+const chunks = [], skins = {}, nets = {}
+let size = 0
+const put = b => { chunks.push(b); size += b.length }
+const saveSkin = (id, map) => {
+  const known = new Map()
+  for (const v of map.values()) known.set(v.p.map(x => unit(x / 16 + 0.5)).join(), v)
+  const b = Buffer.alloc(known.size * 20)
+  ;[...known.values()].forEach((v, i) => { v.p.forEach((x, k) => b.writeUInt16LE(unit(x / 16 + 0.5), i * 20 + k * 2)); b.writeUInt8(v.kind, i * 20 + 6); v.q.forEach((x, k) => b.writeFloatLE(x, i * 20 + 8 + k * 4)) })
+  skins[id] = { first: size, count: known.size }
+  put(b)
+}
+const saveNet = (name, paint, ink) => {
+  const all = ink ? [paint, ink] : [paint], points = all.reduce((n, q) => n + q.P.length / 3, 0), b = Buffer.alloc(points * 24 + all.reduce((n, q) => n + q.I.length, 0) * 4)
+  let o = 0
+  for (const q of all) for (let i = 0; i < q.P.length / 3; i++, o += 24) {
+    for (let k = 0; k < 3; k++) { b.writeFloatLE(q.P[i * 3 + k], o + k * 4); b.writeInt8(Math.round(q.N[i * 3 + k] * 127), o + 12 + k) }
+    b.writeFloatLE(q.uv[i * 2], o + 16)
+    b.writeFloatLE(q === ink ? 0 : 1 - q.uv[i * 2 + 1], o + 20)
+  }
+  for (const q of all) for (const i of q.I) { b.writeUInt32LE(i + (q === ink ? paint.P.length / 3 : 0), o); o += 4 }
+  nets[name] = { first: size, points, corners: paint.I.length, inkCorners: ink?.I.length ?? 0 }
+  put(b)
+}
+const nearest = (q, from) => { // 描边外壳的点跟着离它最近的画面上的点一起收
+  const all = [...from.values()], out = new Map()
+  for (let i = 0; i < q.P.length / 3; i++) {
+    const p = [q.P[i * 3], q.P[i * 3 + 1], q.P[i * 3 + 2]]
+    let best = all[0], far = Infinity
+    for (const v of all) { const d = (v.p[0] - p[0]) ** 2 + (v.p[1] - p[1]) ** 2 + (v.p[2] - p[2]) ** 2; if (d < far) { far = d; best = v } }
+    out.set(i, { ...best, p })
+  }
+  return out
+}
+for (const [id, { list, leaves }] of Object.entries(parts)) {
+  const name = id.replace(/\d+$/, ''), q = things[id]
+  if (S.round.includes(name)) {
+    const smooth = form.round(q, { ball: name === 'sun' }), widths = [...inks[id].uv].filter((_, k) => k % 2 === 0).map(Math.abs).filter(w => w > 1e-5).sort((a, b) => a - b)
+    saveNet(id, smooth, form.shell(smooth, widths[widths.length >> 1]))
+  } else if (S.soft.includes(name)) {
+    const sink = form.sinks(q, list)
+    saveSkin(id, new Map([...sink, ...[...nearest(inks[id], sink)].map(([i, v]) => [`ink${i}`, v])]))
+    const fine = form.split(q)
+    saveNet(`soft_${id}`, { ...fine, N: form.normals(fine) })
+  } else if (id === S.sea) saveSkin(id, form.sinks(q, list, true))
+  else { const map = form.skin(id, q, list, leaves); if (map.size) saveSkin(id, map) }
+}
+const formed = Buffer.concat(chunks)
+const json = { version: 1, shorePixels: M, records: records.length, patches, ground: S.ground, water: S.water, sky: S.sky, sea: S.sea, grain: S.grain, walk: S.walk, soft: S.soft, skins, nets, demoViews: S.demoViews }
 
 // 演示用的两套颜色：每块色块里取一个点，写明涂什么颜色。seed 和试玩版 ?seed=1&painted=1 一样
 const COLORS = ['#ff3b30', '#ff9f0a', '#ffd60a', '#8fd14f', '#34c759', '#5ac8fa', '#0a84ff', '#a259e6', '#ff8fa3', '#ffd9b8', '#a2845e', '#ffb3ba', '#ffcba4', '#fff3a3', '#a8e6cf', '#c9b6f2', '#ff6fae', '#ff7f6b', '#40d0c2', '#1e7a3c', '#6b4226']
@@ -254,9 +319,11 @@ for (const e of pack.elements) {
 }
 for (const to of [HOME, PACK]) {
   fs.writeFileSync(path.join(to, 'lush.bin'), bin)
+  fs.writeFileSync(path.join(to, 'lush-form.bin'), formed)
   fs.writeFileSync(path.join(to, 'lush.json'), JSON.stringify(json) + '\n')
   fs.writeFileSync(path.join(to, 'lush-demo.json'), JSON.stringify(demo) + '\n')
   if (to !== HOME) for (const f of ['lush-clouds.jpg', 'lush-ground.png']) fs.copyFileSync(path.join(HOME, f), path.join(to, f))
 }
 const total = k => patches.filter(p => p.kind === k).reduce((s, p) => s + p.count, 0)
 console.log(world, `草 ${total('grass')} 丛，${patches.filter(p => p.kind === 'grass').length} 块；花 ${total('bloom')} 朵；叶子 ${total('leaf')} 片；${(bin.length / 1024).toFixed(0)} KB`)
+console.log(`种下的三角形 ${total('grass') * 15 + total('bloom') * 22 + total('leaf') * 2}；磨圆和软云的三角形 ${Object.values(nets).reduce((n, q) => n + (q.corners + q.inkCorners) / 3, 0)}；lush-form.bin ${(formed.length / 1024).toFixed(0)} KB`)

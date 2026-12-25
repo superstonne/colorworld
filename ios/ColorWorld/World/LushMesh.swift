@@ -32,6 +32,9 @@ struct LushPlan: Decodable {
     let sea: String?
     /// 涂好的东西颜色深浅变化有多明显。
     let grain: [String: Float]
+    /// lush-form.bin 里有哪些：元素的纹路坐标；磨圆的日月星（元素名）和软云（soft_元素名）的网。没有就照旧。
+    let skins: [String: LushForm.Span]?
+    let nets: [String: LushForm.NetSpan]?
     /// 走进草里看时镜头在哪。
     let walk: View?
     /// 演示用的几个镜头。
@@ -57,13 +60,16 @@ struct LushRoot {
     let at: SIMD3<Float>, paper: SIMD2<Float>, normal: SIMD3<Float>
     /// 随机数和大小（÷ 0.3 米），存成 0~255 直接放进顶点。
     let seed: UInt8, size: UInt8
+    /// 草：1 是长在岛边往外垂的；叶子：1~255 是香蕉叶朝哪边长；0 是普通的。
+    let extra: UInt8
 
-    /// 小端：x y z u v seed 各 2 字节，size 1 字节，朝向 3 个有符号字节。
+    /// 小端：x y z u v 各 2 字节，extra、seed 各 1 字节，size 1 字节，朝向 3 个有符号字节。
     init(_ raw: UnsafeRawBufferPointer, at o: Int) {
         func word(_ k: Int) -> Float { Float(UInt16(raw[o + k * 2]) | UInt16(raw[o + k * 2 + 1]) << 8) / 65535 }
         func side(_ k: Int) -> Float { Float(Int8(bitPattern: raw[o + 13 + k])) / 127 }
         at = SIMD3<Float>(word(0) - 0.5, word(1) - 0.5, word(2) - 0.5) * 16
         paper = SIMD2<Float>(word(3), word(4))
+        extra = raw[o + 10]
         seed = raw[o + 11]
         size = raw[o + 12]
         normal = SIMD3<Float>(side(0), side(1), side(2))
@@ -178,10 +184,12 @@ struct LushSprig {
     private mutating func add(_ root: LushRoot, _ shape: Shape, rank: UInt8) {
         let from = UInt32(vertices.count)
         func small(_ v: Float) -> Int8 { Int8(max(-127, min(127, v * 127))) }
+        // 多带的数放进形状里：岛边的草是 0，香蕉叶是 1~255
+        let more: UInt8? = root.extra == 0 || kind == .bloom ? nil : kind == .grass ? 0 : root.extra
         for p in shape.points {
             vertices.append(LushVertex(x: root.at.x, y: root.at.y, z: root.at.z, nx: small(root.normal.x), ny: small(root.normal.y), nz: small(root.normal.z),
                                        seed: root.seed, part: UInt8(Float(p.part) / 4 * 255), size: root.size, rank: rank,
-                                       u: root.paper.x, v: root.paper.y, shapeX: p.x, shapeY: p.y))
+                                       u: root.paper.x, v: root.paper.y, shapeX: more.map { LushMix.pack(p.x, extra: $0) } ?? p.x, shapeY: p.y))
         }
         for c in shape.corners { indices.append(from + c) }
         low = simd_min(low, root.at)

@@ -209,4 +209,111 @@ final class LushTests: XCTestCase {
         XCTAssertLessThanOrEqual(all.max() ?? 1, 0)
         XCTAssertEqual((all.max() ?? 0) - (all.min() ?? 0), 0.016, accuracy: 0.0001, "起伏的幅度不变")
     }
+
+    // MARK: 带纹路的、磨圆的网格（LushForm）
+
+    func testFormFileFitsThePlan() throws {
+        let folder = try folder(), plan = try XCTUnwrap(LushPlan.load(folder)), bin = try Data(contentsOf: folder.appendingPathComponent("lush-form.bin"))
+        let skins = try XCTUnwrap(plan.skins), nets = try XCTUnwrap(plan.nets)
+        for (id, span) in skins {
+            let marks = try XCTUnwrap(LushForm.marks(span, in: bin), id)
+            XCTAssertGreaterThan(marks.count, 0, id)
+            XCTAssertTrue(marks.values.allSatisfy { (1...7).contains($0.kind) }, id)
+        }
+        for (id, span) in nets {
+            let all = try XCTUnwrap(LushForm.pieces(span, in: bin, paint: 0, ink: 1), id)
+            XCTAssertEqual(all.count, span.inkCorners > 0 ? 2 : 1, id)
+            for one in all {
+                XCTAssertEqual(one.corners.count % 3, 0)
+                XCTAssertLessThan(Int(one.corners.max() ?? 0), one.points.count)
+                for n in one.normals { XCTAssertEqual(simd_length(n), 1, accuracy: 0.03, id) }
+            }
+        }
+        // 文件坏了就照旧，不能崩
+        XCTAssertNil(LushForm.marks(LushForm.Span(first: 0, count: 10), in: Data(count: 10)))
+        XCTAssertNil(LushForm.pieces(LushForm.NetSpan(first: 0, points: 9, corners: 9, inkCorners: 0), in: Data(count: 10), paint: 0, ink: nil))
+    }
+
+    /// 顶点里存的种类和坐标，着色器拆出来还是原来的。
+    func testMarksSurviveTheTrip() {
+        for kind in UInt8(0)...7 {
+            let spot = SIMD3<Float>(1.25, -7.5, Float(kind) * 5 - 18), back = LushForm.mark(of: LushForm.vertex(.zero, [0, 1, 0], .zero, kind: kind, spot: spot))
+            XCTAssertEqual(back.kind, kind)
+            XCTAssertEqual(simd_distance(back.spot, spot), 0, accuracy: 0.001)
+        }
+        for extra in [0, 1, 128, 255] {
+            for x: Float in [-1, 0, 1] {
+                let back = LushMix.unpack(LushMix.pack(x, extra: UInt8(extra)))
+                XCTAssertEqual(back.extra, extra)
+                XCTAssertEqual(back.x, x, accuracy: 0.001)
+            }
+        }
+        XCTAssertNil(LushMix.unpack(1).extra)
+    }
+
+    /// 拼网格时按位置找回纹路：差一格也找得到，离得远的找不到。
+    func testShapeFindsItsMarks() {
+        let p = SIMD3<Float>(1, 2, 3), marks = [LushForm.key(p): LushForm.Mark(kind: 1, spot: [4, 5, 6])]
+        XCTAssertEqual(LushForm.find(p + 16.0 / 65535, in: marks)?.kind, 1)
+        XCTAssertNil(LushForm.find(p + 0.01, in: marks))
+        let piece = LushForm.Piece(points: [p, .zero, [0, 1, 0]], normals: [[0, 1, 0], [0, 1, 0], [0, 1, 0]], papers: [.zero, .zero, .zero], corners: [0, 1, 2], material: 3)
+        let shape = LushForm.shape([piece, piece], turn: matrix_identity_float4x4) { LushForm.find($0, in: marks) }
+        XCTAssertEqual(shape.found, 2)
+        XCTAssertEqual(shape.indices, [0, 1, 2, 3, 4, 5])
+        XCTAssertEqual(shape.parts.map(\.first), [0, 3])
+        XCTAssertEqual(LushForm.mark(of: shape.vertices[0]).kind, 1)
+        XCTAssertEqual(LushForm.mark(of: shape.vertices[1]).kind, 0)
+    }
+
+    // MARK: 每个变动都慢慢来
+
+    /// 按每秒 60 帧走完，一帧最多只变这么一点，两头都对。
+    func testNothingJumpsWithinOneFrame() {
+        func steps(_ seconds: Float, _ most: Float, _ name: String, _ value: (Float) -> Float) {
+            let n = Int(seconds * 60)
+            for i in 0..<n { XCTAssertLessThan(abs(value(Float(i + 1) / Float(n)) - value(Float(i) / Float(n))), most, "\(name) 第 \(i) 帧") }
+        }
+        steps(1.8, 0.05, "硬云往里收") { LushMix.sink(Ease.smooth($0)) }
+        steps(1.5, 0.05, "降档时硬云回来") { LushMix.sink(1 - Ease.smooth($0)) }
+        steps(0.45, 0.06, "换画") { LushMix.old($0 * 0.45, of: 0.45) }
+        for part in 0..<3 {
+            steps(1.8, 0.02, "描边 \(part)") { LushMix.line(soft: 1, warm: Ease.smooth($0), gone: Ease.smooth($0))[part] }
+        }
+        XCTAssertEqual(LushMix.old(0, of: 0.45), 1)
+        XCTAssertEqual(LushMix.old(0.45, of: 0.45), 0)
+        XCTAssertEqual(LushMix.sink(0.5), 0, "软云显出来一半以前，硬云不动")
+        XCTAssertEqual(LushMix.sink(1), 1)
+        XCTAssertEqual(LushMix.line(soft: 0, warm: 0, gone: 0), [Toon.inkLine, 0, 0], "没涂的和原来一样")
+        XCTAssertEqual(LushMix.line(soft: 1, warm: 0, gone: 0).x, Toon.softLine, accuracy: 0.00001)
+        XCTAssertLessThan(LushMix.line(soft: 0, warm: 1, gone: 1).x, 0, "日月星的描边收没了")
+    }
+
+    /// 天空换颜色：两头和原来两张一样，中间不发黑。
+    func testSkyInkTurnsGradually() {
+        let blue = SIMD4<Float>(0.6, 0.8, 1, 1), base = [SIMD4<Float>](repeating: blue, count: 40)
+        let a = LushSkyInk(painted: [SIMD4<Float>](repeating: [1, 0.2, 0.2, 1], count: 40), base: base), b = LushSkyInk(painted: [SIMD4<Float>](repeating: [0.2, 1, 0.2, 1], count: 40), base: base)
+        XCTAssertEqual(simd_distance(LushSkyInk(from: a, to: b, 0).mine, a.mine), 0, accuracy: 0.001)
+        XCTAssertEqual(simd_distance(LushSkyInk(from: a, to: b, 1).mine, b.mine), 0, accuracy: 0.001)
+        let half = LushSkyInk(from: a, to: b, 0.5)
+        XCTAssertEqual(half.mine.w, 1, accuracy: 0.001)
+        XCTAssertEqual(half.mine.x, 0.6, accuracy: 0.01)
+        let clear = LushSkyInk(painted: base, base: base)
+        XCTAssertEqual(LushSkyInk(from: clear, to: clear, 0.5).mine, .zero)
+    }
+
+    /// 每一样带纹路的东西都对得上模型里的点。
+    @MainActor
+    func testEveryMarkMeetsTheModel() async throws {
+        let folder = try folder(), plan = try XCTUnwrap(LushPlan.load(folder)), pack = try XCTUnwrap(WorldPack.bundled().first { $0.folder == folder })
+        let bin = try Data(contentsOf: folder.appendingPathComponent("lush-form.bin")), island = try await Entity(contentsOf: pack.url(pack.scene)), root = Entity()
+        root.addChild(island)
+        for (id, span) in try XCTUnwrap(plan.skins) {
+            guard let entity = root.findEntity(named: id) else { continue }
+            var model = entity
+            while !model.components.has(ModelComponent.self), let next = model.children.first { model = next }
+            let pieces = try XCTUnwrap(Lush.pieces(of: model), id), marks = try XCTUnwrap(LushForm.marks(span, in: bin), id)
+            let shape = LushForm.shape(pieces, turn: model.transformMatrix(relativeTo: root)) { LushForm.find($0, in: marks) }
+            XCTAssertGreaterThan(shape.found, span.count / 2, id)
+        }
+    }
 }

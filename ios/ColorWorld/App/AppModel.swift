@@ -902,7 +902,10 @@ final class AppModel: ObservableObject {
             world.relay.pause()
             aimBoard(at: wish.who)
             // 左上角的小预览：白纸上还没画，先空着
-            if !sheet.brushOnly, let toy = Toy.make(engine, size: 1) { world.preview.show(toy, engine: engine) }
+            if !sheet.brushOnly, let toy = Toy.make(engine, size: 1, isLush: world.lush != nil) {
+                world.lush?.adopt(toy)
+                world.preview.show(toy, engine: engine, ink: world.lush == nil ? nil : Toy.warm)
+            }
             withAnimation(Ease.page) { board = Board(element: nil, engine: engine, wish: wish) }
         }
         world.wishes.startPainting()
@@ -913,7 +916,7 @@ final class AppModel: ObservableObject {
     private func serve(_ board: Board) {
         let engine = board.engine
         guard let world, let wish = board.wish, let actor = world.actors[wish.who], let image = engine.textureImage(scale: 1),
-              let toy = Toy.make(engine, size: min(max(actor.size * 0.85, 0.4), 0.7)) else { return closeBoard() }
+              let toy = Toy.make(engine, size: min(max(actor.size * 0.85, 0.4), 0.7), isLush: world.lush != nil) else { return closeBoard() }
         wishes.save(wish, engine: engine, done: true)
         wishes.grant(wish)
         wishColor = engine.mainColor()

@@ -4,27 +4,23 @@
   "grass": {
     "on": ["grass1", "grass2", "grass3"],
     "each": 420,
+    "edge": 0.6,
     "tall": [0.07, 0.21],
     "also": [
       { "on": "grass1", "from": [5.97, 1.5], "to": [5.93, 1.9], "count": 22, "mid": [4.4, 1.9] },
       { "on": "grass1", "from": [5.93, 1.9], "to": [5.75, 2.33], "count": 22, "mid": [4.4, 1.9] }
     ]
   },
+  "limit": 606000, "patches": 28,
+  "short": { "on": ["leaves"], "wide": 0.09, "tall": 0.22 },
+  "round": ["sun", "moon", "star"],
+  "soft": ["cloud"],
   "bloom": {
     "like": ["flower1", "flower2", "flower3", "flower4", "flower5"],
     "each": 60
   },
   "leaf": {
-    "on": {
-      "tree1": 1,
-      "tree2": 1,
-      "tree3": 1.6,
-      "apple": 1,
-      "orange": 1
-    },
-    "small": {
-      "tree3": 0.7
-    },
+    "on": ["tree1", "tree2", "tree3", "apple", "orange", "banana", "cottage"],
     "each": 210,
     "size": [0.08, 0.17]
   },

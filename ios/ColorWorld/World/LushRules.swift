@@ -171,6 +171,16 @@ struct LushSkyInk {
         mine = sum.w > 0 ? SIMD4<Float>(sum.x / sum.w, sum.y / sum.w, sum.z / sum.w, share) : .zero
     }
 
+    /// 从一张慢慢变成另一张，k 是变了几成。颜色都乘过厚度，直接按比例混。
+    init(from a: LushSkyInk, to b: LushSkyInk, _ k: Float) {
+        cells = zip(a.cells, b.cells).map { $0 + ($1 - $0) * k }
+        let w = a.mine.w + (b.mine.w - a.mine.w) * k
+        var c = a.mine * a.mine.w * (1 - k) + b.mine * b.mine.w * k
+        c = w > 0 ? c / w : .zero
+        c.w = w
+        mine = c
+    }
+
     var bytes: [UInt8] { cells.flatMap { c in [c.x, c.y, c.z, c.w].map { UInt8($0 * 255 + 0.5) } } }
 }
 

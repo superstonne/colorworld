@@ -568,7 +568,7 @@ def check_lush(folder: Path, ids: set[str], r: Report) -> None:
         r.note("没有 lush.json：没有会长的草、花和水波，用普通画面")
         return
     plan = read_json(folder / "lush.json", r, "lush.json")
-    for name in ("lush.bin", "lush-clouds.jpg", "lush-ground.png"):
+    for name in ("lush.bin", "lush-form.bin", "lush-clouds.jpg", "lush-ground.png"):
         if not (folder / name).exists():
             r.bad(f"有 lush.json 却没有 {name}，新画面会打不开")
     if plan is None:
@@ -579,6 +579,12 @@ def check_lush(folder: Path, ids: set[str], r: Report) -> None:
     bin_file = folder / "lush.bin"
     if bin_file.exists() and bin_file.stat().st_size != plan.get("shorePixels", 0) ** 2 + plan.get("records", 0) * 16:
         r.bad("lush.bin 和 lush.json 对不上，重跑 bake-lush.mjs")
+    form = folder / "lush-form.bin"
+    if form.exists():
+        ends = [s["first"] + s["count"] * 20 for s in plan.get("skins", {}).values()]
+        ends += [n["first"] + n["points"] * 24 + (n["corners"] + n["inkCorners"]) * 4 for n in plan.get("nets", {}).values()]
+        if form.stat().st_size != max(ends, default=0):
+            r.bad("lush-form.bin 和 lush.json 对不上，重跑 bake-lush.mjs")
 
 
 def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: list[dict], types: dict, r: Report) -> None:
@@ -613,7 +619,7 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
         r.bad(f"world.src.json 里写了、模型里没有：{'、'.join(lost)}")
     home = root / "content" / "worlds" / world_id
     pack = root / "ios" / "ColorWorld" / "Resources" / "worlds" / world_id
-    for name in ("stories.json", "cast.json", "light.png", "lush.json", "lush.bin", "lush-clouds.jpg", "lush-ground.png"):
+    for name in ("stories.json", "cast.json", "light.png", "lush.json", "lush.bin", "lush-form.bin", "lush-clouds.jpg", "lush-ground.png"):
         a, b = home / name, pack / name
         if a.exists() and (not b.exists() or a.read_bytes().replace(b"\r\n", b"\n") != b.read_bytes().replace(b"\r\n", b"\n")):
             r.bad(f"内容包里的 {name} 是旧的" + (f"：运行 python ios/tools/build-world.py {world_id} --{name[:-5]}" if name in ("stories.json", "cast.json") else "，要重新打包"))

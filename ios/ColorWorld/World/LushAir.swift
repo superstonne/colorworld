@@ -10,6 +10,10 @@ final class LushAir {
     private let live: LowLevelTexture, inkLive: LowLevelTexture
     /// 她涂的天空的平均颜色，和涂了几成。
     private var mine = SIMD4<Float>.zero
+    /// 天空正在从哪张换到哪张，换了多久。
+    private var turning: (from: LushSkyInk, to: LushSkyInk, time: Float)?
+    private var sky: LushSkyInk?
+    private static let turnTime: Float = 0.45
     private let queue: MTLCommandQueue
     /// 消息有几个点，每个点 4 个数，见 Lush.metal 的 newsAt。
     static let points = 19, animals = 8
@@ -65,8 +69,21 @@ final class LushAir {
         commands.commit()
     }
 
-    /// 她改了天空。
-    func dye(_ sky: LushSkyInk) {
+    /// 她改了天空：慢慢变过去。第一次直接是那样。
+    func dye(_ new: LushSkyInk) {
+        guard let sky, sky.cells.count == new.cells.count else { return show(new) }
+        turning = (sky, new, 0)
+    }
+
+    func step(_ dt: Float) {
+        guard var now = turning else { return }
+        now.time += dt
+        turning = now.time < Self.turnTime ? now : nil
+        show(turning == nil ? now.to : LushSkyInk(from: now.from, to: now.to, 1 - LushMix.old(now.time, of: Self.turnTime)))
+    }
+
+    private func show(_ sky: LushSkyInk) {
+        self.sky = sky
         mine = sky.mine
         sky.bytes.withUnsafeBytes { Self.upload($0, to: inkLive, width: SoftPaint.width, height: SoftPaint.height, row: SoftPaint.width * 4, queue: queue) }
     }
