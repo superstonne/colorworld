@@ -308,7 +308,7 @@ final class Kids: ObservableObject {
             }
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard !Task.isCancelled, self.kid === kid else { return }
-            let colors = WashInk.colors(picture)
+            let colors = WashInk.colors(of: picture)
             kid.change(to: new) { [weak self, weak world] in
                 world?.sparkle(at: kid.center, size: 0.9, colors: colors)
                 if let self, !self.model.sound.has("awaken") { self.model.sound.fanfare() } else { self?.model.sound.play("awaken", volume: 0.6) }
