@@ -37,6 +37,15 @@ final class RecordedSpeechTests: XCTestCase {
         XCTAssertNil(voice(.role("cat")))
     }
 
+    /// 每天来的新朋友编号每次不同，也要找得到它那一种的录音；同一种每次声音一样。
+    func testVisitorUsesTheVoiceOfItsKind() {
+        var cast = Cast(roles: ["bear": Cast.Role(voice: Cast.Sound(pitch: 0.68, rate: 0.34))])
+        for id in ["friend:1", "friend:2"] { cast.add(id, cast.visitor("bear")) }
+        XCTAssertEqual(cast.sound(of: .role("friend:1")), Cast.Sound(pitch: 0.68, rate: 0.34, name: "bear"))
+        XCTAssertEqual(cast.sound(of: .role("friend:1")), cast.sound(of: .role("friend:2")))
+        XCTAssertEqual(cast.visitor("owl").voice?.name, "owl")
+    }
+
     func testMouthFollowsLoudness() {
         XCTAssertEqual(RecordedSpeech.open(decibels: -60), 0)
         XCTAssertEqual(RecordedSpeech.open(decibels: -26), 0.5, accuracy: 0.01)

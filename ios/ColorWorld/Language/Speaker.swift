@@ -209,6 +209,13 @@ struct Cast: Decodable, Equatable {
         }
     }
 
+    /// 每天来的新朋友：编号每次都不同，所以声音跟着它是哪一种（daily.json 里的 id）走，录音也按这个名字找。
+    func visitor(_ form: String) -> Role {
+        var sound = sound(of: .role(form))
+        sound.name = sound.name ?? form
+        return Role(voice: sound)
+    }
+
     /// 谁都有声音：没写的小动物从名字算出一个，比主播高，每次都一样。
     func sound(of who: Speaker) -> Sound {
         if let sound = look(of: who)?.voice { return sound }

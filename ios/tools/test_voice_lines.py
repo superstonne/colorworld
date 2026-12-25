@@ -36,6 +36,19 @@ class VoiceLines(unittest.TestCase):
             self.assertIn(want, texts)
         self.assertNotIn(("fish", "Surprise me!"), texts)
 
+    def test_daily_lines(self):
+        self.assertEqual(set(tool.day_lines()), {"arrives", "grows", "thanks", "planted", "sleepy", "night"})
+        both = tool.Lines()
+        tool.shared(both)
+        tool.world("forest", both)
+        texts = {(x["who"], x["text"]) for x in both.all.values()}
+        for want in [("host", "Look! What's this?"), ("host", "晚安！"), ("host", "A red flower!"), ("host", "红色的小花"),
+                     ("owl", "Hello! I'm an owl!"), ("host", "这是猫头鹰，它说你好！"), ("fish", "I'm sleepy!"), ("host", "小鱼困了！"),
+                     ("rabbit", "You gave me a red apple!"), ("rabbit", "An apple!"), ("host", "兔子记得你昨天给它画了红色的苹果！"),
+                     ("fish", "You painted me blue!"), ("host", "小鱼记得你上次把它涂成了蓝色！")]:
+            self.assertIn(want, texts)
+        self.assertNotIn(("fish", "A surprise!"), texts)
+
 
 if __name__ == "__main__":
     unittest.main()

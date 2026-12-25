@@ -5,7 +5,7 @@
       python ios/tools/voice-lines.py farm --list   列出这个世界没录的句子（给生成语音用，JSON）
 
 新世界不用手写句子：词、颜色、大小、问法都从内容包来，这里照 App 的说法拼出来。App 里改了说法，这里也要改：
-    Voice.describe / describeChinese、Ladder.questions / naming、Quest.prompt、Wish.asking / thanks、AppModel 里的固定句子（content/voice.json）
+    Voice.describe / describeChinese、Ladder.questions / naming、Quest.prompt、Wish.asking / thanks、DayGift.greeting、DayMemory.line、AppModel 里的固定句子（content/voice.json）
 没录的句子 App 会自动用系统朗读，不会不出声。
 
 录音放在 ios/ColorWorld/Resources/voices/<谁>/<编号>.m4a。编号从「语言|快慢|句子」算出来，和 RecordedSpeech.swift 一样，所以不用对照表。
@@ -87,7 +87,6 @@ def shared(out: Lines) -> None:
             if en:
                 out.add("host", describe(food["word"], en))
 
-
     talk = load_talk()
     for c in talk["commands"]:
         out.add("host", talk["ask"]["en"].replace("{say}", c["say"] + "!"), first=True)
@@ -99,6 +98,36 @@ def shared(out: Lines) -> None:
             out.zh("host", line["told"], first=True)
     for en in sorted({en for _, en in palette() if en}):
         out.add("bear", talk["bear"]["hmm"]["en"].replace("{color}", capital(en)), first=True)
+
+
+    # 每天的惊喜：主播的几句，花的名字，新朋友打招呼（声音文件夹是它的种类，见 Cast.visitor）
+    daily = json.loads((APP / "Resources" / "daily.json").read_text(encoding="utf-8"))
+    for name, (en, told) in day_lines().items():
+        if "{}" not in told:
+            out.add("host", en, first=True)
+            out.zh("host", told, first=True)
+    for flower in daily["flowers"]:
+        out.add("host", describe(flower["word"]), first=True)
+        out.zh("host", flower["zh"], first=True)
+        for zh, en in painted():
+            out.add("host", describe(flower["word"], en))
+            out.zh("host", f"{zh}的{flower['zh']}")
+    for friend in daily["hatchlings"] + daily["friends"]:
+        out.add(friend["id"], "Hello!", first=True)
+        out.add(friend["id"], f"Hello! I'm {article(friend['word'])}!")
+        out.zh("host", f"这是{friend['zh']}，它说你好！", first=True)
+
+
+def day_lines() -> dict[str, tuple[str, str]]:
+    """每天的惊喜里的固定句子：（英文，主播说的中文，{} 是小动物的名字）。从 DayGift.swift 读，改了那里这里跟着变。"""
+    text = (APP / "Days" / "DayGift.swift").read_text(encoding="utf-8")
+    found = re.findall(r'static let (\w+) = Wish\.Line\(en: "([^"]+)".*?retold: "([^"]+)"', text)
+    return {name: (en, told) for name, en, told in found}
+
+
+def painted() -> list[tuple[str, str]]:
+    """会拿来形容她画的东西的颜色：教过英文的，白色除外（那是没涂的纸）。"""
+    return [(zh, en) for zh, en in palette() if en and en != "white"]
 
 
 def load_talk() -> dict:
@@ -183,6 +212,37 @@ def world(world_id: str, out: Lines) -> None:
         for c in talk["commands"]:
             if not c.get("for") or e.get("behavior") in c["for"]:
                 out.add(e["id"], f"{c['say']}! {c['say']}!")
+
+    # 每天的惊喜：困了、收到信、记得她做过的事（DayGift、DayMemory）
+    foods = json.loads((APP / "Resources" / "wishes.json").read_text(encoding="utf-8"))["foods"]
+    for e in pack["elements"]:
+        if e["kind"] != "actor":
+            continue
+        name = e.get("zh") or e["name"]
+        for en, told in day_lines().values():
+            if "{}" in told:
+                out.add(e["id"], en, first=True)
+                out.zh("host", told.replace("{}", name), first=True)
+        wisher = e.get("behavior") in ("walk", "hop")
+        for zh, en in painted():
+            out.add(e["id"], f"You painted me {en}!")
+            out.add(e["id"], capital(en) + "!")
+        if wisher:
+            out.add(e["id"], "You gave me a surprise!")
+            out.add(e["id"], "A surprise!")
+            for f in foods:
+                for en in [None] + [en for _, en in painted()]:
+                    thing = article(f"{en} {f['word']}" if en else f["word"])
+                    out.add(e["id"], f"You gave me {thing}!")
+                    out.add(e["id"], capital(thing) + "!")
+        for time in ("昨天", "上次"):
+            for zh, _ in painted():
+                out.zh("host", f"{name}记得你{time}把它涂成了{zh}！")
+            if wisher:
+                out.zh("host", f"{name}记得你{time}给它画了一个惊喜！")
+                for f in foods:
+                    for tone in [""] + [zh + "的" for zh, _ in painted()]:
+                        out.zh("host", f"{name}记得你{time}给它画了{tone}{f['zh']}！")
 
     # 会来许愿的小动物：走得到地上东西跟前的
     wishes = json.loads((APP / "Resources" / "wishes.json").read_text(encoding="utf-8"))

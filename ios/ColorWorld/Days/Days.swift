@@ -203,7 +203,7 @@ final class Days: ObservableObject {
 
     private func introduce(_ thing: DayThing) {
         guard let picture = store.picture(of: thing.gift) else { return }
-        model.join(voice(of: thing.gift), picture: picture, body: thing.bob)
+        model.join(voice(of: thing.gift), picture: picture, look: model.voice.cast.visitor(thing.gift.form), body: thing.bob)
     }
 
     private func greet(_ thing: DayThing) {
