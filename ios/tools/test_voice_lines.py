@@ -31,7 +31,8 @@ class VoiceLines(unittest.TestCase):
         out = tool.Lines()
         tool.world("forest", out)
         texts = {(x["who"], x["text"]) for x in out.all.values()}
-        for want in [("host", "Where is the cat?"), ("host", "Yes! The cat!"), ("host", "That's an apple!"), ("rabbit", "I want an orange!")]:
+        for want in [("host", "Where is the cat?"), ("host", "Yes! The cat!"), ("host", "That's an apple!"), ("rabbit", "I want an orange!"),
+                     ("host", "兔子想吃苹果！"), ("host", "小猫想变成蓝色！")]:
             self.assertIn(want, texts)
         self.assertNotIn(("fish", "Surprise me!"), texts)
 

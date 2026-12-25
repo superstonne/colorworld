@@ -156,6 +156,12 @@ def world(world_id: str, out: Lines) -> None:
     for e in pack["elements"]:
         if e["kind"] != "actor" or e.get("behavior") not in ("walk", "hop"):
             continue
+        # 中文由主播转述，见 Voice.hostSpeaksChinese、Wish.Line.retold
+        name = e.get("zh") or e["name"]
+        told = ["想要一个惊喜，画什么都行！", "好喜欢！它说谢谢你！", "说真好吃！谢谢你！"]
+        told += [f"想吃{f['zh']}！" for f in wishes["foods"]] + [f"想变成{tint[c]}！" for c in wishes["colors"]]
+        for text in told:
+            out.zh("host", name + text, first=True)
         for text in ("Surprise me!", "I love it! Thank you!", "Yummy! Thank you!"):
             out.add(e["id"], text, first=True)
         for food in wishes["foods"]:

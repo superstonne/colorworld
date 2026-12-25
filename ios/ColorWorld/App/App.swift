@@ -433,7 +433,7 @@ enum Demo {
         await wait(6)
         await tap("tree1")
         // 小动物开口：头像、嘴、泡泡、身体一起换；说到一半换另一只；一问一答；说到一半点别的，换回主播
-        model.say("I am a rabbit!", symbols: ["heart.fill"], chinese: "我是兔子！", as: .role("rabbit"))
+        model.say("I am a rabbit!", symbols: ["heart.fill"], chinese: "我是兔子！", told: "它是兔子！", as: .role("rabbit"))
         await wait(5)
         model.say("Do you want to play with me today?", symbols: ["gift.fill"], as: .role("cat"))
         await wait(1)

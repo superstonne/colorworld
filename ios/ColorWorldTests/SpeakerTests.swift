@@ -85,7 +85,7 @@ final class SpeakerTests: XCTestCase {
         XCTAssertEqual(seen(), [.role("dog"), .role("cat"), nil])
     }
 
-    /// 英文和后面的中文是同一个人、同一次开口。
+    /// 没换人说中文时，英文和后面的中文是同一个人、同一次开口。
     func testChineseKeepsTheSameSpeaker() async {
         let (voice, source, _) = make()
         voice.say("Yummy!", chinese: "真好吃！", as: .role("dog"))
@@ -99,6 +99,35 @@ final class SpeakerTests: XCTestCase {
         XCTAssertEqual(Set(source.lines.map(\.cue)).count, 1)
         XCTAssertEqual(Set(source.lines.map(\.speaker)), [.role("dog")])
         XCTAssertEqual(source.lines.map(\.language), [.english, .chinese, .chinese])
+    }
+
+    /// 动物说英文，主播接着说中文：主播出声时头像换过去，中间不空。
+    func testHostRetellsInChinese() async {
+        let (voice, source, seen) = make()
+        voice.say("I want an apple!", chinese: "兔子想吃苹果！", as: .role("rabbit"), helper: (.host, UUID()))
+        await until { source.lines.count == 1 }
+        source.starts[0]()
+        source.ends[0]()
+        await until { source.lines.count == 2 }
+        XCTAssertEqual(seen(), [.role("rabbit")], "主播还没出声，头像先不换")
+        source.starts[1]()
+        source.ends[1]()
+        XCTAssertEqual(source.lines.map(\.speaker), [.role("rabbit"), .host])
+        XCTAssertEqual(source.lines.map(\.language), [.english, .chinese])
+        XCTAssertEqual(Set(source.lines.map(\.cue)).count, 2)
+        XCTAssertEqual(seen(), [.role("rabbit"), .host, nil])
+    }
+
+    /// 等着转述时离开了小动物：不用说了。
+    func testLeavingCancelsTheRetelling() async {
+        let (voice, source, _) = make()
+        voice.say("I want an apple!", chinese: "兔子想吃苹果！", after: 0.2, as: .role("rabbit"), helper: (.host, UUID()))
+        await until { source.lines.count == 1 }
+        source.starts[0]()
+        source.ends[0]()
+        voice.stopRoles()
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        XCTAssertEqual(source.lines.count, 1)
     }
 
     /// 离开画面：小动物的话停下，主播的照说。

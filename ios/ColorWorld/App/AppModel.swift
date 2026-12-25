@@ -213,14 +213,22 @@ final class AppModel: ObservableObject {
 
     /// 说一句英文，头像换成说话的人，气泡里出图。小动物开口都走这里：say("I'm sleepy!", as: .role("rabbit"))。
     /// 给了 chinese 就按规则决定要不要补中文；没给 word 的是整句提示，不算某个词，开着中文帮助就跟着说。
+    /// 小动物的话再给一句 told，是主播转述的中文（「兔子想吃苹果！」）；没给就由它自己说 chinese。见 Voice.hostSpeaksChinese。
     /// interrupts: false 是等前面的人说完再说，两个角色一问一答时用。
-    func say(_ text: String, symbols: [String] = [], picture: UIImage? = nil, word: String? = nil, chinese: String? = nil,
+    func say(_ text: String, symbols: [String] = [], picture: UIImage? = nil, word: String? = nil, chinese: String? = nil, told: String? = nil,
              again: Bool = false, waits: Bool = true, as who: Speaker = .host, interrupts: Bool = true) {
         guard voiceOn else { return }
         let now = Cue(id: UUID(), speaker: who, text: text, symbols: symbols, picture: picture)
         cues = cues.suffix(7) + [now]
+        var chinese = chinese, helper: (who: Speaker, cue: UUID)?
+        if Voice.hostSpeaksChinese, who.role != nil, let told {
+            let next = Cue(id: UUID(), speaker: .host, text: told, symbols: symbols, picture: picture)
+            cues.append(next)
+            chinese = told
+            helper = (.host, next.id)
+        }
         func speak(_ chinese: String? = nil, after seconds: Double? = nil) {
-            voice.say(text, chinese: chinese, after: seconds, as: who, cue: now.id, interrupts: interrupts)
+            voice.say(text, chinese: chinese, after: seconds, as: who, cue: now.id, helper: helper, interrupts: interrupts)
         }
         guard let chinese else { return speak() }
         let timing: ChineseTiming
@@ -814,7 +822,8 @@ final class AppModel: ObservableObject {
 
     /// 小动物说许愿的那几句。
     private func say(_ line: Wish.Line, as who: String, symbols: [String], picture: UIImage? = nil) {
-        say(line.en, symbols: symbols, picture: picture, word: line.key, chinese: line.zh, as: .role(who))
+        say(line.en, symbols: symbols, picture: picture, word: line.key, chinese: line.zh,
+            told: pack?.element(who).map { line.told(by: $0.chinese) }, as: .role(who))
     }
 
     /// 说整句还是只说那个词。
