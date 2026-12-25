@@ -12,6 +12,11 @@ final class AppModel: ObservableObject {
     let sound = Sound()
     let packs: [WorldPack]
     let wishes: WishStore
+    /// 孩子开口说、教小熊（Talk/）。
+    private(set) lazy var talk = TalkDirector(model: self, store: TalkStore(file: talkFile))
+    private let talkFile: URL?
+    /// 正在对小动物说话，或者正在教小熊。
+    @Published var talking = false
 
     @Published private(set) var world: World3D?
     @Published private(set) var loadError: String?
@@ -195,11 +200,12 @@ final class AppModel: ObservableObject {
     /// 孩子真正用的：作品、词汇和进度都存在 Documents 里。
     convenience init() {
         self.init(store: ArtStore(), book: LanguageBook(file: LanguageBook.defaultFile),
-                  packs: WorldPack.bundled(), progressFile: ProgressStore.defaultFile)
+                  packs: WorldPack.bundled(), progressFile: ProgressStore.defaultFile, talkFile: TalkStore.defaultFile)
     }
 
-    init(store: ArtStore, book: LanguageBook, packs: [WorldPack], progressFile: URL?) {
+    init(store: ArtStore, book: LanguageBook, packs: [WorldPack], progressFile: URL?, talkFile: URL? = nil) {
         self.store = store
+        self.talkFile = talkFile
         self.book = book
         self.packs = packs
         wishes = WishStore(works: store)
@@ -275,7 +281,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 要离开这里了（进画板、回宇宙、换世界）：小动物的话说到一半也停下，不留在别的画面上。主播的话照说。
-    private func hushRole() {
+    func hushRole() {
         voice.stopRoles()
         guard cue?.speaker.role != nil else { return }
         cueTimer?.cancel()
@@ -336,7 +342,7 @@ final class AppModel: ObservableObject {
 
     /// 小手指着谁：门刚出现、还没进去过时指着门；还什么都没涂时马上指着第一个；之后她停了几秒没动，就指着下一个。
     var hintHero: String? {
-        guard passage == nil, !isDoorMoment, worldVisible, !showUniverse, !showCreations, board == nil, quest == nil, wish == nil, !awakening, pen == nil, lit == nil else { return nil }
+        guard passage == nil, !isDoorMoment, worldVisible, !showUniverse, !showCreations, board == nil, quest == nil, wish == nil, !talking, !awakening, pen == nil, lit == nil else { return nil }
         if let world, world.hasDoor, let next = nextWorld(after: world.pack.id) {
             if progress.progress.attempts[world.pack.id, default: 0] == 0 { return World3D.doorID }
             // 进去过又出来的：她停下来时才指
@@ -348,6 +354,7 @@ final class AppModel: ObservableObject {
     /// 点在空白的天上：旁边冒出小画笔，点它才涂天空。多半是没点中别的东西，
     /// 所以小画笔离手指远一点，在原地连着点几下也不会进画板。
     func tappedSky(at point: CGPoint) {
+        talk.cancel()
         hidePen()
         if board == nil { ripple(at: point) }
         guard board == nil, quest == nil, !awakening, !isDelivering, let sky = pack?.sky else { return }
@@ -441,7 +448,7 @@ final class AppModel: ObservableObject {
         world.relay.play = { [weak self] name, volume, delay in self?.sound.play(name, volume: volume, after: delay) }
         world.relay.onInvite = { [weak self] id in
             // 头几个说出来，后面只发光，不一直催
-            guard let self, self.board == nil, self.quest == nil, self.wish == nil, !self.showUniverse, !self.showCreations, world.relay.count <= 3, let element = pack.element(id), let word = element.spoken else { return }
+            guard let self, self.board == nil, self.quest == nil, self.wish == nil, !self.talking, !self.showUniverse, !self.showCreations, world.relay.count <= 3, let element = pack.element(id), let word = element.spoken else { return }
             self.say("Color the \(word)!", symbols: ["paintbrush.pointed.fill"], picture: self.picture(of: id), word: word,
                      chinese: "给\(element.chinese)涂颜色")
         }
@@ -453,7 +460,7 @@ final class AppModel: ObservableObject {
         world.stories.mayStart = { [weak self] in
             // 守护者挑战时动物要跟着回到门边；画板、主界面开着时孩子看不到
             guard let self else { return false }
-            return self.quest?.kind != .challenge && self.passage == nil && !self.isDoorMoment && self.board == nil && self.wish == nil && !self.showUniverse
+            return self.quest?.kind != .challenge && self.passage == nil && !self.isDoorMoment && self.board == nil && self.wish == nil && !self.talking && !self.showUniverse
         }
         world.stories.isWishWaiting = { [weak self] in !Demo.isOn && self?.canOfferWish == true }
         world.gate.onLit = { [weak self] k in
@@ -492,6 +499,7 @@ final class AppModel: ObservableObject {
         }
         refreshDoor()
         scheduleTask()
+        talk.live(in: world)
     }
 
     /// 世界打不开：回到主界面，不把孩子留在加载画面里。
@@ -507,6 +515,7 @@ final class AppModel: ObservableObject {
     /// point 是手指在画面上的位置；演示脚本点实体时不给，就用它在画面上的中心。
     func tapped(_ entity: Entity, at point: CGPoint? = nil) {
         guard board == nil, let world else { return }
+        if talk.tapped(world.element(for: entity)?.id) { return }
         hidePen()
         // 乌云正在送东西：点到什么只弹一下、念名字，不进画板
         if isDelivering {
@@ -825,7 +834,7 @@ final class AppModel: ObservableObject {
 
     /// 现在能不能许愿。小故事正演着时，用它决定要不要早点散场。
     private var canOfferWish: Bool {
-        guard wish == nil, quest == nil, board == nil, !awakening, passage == nil, !isDoorMoment, pen == nil, worldVisible, !showUniverse, !showCreations, !showParent, !resting,
+        guard wish == nil, quest == nil, board == nil, !talking, !awakening, passage == nil, !isDoorMoment, pen == nil, worldVisible, !showUniverse, !showCreations, !showParent, !resting,
               let world, let pack, !world.wishes.walkers.isEmpty, pack.heroIDs.filter(awakeIDs.contains).count >= min(4, pack.heroIDs.count) else { return false }
         return true
     }
@@ -972,8 +981,14 @@ final class AppModel: ObservableObject {
     }
 
     /// 手上没有别的事：没在涂色、许愿、答题，也没打开别的页面。
-    private var isFreeForTask: Bool {
-        quest == nil && passage == nil && !isDoorMoment && wish == nil && board == nil && !awakening && worldVisible && !showUniverse && !showCreations && !showParent && !resting
+    private var isFreeForTask: Bool { !talking && !isInterruptingTalk && worldVisible }
+
+    /// 能不能开始对小动物说话、教小熊。朗读关着时玩不了：听不到要说什么。
+    var isFreeToTalk: Bool { isFreeForTask && voiceOn && pen == nil && !isDelivering }
+
+    /// 有别的事了：正说着的、正教着的马上收场。
+    var isInterruptingTalk: Bool {
+        quest != nil || passage != nil || isDoorMoment || wish != nil || board != nil || awakening || showUniverse || showCreations || showParent || resting
     }
 
     func offerTask() {
@@ -1450,6 +1465,8 @@ final class AppModel: ObservableObject {
 
     /// 家长区：重置全部进度和作品（第一个世界保留解锁）。
     func resetEverything() {
+        talk.cancel()
+        talk.store.reset()
         hushRole()
         clearWish()
         wishes.forget()

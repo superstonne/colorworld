@@ -1,0 +1,56 @@
+import Foundation
+
+/// 「开口说」和「教小熊」说什么：英文、中文、可能被听成什么。在 Resources/talk.json 里，加一个口令只改那里，不改代码。
+struct TalkContent: Decodable {
+    struct Line: Decodable {
+        let en: String
+        let zh: String
+
+        /// 把 {say}、{phrase} 这些换成真的词。
+        func filled(_ words: [String: String]) -> (en: String, zh: String) {
+            func fill(_ s: String) -> String { words.reduce(s) { $0.replacingOccurrences(of: "{\($1.key)}", with: $1.value) } }
+            return (fill(en), fill(zh))
+        }
+    }
+
+    struct Bear: Decodable {
+        let help, ask, oh, hmm, thanks, remember: Line
+    }
+
+    let ask: Line
+    let commands: [Command]
+    let bear: Bear
+    /// 每种颜色可能被听成什么。
+    let colors: [String: [String]]
+
+    static let bundled: TalkContent? = {
+        guard let url = Bundle.main.url(forResource: "talk", withExtension: "json") else { return nil }
+        do { return try load(Data(contentsOf: url)) } catch {
+            print("开口说的内容读不出来：\(error)")
+            return nil
+        }
+    }()
+
+    static func load(_ data: Data) throws -> TalkContent { try JSONDecoder().decode(TalkContent.self, from: data) }
+}
+
+/// 一个口令：孩子说 "Jump!"，小动物就跳。
+struct Command: Decodable, Equatable {
+    /// 会做的动作，怎么动在 TalkMoves.swift。
+    enum Move: String, Decodable { case hop, jump, run, fly, swim, sleep, dance, spin }
+
+    let id: String
+    let say: String
+    let zh: String
+    let move: Move
+    /// 哪些动物会（内容包里的 behavior）。没写就是都会。
+    let behaviors: [String]?
+    /// 幼儿发音不准，系统常听成别的词，听到这些都算。
+    let hears: [String]
+
+    enum CodingKeys: String, CodingKey { case id, say, zh, move, behaviors = "for", hears }
+
+    func fits(_ behavior: String?) -> Bool { behaviors?.contains(behavior ?? "walk") ?? true }
+    /// 掌握度里的名字，和东西的词分开记。
+    var key: String { "say:" + id }
+}

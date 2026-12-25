@@ -1,0 +1,33 @@
+{
+  "ask": {"en": "Say: {say}", "zh": "用英语对它说：{zh}！"},
+  "commands": [
+    {"id": "hello", "say": "Hello", "zh": "你好", "move": "hop", "hears": ["hello", "hallo", "hi", "hey", "halo", "hollow", "yellow"]},
+    {"id": "jump", "say": "Jump", "zh": "跳", "move": "jump", "hears": ["jump", "jumps", "jumped", "jumping", "dump", "chomp", "champ", "john", "junk", "jam"]},
+    {"id": "run", "say": "Run", "zh": "跑", "move": "run", "for": ["walk"], "hears": ["run", "runs", "ran", "running", "wrong", "one", "rung", "won"]},
+    {"id": "fly", "say": "Fly", "zh": "飞", "move": "fly", "for": ["fly"], "hears": ["fly", "flies", "flying", "fry", "fli", "fla", "flight"]},
+    {"id": "swim", "say": "Swim", "zh": "游泳", "move": "swim", "for": ["swim", "float"], "hears": ["swim", "swims", "swimming", "swing", "swam", "slim", "swin"]},
+    {"id": "sleep", "say": "Sleep", "zh": "睡觉", "move": "sleep", "hears": ["sleep", "sleeps", "asleep", "sleeping", "sleepy", "slip", "sweep", "sheep"]},
+    {"id": "dance", "say": "Dance", "zh": "跳舞", "move": "dance", "hears": ["dance", "dances", "dancing", "dense", "dan", "dunce"]},
+    {"id": "spin", "say": "Turn around", "zh": "转一圈", "move": "spin", "hears": ["turn around", "turn", "around", "turner", "spin", "round"]}
+  ],
+  "bear": {
+    "help": {"en": "Teacher! Help me!", "zh": "小老师，帮帮我！"},
+    "ask": {"en": "Is it {phrase}?", "zh": "它是{zh}吗？"},
+    "oh": {"en": "Oh! {color}! {phrase}!", "zh": "哦，是{zh}！"},
+    "hmm": {"en": "{color}? Hmm, let me look again.", "zh": "我再看看。"},
+    "thanks": {"en": "Thank you, teacher!", "zh": "谢谢小老师！"},
+    "remember": {"en": "I remember! {phrase}! You taught me!", "zh": "我记得！{zh}！是你教我的！"}
+  },
+  "colors": {
+    "red": ["red", "read", "bread", "rad", "wed"],
+    "orange": ["orange", "oranges", "range"],
+    "yellow": ["yellow", "hello", "jello", "yell"],
+    "green": ["green", "grin", "queen", "clean"],
+    "blue": ["blue", "blew", "boo", "glue", "bloom"],
+    "purple": ["purple", "people", "purpose", "papa"],
+    "pink": ["pink", "think", "ping", "pig", "pin", "ink"],
+    "brown": ["brown", "brawn", "drown", "crown"],
+    "black": ["black", "back", "block", "blake"],
+    "white": ["white", "why", "wide", "wait"]
+  }
+}

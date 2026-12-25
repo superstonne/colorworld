@@ -61,8 +61,11 @@ struct RootView: View {
                         .ignoresSafeArea()
                         .transition(.asymmetric(insertion: .opacity, removal: .dive(at: .center)))
                 }
-                if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !Demo.isShot {
+                if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !model.talking, !Demo.isShot {
                     WorldControls().transition(.opacity)
+                }
+                if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !Demo.isShot, let world = model.world {
+                    TalkLayer(talk: model.talk, world: world).ignoresSafeArea()
                 }
                 if let quest = model.quest {
                     QuestOverlay(quest: quest)
@@ -144,7 +147,7 @@ struct RootView: View {
     }
 }
 
-/// 截图和测试用的演示模式：启动参数 -demo world|rainbow|board|awake|door|universe|parent|wish|wishrainbow|wishunicorn|wishboard|wishsay|gems|gatequest|gateopen|skyfew|skymany|skyrainbow|skypink|skycastle|tour|gate|relay|motions|alive|stories|child（后七个录像用，child 见 DemoChild.swift）。
+/// 截图和测试用的演示模式：启动参数 -demo world|rainbow|board|awake|door|universe|parent|wish|wishrainbow|wishunicorn|wishboard|wishsay|talk|teach|gems|gatequest|gateopen|skyfew|skymany|skyrainbow|skypink|skycastle|tour|gate|relay|motions|alive|stories|child（后七个录像用，child 见 DemoChild.swift）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -251,6 +254,9 @@ enum Demo {
                     world.gate.open()
                 }
             }
+        case "talk", "teach":
+            // 对小动物说话（假耳朵，8 秒后「听到」Jump）、教小熊：反复演，截图总能拍到
+            Demo.talk(model)
         case "wishsay":
             // 许愿说整句 "I want an apple!"：先让她会这几个词，停在泡泡亮着的时候（40 秒后它自己走开）
             for word in Food.all.map(\.word) {
