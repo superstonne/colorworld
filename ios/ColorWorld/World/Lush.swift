@@ -45,6 +45,9 @@ final class Lush {
     private struct Prop {
         weak var entity: Entity?
         var t: Float
+        let grain: Float
+        /// 旧画面里没有描边的：线从没有慢慢长出来，关掉时再收没。
+        let isBare: Bool
         var shown: Float = -1
         var isDyed = false
     }
@@ -181,7 +184,7 @@ final class Lush {
         for prop in props {
             guard let entity = prop.entity else { continue }
             dye(entity, look: .plain)
-            Self.line(entity, [Toon.inkLine, 0, 0])
+            Self.line(entity, LushMix.line(soft: 0, warm: 0, gone: prop.isBare ? 1 : 0))
         }
         props = []
         fades = [:]
@@ -411,11 +414,15 @@ final class Lush {
         soft.transform = Transform(matrix: world.still(entity).inverse)
     }
 
+    private static func pale(_ open: Float) -> Float { 1 + (paleShade - 1) * open }
+    /// 惊喜脚下的影子现在该几成浓，和小动物的一样。
+    var footShade: Float { isOver ? 1 : Self.pale(Ease.smooth(opened)) }
+
     /// 小动物脚下的影子片：新画面里淡一点；水里的动物脚下画着水波的那张，水活过来以后由水面自己画，慢慢淡掉。
     private func showShade(to open: Float) {
         guard let world else { return }
         let dry = parts.values.filter { $0.look == .water }.map { 1 - $0.shown }.max() ?? 1
-        let pale = isOver ? 1 : 1 + (Self.paleShade - 1) * open
+        let pale = isOver ? 1 : Self.pale(open)
         for actor in world.actors.values {
             let much = isOver ? 1 : actor.medium == .water ? pale * dry : pale, key = ObjectIdentifier(actor.entity)
             guard shade[key] != much || isOver else { continue }
@@ -435,10 +442,15 @@ final class Lush {
     // MARK: 吃的、乌云、门
 
     /// 现做的东西也用新画法。出现时自己会变大，所以直接是涂好的样子。
-    func adopt(_ entity: Entity) {
+    func adopt(_ entity: Entity) { adopt(entity, grain: 0.3, isBare: false) }
+
+    /// 会动的朋友、惊喜：纹路和花园里的小动物一样淡，看起来是一家的。
+    func adoptFriend(_ entity: Entity, isBare: Bool = false) { adopt(entity, grain: plan.grain(of: "", isActor: true), isBare: isBare) }
+
+    private func adopt(_ entity: Entity, grain: Float, isBare: Bool) {
         guard !isOver else { return }
         props.removeAll { $0.entity == nil || $0.entity === entity }
-        props.append(Prop(entity: entity, t: air == nil ? 0 : 1))
+        props.append(Prop(entity: entity, t: air == nil || isBare ? 0 : 1, grain: grain, isBare: isBare))
         dressProps()
     }
 
@@ -446,7 +458,7 @@ final class Lush {
         guard air != nil else { return }
         for i in props.indices where !props[i].isDyed {
             guard let entity = props[i].entity else { continue }
-            dye(entity, look: .alive, grain: 0.3)
+            dye(entity, look: .alive, grain: props[i].grain)
             props[i].isDyed = true
             show(&props[i])
         }
@@ -457,7 +469,7 @@ final class Lush {
         guard let entity = prop.entity, prop.isDyed, v != prop.shown else { return }
         prop.shown = v
         Self.change(entity) { if !Toon.isInk($0) { $0.roughness.scale = v } }
-        let line = LushMix.line(soft: 0, warm: v, gone: 0)
+        let line = LushMix.line(soft: 0, warm: v, gone: prop.isBare ? 1 - v : 0)
         Self.line(entity, line)
     }
 

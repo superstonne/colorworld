@@ -109,17 +109,20 @@ final class PaperEngine {
         // 一块都没填时底色本来就是白的，不用再盖一层
         let fill = fills.isEmpty ? nil : fillImage()
         for image in [fill, brushImage(), ink == nil ? lineImage() : nil].compactMap({ $0 }) { context.draw(image, in: all) }
-        if let ink, let line = lineImage() {
-            // 单独染好颜色再盖上去，不碰底下孩子画的
-            guard let dyed = Paper.makeContext(scale: scale) else { return nil }
-            dyed.interpolationQuality = .high
-            dyed.draw(line, in: all)
-            dyed.setBlendMode(.sourceIn)
-            dyed.setFillColor(ink.cgColor)
-            dyed.fill(all)
-            if let image = dyed.makeImage() { context.draw(image, in: all) }
-        }
+        if let ink, let image = lineImage(in: ink, scale: scale) { context.draw(image, in: all) }
         return context.makeImage()
+    }
+
+    /// 印好的线单独染成这个颜色，再盖上去就不碰底下孩子画的。
+    func lineImage(in ink: UIColor, scale: CGFloat = PaperEngine.scale) -> CGImage? {
+        guard let line = lineImage(), let dyed = Paper.makeContext(scale: scale) else { return nil }
+        let all = Paper.bounds(dyed)
+        dyed.interpolationQuality = .high
+        dyed.draw(line, in: all)
+        dyed.setBlendMode(.sourceIn)
+        dyed.setFillColor(ink.cgColor)
+        dyed.fill(all)
+        return dyed.makeImage()
     }
 
     private func softImage(on base: CGImage, scale: CGFloat) -> CGImage? {

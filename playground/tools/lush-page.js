@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { volume, field } from '/src/toon.js'
 import { VOLUME as V } from '/src/volume.js'
+import { days } from './lush-days.js'
 
 const text = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.text() })
 const g3 = a => `vec3(${a.map(v => v.toFixed(4)).join(', ')})`
@@ -32,7 +33,7 @@ function rounder(old) {
 }
 
 /** skyInk：假装她把左边半片天涂成了橙红色。 */
-export async function lush(world, files, clock = 4, skyInk = false, localSea = false) {
+export async function lush(world, files, clock = 4, skyInk = false, localSea = false, gifts = null) {
   const state = { alive: { value: 1 }, line: { value: 1 }, rich: { value: 1 }, still: { value: 0 } }
   const math = (await text(files.math)).replace(/^\s*#(ifndef|define|endif).*$/gm, '').replace(/\bstatic /g, '')
     .replace(/float([234])\b/g, 'vec$1').replace(/\batan2\(/g, 'atan(')
@@ -178,6 +179,8 @@ void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, 
     m.needsUpdate = true
   }
   const lib = head.replace(/uniform sampler2D volume, clouds, shore, map;/, 'uniform sampler2D clouds, shore;').replace(/vec2 stored\([\s\S]*?\n}\n/, '').replace(/vec2 lightAt.*\n/, '')
+  // 每天的惊喜：和小动物一样的画法。gifts 是 'old' 就照以前的样子
+  const things = gifts ? days(world, JSON.parse(await text(files.daily)), gifts === 'old') : []
   const keep = new Map()
   world.scene.traverse(o => { if (o.isMesh && o.material.uniforms) keep.set(o, o.material.uniforms) })
   world.oldUniforms = (o, k) => keep.get(o)[k]
@@ -213,6 +216,13 @@ void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, 
       world.scene.add(m)
       state.soft = [...(state.soft ?? []), m]
     }
+  }
+  if (gifts !== 'old') for (const { skin, ink } of things) {
+    patch(skin, s => s.replace(/vec2 light = baked[^;]*;/, `vec3 e1 = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), e2 = cross(e1, n);
+  vec2 light = mix(stored(vP + n * 0.14), (stored(vP + n * 0.2 + e1 * 0.1) + stored(vP + n * 0.2 - e1 * 0.1) + stored(vP + n * 0.2 + e2 * 0.1) + stored(vP + n * 0.2 - e2 * 0.1)) * 0.25, 0.8 * alive * rich);`)
+      .replace('void main() {', `${lib}\nvoid main() {`).replace('#ifdef SHADE\n  vec3 n', `c.rgb = lushGrain(c.rgb, vP, ${plan.grain.actors.toFixed(3)} * alive, rich);\n  #ifdef SHADE\n  vec3 n`))
+    ink.material.vertexShader = ink.material.vertexShader.replace('(abs(uv.x) * s), 0.0, 1.0)', '(abs(uv.x) * s), -0.5, 1.0)')
+    lines.push({ ink: ink.material.uniforms.ink, tint: ink.material.uniforms.tint, line: state.line, loses: false })
   }
   for (const id of ['duck', 'fish']) world.entities[id]?.traverse(o => { if (o.isMesh && o.userData.material?.startsWith('shadow_')) o.visible = false }) // 水波圈由水面自己画
   const sea = plan.sea && world.scene.getObjectByName(plan.sea)

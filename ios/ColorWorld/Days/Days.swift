@@ -381,8 +381,8 @@ final class Days: ObservableObject {
 
     /// 没画完就回来了：先穿上画了一半的。
     func paused(_ gift: DayGift, engine: PaperEngine) {
-        guard let thing = scene?.thing(gift.id), !engine.isBlank, let toy = Toy.make(engine, size: thing.size) else { return }
-        thing.wear(toy)
+        guard let thing = scene?.thing(gift.id), !engine.isBlank else { return }
+        scene?.wear(thing, engine)
     }
 
     /// 画好了，打开。先存好再演，中间去做别的也不会丢。
@@ -391,7 +391,7 @@ final class Days: ObservableObject {
         moment?.cancel()
         isBusy = true
         next = nil
-        if let toy = Toy.make(engine, size: thing.size) { thing.wear(toy) }
+        scene.wear(thing, engine)
         var done = gift
         done.opened = Date()
         done.world = world.pack.id
@@ -417,7 +417,7 @@ final class Days: ObservableObject {
             thing.shake(1.7)
             model.sound.tone(420, 0.12, volume: 0.12)
             if isHere { isHere = await wait(1.7, in: world) }
-            guard let inside, let toy = Toy.make(inside.engine, size: 0.52, wearing: inside.picture) else { return scene.settle(thing) }
+            guard let inside, let toy = Toy.make(inside.engine, size: 0.52, wearing: inside.picture, isLush: world.lush != nil) else { return scene.settle(thing) }
             world.sparkle(at: thing.center, size: 0.9, colors: colors)
             model.sound.fanfare()
             await welcome(scene.hatch(thing, toy), isHere: isHere, scene: scene, in: world)

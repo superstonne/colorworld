@@ -16,6 +16,8 @@ final class DayScene {
     private let sky: DayNight
     private(set) var things: [DayThing] = []
     private var halo: Entity?
+    /// 惊喜们现在用的是哪一次打开的新画面。
+    private weak var lush: Lush?
     private var haloOn: Float = 0
     private var time: Float = 0
     /// 该去睡觉了：新朋友也睡着。
@@ -29,6 +31,7 @@ final class DayScene {
         self.content = content
         self.store = store
         sky = DayNight(world: world, spot: content.moon[world.pack.id])
+        lush = world.lush
         if let material = Mood.light(UIColor(hex: "#ffe9a0")) {
             let e = ModelEntity(mesh: .generatePlane(width: 1.5, depth: 1.5), materials: [material])
             e.name = "shadow_glow"
@@ -94,7 +97,7 @@ final class DayScene {
         let old = store.gallery(in: world.pack.id)
         for gift in old.filter({ $0.kind == .flower }).prefix(Self.mostFlowers) + old.filter(\.isFriend).prefix(Self.mostFriends) {
             guard let shape = content.shape(gift.form), let spot = gift.at?.vec2,
-                  let toy = DayDress.toy(shape, wearing: store.picture(of: gift)?.cgImage, size: size(of: gift)) else { continue }
+                  let toy = DayDress.toy(shape, wearing: store.picture(of: gift)?.cgImage, size: size(of: gift), isLush: world.lush != nil) else { continue }
             // 花先是她上次看到的大小，等一下当着她的面长
             place(DayThing(gift: gift, toy: toy, size: size(of: gift), at: stand(at: spot), scale: gift.kind == .flower ? DayGift.sizes[min(gift.seen ?? 0, DayGift.sizes.count - 1)] : 1))
         }
@@ -107,13 +110,20 @@ final class DayScene {
     private func make(_ gift: DayGift, at spot: SIMD3<Float>, scale: Float) -> DayThing? {
         guard let shape = content.shape(gift.shape), let sheet = DayDress.sheet(shape) else { return nil }
         let size = Self.growSize[gift.kind] ?? 0.5
-        guard let toy = Toy.make(store.open(gift, sheet: sheet), size: size) else { return nil }
+        guard let toy = Toy.make(store.open(gift, sheet: sheet), size: size, isLush: world.lush != nil) else { return nil }
         return DayThing(gift: gift, toy: toy, size: size, at: spot, scale: scale)
     }
 
     private func place(_ thing: DayThing) {
         world.root.addChild(thing.holder)
         things.append(thing)
+        thing.dress(in: world.lush)
+    }
+
+    /// 穿上她画的样子。
+    func wear(_ thing: DayThing, _ engine: PaperEngine) {
+        guard let toy = Toy.make(engine, size: thing.size, isLush: world.lush != nil) else { return }
+        thing.wear(toy, in: world.lush)
     }
 
     var waiting: DayThing? { things.first { $0.gift.opened == nil && !$0.isLeaving } }
@@ -178,7 +188,14 @@ final class DayScene {
     func update(dt: Float, night: Float, created: Float) {
         time += dt
         sky.update(dt: dt, night: night, created: created)
+        // 家长关了又打开：住下来的也跟着换回新画法
+        if world.lush !== lush {
+            lush = world.lush
+            for thing in things { thing.dress(in: lush) }
+        }
+        let shade = world.lush?.footShade ?? 1
         for thing in things {
+            thing.shade(shade)
             thing.isAsleep = isNight && thing.gift.isFriend
             thing.update(dt: dt, time: time, eye: world.eye)
         }

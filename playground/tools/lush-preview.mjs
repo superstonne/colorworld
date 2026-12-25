@@ -5,6 +5,7 @@
 //   sky        左半边天空涂成橙红        localsea  重现云海没转正的错
 //   dusk       傍晚        night  夜里
 //   near       每样东西的近景
+//   days       摆一排「每天的惊喜」；daysold 是换画法以前的样子
 // 用 App 的 LushMath.h 和内容包数据在本机浏览器里画，和样张对照。真正的 iPad 画面仍以云端截图为准。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -12,7 +13,7 @@ import { APP, withPage } from '../test/play.mjs'
 
 const args = new Set(process.argv.slice(3)), out = path.resolve(process.argv[2] ?? path.join(APP, 'shots')), from = 'http://lush.local/'
 const PACK = path.join(APP, '../ios/ColorWorld/Resources/worlds/forest'), at = f => path.join(PACK, f)
-const FILES = { hour: path.join(APP, '../ios/ColorWorld/World/HourMath.h'), math: path.join(APP, '../ios/ColorWorld/World/LushMath.h'), plan: at('lush.json'), bin: at('lush.bin'), form: at('lush-form.bin'), clouds: at('lush-clouds.jpg'), ground: at('lush-ground.png') }
+const FILES = { daily: path.join(APP, '../ios/ColorWorld/Resources/daily.json'), hour: path.join(APP, '../ios/ColorWorld/World/HourMath.h'), math: path.join(APP, '../ios/ColorWorld/World/LushMath.h'), plan: at('lush.json'), bin: at('lush.bin'), form: at('lush-form.bin'), clouds: at('lush-clouds.jpg'), ground: at('lush-ground.png') }
 const VIEWS = [['home', null], ['water', 'water'], ['walk', 'walk'], ['left', [-90, 0]], ['right', [90, 0]], ['back', [180, 0]], ['down', [0, -28]]]
 /** 元素名、凑多近（几倍大小）、转多少度、低头多少度。 */
 const NEAR = [['tree1', 1.5], ['tree3', 1.5], ['apple', 1.5], ['banana', 1.5], ['cottage', 1.5], ['bridge', 1.6], ['fence', 1.6], ['stone', 2], ['leaves', 1.1, 0, -50], ['tuft1', 2], ['flower1', 2], ['mountain1', 1.3], ['sun', 1.8], ['moon', 1.8], ['star1', 2], ['cloud1', 1.6], ['river', 1.0, 0, -20], ['river', 0.9, 90, 0], ['sand', 1.1, 0, -10], ['cloudsea', 0.7, 0, 0]]
@@ -21,7 +22,7 @@ await withPage('world=forest-v4_1&seed=1&painted=1&test=1&play=1&baked=1', async
   await page.route(`${from}*`, r => r.fulfill({ body: fs.readFileSync(FILES[r.request().url().slice(from.length)]), headers: { 'access-control-allow-origin': '*' } }))
   const files = Object.fromEntries(Object.keys(FILES).map(k => [k, from + k]))
   const demo = JSON.parse(fs.readFileSync(at('lush-demo.json'), 'utf8'))
-  const info = await page.evaluate(async ({ files, own, localSea, nice, plain, draft, night, glow }) => {
+  const info = await page.evaluate(async ({ files, gifts, own, localSea, nice, plain, draft, night, glow }) => {
     const { lush } = await import('/tools/lush-page.js'), w = app.world
     w.restart?.(1); w.resetCamera(); w.place()
     if (nice) for (const [id, list] of Object.entries(nice)) {
@@ -32,18 +33,19 @@ await withPage('world=forest-v4_1&seed=1&painted=1&test=1&play=1&baked=1', async
     }
     if (plain) { w.clearAll(); w.place() }
     if (draft) { w.drafted = new Set(w.awake); w.awake.clear() }
-    const r = await lush(w, files, 4, own, localSea)
+    const r = await lush(w, files, 4, own, localSea, gifts)
     r.state.night.value = night; r.state.glow.value = glow
     Object.assign(window, { plan: r.plan, lushState: r.state, lushMeasure: r.measure })
     return { triangles: r.triangles, hits: r.hits }
-  }, { files, own: args.has('sky'), localSea: args.has('localsea'), nice: args.has('nice') ? demo.nice : null, plain: args.has('plain'), draft: args.has('draft'), night: +args.has('night'), glow: +args.has('dusk') })
+  }, { files, gifts: args.has('daysold') ? 'old' : args.has('days') ? 'new' : null, own: args.has('sky'), localSea: args.has('localsea'), nice: args.has('nice') ? demo.nice : null, plain: args.has('plain'), draft: args.has('draft'), night: +args.has('night'), glow: +args.has('dusk') })
   console.log('新增三角形', info.triangles)
   if (args.has('near')) console.log('纹路对上几个点', JSON.stringify(info.hits))
   const save = (name, data) => fs.writeFileSync(path.join(out, `lush-${name}.png`), Buffer.from(data, 'base64'))
   const look = view => page.evaluate(view => {
-    const w = app.world, unit = Math.PI / 180, v = Array.isArray(view) || !view ? null : view === 'walk' ? plan.walk : plan.demoViews[view]
+    const w = app.world, unit = Math.PI / 180, v = Array.isArray(view) || !view || view.mid ? null : view === 'walk' ? plan.walk : plan.demoViews[view]
     w.fly = null
     if (v) { w.target.set(...v.target); Object.assign(w, { distance: v.distance, pitch: v.pitch, yaw: v.yaw }) } else w.resetCamera()
+    if (view?.mid) { w.target.set(...view.mid); w.distance = view.far }
     if (Array.isArray(view)) {
       if (typeof view[0] === 'string') {
         const b = lushMeasure(view[0])
@@ -85,6 +87,6 @@ await withPage('world=forest-v4_1&seed=1&painted=1&test=1&play=1&baked=1', async
       const jumps = r.rows.map((q, i) => ({ q, more: q[2] / Math.max((r.rows[i - 1]?.[2] ?? q[2]) * 0.5 + (r.rows[i + 1]?.[2] ?? q[2]) * 0.5, 0.5) })).sort((a, b) => b.more - a.more).slice(0, 4)
       console.log(name, '每帧最大一块差', Math.max(...r.rows.map(q => q[2])), '（时间、平均差、最大一块、在哪）最像突跳的', jumps.map(j => `${j.more.toFixed(1)}倍 ${j.q}`).join(' | '), '最后五帧', r.rows.slice(-5).map(q => q.slice(1, 3)).join(' '))
     }
-  } else for (const [name, view] of args.has('near') ? NEAR.map((v, i) => [`near${i}-${v[0]}`, v]) : VIEWS) save(name, await look(view))
+  } else for (const [name, view] of args.has('days') || args.has('daysold') ? [['home', null], ['days', { mid: [-0.85, 0.35, 0.5], far: 4.2 }]] : args.has('near') ? NEAR.map((v, i) => [`near${i}-${v[0]}`, v]) : VIEWS) save(name, await look(view))
   console.log('页面报错', [...new Set(errors)].map(e => e.slice(0, 1500)))
 }, { width: 1180, height: 820 })
