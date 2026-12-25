@@ -785,7 +785,7 @@ final class PackTests: XCTestCase {
         for pack in WorldPack.bundled() {
             XCTAssertEqual(pack.heroes.count, pack.heroIDs.count, "\(pack.id) 的主角都要找得到")
             XCTAssertGreaterThanOrEqual(pack.heroes.count, 3)
-            XCTAssertNotNil(pack.elements.first { $0.id.hasPrefix("sky") }, "天空按钮要有东西可涂")
+            let sky = try XCTUnwrap(pack.sky, "天空按钮要有东西可涂").id
             let first = try XCTUnwrap(pack.heroIDs.first)
             XCTAssertEqual(AppModel.next(in: pack, awake: [])?.id, first)
             XCTAssertEqual(AppModel.next(in: pack, awake: [first])?.id, pack.heroIDs[1])
@@ -793,8 +793,8 @@ final class PackTests: XCTestCase {
             XCTAssertFalse(pack.isHero(rest.id))
             XCTAssertNil(AppModel.next(in: pack, awake: Set(pack.elements.map(\.id))))
             let wordless = Set(pack.elements.filter { $0.word != nil }.map(\.id)).union(pack.heroIDs)
-            XCTAssertNotEqual(AppModel.next(in: pack, awake: wordless)?.id, "sky", "天空最后才推荐")
-            XCTAssertEqual(AppModel.next(in: pack, awake: Set(pack.elements.map(\.id)).subtracting(["sky"]))?.id, "sky")
+            XCTAssertNotEqual(AppModel.next(in: pack, awake: wordless)?.id, sky, "天空最后才推荐")
+            XCTAssertEqual(AppModel.next(in: pack, awake: Set(pack.elements.map(\.id)).subtracting([sky]))?.id, sky)
         }
     }
 
@@ -838,12 +838,51 @@ final class PackTests: XCTestCase {
         let wanted: [String: Set<String>] = ["forest": ["sky", "sand", "grass1", "grass2", "grass3", "river", "pond"],
                                              "rainbow": ["sky", "cloud_base", "grass1", "grass2", "grass3"]]
         for pack in WorldPack.bundled() {
-            let want = try XCTUnwrap(wanted[pack.id])
-            XCTAssertEqual(Set(pack.elements.filter(\.isBackdrop).map(\.id)), want, pack.id)
+            XCTAssertFalse(pack.elements.filter(\.isBackdrop).isEmpty, "\(pack.id) 没有一块大背景")
+            if let want = wanted[pack.id] { XCTAssertEqual(Set(pack.elements.filter(\.isBackdrop).map(\.id)), want, pack.id) }
             for id in ["cloud1", "tuft1", "path", "rainbow", "mountain1", "rabbit", "lily"] {
                 if let e = pack.element(id) { XCTAssertFalse(e.isBackdrop, id) }
             }
         }
+    }
+
+    /// 东西在天上还是地上，看内容包写的，不看名字：向日葵、海星不会被当成太阳、星星。
+    func testPlacesComeFromThePack() throws {
+        func thing(_ extra: String) throws -> WorldPack.Element {
+            let json = """
+            {"id":"starfish","kind":"scenery","name":"海星","sheet":"elements/starfish","entity":"el_starfish",
+             "paintCamera":{"position":[1,0,0],"lookAt":[0,0,0],"up":[0,1,0],"orthoHeight":1}\(extra)}
+            """
+            return try JSONDecoder().decode(WorldPack.Element.self, from: Data(json.utf8))
+        }
+        let plain = try thing("")
+        XCTAssertFalse(plain.isInTheSky)
+        XCTAssertFalse(plain.isBackdrop)
+        XCTAssertEqual(Mood.quiet(plain).amount, 1)
+        let star = try thing(#","place":"aloft","tone":[0.98,0.965,0.93]"#)
+        XCTAssertTrue(star.isInTheSky)
+        XCTAssertEqual(Mood.quiet(star).tone.x, 0.98, accuracy: 0.001)
+
+        let wanted: [String: Set<String>] = [
+            "forest": ["sky", "sun", "moon", "star1", "star2", "star3", "star4", "star5", "cloud1", "cloud2", "cloud3", "mountain1", "mountain2"],
+            "rainbow": ["sky", "sun", "cloud1", "cloud2", "cloud3"],
+        ]
+        for pack in WorldPack.bundled() {
+            XCTAssertEqual(pack.elements.filter { $0.place == .sky }.count, 1, pack.id)
+            if let want = wanted[pack.id] { XCTAssertEqual(Set(pack.elements.filter(\.isInTheSky).map(\.id)), want, pack.id) }
+        }
+    }
+
+    /// 每个做好的世界在宇宙地图上都有一座岛、有图；前后连得上，通关后才去得了下一个。
+    func testEveryWorldHasAnIsland() {
+        let planets = UniverseMap.bundled, packs = WorldPack.bundled()
+        XCTAssertEqual(planets.map(\.level), Array(1...planets.count), "第一座在正中间")
+        for p in planets {
+            XCTAssertNotNil(Art.image(p.art), p.art)
+            XCTAssertTrue((0.05...0.95).contains(p.spot.x) && (0.05...0.95).contains(p.spot.y), p.name)
+        }
+        XCTAssertEqual(packs.map(\.level), Array(1...packs.count))
+        for pack in packs { XCTAssertNotNil(UniverseView.art(level: pack.level), pack.id) }
     }
 
     /// 有地图的包：走的、游的家门口要有地方可去（青蛙待在荷叶上，不算）。
@@ -868,7 +907,7 @@ final class PackTests: XCTestCase {
         let quest = Quest.challenge(world: pack, book: LanguageBook(file: nil))
         XCTAssertEqual(quest.questions.count, 10)
         XCTAssertTrue(quest.questions.allSatisfy { $0.prompt.hasPrefix("Find the ") && $0.targets.first?.hasPrefix("gem:") == true })
-        XCTAssertEqual(WorldPack.bundled().map(\.id), ["forest", "rainbow"], "按阶梯排序")
+        XCTAssertEqual(WorldPack.bundled().prefix(2).map(\.id), ["forest", "rainbow"], "按阶梯排序")
     }
 
     func testWorldLoadsInRealityKit() async throws {

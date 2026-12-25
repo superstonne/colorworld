@@ -62,6 +62,14 @@ struct ParentView: View {
                 } footer: {
                     Text("中文帮助：英文总是先说。「需要时说」是新词头两次跟着说中文，之后孩子没反应、点错或再点一下时才说。守护者挑战的题目里不说中文。\n动物小故事：涂好的动物会自己排队过桥、玩水、打盹、互相问好。")
                 }
+                Section {
+                    Button("试玩守护者挑战") { model.rehearse(.challenge) }
+                    Button("看进入新世界的过场") { model.rehearse(.passage) }
+                } header: {
+                    Text("先看一遍")
+                } footer: {
+                    Text("孩子把主角都涂好以后，这扇门会自己出现。在这里可以马上看，不用等；试玩不记学习记录，走完会打开下一个世界。")
+                }
                 Section("测试和重置") {
                     Button("解锁所有世界") { model.unlockAll() }
                     Button("清空全部作品和学习记录", role: .destructive) { confirmReset = true }

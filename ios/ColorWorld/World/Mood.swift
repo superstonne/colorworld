@@ -8,14 +8,7 @@ import UIKit
 final class Mood {
     typealias RGB = SIMD3<Float>
 
-    /// 没涂的背景是什么颜色（sRGB）：奶白黏土，各种东西只差一点点。按元素 id 去掉数字找，再按下划线前面的部分找。
-    private static let tones: [String: RGB] = [
-        "sky": [0.95, 0.93, 0.98], "cloud": [0.98, 0.975, 0.97], "cloud_base": [0.95, 0.95, 0.97], "mountain": [0.92, 0.92, 0.93],
-        "grass": [0.945, 0.935, 0.91], "sand": [0.96, 0.945, 0.915], "path": [0.985, 0.97, 0.94], "river": [0.8, 0.87, 0.9],
-        "pond": [0.8, 0.87, 0.9], "lily": [0.93, 0.93, 0.88], "tree": [0.945, 0.935, 0.905], "apple": [0.945, 0.935, 0.905],
-        "orange": [0.945, 0.935, 0.905], "banana": [0.945, 0.935, 0.905], "tuft": [0.93, 0.915, 0.87], "stone": [0.9, 0.885, 0.86],
-        "flower": [0.97, 0.95, 0.92], "sun": [0.98, 0.965, 0.93], "moon": [0.98, 0.965, 0.93], "star": [0.98, 0.965, 0.93],
-    ]
+    /// 没涂的背景是什么颜色（sRGB）：奶白黏土，各种东西只差一点点。每样东西自己的写在内容包的 tone 里，没写的用这个。
     private static let other: RGB = [0.965, 0.95, 0.925]
     /// 岛底下的云、泥土这些不能涂的布景。
     static let rest: RGB = [0.95, 0.945, 0.94]
@@ -23,10 +16,8 @@ final class Mood {
     private static let skyQuiet: Float = 0.62
 
     /// 这个元素没涂时的底色，和褪掉几成颜色。
-    static func quiet(_ id: String) -> (tone: RGB, amount: Float) {
-        let base = id.trimmingCharacters(in: .decimalDigits)
-        let first = base.split(separator: "_").first.map(String.init) ?? base
-        return (tones[base] ?? tones[first] ?? other, base == "sky" ? skyQuiet : 1)
+    static func quiet(_ element: WorldPack.Element?) -> (tone: RGB, amount: Float) {
+        (element?.tone?.vec3 ?? other, element?.place == .sky ? skyQuiet : 1)
     }
 
     // MARK: 主角脚下的柔光

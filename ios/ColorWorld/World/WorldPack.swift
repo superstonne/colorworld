@@ -25,6 +25,10 @@ struct WorldPack: Decodable {
     /// 一打开先请孩子涂哪个；涂好这个以后带到哪个。没写的就近找，见 Relay。
     let first: String?
     let leads: [String: String]
+    /// 教哪几级、怎么问、门怎么开。
+    let lesson: Lesson
+    /// 名牌上的小图标（SF Symbols）。
+    let symbol: String?
     var heroes: [Element] { heroIDs.compactMap(element) }
     func isHero(_ id: String) -> Bool { heroIDs.contains(id) }
 
@@ -66,6 +70,9 @@ struct WorldPack: Decodable {
 
     struct Element: Decodable, Identifiable {
         enum Kind: String, Decodable { case actor, scenery }
+        /// sky 天空罩；aloft 天上的（太阳、云）；far 远山；ground 地面；water 水面；land 岛上的东西。
+        /// 由 build-world.py 按 content/types.json 写好，App 不看名字猜。
+        enum Place: String, Decodable { case sky, aloft, far, ground, water, land }
         let id: String
         let kind: Kind
         let name: String
@@ -105,8 +112,18 @@ struct WorldPack: Decodable {
         let heading: Float?
         /// 青蛙这样待在几片荷叶上的：每片荷叶上能站的点 [x, y, z]，两个以上就在它们之间跳。
         let spots: [[Float]]?
-        /// 大块背景（草地、天空这种）。没写时按 id 判断，见 isBackdrop。
+        /// 它在哪一层，决定点选、镜头、散开的颜色怎么对待它。没写就是岛上的普通东西。
+        let place: Place?
+        /// 大块背景（草地、天空这种）。
         let backdrop: Bool?
+        /// 没涂时的底色（sRGB，0–1）。没写就用奶白，见 Mood。
+        let tone: [Float]?
+        /// 铺在地上的一层（落叶）：不当成单个小东西，颜色散开时不弹、也不算挡住镜头。
+        let isSpread: Bool?
+        /// 孩子每用一种新颜色，它的色带就多亮一道（彩虹）。
+        let earnsColors: Bool?
+        /// 被请过来时先响一声它自己的声音（蝴蝶）。
+        let visitSound: Bool?
         /// "model"：没涂色时保留模型自带的样子（例如天空的蓝色渐变），不换成白纸线稿。
         let blank: String?
 
@@ -116,21 +133,15 @@ struct WorldPack: Decodable {
 
         /// 草地、天空、河、沙地、小山坡这种大块背景：点一下只冒出小画笔，不移动镜头、不自动进画板，
         /// 免得孩子想拖镜头时总是误开画板。
-        var isBackdrop: Bool {
-            guard kind == .scenery else { return false }
-            if let backdrop { return backdrop }
-            return ["sky", "grass", "sand", "cloud_base", "river", "pond", "sea", "hill"].contains(id.trimmingCharacters(in: .decimalDigits))
-        }
+        var isBackdrop: Bool { kind == .scenery && backdrop == true }
 
         /// 天上的和远山：在岛外面，不主动请孩子去涂。
-        var isInTheSky: Bool {
-            ["sky", "star", "sun", "moon", "mountain"].contains { id.hasPrefix($0) } || (id.hasPrefix("cloud") && !id.hasPrefix("cloud_base"))
-        }
+        var isInTheSky: Bool { place == .sky || place == .aloft || place == .far }
     }
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, heroIDs = "heroes" }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, heroIDs = "heroes" }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -149,6 +160,8 @@ struct WorldPack: Decodable {
         heroIDs = try c.decodeIfPresent([String].self, forKey: .heroIDs) ?? elements.filter { $0.kind == .actor }.map(\.id)
         first = try c.decodeIfPresent(String.self, forKey: .first)
         leads = try c.decodeIfPresent([String: String].self, forKey: .leads) ?? [:]
+        lesson = try c.decodeIfPresent(Lesson.self, forKey: .lesson) ?? .words
+        symbol = try c.decodeIfPresent(String.self, forKey: .symbol)
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 
@@ -172,7 +185,11 @@ struct WorldPack: Decodable {
         guard Set(elements.map(\.id)).count == elements.count else { try fail("元素 id 重复") }
         guard camera.target.count == 3 else { try fail("camera.target") }
         for id in [first].compactMap({ $0 }) + leads.keys + leads.values where element(id) == nil { try fail("接力里没有这个元素：\(id)") }
+        guard !lesson.prompts.isEmpty, lesson.prompts.allSatisfy({ $0.contains("{}") }), lesson.door.questions > 0 else { try fail("lesson 的问法或题数") }
+        if lesson.door.asks == .gems, gems.isEmpty { try fail("门要考宝石，可是没有宝石") }
+        for id in heroIDs where element(id) == nil { try fail("主角里没有这个元素：\(id)") }
         for e in elements {
+            if let tone = e.tone, tone.count != 3 { try fail("\(e.id) 的 tone 要三个数") }
             for file in ["labels.bin", "lines.png"] where !exists("\(e.sheet)/\(file)") { try fail("\(e.id) 缺少 \(file)") }
             guard e.paintCamera.position.count == 3, e.paintCamera.lookAt.count == 3 else { try fail("\(e.id) 涂色相机") }
             switch e.kind {
@@ -198,6 +215,8 @@ struct WorldPack: Decodable {
     }
 
     func element(_ id: String) -> Element? { elements.first { $0.id == id } }
+    /// 包着整个世界的天空。
+    var sky: Element? { elements.first { $0.place == .sky } }
 
     func sheet(for element: Element) -> Sheet? {
         Sheet.load(id: element.id, folder: folder.appendingPathComponent(element.sheet, isDirectory: true))

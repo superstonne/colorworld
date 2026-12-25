@@ -51,6 +51,8 @@ final class World3D {
     private let mood = Mood()
     /// 涂好一个带出下一个。
     private(set) lazy var relay = Relay(world: self)
+    /// 守护者之门的效果：长出来、亮星星、打开。
+    private(set) lazy var gate = DoorScene(world: self)
     /// 小动物许愿，乌云送东西。
     private(set) lazy var wishes = WishScene(world: self)
     /// 涂好的动物自己演的小故事。
@@ -176,7 +178,7 @@ final class World3D {
             }
             entities[element.id] = entity
             shapes[element.id] = Self.tapShapes(of: entity)
-            if element.isInTheSky, !element.id.hasPrefix("mountain") { Toon.keepClear(entity) }
+            if element.isInTheSky, element.place != .far { Toon.keepClear(entity) }
             // 没画过的是黑白的：白底加墨线
             let saved = store.art(world: pack.id, element: element.id)
             let drawn = saved == nil ? nil : store.freshTexture(world: pack.id, element: element.id, sheet: { pack.sheet(for: element) })
@@ -208,7 +210,7 @@ final class World3D {
     /// 没涂的背景退到后面，主角和涂好的醒目。fade：正在活过来时，颜色还剩几成没回来。
     private func hush(_ id: String, fade: Float = 0) {
         guard let entity = entities[id] else { return }
-        let awake = awakeIDs.contains(id), hero = pack.isHero(id), quiet = Mood.quiet(id)
+        let awake = awakeIDs.contains(id), hero = pack.isHero(id), quiet = Mood.quiet(pack.element(id))
         Toon.hush(entity, tone: quiet.tone, amount: hero || invited == id ? 0 : awake || drafts.contains(id) ? quiet.amount * fade : quiet.amount)
         let glows = actors[id] != nil && hero || invited == id && pack.element(id)?.isBackdrop != true
         if glows, !awake { mood.lightUp(id, isAir: actors[id]?.medium == .air, in: root) } else { mood.putOut(id) }
@@ -238,7 +240,7 @@ final class World3D {
     func length(of id: String) -> Float { actors[id]?.size ?? box(id).extents.max() }
     /// 花草、石头这种小布景。
     func isSmall(_ element: WorldPack.Element) -> Bool {
-        element.kind == .scenery && !element.isBackdrop && !element.isInTheSky && !element.id.hasPrefix("leaves")
+        element.kind == .scenery && !element.isBackdrop && !element.isInTheSky && element.isSpread != true
             && entities[element.id] != nil && box(element.id).extents.max() < Self.smallThing
     }
     func isOnScreen(_ p: SIMD3<Float>) -> Bool {
@@ -513,7 +515,7 @@ final class World3D {
 
     /// 彩虹：孩子在这个世界里每用一种新颜色，彩虹就多亮一道（最多七道）。她自己画过彩虹就用她的画。
     func refreshRainbow(colors: [String]) {
-        guard let element = pack.element("rainbow"), store.art(world: pack.id, element: "rainbow")?.isAwake != true,
+        guard let element = pack.elements.first(where: { $0.earnsColors == true }), store.art(world: pack.id, element: element.id)?.isAwake != true,
               let sheet = pack.sheet(for: element) else { return }
         // 色带从外到内：块越高越靠外
         let w = TracedArt.width
@@ -527,8 +529,8 @@ final class World3D {
         let stripes = sheet.bands.isEmpty ? sheet.inside.sorted { height($0) > height($1) } : sheet.bands
         var fills: [String: String] = [:]
         for (stripe, color) in zip(stripes, colors.prefix(7)) { fills[String(stripe)] = color }
-        let engine = PaperEngine(artID: "rainbow", sheet: sheet, fills: fills)
-        if let image = engine.textureImage() { paint("rainbow", with: image) }
+        let engine = PaperEngine(artID: element.id, sheet: sheet, fills: fills)
+        if let image = engine.textureImage() { paint(element.id, with: image) }
     }
 
     func isDoor(_ hit: Entity) -> Bool {
@@ -646,7 +648,8 @@ final class World3D {
     func struck(at point: CGPoint) -> Entity? {
         let eye = camera.position(relativeTo: nil), way = simd_normalize(ray(through: point))
         var best: (far: Float, entity: Entity)?
-        for (id, entity) in entities where !id.hasPrefix("sky") {
+        let dome = pack.sky?.id
+        for (id, entity) in entities where id != dome {
             if let far = reach(id, from: eye, along: way), far < best?.far ?? .infinity { best = (far, entity) }
         }
         let special = root.scene?.raycast(origin: eye, direction: way, length: 200, query: .all, mask: .all, relativeTo: nil) ?? []
@@ -781,10 +784,8 @@ final class World3D {
         for element in pack.elements where element.kind == .scenery && element.motion != "drift" {
             guard let entity = entities[element.id] else { continue }
             // 天上的和远山不算；草地、沙地下面都算实心。和 playground/src/world.js 的 measure 一致
-            let id = element.id, isBase = id.hasPrefix("cloud_base")
-            if !isBase, ["sky", "sun", "moon", "star", "cloud", "mountain"].contains(where: { id.hasPrefix($0) }) { continue }
-            let isGround = isBase || ["grass", "sand", "path"].contains(where: { id.hasPrefix($0) })
-            var piece = CameraField.Piece(corners: [], isGround: isGround)
+            if element.isInTheSky { continue }
+            var piece = CameraField.Piece(corners: [], isGround: element.place == .ground)
             Self.visitModels(entity) { model in
                 guard !Toon.isShadow(model), let mesh = model.components[ModelComponent.self]?.mesh else { return }
                 let contents = mesh.contents, toWorld = model.transformMatrix(relativeTo: nil)
@@ -1127,10 +1128,15 @@ final class World3D {
 
     // MARK: 门
 
-    /// 守护者之门：核心词大多独立理解以后出现。
-    func showDoor(_ visible: Bool) {
+    /// 小手指着门时用的名字，不和任何元素重名。
+    static let doorID = "door:guardian"
+    var hasDoor: Bool { door != nil }
+
+    /// 守护者之门，什么时候出现见 Ladder.isDoorDue。growing：当着孩子的面长出来。
+    func showDoor(_ visible: Bool, growing: Bool = false) {
         guard visible != (door != nil), let spot = pack.door, spot.count == 3 else { return }
         if !visible {
+            gate.attach(nil, growing: false)
             door?.removeFromParent()
             door = nil
             return
@@ -1149,9 +1155,35 @@ final class World3D {
         arch.components.set(InputTargetComponent())
         root.addChild(arch)
         door = arch
+        _ = box(of: arch)      // 趁还是原来的大小先量好
+        gate.attach(arch, growing: growing)
     }
 
     var doorPosition: SIMD3<Float>? { door?.position }
+
+    /// 镜头飞到门的正前方，挑没有东西挡着的角度。
+    func watchDoor(distance: Float = 6.8, duration: Float = 1.3) {
+        guard let door, !isHeld else { return }
+        let target = door.position + SIMD3<Float>(0, 1.25, 0), pitch: Float = -0.2
+        let seen = [target, target + SIMD3<Float>(0.6, 0, 0.3), target - SIMD3<Float>(0.6, 0, -0.3)]
+        fly(to: CameraPose(target: target, distance: distance, pitch: pitch,
+                           yaw: clearYaw(seen, target: target, pitch: pitch, distance: distance, from: 0)), duration: duration, slack: 1.6)
+    }
+
+    /// 朝门里冲过去，最后一段由铺满画面的光接上。
+    func enterDoor(duration: Float) {
+        guard let door else { return }
+        fly(to: CameraPose(target: door.position + SIMD3<Float>(0, 1.1, 0), distance: 1.7, pitch: -0.15, yaw: yaw), duration: duration, slack: 1.6)
+    }
+
+    /// 第一次来到一个世界：从高处远远地绕下来，看清整座岛再停到平常的视角。
+    func arrive() {
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        let home = driver.rules.home
+        driver.set(CameraPose(target: home.target, distance: min(home.distance * 1.5, CameraRules.distances.upperBound),
+                              pitch: home.pitch - 0.35, yaw: home.yaw + 0.8))
+        fly(to: home, duration: 3.2, slack: 100)
+    }
 
     // MARK: 每帧
 
@@ -1229,12 +1261,13 @@ final class World3D {
             actor.update(dt: dt, among: others)
         }
         relay.update(dt: dt)
+        gate.update(dt: dt)
         wishes.update(dt: dt)
         stories.update(dt: dt)
         lush?.update(dt: dt)
         mood.step(time: time, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {
-            glow.scale = SIMD3(repeating: 1 + sin(time * 2.4) * 0.04)
+            glow.scale = SIMD3(repeating: (1 + sin(time * 2.4) * 0.04) * gate.swell)
         }
     }
 
@@ -1273,9 +1306,14 @@ final class World3D {
 
     /// 金色光圈画在哪：东西的中心和半径（屏幕上的点），至少 34 点大。在镜头后面时是 nil。
     func circle(around id: String) -> (center: CGPoint, radius: CGFloat)? {
-        guard let entity = entities[id] else { return nil }
+        guard let entity = id == Self.doorID ? door : entities[id] else { return nil }
         let center: SIMD3<Float>, size: Float
-        if let actor = actors[id] {
+        if id == Self.doorID {
+            // 门正在长大、周围还有星星和光，按量好的大小算
+            let b = box(of: entity)
+            center = b.center
+            size = b.extents.y
+        } else if let actor = actors[id] {
             center = actor.center
             size = actor.size
         } else {
@@ -1314,10 +1352,23 @@ final class World3D {
         if let entity = entities[id], !motions.contains(where: { $0.0 === entity }) { entity.transform = hint.rest }
     }
 
-    /// 挑战里找到的动物跟着回到门边。
-    func bringHome(_ id: String) {
-        guard let actor = actors[id], let door = doorPosition else { return }
-        actor.walk(to: door + SIMD3(Float.random(in: -0.8...0.8), 0, Float.random(in: 0.4...1.0)))
+    /// 挑战里找到的动物跟着回到门边，第 index 个站第 index 个位置；它那儿飞出一颗星星，亮在门框上。
+    func bringHome(_ id: String, index: Int, of count: Int) {
+        guard let door = doorPosition else { return }
+        let gem = gemEntity(id)
+        guard gem != nil || entities[id] != nil else { return }
+        gate.collect(index, from: gem.map { box(of: $0).center } ?? middle(of: id))
+        actors[id]?.walk(to: door + DoorScene.waiting(index, of: count))
+    }
+
+    /// 醒着的动物一个接一个高兴一下。
+    func cheerAll() {
+        for (k, id) in pack.elements.map(\.id).filter({ actors[$0] != nil && awakeIDs.contains($0) }).enumerated() {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(k) * 160_000_000)
+                self?.greet(id)
+            }
+        }
     }
 }
 

@@ -99,7 +99,7 @@ struct TitlePlate: View {
 
     var body: some View {
         HStack(spacing: 12 * u) {
-            Image(systemName: pack.level == 1 ? "leaf.fill" : "sparkles")
+            Image(systemName: pack.symbol ?? "sparkles")
                 .font(.system(size: 22 * u, weight: .bold))
                 .foregroundStyle(Style.ink.opacity(0.7))
             VStack(spacing: 0) {
@@ -203,6 +203,8 @@ struct QuestOverlay: View {
                                 .font(.system(size: 20 * u))
                                 .foregroundStyle(i < quest.index ? Color.hex("#ffc83d") : Color.white.opacity(0.75))
                                 .shadow(color: i < quest.index ? Color.hex("#ffb020").opacity(0.6) : .clear, radius: 4 * u)
+                                .scaleEffect(i == quest.index - 1 ? 1.35 : 1)
+                                .animation(.spring(response: 0.35, dampingFraction: 0.45), value: quest.index)
                         }
                     }
                     .padding(.horizontal, 20 * u)
@@ -221,7 +223,10 @@ struct QuestOverlay: View {
             .padding(.bottom, 20 * u)
             HStack(alignment: .bottom, spacing: 14 * u) {
                 GuideAvatar(size: 104).allowsHitTesting(false)
-                if let prompt = quest.current?.prompt {
+                if quest.kind == .challenge, let s = model.speech {
+                    // 出第一题之前先说要做什么
+                    SpeechBubble(text: s.text, symbols: s.symbols, picture: s.picture).allowsHitTesting(false).padding(.bottom, 18 * u)
+                } else if let prompt = quest.current?.prompt {
                     if let image = model.picture(for: quest) { HelpPicture(image: image).allowsHitTesting(false) }
                     PressButton(name: "再听一遍", action: model.ask) {
                         SpeechBubble(text: prompt, symbols: ["magnifyingglass", "questionmark"])

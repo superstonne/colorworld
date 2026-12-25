@@ -149,7 +149,7 @@ final class StoryBits {
     // MARK: 形状
 
     /// 两面都看得见的一片。
-    private static func sheet(_ points: [SIMD3<Float>], _ triangles: [UInt32], normal: SIMD3<Float>) -> MeshResource? {
+    static func sheet(_ points: [SIMD3<Float>], _ triangles: [UInt32], normal: SIMD3<Float>) -> MeshResource? {
         var shape = MeshDescriptor(name: "bit")
         shape.positions = MeshBuffer(points)
         shape.normals = MeshBuffer([SIMD3<Float>](repeating: normal, count: points.count))

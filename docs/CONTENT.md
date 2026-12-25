@@ -2,6 +2,8 @@
 
 一个世界的美术和配置放在 `content/worlds/<id>/source/`，运行 `python ios/tools/build-world.py <id>` 生成 App 用的内容包 `ios/ColorWorld/Resources/worlds/<id>/`。App 代码里不写死任何世界。小动物许愿想吃的东西和颜色两个世界共用，不属于哪个世界，写在 `ios/ColorWorld/Resources/wishes.json`（见 SPEC 5.7）。
 
+加一个新世界的完整步骤见 [`NEW-WORLD.md`](NEW-WORLD.md)。
+
 ## 美术要求
 
 所有线稿都是**白底黑线**，线条闭合，不要阴影、灰色、渐变：

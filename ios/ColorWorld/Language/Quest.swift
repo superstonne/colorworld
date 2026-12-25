@@ -1,8 +1,45 @@
 import Foundation
 
+/// 一个世界的守护者之门：什么时候出现、考什么、考几题。写在内容包 lesson 的 door 里。
+struct DoorRule: Equatable, Decodable {
+    enum Opens: String, Decodable {
+        /// 主角都涂活了就出现：当天就有下一步，学得慢也不会卡在门外。会不会的，由后面每一级自己把关（Ladder.isOpen）。
+        case heroesAwake
+        /// 要考的说法都练过才出现：没练过的听不懂。
+        case mastered
+    }
+    enum Asks: String, Decodable {
+        /// 主角的名字，一个一题，正好一个个带回家。
+        case heroNames
+        /// 找魔法宝石，同时听懂大小、颜色、形状。
+        case gems
+    }
+    let opens: Opens
+    let asks: Asks
+    /// 最多几题。
+    let questions: Int
+}
+
+/// 一个世界教什么、怎么问、门怎么开，写在内容包的 lesson 里。
+struct Lesson: Equatable, Decodable {
+    /// 学到阶梯的哪几级，见 Ladder.Rung。写了的才会出题。
+    let rungs: [Ladder.Rung]
+    /// 问法，轮着用；{} 换成要找的东西，例如 "Find the {}."
+    let prompts: [String]
+    let door: DoorRule
+
+    static let usualPrompts = ["Find the {}.", "Where is the {}?"]
+    /// 内容包没写时：只教名字。
+    static let words = Lesson(rungs: [.word], prompts: usualPrompts, door: DoorRule(opens: .heroesAwake, asks: .heroNames, questions: 10))
+}
+
+extension WorldPack {
+    var doorRule: DoorRule { lesson.door }
+}
+
 /// 一次语言任务（世界里的一问）或一场守护者挑战（一串问题）。和界面无关，可以单独测试。
 /// 规则（SPEC 5.5、5.6）：点错不说错，只说出点的是什么，再念一遍题，并让对的东西发光（算有提示）；
-/// 只看每题的第一下算不算对；挑战首次点对率 ≥ 80% 通过。
+/// 只看每题的第一下算不算对。挑战走完就开门；首次点对率 ≥ 80% 另外记成「通过」，不影响开门。
 @MainActor
 final class Quest: ObservableObject {
     enum Kind { case task, challenge }
@@ -85,7 +122,8 @@ final class Quest: ObservableObject {
     @Published private(set) var firstTry: [Bool] = []
     private var tries = 0
     private(set) var hinted = false
-    private let book: LanguageBook
+    /// 答得怎么样记在哪。家长试玩时是一本用完就扔的，不混进孩子的记录。
+    let book: LanguageBook
 
     init(kind: Kind, world: String, questions: [Question], book: LanguageBook) {
         self.kind = kind
@@ -149,27 +187,24 @@ final class Quest: ObservableObject {
 
     // MARK: 出题
 
-    /// 听音识物。两种问法轮着来，框架句在游戏里早就听熟了。
-    static func prompt(for word: String, variant: Int) -> String {
-        variant % 2 == 0 ? "Find the \(word)." : "Where is the \(word)?"
+    /// 听音识物。几种问法轮着来，框架句在游戏里早就听熟了。
+    static func prompt(for word: String, variant: Int, from prompts: [String] = Lesson.usualPrompts) -> String {
+        prompts[variant % prompts.count].replacingOccurrences(of: "{}", with: word)
     }
 
-    /// 守护者挑战：count 道题，掌握得最差的词先出，词不够就再轮一遍。
-    static func challenge(world: WorldPack, book: LanguageBook, count: Int = 10) -> Quest {
-        // 第 2 阶梯起：找魔法宝石，同时听懂大小、颜色、形状
-        if !world.gems.isEmpty {
+    /// 守护者挑战，考什么、几题在 DoorRule。考名字时先来一个最熟的开个好头，后面从最不熟的开始。
+    static func challenge(world: WorldPack, book: LanguageBook) -> Quest {
+        let rule = world.doorRule, count = rule.questions
+        if rule.asks == .gems, !world.gems.isEmpty {
             let gems = Ladder.questions(.trio, in: world, book: book, painted: [:]).shuffled()
             let questions = (0..<min(count, gems.count * 2)).map { gems[$0 % gems.count] }
             return Quest(kind: .challenge, world: world.id, questions: questions, book: book)
         }
-        let core = world.coreWords
-        let order = core.sorted { book.level($0) < book.level($1) }
-        var questions: [Question] = []
-        var k = 0
-        while questions.count < count, !order.isEmpty {
-            let word = order[k % order.count]
-            questions.append(Question(word: word, prompt: prompt(for: word, variant: k), targets: world.elements(for: word)))
-            k += 1
+        let heroes = Set(world.heroes.compactMap(\.word))
+        var order = world.coreWords.filter { heroes.isEmpty || heroes.contains($0) }.sorted { book.level($0) < book.level($1) }
+        if let best = order.popLast() { order.insert(best, at: 0) }
+        let questions = order.prefix(count).enumerated().map { k, word in
+            Question(word: word, prompt: prompt(for: word, variant: k, from: world.lesson.prompts), targets: world.elements(for: word))
         }
         return Quest(kind: .challenge, world: world.id, questions: questions, book: book)
     }

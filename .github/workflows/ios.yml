@@ -46,6 +46,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 内容缺东西几秒就知道，不用等编译完
+      - name: 检查世界的内容
+        run: |
+          python3 tools/check-world.py
+          python3 -m unittest discover -s tools -p "test_*.py"
+
       - name: 选 Xcode 26
         run: |
           XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
