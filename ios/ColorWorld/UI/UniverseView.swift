@@ -38,7 +38,10 @@ struct UniverseView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.unit) private var u
     @ObservedObject var progress: ProgressStore
-    @State private var bob = false
+    /// 锁着的新小岛在晃；刚开锁的那座弹一下、撒一圈光点。
+    @State private var isShaking = false
+    @State private var burst: Int?
+    @State private var isBig = false
 
     /// 八个世界：图片、英文名、在 D01 里的位置（屏幕比例）。第 1 阶梯在正中间。
     private struct Planet {
@@ -72,10 +75,13 @@ struct UniverseView: View {
 
     /// 小手指着哪一座：刚解锁、还没画过的新世界；都画过了就是最近去过的。
     private var invitedLevel: Int {
-        model.packs.last { progress.isUnlocked($0.id) && !model.hasArt(in: $0.id) }?.level ?? currentLevel
+        model.packs.last { isOpen($0) && !model.hasArt(in: $0.id) }?.level ?? currentLevel
     }
 
-    private var unlockedCount: Int { model.packs.filter { progress.isUnlocked($0.id) }.count }
+    private var unlockedCount: Int { model.packs.filter { isOpen($0) }.count }
+
+    /// 刚解锁的先画成锁着的，再当着孩子的面打开。
+    private func isOpen(_ pack: WorldPack) -> Bool { progress.isUnlocked(pack.id) && model.newWorld != pack.id }
 
     var body: some View {
         let invited = invitedLevel
@@ -90,10 +96,28 @@ struct UniverseView: View {
             }
         }
         .ignoresSafeArea()
-        .onAppear {
-            guard !UIAccessibility.isReduceMotionEnabled else { return }
-            bob = true
+        .task { await unlockNewWorld() }
+    }
+
+    /// 光散开以后：新小岛晃两下，锁掉下来，颜色回来，弹一下。
+    private func unlockNewWorld() async {
+        guard let id = model.newWorld, let level = model.packs.first(where: { $0.id == id })?.level else { return }
+        func wait(_ s: Double) async -> Bool {
+            try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000))
+            return !Task.isCancelled && model.newWorld == id
         }
+        let still = UIAccessibility.isReduceMotionEnabled
+        guard await wait(1.3) else { return }
+        if !still { withAnimation(.easeInOut(duration: 0.09).repeatCount(9, autoreverses: true)) { isShaking = true } }
+        guard await wait(0.9) else { return }
+        burst = level
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.5)) {
+            isShaking = false
+            isBig = !still
+            model.openNewWorld()
+        }
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        withAnimation(.spring(response: 0.6, dampingFraction: 0.55)) { isBig = false }
     }
 
     private var background: some View {
@@ -131,7 +155,7 @@ struct UniverseView: View {
     @ViewBuilder
     private func planet(_ p: Planet, invited: Bool, in size: CGSize) -> some View {
         let pack = model.packs.first { $0.level == p.level }
-        let open = pack.map { progress.isUnlocked($0.id) } ?? false
+        let open = pack.map { isOpen($0) } ?? false, isNew = pack != nil && pack?.id == model.newWorld
         let isCurrent = p.level == currentLevel
         let width = (isCurrent ? 330 : 190) * u
         let at = spot(p)
@@ -160,9 +184,10 @@ struct UniverseView: View {
                 }
                 label(p, pack: pack, open: open, isCurrent: isCurrent)
             }
-            .offset(y: open && bob ? -12 * u : 0)
-            .scaleEffect(open && bob ? 1.035 : 1)
-            .animation(.easeInOut(duration: 1.1 + Double(p.level) * 0.12).repeatForever(autoreverses: true), value: bob)
+            .modifier(Floating(isOn: open, seconds: 1.1 + Double(p.level) * 0.12))
+            .rotationEffect(.degrees(isNew && isShaking ? 5 : 0))
+            .scaleEffect(burst == p.level && isBig ? 1.3 : 1)
+            .overlay { if burst == p.level { SparkleBurst().allowsHitTesting(false) } }
         }
         .demoFrame("planet:\(p.level)")
         .position(x: size.width * at.x, y: size.height * at.y)
@@ -202,6 +227,7 @@ struct UniverseView: View {
                     .background(Circle().fill(Color.hex("#3b2f7a")))
                     .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1.5 * u))
                     .offset(y: -22 * u)
+                    .transition(.asymmetric(insertion: .identity, removal: .move(edge: .bottom).combined(with: .scale(scale: 1.8)).combined(with: .opacity)))
             }
         }
     }

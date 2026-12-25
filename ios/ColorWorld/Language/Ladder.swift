@@ -75,7 +75,13 @@ enum Ladder {
         }
     }
 
-    /// 守护者之门开不开：名字有八成能独立听懂；有宝石的世界，挑战要考的大小、颜色、形状也都练过，三个一起听的也自己答对过一半。
+    /// 守护者之门该不该出现。规则在 DoorRule。都学会了的，主角没涂完也出现。
+    static func isDoorDue(in world: WorldPack, awake: Set<String>, book: LanguageBook) -> Bool {
+        if isReadyForChallenge(world, book: book) { return true }
+        return world.doorRule.opens == .heroesAwake && !world.heroIDs.isEmpty && world.heroIDs.allSatisfy(awake.contains)
+    }
+
+    /// 挑战要考的都学会了没有：名字有八成能独立听懂；有宝石的世界，挑战要考的大小、颜色、形状也都练过，三个一起听的也自己答对过一半。
     static func isReadyForChallenge(_ world: WorldPack, book: LanguageBook) -> Bool {
         guard book.shareIndependent(world.coreWords) >= 0.8 else { return false }
         guard !world.gems.isEmpty else { return true }

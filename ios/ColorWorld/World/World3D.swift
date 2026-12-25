@@ -51,6 +51,8 @@ final class World3D {
     private let mood = Mood()
     /// 涂好一个带出下一个。
     private(set) lazy var relay = Relay(world: self)
+    /// 守护者之门的效果：长出来、亮星星、打开。
+    private(set) lazy var gate = DoorScene(world: self)
     /// 小动物许愿，乌云送东西。
     private(set) lazy var wishes = WishScene(world: self)
     /// 涂好的动物自己演的小故事。
@@ -1127,10 +1129,15 @@ final class World3D {
 
     // MARK: 门
 
-    /// 守护者之门：核心词大多独立理解以后出现。
-    func showDoor(_ visible: Bool) {
+    /// 小手指着门时用的名字，不和任何元素重名。
+    static let doorID = "door:guardian"
+    var hasDoor: Bool { door != nil }
+
+    /// 守护者之门，什么时候出现见 Ladder.isDoorDue。growing：当着孩子的面长出来。
+    func showDoor(_ visible: Bool, growing: Bool = false) {
         guard visible != (door != nil), let spot = pack.door, spot.count == 3 else { return }
         if !visible {
+            gate.attach(nil, growing: false)
             door?.removeFromParent()
             door = nil
             return
@@ -1149,9 +1156,35 @@ final class World3D {
         arch.components.set(InputTargetComponent())
         root.addChild(arch)
         door = arch
+        _ = box(of: arch)      // 趁还是原来的大小先量好
+        gate.attach(arch, growing: growing)
     }
 
     var doorPosition: SIMD3<Float>? { door?.position }
+
+    /// 镜头飞到门的正前方，挑没有东西挡着的角度。
+    func watchDoor(distance: Float = 6.8, duration: Float = 1.3) {
+        guard let door, !isHeld else { return }
+        let target = door.position + SIMD3<Float>(0, 1.25, 0), pitch: Float = -0.2
+        let seen = [target, target + SIMD3<Float>(0.6, 0, 0.3), target - SIMD3<Float>(0.6, 0, -0.3)]
+        fly(to: CameraPose(target: target, distance: distance, pitch: pitch,
+                           yaw: clearYaw(seen, target: target, pitch: pitch, distance: distance, from: 0)), duration: duration, slack: 1.6)
+    }
+
+    /// 朝门里冲过去，最后一段由铺满画面的光接上。
+    func enterDoor(duration: Float) {
+        guard let door else { return }
+        fly(to: CameraPose(target: door.position + SIMD3<Float>(0, 1.1, 0), distance: 1.7, pitch: -0.15, yaw: yaw), duration: duration, slack: 1.6)
+    }
+
+    /// 第一次来到一个世界：从高处远远地绕下来，看清整座岛再停到平常的视角。
+    func arrive() {
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        let home = driver.rules.home
+        driver.set(CameraPose(target: home.target, distance: min(home.distance * 1.5, CameraRules.distances.upperBound),
+                              pitch: home.pitch - 0.35, yaw: home.yaw + 0.8))
+        fly(to: home, duration: 3.2, slack: 100)
+    }
 
     // MARK: 每帧
 
@@ -1229,12 +1262,13 @@ final class World3D {
             actor.update(dt: dt, among: others)
         }
         relay.update(dt: dt)
+        gate.update(dt: dt)
         wishes.update(dt: dt)
         stories.update(dt: dt)
         lush?.update(dt: dt)
         mood.step(time: time, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {
-            glow.scale = SIMD3(repeating: 1 + sin(time * 2.4) * 0.04)
+            glow.scale = SIMD3(repeating: (1 + sin(time * 2.4) * 0.04) * gate.swell)
         }
     }
 
@@ -1273,9 +1307,14 @@ final class World3D {
 
     /// 金色光圈画在哪：东西的中心和半径（屏幕上的点），至少 34 点大。在镜头后面时是 nil。
     func circle(around id: String) -> (center: CGPoint, radius: CGFloat)? {
-        guard let entity = entities[id] else { return nil }
+        guard let entity = id == Self.doorID ? door : entities[id] else { return nil }
         let center: SIMD3<Float>, size: Float
-        if let actor = actors[id] {
+        if id == Self.doorID {
+            // 门正在长大、周围还有星星和光，按量好的大小算
+            let b = box(of: entity)
+            center = b.center
+            size = b.extents.y
+        } else if let actor = actors[id] {
             center = actor.center
             size = actor.size
         } else {
@@ -1314,10 +1353,23 @@ final class World3D {
         if let entity = entities[id], !motions.contains(where: { $0.0 === entity }) { entity.transform = hint.rest }
     }
 
-    /// 挑战里找到的动物跟着回到门边。
-    func bringHome(_ id: String) {
-        guard let actor = actors[id], let door = doorPosition else { return }
-        actor.walk(to: door + SIMD3(Float.random(in: -0.8...0.8), 0, Float.random(in: 0.4...1.0)))
+    /// 挑战里找到的动物跟着回到门边，第 index 个站第 index 个位置；它那儿飞出一颗星星，亮在门框上。
+    func bringHome(_ id: String, index: Int, of count: Int) {
+        guard let door = doorPosition else { return }
+        let gem = gemEntity(id)
+        guard gem != nil || entities[id] != nil else { return }
+        gate.collect(index, from: gem.map { box(of: $0).center } ?? middle(of: id))
+        actors[id]?.walk(to: door + DoorScene.waiting(index, of: count))
+    }
+
+    /// 醒着的动物一个接一个高兴一下。
+    func cheerAll() {
+        for (k, id) in pack.elements.map(\.id).filter({ actors[$0] != nil && awakeIDs.contains($0) }).enumerated() {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(k) * 160_000_000)
+                self?.greet(id)
+            }
+        }
     }
 }
 

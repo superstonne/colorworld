@@ -254,9 +254,14 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// 小手指着谁：还什么都没涂时马上指着第一个；之后她停了几秒没动，就指着下一个。
+    /// 小手指着谁：门刚出现、还没进去过时指着门；还什么都没涂时马上指着第一个；之后她停了几秒没动，就指着下一个。
     var hintHero: String? {
-        guard worldVisible, !showUniverse, !showCreations, board == nil, quest == nil, wish == nil, !awakening, pen == nil, lit == nil else { return nil }
+        guard passage == nil, !isDoorMoment, worldVisible, !showUniverse, !showCreations, board == nil, quest == nil, wish == nil, !awakening, pen == nil, lit == nil else { return nil }
+        if let world, world.hasDoor, let next = nextWorld(after: world.pack.id) {
+            if progress.progress.attempts[world.pack.id, default: 0] == 0 { return World3D.doorID }
+            // 进去过又出来的：她停下来时才指
+            if world.hint != nil, !progress.isUnlocked(next.id) { return World3D.doorID }
+        }
         return created == 0 ? world?.invited : world?.hint
     }
 
@@ -367,9 +372,15 @@ final class AppModel: ObservableObject {
         world.stories.mayStart = { [weak self] in
             // 守护者挑战时动物要跟着回到门边；画板、主界面开着时孩子看不到
             guard let self else { return false }
-            return self.quest?.kind != .challenge && self.board == nil && self.wish == nil && !self.showUniverse
+            return self.quest?.kind != .challenge && self.passage == nil && !self.isDoorMoment && self.board == nil && self.wish == nil && !self.showUniverse
         }
         world.stories.isWishWaiting = { [weak self] in !Demo.isOn && self?.canOfferWish == true }
+        world.gate.onLit = { [weak self] k in
+            // 一颗比一颗高
+            let steps = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21]
+            self?.sound.tone(523 * pow(2, Double(steps[min(k, steps.count - 1)]) / 12), 0.35, volume: 0.16)
+        }
+        let isFirstVisit = !hasArt(in: pack.id)
         self.world = world
         Task { [weak self] in
             while !world.hasRendered { try? await Task.sleep(nanoseconds: 50_000_000) }
@@ -378,6 +389,7 @@ final class AppModel: ObservableObject {
             guard let self, self.world === world else { return }
             Self.warm = true
             world.isShown = true
+            if isFirstVisit, !Demo.isShot { world.arrive() }
             withAnimation(.easeIn(duration: 0.6)) { self.worldVisible = true }
             self.sound.startMusic(pack.id + "-music")
             self.showTitle()
@@ -428,13 +440,14 @@ final class AppModel: ObservableObject {
             return
         }
         if let gem = world.gem(for: entity), let q = quest {
+            guard isAsking else { return }
             answer(id: gem.id, word: gem.phrase, in: q)
             return
         }
         guard let element = world.element(for: entity) else { return }
         if quest != nil {
             if !element.isBackdrop { light(element, in: world) }
-            answer(element)
+            if isAsking { answer(element) }
             return
         }
         autoOpen?.cancel()
@@ -681,7 +694,7 @@ final class AppModel: ObservableObject {
 
     /// 现在能不能许愿。小故事正演着时，用它决定要不要早点散场。
     private var canOfferWish: Bool {
-        guard wish == nil, quest == nil, board == nil, !awakening, pen == nil, worldVisible, !showUniverse, !showCreations, !showParent, !resting,
+        guard wish == nil, quest == nil, board == nil, !awakening, passage == nil, !isDoorMoment, pen == nil, worldVisible, !showUniverse, !showCreations, !showParent, !resting,
               let world, let pack, !world.wishes.walkers.isEmpty, pack.heroIDs.filter(awakeIDs.contains).count >= min(4, pack.heroIDs.count) else { return false }
         return true
     }
@@ -827,7 +840,7 @@ final class AppModel: ObservableObject {
 
     /// 手上没有别的事：没在涂色、许愿、答题，也没打开别的页面。
     private var isFreeForTask: Bool {
-        quest == nil && wish == nil && board == nil && !awakening && worldVisible && !showUniverse && !showCreations && !showParent && !resting
+        quest == nil && passage == nil && !isDoorMoment && wish == nil && board == nil && !awakening && worldVisible && !showUniverse && !showCreations && !showParent && !resting
     }
 
     func offerTask() {
@@ -866,8 +879,37 @@ final class AppModel: ObservableObject {
             world?.overview(around: nil)
         }
         withAnimation { quest = q }
-        ask()
-        startHelp()
+        guard q.kind == .challenge else {
+            isAsking = true
+            ask()
+            startHelp()
+            return
+        }
+        // 先说清楚要做什么，说完才出第一题；这时乱点不算答题
+        isAsking = false
+        helpTimer?.cancel()
+        world?.overview(around: nil)
+        if q.questions.contains(where: \.usesGems) {
+            say("Help me find the magic gems!", symbols: ["sparkles", "arrow.right", "door.left.hand.open"], chinese: "帮我找回魔法宝石吧！")
+        } else {
+            say("Oh no, they are lost! Help them come home!", symbols: ["pawprint.fill", "arrow.right", "door.left.hand.open"], chinese: "大家迷路了，帮它们回家吧！")
+        }
+        askNext(q, after: 4.8)
+    }
+
+    /// 题目念出来了，点到的才算回答。
+    private var isAsking = true
+
+    /// 过几秒念现在这一题，开始计时给帮助。
+    private func askNext(_ q: Quest, after seconds: Double) {
+        isAsking = false
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard let self, self.quest === q, !q.isOver else { return }
+            self.isAsking = true
+            self.ask()
+            self.startHelp()
+        }
     }
 
     private var helpTimer: Task<Void, Never>?
@@ -936,9 +978,9 @@ final class AppModel: ObservableObject {
 
     /// 念题（也是「再听一遍」按钮）。
     func ask() {
-        guard let q = quest?.current else { return }
+        guard isAsking, let quest, let q = quest.current else { return }
         voice.say(q.prompt)
-        for word in [q.word] + q.skills { book.heard(word, in: "task") }
+        for word in [q.word] + q.skills { quest.book.heard(word, in: "task") }
     }
 
     private func answer(_ element: WorldPack.Element) {
@@ -950,27 +992,22 @@ final class AppModel: ObservableObject {
 
     private func answer(id: String, word tapped: String?, in q: Quest) {
         guard let world else { return }
+        let index = q.index
         switch q.answer(element: id, word: tapped) {
         case .correct(let word):
             sound.right()
             world.greet(id)
             world.cheerGem(id)
-            if q.kind == .challenge { world.bringHome(id) }
+            if q.kind == .challenge { world.bringHome(id, index: index, of: q.questions.count) }
             voice.say("Yes! The \(word)!")
             if q.kind == .task { refreshDoor() }
-            if q.isOver { finish(q) } else {
-                Task { [weak self] in
-                    try? await Task.sleep(nanoseconds: 1_600_000_000)
-                    self?.ask()
-                    self?.startHelp()
-                }
-            }
+            if q.isOver { finish(q) } else { askNext(q, after: 1.6) }
         case .other(let word):
             // 不说错：只说她点的是什么，再念一遍题，让对的东西发光
             voice.say(word.map { "That's \(Voice.article($0))!" } ?? "Hmm!")
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 1_300_000_000)
-                guard let self, let current = q.current else { return }
+                guard let self, self.quest === q, q.index == index, let current = q.current else { return }
                 // 点错了：英文再说一遍，后面补中文；挑战里不补
                 self.voice.say(current.prompt, chinese: q.kind == .task && self.chineseHelp != .off ? current.chinese : nil)
                 for id in current.targets { world.greet(id); world.cheerGem(id) }
@@ -991,43 +1028,177 @@ final class AppModel: ObservableObject {
             withAnimation { quest = nil }
             return
         }
-        world?.showGems(false)
-        let passed = q.passed
+        // 走完就开门。马上记下来：这时退出去，新世界也已经是她的了
+        let counts = q.book === book, next = nextWorld(after: q.world)
+        if counts, q.passed { progress.passed(q.world) }
+        let isNew = next.map { !progress.isUnlocked($0.id) || !counts } ?? false
+        if let next {
+            progress.unlock(next.id)
+            if isNew { newWorld = next.id }
+        }
+        isAsking = false
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 1_400_000_000)
-            guard let self else { return }
+            // 等最后一颗星星飞到门上
+            try? await Task.sleep(nanoseconds: 2_100_000_000)
+            guard let self, self.quest === q else { return }
+            self.world?.showGems(false)
             withAnimation { self.quest = nil }
-            if passed {
-                self.progress.passed(q.world)
-                if let next = self.nextWorld(after: q.world) { self.progress.unlock(next.id) }
-                self.sound.fanfare()
-                let next = self.nextWorld(after: q.world)
-                if let next {
-                    self.say("You did it! A new world is waiting!", symbols: ["star.fill", "arrow.right"],
-                             picture: UniverseView.art(level: next.level), chinese: "你做到了！新的世界在等你！")
-                } else {
-                    // 后面的世界还没做好，不许诺
-                    self.say("You did it!", symbols: ["star.fill"], chinese: "你做到了！")
-                }
-                try? await Task.sleep(nanoseconds: 2_500_000_000)
-                withAnimation { self.showUniverse = true }
-            } else {
-                // 不说失败：门还在，世界照常玩，没答好的词这几天会多出现
-                // 图的意思：先去涂色玩，等一下再来这扇门
-                self.say("Let's play more, and try again later!", symbols: ["paintbrush.pointed.fill", "arrow.right", "door.left.hand.open"],
-                         chinese: "再玩一会儿，等一下再来试试！")
+            self.pass(to: next)
+        }
+    }
+
+    // MARK: 穿过门，去新的世界
+
+    /// 门打开、光铺满画面。光散开以后是「我的宇宙」，新小岛当着她的面解锁。
+    enum Passage { case opening, through }
+    @Published private(set) var passage: Passage?
+    /// 已经解锁、但还没当着孩子的面打开的小岛：宇宙里先画成锁着的，再开锁。
+    @Published private(set) var newWorld: String?
+    private var passing: Task<Void, Never>?
+    /// 光涨满要几秒。
+    static let lightSeconds = 0.6
+
+    /// 没有下一个世界时，门照样打开庆祝，然后留在这里。
+    private func pass(to next: WorldPack?) {
+        guard passage == nil, let world else { return }
+        dropWish()
+        hidePen()
+        passage = .opening
+        world.relay.hands = false
+        world.watchDoor()
+        world.gate.open()
+        world.cheerAll()
+        sound.fanfare()
+        say("You did it! The door is open!", symbols: ["star.fill", "door.left.hand.open"], chinese: "你做到了！门打开了！")
+        passing = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: next == nil ? 5_000_000_000 : 3_600_000_000)
+            guard !Task.isCancelled, let self else { return }
+            guard next != nil else { return self.land(in: nil) }
+            world.enterDoor(duration: 1.3)
+            self.sound.play("spread", volume: 0.6)
+            try? await Task.sleep(nanoseconds: 650_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeIn(duration: 0.15)) { self.passage = .through }
+            try? await Task.sleep(nanoseconds: UInt64((Self.lightSeconds + 0.1) * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self.land(in: next)
+        }
+    }
+
+    /// 点一下跳过开门。
+    func skipPassage() {
+        guard passage == .opening, let id = world?.pack.id else { return }
+        passing?.cancel()
+        land(in: nextWorld(after: id))
+    }
+
+    /// 光后面换成宇宙，光再慢慢散开。世界收拾好，回来时和平常一样。
+    private func land(in next: WorldPack?) {
+        guard passage != nil else { return }
+        // 光已经铺满时直接换；点一下跳过的，慢慢换
+        if next != nil { withAnimation(passage == .through ? nil : .easeInOut(duration: 0.45)) { showUniverse = true } }
+        world?.gate.close()
+        world?.overview(around: nil, duration: next == nil ? 1.2 : 0)
+        withAnimation(.easeOut(duration: 0.9)) { passage = nil }
+    }
+
+    /// 宇宙里那座新小岛开锁了。
+    func openNewWorld() {
+        guard let id = newWorld, let pack = packs.first(where: { $0.id == id }) else { return }
+        newWorld = nil
+        sound.fanfare()
+        say("A new world! \(pack.en)!", chinese: "新的世界，\(pack.name)！")
+    }
+
+    // MARK: 家长先看一遍
+
+    enum Rehearsal { case challenge, passage }
+
+    /// 家长中心：不等孩子涂完，马上玩一遍挑战，或者只看开门的过场。不记学习记录；走完会打开下一个世界。
+    func rehearse(_ what: Rehearsal) {
+        showParent = false
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 700_000_000)      // 等家长中心收起来
+            guard let self, self.passage == nil else { return }
+            self.closeBoard()
+            self.leaveQuest()
+            self.showCreations = false
+            // 后面没有世界的，过场看不全：去有下一个世界的那座
+            let target = self.pack.flatMap { self.nextWorld(after: $0.id) == nil ? nil : $0 } ?? self.packs.first
+            guard let target else { return }
+            if self.pack?.id != target.id { self.travel(to: target) } else { withAnimation { self.showUniverse = false } }
+            while self.world?.pack.id != target.id || !self.worldVisible {
+                guard self.loadError == nil else { return }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard let world = self.world, world.pack.id == target.id else { return }
+            self.skipAwakening()
+            self.revealing?.cancel()
+            world.showDoor(true, growing: true)
+            switch what {
+            case .challenge:
+                world.watchDoor()
+                try? await Task.sleep(nanoseconds: 2_200_000_000)
+                self.startChallenge(rehearsal: true)
+            case .passage:
+                guard let next = self.nextWorld(after: target.id) else { return }
+                self.progress.unlock(next.id)
+                self.newWorld = next.id
+                self.pass(to: next)
             }
         }
     }
 
     // MARK: 守护者挑战（SPEC 5.6）
 
+    /// 门正在出现：先不许愿、不出题、不催着涂别的。
+    @Published private(set) var isDoorMoment = false
+    private var revealing: Task<Void, Never>?
+
     func refreshDoor() {
-        guard let world else { return }
-        // 进过门的，门就一直留着：没通过也不收回
-        let ready = Ladder.isReadyForChallenge(world.pack, book: book) || progress.progress.guarded.contains(world.pack.id)
-            || progress.progress.attempts[world.pack.id, default: 0] > 0
-        world.showDoor(ready || ["door", "tour", "child"].contains(Demo.screen ?? ""))
+        guard let world, !world.hasDoor else { return }
+        if Demo.isOn {
+            if ["door", "tour", "child"].contains(Demo.screen ?? "") { world.showDoor(true) }
+            return
+        }
+        // 进过门的，门就一直留着
+        let id = world.pack.id
+        if progress.progress.guarded.contains(id) || progress.progress.attempts[id, default: 0] > 0 {
+            world.showDoor(true)
+            return
+        }
+        guard Ladder.isDoorDue(in: world.pack, awake: awakeIDs, book: book) else { return }
+        // 等大家庆祝完、她手上没事了，再当着她的面出现
+        revealing?.cancel()
+        revealing = Task { [weak self, weak world] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard !Task.isCancelled, let self, let world, self.world === world, !world.hasDoor else { return }
+                guard self.isFreeForTask, self.pen == nil, !world.isAwakening, !world.isHeld, !world.relay.isBusy else { continue }
+                await self.revealDoor()
+                return
+            }
+        }
+    }
+
+    /// 门长出来：镜头凑过去看，再退回来，小手指着它。
+    func revealDoor() async {
+        guard let world, !world.hasDoor else { return }
+        autoOpen?.cancel()
+        isDoorMoment = true
+        world.relay.hands = false
+        world.showDoor(true, growing: true)
+        world.watchDoor()
+        sound.play("awaken", volume: 0.7)
+        sound.fanfare()
+        say("Look! A magic door!", symbols: ["door.left.hand.open", "sparkles"], chinese: "看！魔法门出现了！")
+        try? await Task.sleep(nanoseconds: 4_200_000_000)
+        isDoorMoment = false
+        // 这几秒里她已经点进去了，或者去做别的了
+        guard self.world === world, board == nil, quest == nil, passage == nil, !showUniverse else { return }
+        if !world.relay.hands { world.overview(around: nil, duration: 1.3) }
+        say("Tap the door!", symbols: ["hand.tap.fill", "door.left.hand.open"], chinese: "点一点这扇门")
     }
 
     /// 截图用：出这一题。
@@ -1044,15 +1215,21 @@ final class AppModel: ObservableObject {
         start(Quest(kind: .task, world: pack.id, questions: [q], book: book))
     }
 
-    func startChallenge() {
-        guard quest == nil, let pack else { return }
+    /// rehearsal：家长试玩，用一本空的学习记录，不算孩子来过。
+    func startChallenge(rehearsal: Bool = false) {
+        guard quest == nil, passage == nil, let pack, let world else { return }
+        let q = Quest.challenge(world: pack, book: rehearsal ? LanguageBook(file: nil) : book)
+        guard !q.isOver else { return }
         dropWish()
-        progress.attempted(pack.id)
-        start(Quest.challenge(world: pack, book: book))
+        autoOpen?.cancel()
+        if !rehearsal { progress.attempted(pack.id) }
+        world.gate.prepare(q.questions.count)
+        start(q)
     }
 
     func leaveQuest() {
         world?.showGems(false)
+        if quest?.kind == .challenge { world?.gate.close() }
         withAnimation { quest = nil }
     }
 
@@ -1094,6 +1271,7 @@ final class AppModel: ObservableObject {
     func travel(to pack: WorldPack) {
         guard progress.isUnlocked(pack.id), loading == nil else { return }
         // 还没画过的世界是新的，跟着说一次中文名
+        newWorld = nil
         say(pack.en + "!", chinese: chineseHelp == .always || !hasArt(in: pack.id) ? pack.name : nil)
         if pack.id != self.pack?.id {
             quest = nil
@@ -1121,6 +1299,11 @@ final class AppModel: ObservableObject {
         book.reset()
         progress.reset(first: packs.first?.id)
         taskTimer?.cancel()
+        revealing?.cancel()
+        passing?.cancel()
+        passage = nil
+        newWorld = nil
+        isDoorMoment = false
         quest = nil
         board = nil
         worldVisible = false

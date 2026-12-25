@@ -49,7 +49,7 @@ struct RootView: View {
                         .ignoresSafeArea()
                         .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 2.4).combined(with: .opacity)))
                 }
-                if model.worldVisible, model.quest == nil, model.board == nil, !Demo.isShot {
+                if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !Demo.isShot {
                     WorldControls()
                 }
                 if let quest = model.quest {
@@ -70,6 +70,9 @@ struct RootView: View {
                 }
                 if model.showUniverse {
                     UniverseView(progress: model.progress).transition(.scale(scale: 1.3).combined(with: .opacity))
+                }
+                if let step = model.passage {
+                    PassageVeil(step: step, skip: model.skipPassage).transition(.opacity)
                 }
                 if let error = model.loadError {
                     // 给家长看的，孩子照样能点别的小岛
@@ -112,6 +115,7 @@ struct RootView: View {
                 Demo.afterLaunch(model)
                 if Demo.screen == "tour" { await Demo.tour(model) }
                 if Demo.screen == "preview" { await Demo.preview(model) }
+                if Demo.screen == "gate" { await Demo.gate(model) }
                 if Demo.screen == "relay" { await Demo.relay(model) }
                 if Demo.screen == "alive" { await Demo.alive(model) }
                 if Demo.screen == "stories" { await Demo.stories(model) }
@@ -123,7 +127,7 @@ struct RootView: View {
     }
 }
 
-/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|wish|wishrainbow|wishunicorn|wishboard|wishsay|gems|skyfew|skymany|skyrainbow|skypink|skycastle|tour|relay|alive|stories|child（后五个录像用，child 见 DemoChild.swift）。
+/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|wish|wishrainbow|wishunicorn|wishboard|wishsay|gems|gatequest|gateopen|skyfew|skymany|skyrainbow|skypink|skycastle|tour|gate|relay|alive|stories|child（后六个录像用，child 见 DemoChild.swift）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -207,6 +211,23 @@ enum Demo {
                 let asks = Ladder.questions(.shape, in: pack, book: model.book, painted: [:])
                 if let heart = asks.first(where: { $0.phrase == "heart" }) ?? asks.first { model.demoTask(heart) }
             }
+        case "gatequest", "gateopen":
+            // gatequest：挑战走到一半，门框上亮着四颗星；gateopen：门打开，光涌出来，一直停着
+            Task { @MainActor in
+                while !model.worldVisible { try? await Task.sleep(nanoseconds: 200_000_000) }
+                paintAll(model)
+                model.world?.showDoor(true)
+                if screen == "gatequest" {
+                    model.startChallenge()
+                    await answer(model, count: 4)
+                } else if let world = model.world {
+                    world.gate.prepare(8)
+                    for k in 0..<8 { world.gate.collect(k, from: world.target) }
+                    world.watchDoor()
+                    try? await Task.sleep(nanoseconds: 1_600_000_000)
+                    world.gate.open()
+                }
+            }
         case "wishsay":
             // 许愿说整句 "I want an apple!"：先让她会这几个词，停在泡泡亮着的时候（40 秒后它自己走开）
             for word in Food.all.map(\.word) {
@@ -279,6 +300,38 @@ enum Demo {
         model.showParent = true
         await wait(5)
         model.showParent = false
+    }
+
+    /// 答对接下来的几题：等题目念出来再点。
+    @MainActor
+    static func answer(_ model: AppModel, count: Int) async {
+        try? await Task.sleep(nanoseconds: 5_200_000_000)
+        for _ in 0..<count {
+            guard let world = model.world, let id = model.quest?.current?.targets.sorted().first else { return }
+            if let e = world.gemEntity(id) ?? world.entities[id] { model.tapped(e) }
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+        }
+    }
+
+    /// 录像用：主角全涂好 → 门出现 → 挑战 → 开门穿过去 → 新小岛解锁 → 飞进彩虹王国。
+    @MainActor
+    static func gate(_ model: AppModel) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        while !model.worldVisible { await wait(0.3) }
+        paintAll(model)
+        await wait(4)
+        await model.revealDoor()
+        await wait(6)
+        guard let door = model.world?.doorEntity else { return }
+        model.tapped(door)
+        await answer(model, count: 10)
+        while !model.showUniverse { await wait(0.3) }
+        while model.newWorld != nil { await wait(0.3) }
+        await wait(5)
+        guard let id = model.pack?.id, let next = model.nextWorld(after: id) else { return }
+        model.travel(to: next)
+        while model.world?.pack.id != next.id || !model.worldVisible { await wait(0.3) }
+        await wait(12)
     }
 
     /// 查小预览用：让它依次出现在画面的四个角和上边中间，看哪里画得出来。
