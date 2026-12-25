@@ -34,4 +34,11 @@ final class DoorSceneTests: XCTestCase {
             XCTAssertLessThan(abs(one - next), 0.05)
         }
     }
+
+    /// 门打开时的光不切门框：门洞里那团光斜着也整片在门框的星星（厚到 0.41）前面；门里的光涨到最大（平时还会呼吸 4%）也不高过门框（2.23）。
+    func testLightStaysInsideTheFrame() {
+        let lean = DoorScene.coreSize / 2 * sin(Float(0.6))
+        XCTAssertGreaterThan(DoorScene.corePlace.z - lean, 0.41)
+        XCTAssertLessThan(2.04 * 1.04 * (1 + DoorScene.swellMost), 2.23)
+    }
 }

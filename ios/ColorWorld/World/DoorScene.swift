@@ -25,6 +25,9 @@ final class DoorScene {
     private static let swellTime: Float = 1.6
     /// 星星的半径（米）。整座岛都在画面里时，也看得出亮了几颗。
     private static let starSize: Float = 0.19
+    /// 门洞里那团光的位置和大小。它一直朝着镜头，是斜的，要整片都在门框的星星前面，不然会把星星切成两半。
+    static let corePlace = SIMD3<Float>(0, 1.0, 1.0), coreSize: Float = 1.7
+    static let swellMost: Float = 0.04
     private static let hidden = SIMD3<Float>(repeating: 0.001)
     private static let gold = "#ffc93c", pale = "#fffaf0"
 
@@ -42,8 +45,8 @@ final class DoorScene {
 
     init(world: World3D) { self.world = world }
 
-    /// 门打开以后，门里的光跟着涨大多少。
-    var swell: Float { opening.map { 1 + 0.12 * Self.ease($0 / Self.swellTime) } ?? 1 }
+    /// 门打开以后，门里的光跟着涨大多少。再大就从门框外面露出来了。
+    var swell: Float { opening.map { 1 + Self.swellMost * Self.ease($0 / Self.swellTime) } ?? 1 }
 
     // MARK: 摆法（只有计算，单元测试直接测）
 
@@ -154,7 +157,7 @@ final class DoorScene {
             self.halo = halo
         }
         if let core = Self.light("#fffbe8", width: 1) {
-            core.position = [0, 1.0, 0.3]
+            core.position = Self.corePlace
             core.scale = Self.hidden
             arch.addChild(core)
             self.core = core
@@ -212,7 +215,7 @@ final class DoorScene {
         let k = still ? 1 : Self.ease(t / Self.swellTime)
         let breath: Float = still ? 1 : 1 + 0.05 * sin(time * 4)
         halo?.scale = SIMD3(repeating: 5 * k * breath)
-        core?.scale = SIMD3(repeating: 2 * k * breath)
+        core?.scale = SIMD3(repeating: Self.coreSize * k * breath)
         rays?.scale = SIMD3(repeating: 4.6 * k)
         if !still { rays?.orientation = simd_quatf(angle: time * 0.35, axis: [0, 0, 1]) }
     }
