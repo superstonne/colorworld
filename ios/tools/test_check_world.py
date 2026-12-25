@@ -22,9 +22,14 @@ def tool(name: str):
     return module
 
 
-checker, maker, mouths = tool("check-world"), tool("new-world"), tool("mouths")
+checker, maker = tool("check-world"), tool("new-world")
+try:
+    mouths = tool("mouths")
+except ImportError:      # 机器上没装 numpy、Pillow：只跳过嘴型那几条，别的照查
+    mouths = None
 
 
+@unittest.skipIf(mouths is None, "没有 numpy")
 class Mouths(unittest.TestCase):
     """下巴的动作：头尾接得上，不超出张到最大和抿住。"""
 

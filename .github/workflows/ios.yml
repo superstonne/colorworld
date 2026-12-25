@@ -50,6 +50,8 @@ jobs:
       # 内容缺东西几秒就知道，不用等编译完
       - name: 检查世界的内容
         run: |
+          # 嘴型工具的测试要用；装不上就跳过那几条
+          python3 -m pip install --break-system-packages --only-binary :all: --quiet numpy pillow || true
           python3 tools/check-world.py
           python3 -m unittest discover -s tools -p "test_*.py"
 
