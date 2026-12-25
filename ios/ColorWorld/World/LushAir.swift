@@ -84,7 +84,9 @@ final class LushAir {
             turning = ripple.isOver ? nil : now
             let k = Ease.smooth(ripple.turn / Float(Ripple.steps)), wide = SoftPaint.width
             show(turning == nil ? now.to : LushSkyInk(from: now.from, to: now.to, k) { i in
-                ripple.share(at: [(Float(i % wide) + 0.5) / Float(wide), (Float(i / wide) + 0.5) / Float(SoftPaint.height)])
+                let x = (Float(i % wide) + 0.5) / Float(wide)
+                let y = (Float(i / wide) + 0.5) / Float(SoftPaint.height)
+                return ripple.share(at: SIMD2<Float>(x, y))
             })
             return
         }

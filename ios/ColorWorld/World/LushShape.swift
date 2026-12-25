@@ -66,7 +66,14 @@ extension Lush {
         plan.positions = MeshBuffer(zip(points, normals).map { $0 + $1 * width })
         plan.normals = MeshBuffer(normals.map { -$0 })
         plan.textureCoordinates = MeshBuffer([SIMD2<Float>](repeating: [width, 0], count: points.count))
-        plan.primitives = .triangles(stride(from: 0, to: corners.count - corners.count % 3, by: 3).flatMap { [corners[$0], corners[$0 + 2], corners[$0 + 1]] })
+        var inward: [UInt32] = []
+        inward.reserveCapacity(corners.count)
+        for i in stride(from: 0, to: corners.count - corners.count % 3, by: 3) {
+            inward.append(corners[i])
+            inward.append(corners[i + 2])
+            inward.append(corners[i + 1])
+        }
+        plan.primitives = .triangles(inward)
         guard let mesh = try? MeshResource.generate(from: [plan]) else { return nil }
         let entity = ModelEntity(mesh: mesh, materials: [Toon.inkMaterial()])
         entity.name = "ink"
