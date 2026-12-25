@@ -100,16 +100,16 @@ final class TalkTests: XCTestCase {
     // MARK: 教小熊
 
     private let palette = [("red", "#ff3b30"), ("blue", "#0a84ff"), ("pink", "#ff8fa3"), ("green", "#34c759"), ("white", "#ffffff")]
-        .map { Lesson.Choice(en: $0.0, hex: $0.1) }
+        .map { BearLesson.Choice(en: $0.0, hex: $0.1) }
 
-    private func item(_ id: String, _ color: String, used: Set<String> = []) -> Lesson.Item {
-        Lesson.Item(id: id, noun: id, color: color, hex: "#111111", used: used.union([color]))
+    private func item(_ id: String, _ color: String, used: Set<String> = []) -> BearLesson.Item {
+        BearLesson.Item(id: id, noun: id, color: color, hex: "#111111", used: used.union([color]))
     }
 
-    private func next(_ items: [Lesson.Item], heard: Set<String> = ["red", "blue", "pink", "green"], lessons: [String: Int] = [:],
-                      visit: Int = 0, last: String? = nil, seed: UInt64) -> Lesson? {
+    private func next(_ items: [BearLesson.Item], heard: Set<String> = ["red", "blue", "pink", "green"], lessons: [String: Int] = [:],
+                      visit: Int = 0, last: String? = nil, seed: UInt64) -> BearLesson? {
         var dice = Dice(state: seed)
-        return Lesson.next(items, palette: palette, heard: heard.contains, lessons: lessons, visit: visit, last: last, using: &dice)
+        return BearLesson.next(items, palette: palette, heard: heard.contains, lessons: lessons, visit: visit, last: last, using: &dice)
     }
 
     func testBearIsReallyWrong() throws {

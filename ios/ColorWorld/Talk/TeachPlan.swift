@@ -2,7 +2,7 @@ import Foundation
 
 /// 小熊总认错颜色，请孩子来教它。这里只管出什么题，和界面无关，可以单独测试。
 /// 只问她自己涂的、只有一种说法的颜色；教过两次的颜色小熊就记住了，下次自己说对，孩子看得到自己教会了它。
-struct Lesson: Equatable {
+struct BearLesson: Equatable {
     struct Choice: Equatable, Identifiable {
         let en: String
         let hex: String
@@ -33,14 +33,14 @@ struct Lesson: Equatable {
 
     /// palette 是能拿来认错的颜色；heard：孩子听熟了这个颜色没有；lessons：每种颜色教过几次；visit：小熊第几次来。
     static func next(_ items: [Item], palette: [Choice], heard: (String) -> Bool, lessons: [String: Int],
-                     visit: Int, last: String?, using rng: inout some RandomNumberGenerator) -> Lesson? {
+                     visit: Int, last: String?, using rng: inout some RandomNumberGenerator) -> BearLesson? {
         // 白色和没涂一样，不问
         let able = items.filter { $0.color != "white" && heard($0.color) }
         let fresh = able.filter { $0.id != last }, pool = fresh.isEmpty ? able : fresh
         let known = pool.filter { lessons[$0.color, default: 0] >= learned }
         // 每三次有一次来报喜；没有别的可教时也报喜
         if visit % 3 == 2 || known.count == pool.count, let item = known.randomElement(using: &rng) {
-            return Lesson(item: item, mistake: nil, choices: [])
+            return BearLesson(item: item, mistake: nil, choices: [])
         }
         let fewest = pool.map { lessons[$0.color, default: 0] }.min()
         guard let item = pool.filter({ lessons[$0.color, default: 0] == fewest }).randomElement(using: &rng) else { return nil }
@@ -51,7 +51,7 @@ struct Lesson: Equatable {
         var choices = [Choice(en: item.color, hex: item.hex), wrong]
         // 教过几次以后多一种来挑
         if lessons.values.reduce(0, +) >= 3, ranked.count > 1 { choices.append(ranked[1]) }
-        return Lesson(item: item, mistake: wrong.en, choices: choices.shuffled(using: &rng))
+        return BearLesson(item: item, mistake: wrong.en, choices: choices.shuffled(using: &rng))
     }
 }
 

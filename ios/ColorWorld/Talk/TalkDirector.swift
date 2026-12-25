@@ -22,14 +22,14 @@ final class TalkDirector: ObservableObject {
 
     struct Class: Equatable {
         enum Mood { case thinking, puzzled, happy, proud }
-        let lesson: Lesson
+        let lesson: BearLesson
         var mood = Mood.thinking
         /// 可以选颜料了；正听她说；正确的那块在发光。
         var isOpen = false
         var isListening = false
         var isHinted = false
         /// 小熊刚学会的（或者记得的）颜色。
-        var got: Lesson.Choice?
+        var got: BearLesson.Choice?
     }
 
     enum Stage: Equatable { case none, turn(Turn), teach(Class) }
@@ -388,18 +388,18 @@ extension TalkDirector {
 // MARK: - 孩子当老师
 
 extension TalkDirector {
-    private func lesson(visit: Int) -> Lesson? {
+    private func lesson(visit: Int) -> BearLesson? {
         guard let model, let pack = model.pack else { return nil }
-        let items = pack.elements.compactMap { e -> Lesson.Item? in
+        let items = pack.elements.compactMap { e -> BearLesson.Item? in
             guard let noun = e.word, !e.isInTheSky, model.awakeIDs.contains(e.id), let art = model.store.art(world: pack.id, element: e.id),
                   let hex = art.mainColor, let color = PaintColor.find(hex)?.en else { return nil }
             let used = Array(art.fills.values) + art.log.filter { $0.tool != Tool.eraser.rawValue }.map(\.color)
-            return Lesson.Item(id: e.id, noun: noun, color: color, hex: hex, used: Set(used.compactMap(PaintColor.find).flatMap(\.looksLike)))
+            return BearLesson.Item(id: e.id, noun: noun, color: color, hex: hex, used: Set(used.compactMap(PaintColor.find).flatMap(\.looksLike)))
         }
         var seen = Set<String>()
-        let palette = PaintColor.all.compactMap { c in c.en.map { Lesson.Choice(en: $0, hex: c.hex) } }.filter { seen.insert($0.en).inserted }
+        let palette = PaintColor.all.compactMap { c in c.en.map { BearLesson.Choice(en: $0, hex: c.hex) } }.filter { seen.insert($0.en).inserted }
         var rng = SystemRandomNumberGenerator()
-        return Lesson.next(items, palette: palette, heard: { model.book.level(Ladder.color($0)) >= .m2 }, lessons: store.record.lessons,
+        return BearLesson.next(items, palette: palette, heard: { model.book.level(Ladder.color($0)) >= .m2 }, lessons: store.record.lessons,
                            visit: visit, last: lastItem, using: &rng)
     }
 
@@ -423,9 +423,9 @@ extension TalkDirector {
     }
 
     /// 孩子点了一块颜料。
-    func pick(_ choice: Lesson.Choice) { if lessonNow?.isOpen == true { picked = choice.en } }
+    func pick(_ choice: BearLesson.Choice) { if lessonNow?.isOpen == true { picked = choice.en } }
 
-    private func play(_ lesson: Lesson, about element: WorldPack.Element, in world: World3D) async throws {
+    private func play(_ lesson: BearLesson, about element: WorldPack.Element, in world: World3D) async throws {
         guard let model, let bear = content?.bear else { return }
         picked = nil
         let item = lesson.item
@@ -440,7 +440,7 @@ extension TalkDirector {
 
         guard let mistake = lesson.mistake else {
             // 报喜：小熊记得孩子教过的
-            lessonNow?.got = Lesson.Choice(en: item.color, hex: item.hex)
+            lessonNow?.got = BearLesson.Choice(en: item.color, hex: item.hex)
             world.pop(item.id)
             say(bear.remember, color: item.color, about: item, element: element, key: "teach:remember")
             model.book.heard(Ladder.color(item.color), in: "teach")
@@ -494,7 +494,7 @@ extension TalkDirector {
         lessonNow?.isOpen = false
         lessonNow?.isListening = false
         lessonNow?.mood = .happy
-        lessonNow?.got = Lesson.Choice(en: item.color, hex: item.hex)
+        lessonNow?.got = BearLesson.Choice(en: item.color, hex: item.hex)
         model.sound.right()
         world.pop(item.id)
         say(bear.oh, color: item.color, about: item, element: element, key: Ladder.color(item.color))
@@ -508,7 +508,7 @@ extension TalkDirector {
     }
 
     /// 小熊说一句。
-    private func say(_ line: TalkContent.Line, color: String? = nil, about item: Lesson.Item? = nil, element: WorldPack.Element? = nil, key: String) {
+    private func say(_ line: TalkContent.Line, color: String? = nil, about item: BearLesson.Item? = nil, element: WorldPack.Element? = nil, key: String) {
         guard let model else { return }
         var words: [String: String] = [:]
         if let color, let item, let element {

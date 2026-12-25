@@ -31,7 +31,7 @@ struct TalkLayer: View {
     }
 
     private var learned: [String] {
-        PaintColor.all.filter { c in c.en.map { talk.store.record.lessons[$0, default: 0] >= Lesson.learned } ?? false }
+        PaintColor.all.filter { c in c.en.map { talk.store.record.lessons[$0, default: 0] >= BearLesson.learned } ?? false }
             .reduce(into: [PaintColor]()) { list, c in if !list.contains(where: { $0.en == c.en }) { list.append(c) } }.map(\.hex)
     }
 
@@ -153,7 +153,7 @@ private struct BearClass: View {
     /// 小熊已经记住的颜色。
     let learned: [String]
     let mouth: () -> Float
-    let pick: (Lesson.Choice) -> Void
+    let pick: (BearLesson.Choice) -> Void
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 26 * u) {
@@ -199,7 +199,7 @@ private struct BearClass: View {
         .accessibilityHidden(true)
     }
 
-    private func drop(_ choice: Lesson.Choice) -> some View {
+    private func drop(_ choice: BearLesson.Choice) -> some View {
         let isRight = now.isHinted && choice.en == now.lesson.item.color
         return PressButton(name: choice.en, action: { pick(choice) }) {
             PaintDrop(hex: choice.hex, size: 76 * u)
@@ -224,7 +224,7 @@ struct TalkSettings: View {
             if let trouble = talk.trouble { Text(trouble).font(.footnote).foregroundStyle(.orange) }
             LabeledContent("对小动物开口说过", value: "\(talk.store.record.spoken.values.reduce(0, +)) 次")
             if !said.isEmpty { LabeledContent("说过的口令", value: said.joined(separator: "、")) }
-            LabeledContent("教会小熊的颜色", value: "\(talk.store.record.lessons.values.filter { $0 >= Lesson.learned }.count) 种")
+            LabeledContent("教会小熊的颜色", value: "\(talk.store.record.lessons.values.filter { $0 >= BearLesson.learned }.count) 种")
         } header: {
             Text("开口说英语")
         } footer: {
