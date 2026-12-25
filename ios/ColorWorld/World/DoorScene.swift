@@ -32,7 +32,8 @@ final class DoorScene {
     private weak var arch: Entity?
     private var stars: [Star] = []
     private var flyers: [Flyer] = []
-    private var halo: Entity?, rays: Entity?
+    /// 门后面的大光团、门洞里的小光团、转着的光芒。
+    private var halo: Entity?, core: Entity?, rays: Entity?
     private var growing: Float?
     private var opening: Float?
     private var time: Float = 0
@@ -145,18 +146,24 @@ final class DoorScene {
             light(flyer.index)
         }
         flyers = []
-        if let halo = Self.light("#fff3c4", width: 1) {
-            halo.position = [0, 1.15, 0.3]
+        // 大光团在门框后面，门框和上面的花才看得清；门洞里另有一小团
+        if let halo = Self.light("#fff3c4", width: 1, faces: false) {
+            halo.position = [0, 1.15, -0.3]
             halo.scale = Self.hidden
             arch.addChild(halo)
             self.halo = halo
         }
-        if let mesh = Self.fan {
-            let rays = ModelEntity(mesh: mesh, materials: [Self.paint("#fff0b0")])
+        if let core = Self.light("#fffbe8", width: 1) {
+            core.position = [0, 1.0, 0.3]
+            core.scale = Self.hidden
+            arch.addChild(core)
+            self.core = core
+        }
+        if let material = Self.shineMaterial {
+            let rays = ModelEntity(mesh: .generatePlane(width: 2, height: 2), materials: [material])
             rays.name = "shadow_rays"
-            rays.position = [0, 1.15, -0.25]
+            rays.position = [0, 1.15, -0.35]
             rays.scale = Self.hidden
-            rays.components.set(OpacityComponent(opacity: 0.45))
             arch.addChild(rays)
             self.rays = rays
         }
@@ -169,10 +176,11 @@ final class DoorScene {
             world.shrinkAway(star.entity)
             if let glow = star.glow { world.shrinkAway(glow) }
         }
-        for one in flyers.map(\.entity) + [halo, rays].compactMap({ $0 }) { world.shrinkAway(one) }
+        for one in flyers.map(\.entity) + [halo, core, rays].compactMap({ $0 }) { world.shrinkAway(one) }
         stars = []
         flyers = []
         halo = nil
+        core = nil
         rays = nil
         opening = nil
         if growing != nil { arch?.scale = .one }
@@ -202,8 +210,10 @@ final class DoorScene {
         guard let t = opening.map({ $0 + dt }) else { return }
         opening = t
         let k = still ? 1 : Self.ease(t / Self.swellTime)
-        halo?.scale = SIMD3(repeating: 4.2 * k * (still ? 1 : 1 + 0.05 * sin(time * 4)))
-        rays?.scale = SIMD3(repeating: 3.4 * k)
+        let breath: Float = still ? 1 : 1 + 0.05 * sin(time * 4)
+        halo?.scale = SIMD3(repeating: 5 * k * breath)
+        core?.scale = SIMD3(repeating: 2 * k * breath)
+        rays?.scale = SIMD3(repeating: 4.6 * k)
         if !still { rays?.orientation = simd_quatf(angle: time * 0.35, axis: [0, 0, 1]) }
     }
 
@@ -232,12 +242,12 @@ final class DoorScene {
         return material
     }
 
-    /// 一团朝着镜头的柔光。
-    private static func light(_ hex: String, width: Float) -> Entity? {
+    /// 一团柔光，faces 是一直朝着镜头。
+    private static func light(_ hex: String, width: Float, faces: Bool = true) -> Entity? {
         guard let material = Mood.light(UIColor(hex: hex)) else { return nil }
         let glow = ModelEntity(mesh: .generatePlane(width: width, height: width), materials: [material])
         glow.name = "shadow_doorlight"
-        glow.components.set(BillboardComponent())
+        if faces { glow.components.set(BillboardComponent()) }
         return glow
     }
 
@@ -252,15 +262,39 @@ final class DoorScene {
         return StoryBits.sheet(points, triangles, normal: [0, 0, 1])
     }()
 
-    /// 从门里射出来的十二道光，最长 1 米。
-    private static let fan: MeshResource? = {
-        var points: [SIMD3<Float>] = [.zero], triangles: [UInt32] = []
-        for k in 0..<12 {
-            let a = Float(k) / 12 * 2 * .pi, r: Float = k % 2 == 0 ? 1 : 0.76, i = UInt32(points.count)
-            points.append(SIMD3<Float>(sin(a - 0.11) * r, cos(a - 0.11) * r, 0))
-            points.append(SIMD3<Float>(sin(a + 0.11) * r, cos(a + 0.11) * r, 0))
-            triangles += [0, i + 1, i]
+    /// 光芒在这一点有多亮，0–1。x、y 从正中间量，到边是 1。十二道，一长一短，越往外越淡，两边也是慢慢淡掉。
+    static func shine(x: Float, y: Float) -> Float {
+        let r = (x * x + y * y).squareRoot()
+        guard r < 1 else { return 0 }
+        let turn = atan2(x, y) / (2 * .pi) * 12, near = turn.rounded(), off = abs(turn - near) * 2
+        let long = Int(near) % 2 == 0, reach: Float = long ? 1 : 0.74
+        let along = max(0, 1 - r / reach), across = max(0, 1 - off / 0.8)
+        return 0.85 * along * across * across * (3 - 2 * across)
+    }
+
+    /// 光芒的图，第一次开门时画一次。
+    private static let shineMaterial: UnlitMaterial? = {
+        let side = 256
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        for j in 0..<side {
+            let y = 1 - (Float(j) + 0.5) / Float(side) * 2
+            for i in 0..<side {
+                let x = (Float(i) + 0.5) / Float(side) * 2 - 1
+                let a = DoorScene.shine(x: x, y: y), k = (j * side + i) * 4
+                pixels[k] = UInt8(a * 255)
+                pixels[k + 1] = UInt8(a * 250)
+                pixels[k + 2] = UInt8(a * 224)
+                pixels[k + 3] = UInt8(a * 255)
+            }
         }
-        return StoryBits.sheet(points, triangles, normal: [0, 0, 1])
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let data = CGDataProvider(data: Data(pixels) as CFData),
+              let image = CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4, space: space,
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: data,
+                                  decode: nil, shouldInterpolate: true, intent: .defaultIntent),
+              let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return nil }
+        var material = UnlitMaterial(applyPostProcessToneMap: false)
+        material.color = UnlitMaterial.BaseColor(tint: .white, texture: UnlitMaterial.Texture(texture))
+        material.blending = .transparent(opacity: 1.0)
+        return material
     }()
 }

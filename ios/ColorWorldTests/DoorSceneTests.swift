@@ -22,4 +22,16 @@ final class DoorSceneTests: XCTestCase {
         XCTAssertEqual(DoorScene.growth(DoorScene.growTime), 1, accuracy: 0.001)
         XCTAssertEqual(DoorScene.growth(9), 1, accuracy: 0.001)
     }
+
+    /// 门里射出来的光到边上全淡掉，看不到剪断的边；相邻两点也不会突然变。
+    func testShineFadesOut() {
+        XCTAssertGreaterThan(DoorScene.shine(x: 0, y: 0.1), 0.5)
+        for k in 0..<720 {
+            let a = Float(k) / 720 * 2 * .pi
+            XCTAssertLessThan(DoorScene.shine(x: sin(a) * 0.99, y: cos(a) * 0.99), 0.02)
+            let one = DoorScene.shine(x: sin(a) * 0.5, y: cos(a) * 0.5)
+            let next = DoorScene.shine(x: sin(a + 0.0087) * 0.5, y: cos(a + 0.0087) * 0.5)
+            XCTAssertLessThan(abs(one - next), 0.05)
+        }
+    }
 }
