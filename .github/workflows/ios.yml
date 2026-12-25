@@ -33,8 +33,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.ref }}-${{ inputs.runner }}
-  cancel-in-progress: true
+  # 每轮各跑各的：几轮同时排时，后排的不能把正在跑的顶掉
+  group: ios-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   build:
