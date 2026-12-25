@@ -47,7 +47,7 @@ struct KidMenu: View {
         HStack(spacing: 10 * u) {
             ForEach(Array(Kids.Trick.allCases.enumerated()), id: \.element) { i, trick in
                 button(trick.command, tint: "#ffc04d", action: { kids.perform(trick) }) {
-                    if let image = KidArt.image("act-" + trick.rawValue) { Image(uiImage: image).resizable().scaledToFit().scaleEffect(1.18) }
+                    if let image = KidArt.image("act-" + trick.rawValue) { Image(uiImage: image).resizable().interpolation(.high).scaledToFit().scaleEffect(1.18) }
                 }
                 .popIn(order: i)
             }
@@ -122,7 +122,7 @@ struct KidPicker: View {
         let shape = RoundedRectangle(cornerRadius: side * 0.26 * u, style: .continuous)
         return PressButton(name: piece.zh, isSelected: isOn, action: { kids.choose(piece) }) {
             ZStack {
-                if let image = KidArt.image(picture) { Image(uiImage: image).resizable().scaledToFit().padding(side * 0.04 * u) }
+                if let image = KidArt.image(picture) { Image(uiImage: image).resizable().interpolation(.high).scaledToFit().padding(side * 0.04 * u) }
             }
             .frame(width: side * u, height: side * u)
             .background(shape.fill(Color.hex(isOn ? "#e9e4ff" : "#f4f5fa")))

@@ -1,20 +1,20 @@
 {
  "hairs": [
   {
-   "id": "short",
-   "say": "Short hair",
-   "zh": "短头发",
-   "regions": [
-    10
-   ]
-  },
-  {
    "id": "tails",
    "say": "Pigtails",
    "zh": "两根小辫子",
    "regions": [
     12,
     13
+   ]
+  },
+  {
+   "id": "short",
+   "say": "Short hair",
+   "zh": "短头发",
+   "regions": [
+    10
    ]
   },
   {

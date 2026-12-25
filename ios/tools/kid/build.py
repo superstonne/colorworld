@@ -556,8 +556,9 @@ def icon(mesh, uv, paper, keep, middle, span, path, pose=("idle", 0.0)):
     part.faces, part.owner, part.region = mesh.faces[on], mesh.owner[on], mesh.region[on]
     points = stand(mesh, *pose)
     layers = [np.array(picture(part, uv[on], paper, points, (1, 0.28, 0.12), (320, 320), span, middle, back, 0.014)).astype(float) for back in ((0, 0, 0), (255, 255, 255))]
-    alpha = 1 - (layers[1] - layers[0]).mean(-1) / 255
+    alpha = np.clip(1 - (layers[1] - layers[0]).mean(-1) / 255, 0, 1)
     color = np.where(alpha[..., None] > 0.004, layers[0] / np.maximum(alpha[..., None], 0.004), 0)
+    color[alpha < 0.97] = INKED                                       # 最外一圈都是描边，不留白毛边
     Image.fromarray(np.dstack([np.clip(color, 0, 255), alpha * 255]).astype(np.uint8), "RGBA").save(path, optimize=True)
 
 
@@ -605,7 +606,7 @@ def make(combo):
     paper = colored(labels, lines, SAMPLE)
     body = {"head", "earL", "earR", "eyeL", "eyeR", "sparkL", "sparkR"}
     if outfit == "pants":
-        icon(mesh, uv, paper, lambda p: p.name in body or 10 <= p.region < 20, (0, 0, 0.70), 0.72, OUT / f"hair-{hair}.png")
+        icon(mesh, uv, paper, lambda p: p.name in body or 10 <= p.region < 20, (0, 0, 0.70), 0.86, OUT / f"hair-{hair}.png")
     if hair == "short":
         icon(mesh, uv, paper, lambda p: p.region >= 20, (0, 0, 0.235), 0.56, OUT / f"outfit-{outfit}.png")
     if (hair, outfit) == ("short", "pants"):

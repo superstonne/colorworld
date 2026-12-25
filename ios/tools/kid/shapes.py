@@ -434,7 +434,8 @@ def hair_curly():
     return parts
 
 
-HAIRS = {"short": hair_short, "tails": hair_tails, "long": hair_long, "curly": hair_curly}
+# 画板上两个一排：小辫子伸得最宽，放在左边一列，选中时不会贴到画。
+HAIRS = {"tails": hair_tails, "short": hair_short, "long": hair_long, "curly": hair_curly}
 OUTFITS = {"pants": outfit_pants, "dress": outfit_dress, "overalls": outfit_overalls}
 # 印在衣服正面的小图案：衣服 → (色块编号, 印在哪个零件上, 形状, 中心 y z, 大小)
 DECALS = {"pants": (21, "torso", "star", (0, 0.345), 0.055), "dress": None, "overalls": (32, "bib", "pocket", (0, 0.365), 0.043)}
