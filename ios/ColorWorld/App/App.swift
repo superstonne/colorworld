@@ -127,7 +127,7 @@ struct RootView: View {
     }
 }
 
-/// 截图和测试用的演示模式：启动参数 -demo world|board|awake|door|universe|parent|wish|wishrainbow|wishunicorn|wishboard|wishsay|gems|gatequest|gateopen|skyfew|skymany|skyrainbow|skypink|skycastle|tour|gate|relay|alive|stories|child（后六个录像用，child 见 DemoChild.swift）。
+/// 截图和测试用的演示模式：启动参数 -demo world|rainbow|board|awake|door|universe|parent|wish|wishrainbow|wishunicorn|wishboard|wishsay|gems|gatequest|gateopen|skyfew|skymany|skyrainbow|skypink|skycastle|tour|gate|relay|alive|stories|child（后六个录像用，child 见 DemoChild.swift）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -151,10 +151,10 @@ enum Demo {
         return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(), progressFile: nil)
     }
 
-    /// 先进哪个世界：gems、wishrainbow、wishunicorn 和 skycastle 去有宝石的彩虹王国。
+    /// 先进哪个世界：rainbow、gems、wishrainbow、wishunicorn 和 skycastle 去有宝石的彩虹王国。
     @MainActor
     static func firstPack(_ model: AppModel) -> WorldPack? {
-        ["gems", "wishrainbow", "wishunicorn", "skycastle"].contains(screen ?? "") ? model.packs.first { !$0.gems.isEmpty } : model.packs.first
+        ["rainbow", "gems", "wishrainbow", "wishunicorn", "skycastle"].contains(screen ?? "") ? model.packs.first { !$0.gems.isEmpty } : model.packs.first
     }
 
     /// 按演示要求摆好画面。
@@ -188,6 +188,12 @@ enum Demo {
             model.finishBoard()
         case "door":
             model.refreshDoor()
+        case "rainbow":
+            // 没涂过的彩虹王国；48 秒后算她用过四种颜色，彩虹亮四道，给第二张截图
+            Task { @MainActor in
+                while !model.worldVisible || Date().timeIntervalSince(began) < 48 { try? await Task.sleep(nanoseconds: 200_000_000) }
+                model.world?.refreshRainbow(colors: ["#ff3b30", "#ffd60a", "#34c759", "#007aff"])
+            }
         // 看涂过的天空：几道颜色、叠了很多笔、彩虹、整片粉色，skycastle 是彩虹王国里的几道颜色；打开 48 秒后镜头转到背面、放低，给第二张截图
         case "skyfew", "skymany", "skyrainbow", "skypink", "skycastle":
             Task { @MainActor in
