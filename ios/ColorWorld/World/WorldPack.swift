@@ -100,7 +100,7 @@ struct WorldPack: Decodable {
         let roam: Roam?
         /// hop、walk、fly、swim、float。
         let behavior: String?
-        /// 动作在时间轴上的帧段，24 fps：idle、move、happy，新内容包还有 sleep、idle2、idle3。
+        /// 动作在时间轴上的帧段，24 fps：idle、move、happy，新内容包还有 sleep、idle2、idle3；会张嘴的有 talk、chew。
         let anims: [String: [Int]]?
         /// 走路动作的播放倍速，让脚步和移动速度对上、不滑步。
         let moveRate: Float?

@@ -16,6 +16,7 @@
 用法：python ios/tools/build-world.py forest
       python ios/tools/build-world.py forest --words            只更新名字、词和类型，不用 Blender 交付物
       python ios/tools/build-world.py forest --cast             只更新说话人（cast.json：脸、嘴、声音）
+      python ios/tools/build-world.py forest --mouths           给已经打好的包补上会张嘴的下巴（cast.json 里写了 jaw 的，见 mouths.py）
       python ios/tools/build-world.py forest --export export_v2   用第 2 版交付物（manifest.json 在 export_v2 里面）
       python ios/tools/build-world.py forest --bases    只从已有的 scene.usdz 重新取 base.png，不用 Blender 交付物
 """
@@ -48,6 +49,9 @@ class BuildError(Exception):
 _spec = importlib.util.spec_from_file_location("thin_lines", Path(__file__).with_name("thin-lines.py"))
 thin_lines = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(thin_lines)
+_mouths = importlib.util.spec_from_file_location("mouths", Path(__file__).with_name("mouths.py"))
+mouths = importlib.util.module_from_spec(_mouths)
+_mouths.loader.exec_module(mouths)
 
 
 def type_of(eid: str, info: dict, types: dict) -> str | None:
@@ -228,6 +232,7 @@ def build(world_id: str, export_name: str = "export") -> Path:
     if "nav" in manifest:  # 能走的地图
         world["nav"] = manifest["nav"]
     (out / "world.json").write_text(json.dumps(world, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    add_mouths(world_id)
     bases(world_id)
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) / 1e6
     print(f"完成：{len(elements)} 个元素，内容包 {size:.1f} MB → {out}")
@@ -262,6 +267,22 @@ def cast(world_id: str) -> None:
         print(f"  {world_id} 的说话人")
 
 
+def add_mouths(world_id: str) -> None:
+    """cast.json 里写了 jaw 的角色：模型补上下巴，world.json 里记下说话、嚼东西两段动作。已经补过的模型不再动。"""
+    source = ROOT / "content" / "worlds" / world_id / "cast.json"
+    if not source.exists():
+        return
+    roles = json.loads(source.read_text(encoding="utf-8"))["roles"]
+    out = ROOT / "ios" / "ColorWorld" / "Resources" / "worlds" / world_id
+    file = out / "world.json"
+    world = json.loads(file.read_text(encoding="utf-8"))
+    for item in world["elements"]:
+        role = roles.get(item["id"], {})
+        if item["kind"] == "actor" and role.get("jaw"):
+            item["anims"].update(mouths.add(out / item["file"], item, role["mouth"]))
+    file.write_text(json.dumps(world, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
 def refresh_words(world_id: str) -> None:
     """只把 world.src.json 里的名字、词和类型写进已有的 world.json，模型和涂色纸不动。"""
     src = json.loads((ROOT / "content" / "worlds" / world_id / "world.src.json").read_text(encoding="utf-8"))
@@ -293,6 +314,14 @@ if __name__ == "__main__":
         args.remove("--cast")
         cast(args[0] if args else "forest")
         sys.exit()
+    if "--mouths" in args:
+        args.remove("--mouths")
+        try:
+            add_mouths(args[0] if args else "forest")
+        except mouths.MouthError as error:
+            print("出错：", error)
+            sys.exit(1)
+        sys.exit()
     if "--bases" in args:
         args.remove("--bases")
         bases(args[0] if args else "forest")
@@ -304,6 +333,6 @@ if __name__ == "__main__":
         del args[i:i + 2]
     try:
         build(args[0] if args else "forest", export_name)
-    except BuildError as error:
+    except (BuildError, mouths.MouthError) as error:
         print("出错：", error)
         sys.exit(1)

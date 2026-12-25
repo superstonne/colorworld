@@ -22,7 +22,29 @@ def tool(name: str):
     return module
 
 
-checker, maker = tool("check-world"), tool("new-world")
+checker, maker, mouths = tool("check-world"), tool("new-world"), tool("mouths")
+
+
+class Mouths(unittest.TestCase):
+    """下巴的动作：头尾接得上，不超出张到最大和抿住。"""
+
+    def test_talking_starts_and_ends_at_rest(self) -> None:
+        curve = mouths.talk_curve(69)
+        self.assertEqual((len(curve), curve[0], curve[-1]), (69, 0, 0))
+        self.assertGreater(max(curve), 0.95)
+        self.assertLess(min(curve), -0.4)
+        self.assertTrue(all(-1 <= v <= 1 for v in curve))
+
+    def test_a_bite_opens_wide_then_grinds_both_ways(self) -> None:
+        bites = mouths.chew_curve()
+        self.assertEqual(bites[0], (1, 0))
+        self.assertLess(min(up for up, _ in bites), -0.9)
+        self.assertGreater(max(side for _, side in bites), 0.9)
+        self.assertLess(min(side for _, side in bites), -0.9)
+
+    def test_laughing_and_dozing(self) -> None:
+        self.assertEqual((mouths.laugh(0), mouths.laugh(0.5), mouths.laugh(1)), (0, 1, 0))
+        self.assertTrue(all(-1 <= mouths.doze(x / 10) <= -0.5 for x in range(11)))
 
 
 class NewWorld(unittest.TestCase):
@@ -58,6 +80,14 @@ class NewWorld(unittest.TestCase):
         errors = "\n".join(x for x in text.splitlines() if x.startswith("  错"))
         for one in wanted:
             self.assertIn(one, errors)
+
+    def test_a_promised_mouth_must_be_in_the_model(self) -> None:
+        def change(d):
+            unicorn, bird = (next(e for e in d["elements"] if e["id"] == i) for i in ("unicorn", "bird_big"))
+            del unicorn["anims"]["talk"]
+            bird["anims"]["talk"] = [338, 406]
+        self.world(change)
+        self.finds("说话人 unicorn：写了 jaw", "bird_big：有说话的动作")
 
     def test_third_world_needs_no_code(self):
         count, text = checker.check(self.root)

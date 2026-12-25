@@ -270,6 +270,8 @@ def check_cast(plan: dict, actors: set[str], r: Report) -> None:
             r.bad(f"说话人 {eid}：mouth 要是 [中心 x, 中心 y, 宽, 高]，都在 0 到 1 之间")
         elif numbers(face, 3) and (abs(mouth[0] - face[0]) * W > face[2] * H / 2 or abs(mouth[1] - face[1]) > face[2] / 2):
             r.bad(f"说话人 {eid}：嘴在脸的外面，头像里看不到")
+        if one.get("jaw", False) not in (True, False):
+            r.bad(f"说话人 {eid}：jaw 只写 true（站着说话、吃东西时嘴会张合）或者不写")
         if voice is None:
             r.note(f"说话人 {eid}：没写 voice，声音从名字算出来")
         elif not isinstance(voice, dict) or not all(numbers([voice.get(k)], 1) for k in ("pitch", "rate")) or not (0.5 <= voice["pitch"] <= 2 and 0 <= voice["rate"] <= 1):
@@ -458,6 +460,10 @@ def check_pack(root: Path, world_id: str, src: dict | None, types: dict, r: Repo
     plan = read_json(folder / "cast.json", r, "内容包的 cast.json（说话人）")
     if plan is not None:
         check_cast(plan, {e["id"] for e in elements if e.get("kind") == "actor"}, r)
+        for e in elements:
+            role = (plan.get("roles") or {}).get(e.get("id")) if isinstance(plan.get("roles"), dict) else None
+            if isinstance(role, dict) and role.get("jaw") is True and "talk" not in (e.get("anims") or {}):
+                r.bad(f"说话人 {e['id']}：写了 jaw，模型还没补上下巴，运行 build-world.py <id> --mouths")
     if src is not None:
         check_fresh(root, world_id, src, world, elements, types, r)
     return world
@@ -494,11 +500,17 @@ def check_element(folder: Path, e: dict, names: set[str] | None, r: Report) -> N
         lost = [m for m in MORE_MOVES if m not in anims]
         if lost:
             r.note(f"{eid}：没有动作 {'、'.join(lost)}，平时会呆一些")
+        for more in ("talk", "chew"):
+            span = anims.get(more)
+            if span is not None and (not numbers(span, 2) or span[0] >= span[1]):
+                r.bad(f"{eid}：动作 {more} 没有帧段")
         if not e.get("file") or not (folder / e["file"]).exists():
             r.bad(f"{eid}：缺少模型 {e.get('file') or 'actors/' + eid + '.usdz'}")
         else:
             try:
-                usd_names(folder / e["file"])
+                inside = usd_names(folder / e["file"])
+                if "talk" in anims and not any(n.endswith("/jaw") for n in inside):
+                    r.bad(f"{eid}：有说话的动作，模型里却没有下巴，运行 build-world.py <id> --mouths")
             except ValueError as error:
                 r.bad(f"{eid}：{e['file']} 读不出来：{error}")
     else:

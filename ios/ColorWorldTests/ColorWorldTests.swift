@@ -765,6 +765,11 @@ final class PackTests: XCTestCase {
             for (name, range) in ["sleep": [131, 199], "idle2": [200, 268], "idle3": [269, 337]] {
                 if let got = a.anims?[name] { XCTAssertEqual(got, range, "\(a.id) \(name)") }
             }
+            // 会开口许愿的有下巴：说话和嚼东西是接在后面的两段，长短要对上
+            if ["rabbit", "cat", "dog"].contains(a.id) {
+                XCTAssertEqual(a.anims?["talk"], [338, 406], a.id)
+                XCTAssertEqual(a.anims?["chew"], [408, 420], a.id)
+            }
         }
         XCTAssertEqual(pack.element("rabbit")?.behavior, "walk", "拟人角色双脚走路")
         XCTAssertTrue(pack.coreWords.contains("rabbit"))

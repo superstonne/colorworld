@@ -1388,7 +1388,10 @@ final class World3D {
             actor.eye = driver.pose.eye
             actor.update(dt: dt, among: others)
         }
-        if let talker { actors[talker]?.keepTalking() }
+        if let talker, let actor = actors[talker] {
+            actor.keepTalking()
+            actor.speak(talk.mouth(), dt: dt)
+        }
         talk.update(dt: dt)
         relay.update(dt: dt)
         gate.update(dt: dt)

@@ -28,6 +28,8 @@ final class WishScene {
     /// 小猫小狗个子小：乌云也小一点、飞低一点，镜头就能近一点。
     static func scale(for actor: Actor) -> Float { actor.size < 1.2 ? 0.8 : 1 }
     private static let bites = 4
+    /// 一口几秒。
+    private static let bite: Float = 0.55
 
     private unowned let world: World3D
     private(set) var phase = Phase.none
@@ -166,7 +168,7 @@ final class WishScene {
         if clock < 0 { raised = min(1, 1 + clock / Self.raising) }      // 先举起来，还没开始咬
         if bitten < Self.bites, let actor, let toy {
             // 每咬一口低一下头；吃的一点点变小，往它嘴边挪，不会越吃离得越远
-            actor.munch(clock < 0 ? 0 : max(0, cos(clock / 0.55 * 2 * .pi)), dt: dt)
+            actor.munch(clock < 0 ? 0 : max(0, cos(clock / Self.bite * 2 * .pi)), bite: clock < 0 ? nil : Self.bite, dt: dt)
             leftover += (1 - Float(bitten) / Float(Self.bites) - leftover) * min(1, dt * 12)
             let way = actor.entity.position - spot, long = max(simd_length(SIMD2(way.x, way.z)), 0.01)
             toy.scale = SIMD3(repeating: max(leftover, 0.02))
@@ -176,7 +178,7 @@ final class WishScene {
             toy.position.y += up * lift * (1 + (1 - leftover) * 0.35)
         }
         guard clock >= 0 else { return }
-        let n = min(Self.bites, Int(clock / 0.55) + 1)
+        let n = min(Self.bites, Int(clock / Self.bite) + 1)
         if n != bitten, bitten < Self.bites {
             bitten = n
             onEvent?(.bite)

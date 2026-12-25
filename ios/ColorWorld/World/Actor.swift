@@ -157,6 +157,9 @@ final class Actor {
     var isInvited = false
     /// 站住了，正对着孩子说话。
     private var isAttending = false
+    /// 还有几秒算是在出声；正在嚼东西。这两样时嘴自己动，不换别的小动作。
+    private var voiced: Float = 0
+    private var isChewing = false
     /// 正在演小故事：身体听它的（Stories.swift）。
     private(set) var script: Role?
     /// 演的时候身子前后倒了多少（弧度）。
@@ -325,6 +328,8 @@ final class Actor {
     /// 待机：几种小动作换着来，歇的时间不够播完时就不换，免得耽误出门。
     private func idle(dt: Float) {
         idleLeft -= dt
+        if voiced > 0, playing == "talk" { return }
+        if isChewing, playing == "chew" { return }
         if let playing, playing.hasPrefix("idle"), idleLeft > 0 { return }
         let extras = ["idle2", "idle3"].filter { clips[$0] != nil && $0 != playing && rest >= lasts($0) * 0.7 }
         var next = "idle"
@@ -633,12 +638,18 @@ final class Actor {
         social = max(social, 3)
     }
 
-    /// 一口一口地吃：身子往前点一下。share 是点到几成。
-    func munch(_ share: Float, dt: Float) {
+    /// 一口一口地吃：身子往前点一下，嘴跟着嚼。share 是点到几成；bite 是一口几秒，nil 是还没开始咬或者吃完了。
+    func munch(_ share: Float, bite: Float? = nil, dt: Float) {
+        isChewing = bite != nil && !isGentle && clips["chew"] != nil
+        // 孩子正好点了它：先高兴，再接着嚼
+        if isChewing, let bite, playing?.hasPrefix("idle") == true || playing == "talk" {
+            play("chew", speed: element.seconds(of: "chew") / bite, blend: 0.08)
+        }
         lean(toward: isGentle ? 0 : -0.22 * share, limit: 3 * dt)
     }
 
     func letGo() {
+        isChewing = false
         lean(toward: 0, limit: .infinity)
         rest = min(rest, 1)
         social = max(social, 6)
@@ -657,7 +668,20 @@ final class Actor {
     /// 说着话时每帧叫一次，别走开。孩子点了它，它照样回应。
     func keepTalking() { if isAttending { hold() } }
 
+    /// 每帧告诉它自己的声音有多大（0–1）：站着时嘴跟着一张一合，停顿时合上；没有下巴的角色只动身体。
+    func speak(_ mouth: Float, dt: Float) {
+        guard !isGentle, clips["talk"] != nil else { return }
+        voiced = mouth > 0.12 ? 0.25 : voiced - dt
+        if voiced > 0 {
+            if playing?.hasPrefix("idle") == true { play("talk", speed: 1, blend: 0.1) }
+        } else if playing == "talk" {
+            idleLeft = lasts("idle")
+            play("idle", blend: 0.18)
+        }
+    }
+
     func doneTalking() {
+        voiced = 0
         guard isAttending else { return }
         isAttending = false
         rest = min(rest, 1)
