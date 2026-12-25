@@ -197,6 +197,18 @@ jobs:
           done
           ls -la shots
 
+      # 原片一段有几百兆，压小了再传；压不成就传原片
+      - name: 录像压小
+        if: ${{ !cancelled() && !inputs.pack_only && inputs.video }}
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          for f in shots/*.mp4; do
+            [ -f "$f" ] || continue
+            avconvert --source "$f" --output "small.mp4" --preset Preset1920x1080 --replace && [ -s small.mp4 ] && mv -f small.mp4 "$f"
+          done
+          ls -la shots/*.mp4
+
       - uses: actions/upload-artifact@v4
         if: ${{ always() && !inputs.pack_only }}
         with:
