@@ -198,8 +198,8 @@ jobs:
             # tour：开场 + 两个世界的完整流程；alive：两个世界涂满后各绕一圈；child：孩子试玩
             case "$one" in alive) sleep 170 ;; child) sleep 660 ;; *) sleep 260 ;; esac
             kill -INT $REC || true
-            # 收尾超过一分钟就是卡住了，放弃这一段
-            for i in $(seq 1 60); do kill -0 $REC 2>/dev/null || break; sleep 1; done
+            # 收尾超过三分钟就是卡住了（慢的机器要一分多钟），放弃这一段
+            for i in $(seq 1 180); do kill -0 $REC 2>/dev/null || break; sleep 1; done
             kill -9 $REC 2>/dev/null && echo "$one 的录像没能收尾"
             wait $REC || true
             if [ "$one" = child ]; then
