@@ -126,6 +126,22 @@ final class PaintTests: XCTestCase {
         XCTAssertEqual(asked, 1)
     }
 
+    /// 刚存完、还没写到盘上就去读，读到的也是新的：星星不少数，笔迹不丢，后面的自动存画不会把醒了的又变回没醒。
+    func testArtIsReadableRightAfterSaving() throws {
+        for k in 0..<12 {
+            let id = "e\(k)", engine = PaperEngine(artID: id, sheet: try sheet())
+            Demo.paint(engine)
+            store.save(world: "w", element: id, engine: engine, awake: true, texture: engine.textureImage())
+            XCTAssertEqual(store.art(world: "w", element: id)?.isAwake, true)
+            store.save(world: "w", element: id, engine: engine)
+            XCTAssertEqual(store.art(world: "w", element: id)?.isAwake, true)
+            XCTAssertEqual(store.brush(world: "w", element: id) != nil, engine.hasBrush)
+            XCTAssertNotNil(store.texture(world: "w", element: id))
+        }
+        store.clearAll()
+        XCTAssertNil(store.art(world: "w", element: "e0"))
+    }
+
     // MARK: M1 验收：贴图就是她画的那张，一笔不少
 
     /// 贴到模型上的图，和画板上看到的画（白纸 + 填色 + 笔迹 + 线条）逐像素一样。

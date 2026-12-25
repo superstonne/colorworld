@@ -24,6 +24,18 @@ struct ElementArt: Codable {
 final class ArtStore {
     let root: URL
     private let queue = DispatchQueue(label: "art-store", qos: .utility)
+    /// 还没写到盘上的画，先从这里读：刚存完马上去读，不会读到旧的。
+    private let pending = Pending()
+
+    private final class Pending: @unchecked Sendable {
+        private let lock = NSLock()
+        private var arts: [String: (id: UUID, art: ElementArt)] = [:]
+
+        func art(_ key: String) -> ElementArt? { lock.withLock { arts[key]?.art } }
+        func add(_ key: String, _ id: UUID, _ art: ElementArt) { lock.withLock { arts[key] = (id, art) } }
+        /// 写完了。后面又存过一次的话，留着等那一次。
+        func done(_ key: String, _ id: UUID) { lock.withLock { if arts[key]?.id == id { arts[key] = nil } } }
+    }
 
     init(root: URL = ArtStore.defaultRoot) {
         self.root = root
@@ -39,19 +51,27 @@ final class ArtStore {
     }
 
     func art(world: String, element: String) -> ElementArt? {
+        if let art = pending.art("\(world)/\(element)") { return art }
         let url = folder(world: world, element: element).appendingPathComponent("art.json")
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(ElementArt.self, from: data)
     }
 
     func brush(world: String, element: String) -> CGImage? {
-        UIImage(contentsOfFile: folder(world: world, element: element).appendingPathComponent("brush.png").path)?.cgImage
+        settle(world: world, element: element)
+        return UIImage(contentsOfFile: folder(world: world, element: element).appendingPathComponent("brush.png").path)?.cgImage
     }
 
     /// 上次存下的模型贴图。
     func texture(world: String, element: String) -> CGImage? {
         guard art(world: world, element: element) != nil else { return nil }
+        settle(world: world, element: element)
         return UIImage(contentsOfFile: folder(world: world, element: element).appendingPathComponent("texture.png").path)?.cgImage
+    }
+
+    /// 要读图，而这一张还在写：等它写完。
+    private func settle(world: String, element: String) {
+        if pending.art("\(world)/\(element)") != nil { flush() }
     }
 
     /// 模型贴图。线稿改过以后，用她的填色和笔迹重新合成一次，画一笔不少，只是线换成新的。
@@ -93,7 +113,10 @@ final class ArtStore {
         let json = try? JSONEncoder().encode(art)
         let brushData = brush.flatMap { UIImage(cgImage: $0).pngData() }
         let textureData = texture.flatMap { UIImage(cgImage: $0).pngData() }
-        queue.async {
+        let key = "\(world)/\(element)", id = UUID()
+        pending.add(key, id, art)
+        queue.async { [pending] in
+            defer { pending.done(key, id) }
             let fm = FileManager.default
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
             if let brushData {
