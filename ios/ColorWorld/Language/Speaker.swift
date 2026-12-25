@@ -33,6 +33,8 @@ struct SpokenLine: Identifiable, Equatable {
     let sound: Cast.Sound
     /// 慢慢地说，听不懂整句时用。
     var isSlow = false
+    /// 主播替它转述的那位；自己说的是 nil。离开这位时，转述也跟着停。
+    var retells: Speaker?
     /// 开口前停几秒。
     var gap = 0.05
 

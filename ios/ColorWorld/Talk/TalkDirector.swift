@@ -193,7 +193,7 @@ final class TalkDirector: ObservableObject {
     /// 等这句话说完。麦克风不能和朗读同时开，不然会听到我们自己的声音。
     private func untilSaid() async throws {
         try await pause(0.5)
-        var left = 9.0
+        var left = 14.0      // 小熊说完，主播还要转述一遍
         while left > 0, model?.voice.isBusy == true {
             try await pause(0.1)
             left -= 0.1
@@ -215,18 +215,14 @@ final class TalkDirector: ObservableObject {
         model.voice.enabled = on ? false : model.voiceOn
     }
 
-    /// 开始听；麦克风打不开就返回 false，当作不能说话接着玩。
-    private func listen(for words: [String]) async -> Bool {
+    /// 开始听；麦克风打不开就返回 false，当作不能说话接着玩。等音乐淡完时被取消就抛出去，后面的都不做了（cancel 已经收过场）。
+    private func listen(for words: [String]) async throws -> Bool {
         gate = VoiceGate()
         lines = []
         guard canListen else { return false }
         hush(true)
         // 一开麦克风，系统会马上掐掉正在放的声音，所以先等音乐淡完
-        try? await Task.sleep(nanoseconds: UInt64(Sound.fade * 1_000_000_000))
-        guard !Task.isCancelled else {
-            hush(false)
-            return false
-        }
+        try await pause(Sound.fade)
         do {
             try ears.start(words: words, heard: { [weak self] in self?.lines = $0 }, level: { [weak self] loud, seconds in
                 guard let self else { return }
@@ -310,7 +306,7 @@ extension TalkDirector {
             speak(ask.en, as: .host, key: command.key, chinese: ask.zh, symbols: Turn.symbols)
             model.book.heard(command.key, in: "talk")
             try await untilSaid()
-            guard !isSkipped, await listen(for: words) else { break }
+            guard !isSkipped, try await listen(for: words) else { break }
             turn?.phase = .listening
             var time = 0.0
             while !isSkipped {
@@ -460,7 +456,7 @@ extension TalkDirector {
 
         lessonNow?.isOpen = true
         var tries = 0, isTaught = false, time = 0.0
-        var isListening = await listen(for: lesson.choices.flatMap { [$0.en] + (content?.colors[$0.en] ?? []) })
+        var isListening = try await listen(for: lesson.choices.flatMap { [$0.en] + (content?.colors[$0.en] ?? []) })
         lessonNow?.isListening = isListening
         while time < Self.solveAfter {
             try await pause(0.08)

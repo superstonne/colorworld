@@ -18,8 +18,10 @@ struct TalkLayer: View {
                 guide(turn)
                 back
             case .teach(let now):
-                BearClass(now: now, learned: learned, mouth: { model.voice.mouth }, pick: talk.pick)
+                // 主播转述中文时，小熊的嘴不动
+                BearClass(now: now, learned: learned, mouth: { model.cue?.speaker == Bear.speaker ? model.voice.mouth : 0 }, pick: talk.pick)
                     .transition(UIAccessibility.isReduceMotionEnabled ? AnyTransition.opacity : AnyTransition.move(edge: .bottom).combined(with: .opacity))
+                guide(nil)
                 back
             }
         }
@@ -64,16 +66,16 @@ struct TalkLayer: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
 
-    /// 左下角：谁在请她说；点气泡再听一遍。
-    private func guide(_ turn: TalkDirector.Turn) -> some View {
+    /// 左下角：谁在说话；请她开口时，点气泡再听一遍。教小熊时没有 turn，只看谁在说。
+    private func guide(_ turn: TalkDirector.Turn?) -> some View {
         HStack(alignment: .bottom, spacing: 4 * u) {
             SpeakerAvatar().allowsHitTesting(false)
             Group {
-                if let cue = model.cue, cue.speaker != .host {
+                if let cue = model.cue, turn == nil || cue.speaker != .host {
                     // 小动物自己说的时候，头像和气泡都是它的
                     SpeechBubble(text: cue.text, symbols: cue.symbols, picture: cue.picture, isTalking: model.isTalking).id(cue.id)
                         .allowsHitTesting(false)
-                } else if turn.phase != .answering {
+                } else if let turn, turn.phase != .answering {
                     PressButton(name: "再听一遍", action: talk.again) {
                         SpeechBubble(text: turn.line, symbols: TalkDirector.Turn.symbols, isTalking: model.isTalking)
                     }
@@ -83,7 +85,7 @@ struct TalkLayer: View {
             .padding(.bottom, 18 * u)
         }
         .animation(Ease.settle, value: model.cue)
-        .animation(Ease.settle, value: turn.phase)
+        .animation(Ease.settle, value: turn?.phase)
         .padding(Style.margin * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
     }

@@ -27,9 +27,9 @@ final class Voice {
     /// 现在的说话人嘴张多大，0–1。头像和世界里的身体用同一个数，所以一起动、一起停。
     var mouth: Float { queue.isSounding ? min(max(source?.mouth ?? 0, 0), 1) : 0 }
 
-    /// 小动物的话到这里为止，排着队的、等着补的中文都算；主播的照说。
+    /// 小动物的话到这里为止，排着队的、等着补的中文、主播正在替它转述的都算；主播自己的照说。
     func stopRoles() {
-        if (queue.waiting + [queue.playing].compactMap { $0 }).contains(where: { $0.speaker.role != nil }) { stop() }
+        if (queue.waiting + [queue.playing].compactMap { $0 }).contains(where: { ($0.retells ?? $0.speaker).role != nil }) { stop() }
         if laterWho?.role != nil { cancelLater() }
     }
 
@@ -42,13 +42,13 @@ final class Voice {
         speak(text, .english, as: who, cue: cue, interrupts: interrupts)
         guard let chinese else { return }
         let helper = helper ?? (who, cue)
-        guard let seconds, interrupts else { return speak(chinese, .chinese, as: helper.who, cue: helper.cue, interrupts: false) }
+        guard let seconds, interrupts else { return speak(chinese, .chinese, as: helper.who, for: who, cue: helper.cue, interrupts: false) }
         // 记的是原来说话的人：离开小动物时，替它转述的也不用说了
         laterWho = who
         later = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard !Task.isCancelled else { return }
-            self?.speak(chinese, .chinese, as: helper.who, cue: helper.cue, interrupts: false)
+            self?.speak(chinese, .chinese, as: helper.who, for: who, cue: helper.cue, interrupts: false)
         }
     }
 
@@ -80,10 +80,10 @@ final class Voice {
         onTurn?(nil)
     }
 
-    private func speak(_ text: String, _ language: SpokenLine.Language, as who: Speaker, cue: UUID, interrupts: Bool = true, slow: Bool = false) {
+    private func speak(_ text: String, _ language: SpokenLine.Language, as who: Speaker, for original: Speaker? = nil, cue: UUID, interrupts: Bool = true, slow: Bool = false) {
         if interrupts { cancelLater() }
         guard enabled, !text.isEmpty else { return }
-        let line = SpokenLine(cue: cue, text: text, language: language, speaker: who, sound: cast.sound(of: who), isSlow: slow, gap: interrupts ? 0.05 : 0.35)
+        let line = SpokenLine(cue: cue, text: text, language: language, speaker: who, sound: cast.sound(of: who), isSlow: slow, retells: original == who ? nil : original, gap: interrupts ? 0.05 : 0.35)
         if interrupts {
             hush()
             queue.cut(in: line)

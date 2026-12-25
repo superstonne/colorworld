@@ -130,6 +130,20 @@ final class SpeakerTests: XCTestCase {
         XCTAssertEqual(source.lines.count, 1)
     }
 
+    /// 主播正在转述时离开了小动物：马上停。
+    func testLeavingStopsTheRetelling() async {
+        let (voice, source, seen) = make()
+        voice.say("Teacher! Help me!", chinese: "小熊说：小老师，帮帮我！", as: .role("bear"), helper: (.host, UUID()))
+        await until { source.lines.count == 1 }
+        source.starts[0]()
+        source.ends[0]()
+        await until { source.lines.count == 2 }
+        source.starts[1]()
+        voice.stopRoles()
+        XCTAssertFalse(voice.isBusy)
+        XCTAssertEqual(seen(), [.role("bear"), .host, nil])
+    }
+
     /// 离开画面：小动物的话停下，主播的照说。
     func testLeavingStopsRolesButNotTheHost() async {
         let (voice, source, seen) = make()
