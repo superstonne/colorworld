@@ -619,7 +619,7 @@ final class AppModel: ObservableObject {
             if preparing?.task == early.task {
                 preparing = nil
                 if let world {
-                    world.refreshLush()      // 读好以后家长可能开关过「森林新画面」
+                    world.refreshLush()      // 读好以后家长可能开关过「实景画面」
                     return world
                 }
             }

@@ -138,7 +138,7 @@ jobs:
             xcrun simctl launch --terminate-running-process "$UDID" $APP -demo "$demo" $HOUR
             # 3D 世界加载 + 第一次编译卡通着色器在模拟器上要二十多秒
             sleep 42
-            # 森林新画面（lush-home、lush-water）等花草长完：App 会留一个 lush-ready.txt，里面写着档位和帧率
+            # 实景（lush-home、lush-water、lush-nice-rainbow）等花草长完：App 会留一个 lush-ready.txt，里面写着档位和帧率
             case "$screen" in lush-*)
               READY="$(xcrun simctl get_app_container "$UDID" $APP data)/Documents/lush-ready.txt"
               for i in $(seq 1 60); do [ -f "$READY" ] && break; sleep 5; done

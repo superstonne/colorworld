@@ -3,13 +3,23 @@ import XCTest
 import simd
 @testable import ColorWorld
 
-/// 森林新画面：分档、降档、出事后退回旧画面、长在哪、河面不高过静止时。
+/// 实景：分档、降档、出事后退回旧画面、长在哪、河面不高过静止时。
 final class LushTests: XCTestCase {
     private let giga: UInt64 = 1_073_741_824
 
-    private func folder() throws -> URL {
+    /// 每个世界都要有实景，下面读文件的测试每个世界都跑一遍。
+    private func folders() throws -> [URL] {
         let packs = WorldPack.bundled().map(\.folder)
-        return try XCTUnwrap(packs.first { LushPlan.load($0) != nil }, "内容包里要有一个世界带 lush.json")
+        XCTAssertFalse(packs.isEmpty)
+        return packs
+    }
+
+    func testEveryWorldHasLush() throws {
+        for folder in try folders() {
+            let plan = try XCTUnwrap(LushPlan.load(folder), folder.lastPathComponent)
+            XCTAssertNotNil(plan.walk, "\(folder.lastPathComponent) 能走进草里看")
+            XCTAssertNotNil(plan.sky, folder.lastPathComponent)
+        }
     }
 
     func testLevelFitsTheMachine() {
@@ -25,29 +35,31 @@ final class LushTests: XCTestCase {
     }
 
     func testEveryLevelStaysWithinItsLimit() throws {
-        let folder = try folder(), plan = try XCTUnwrap(LushPlan.load(folder)), bin = try Data(contentsOf: folder.appendingPathComponent("lush.bin"))
-        var last = -1
-        for level in LushLevel.allCases {
-            let plenty = LushPlenty.of(level), sprigs = LushSprig.grow(plan, bin: bin, level: level)
-            let triangles = sprigs.reduce(0) { $0 + $1.indices.count / 3 }
-            XCTAssertLessThanOrEqual(triangles, plenty.triangles, level.name)
-            XCTAssertLessThanOrEqual(sprigs.count, plenty.draws, level.name)
-            XCTAssertGreaterThan(triangles, last, "越高档越密")
-            last = triangles
-            for s in sprigs {
-                XCTAssertEqual(s.indices.count, s.count * s.stride)
-                XCTAssertLessThan(Int(try XCTUnwrap(s.indices.max())), s.vertices.count)
-                XCTAssertEqual(s.indexCount(share: 1), s.indices.count)
-                XCTAssertEqual(s.indexCount(share: 0), 0)
-                XCTAssertLessThan(simd_length(s.high - s.low), 20)
+        for folder in try folders() {
+            let plan = try XCTUnwrap(LushPlan.load(folder)), bin = try Data(contentsOf: folder.appendingPathComponent("lush.bin"))
+            var last = -1
+            for level in LushLevel.allCases {
+                let plenty = LushPlenty.of(level), sprigs = LushSprig.grow(plan, bin: bin, level: level)
+                let triangles = sprigs.reduce(0) { $0 + $1.indices.count / 3 }
+                XCTAssertLessThanOrEqual(triangles, plenty.triangles, level.name)
+                XCTAssertLessThanOrEqual(sprigs.count, plenty.draws, level.name)
+                XCTAssertGreaterThan(triangles, last, "越高档越密")
+                last = triangles
+                for s in sprigs {
+                    XCTAssertEqual(s.indices.count, s.count * s.stride)
+                    XCTAssertLessThan(Int(try XCTUnwrap(s.indices.max())), s.vertices.count)
+                    XCTAssertEqual(s.indexCount(share: 1), s.indices.count)
+                    XCTAssertEqual(s.indexCount(share: 0), 0)
+                    XCTAssertLessThan(simd_length(s.high - s.low), 20)
+                }
             }
+            XCTAssertGreaterThan(last, 500_000, "最高档和样张一样密")
+            XCTAssertEqual(MemoryLayout<LushVertex>.stride, 36, "和报给显卡的排法一致")
         }
-        XCTAssertGreaterThan(last, 500_000, "最高档和样张一样密")
-        XCTAssertEqual(MemoryLayout<LushVertex>.stride, 36, "和报给显卡的排法一致")
     }
 
     func testBrokenFilesMeanNoPlants() throws {
-        let plan = try XCTUnwrap(LushPlan.load(try folder()))
+        let plan = try XCTUnwrap(LushPlan.load(try XCTUnwrap(try folders().first)))
         XCTAssertTrue(LushSprig.grow(plan, bin: Data(count: 10), level: .top).isEmpty)
     }
 
@@ -69,37 +81,41 @@ final class LushTests: XCTestCase {
 
     /// 草不长在水里：水面上离岸远的地方没有草。
     func testNoGrassInTheWater() throws {
-        let folder = try folder(), plan = try XCTUnwrap(LushPlan.load(folder)), bin = try Data(contentsOf: folder.appendingPathComponent("lush.bin"))
-        let side = plan.shorePixels
-        var wet = 0, all = 0
-        for s in LushSprig.grow(plan, bin: bin, level: .top) where s.kind != .leaf {
-            for v in stride(from: 0, to: s.vertices.count, by: s.vertices.count / s.count) {
-                let p = s.vertices[v], x = Int((p.x / 15 + 0.5) * Float(side)), z = Int((p.z / 15 + 0.5) * Float(side))
-                guard (0..<side).contains(x), (0..<side).contains(z) else { continue }
-                all += 1
-                if bin[z * side + x] > 170 { wet += 1 }
+        for folder in try folders() {
+            let plan = try XCTUnwrap(LushPlan.load(folder)), bin = try Data(contentsOf: folder.appendingPathComponent("lush.bin"))
+            let side = plan.shorePixels
+            var wet = 0, all = 0
+            for s in LushSprig.grow(plan, bin: bin, level: .top) where s.kind != .leaf {
+                for v in stride(from: 0, to: s.vertices.count, by: s.vertices.count / s.count) {
+                    let p = s.vertices[v], x = Int((p.x / 15 + 0.5) * Float(side)), z = Int((p.z / 15 + 0.5) * Float(side))
+                    guard (0..<side).contains(x), (0..<side).contains(z) else { continue }
+                    all += 1
+                    if bin[z * side + x] > 170 { wet += 1 }
+                }
             }
+            XCTAssertGreaterThan(all, 30_000)
+            XCTAssertEqual(wet, 0, "有草长在水中间")
         }
-        XCTAssertGreaterThan(all, 30_000)
-        XCTAssertEqual(wet, 0, "有草长在水中间")
     }
 
     /// 地面图：离岸多远放大到一样大，柔影和高度挪到后面三格。
     func testGroundMapKeepsItsFourNumbers() throws {
-        let folder = try folder(), plan = try XCTUnwrap(LushPlan.load(folder)), bin = try Data(contentsOf: folder.appendingPathComponent("lush.bin"))
-        let side = plan.shorePixels, shore = [UInt8](bin.prefix(side * side)), file = folder.appendingPathComponent("lush-ground.png")
-        let map = try XCTUnwrap(LushAir.ground(file, shore: shore, side: side))
-        XCTAssertEqual(map.bytes.count, map.side * map.side * 4)
-        let k = map.side / side
-        for (x, z) in [(300, 300), (340, 290), (256, 256), (400, 310)] {
-            let o = ((z * k + k / 2) * map.side + x * k + k / 2) * 4
-            XCTAssertEqual(Float(map.bytes[o]), Float(shore[z * side + x]), accuracy: 24)
+        for folder in try folders() {
+            let plan = try XCTUnwrap(LushPlan.load(folder)), bin = try Data(contentsOf: folder.appendingPathComponent("lush.bin"))
+            let side = plan.shorePixels, shore = [UInt8](bin.prefix(side * side)), file = folder.appendingPathComponent("lush-ground.png")
+            let map = try XCTUnwrap(LushAir.ground(file, shore: shore, side: side))
+            XCTAssertEqual(map.bytes.count, map.side * map.side * 4)
+            let k = map.side / side
+            for (x, z) in [(300, 300), (340, 290), (256, 256), (400, 310)] {
+                let o = ((z * k + k / 2) * map.side + x * k + k / 2) * 4
+                XCTAssertEqual(Float(map.bytes[o]), Float(shore[z * side + x]), accuracy: 24)
+            }
+            let middle = (map.side / 2 * map.side + map.side / 2) * 4
+            XCTAssertEqual(Float(map.bytes[middle + 3]) / 255 * 6 - 3, 0, accuracy: 0.6, "岛中间的地面大约在 0 米")
+            XCTAssertNil(LushAir.ground(file, shore: [1, 2, 3], side: side))
+            XCTAssertTrue(plan.isGround(try XCTUnwrap(plan.ground.first) + "1"))
+            XCTAssertFalse(plan.isGround("stone1"))
         }
-        let middle = (map.side / 2 * map.side + map.side / 2) * 4
-        XCTAssertEqual(Float(map.bytes[middle + 3]) / 255 * 6 - 3, 0, accuracy: 0.6, "岛中间的地面大约在 0 米")
-        XCTAssertNil(LushAir.ground(file, shore: [1, 2, 3], side: side))
-        XCTAssertTrue(plan.isGround("grass1"))
-        XCTAssertFalse(plan.isGround("stone1"))
     }
 
     func testRounderNetStaysRound() {
@@ -157,16 +173,18 @@ final class LushTests: XCTestCase {
     /// 云海：scene.usdz 里的点是 Z 朝上的，换成世界坐标以后，每团云要朝上鼓、开口在底下。
     @MainActor
     func testCloudSeaFacesUp() async throws {
-        let folder = try folder(), plan = try XCTUnwrap(LushPlan.load(folder)), pack = try XCTUnwrap(WorldPack.bundled().first { $0.folder == folder })
-        let island = try await Entity(contentsOf: pack.url(pack.scene)), root = Entity()
-        root.addChild(island)
-        var model = try XCTUnwrap(root.findEntity(named: try XCTUnwrap(plan.sea)))
-        while !model.components.has(ModelComponent.self) { model = try XCTUnwrap(model.children.first) }
-        let net = try XCTUnwrap(Lush.net(of: model, in: root)), ups = net.normals.map(\.y)
-        XCTAssertGreaterThan(ups.max() ?? 0, 0.95)
-        XCTAssertGreaterThan(ups.min() ?? -1, -0.3, "没有朝下的面")
-        XCTAssertLessThan(net.points.map(\.y).max() ?? 9, 0, "整片云海都在岛的下面")
-        XCTAssertGreaterThan(net.points.map(\.x).max() ?? 0, 8)
+        for folder in try folders() {
+            let plan = try XCTUnwrap(LushPlan.load(folder)), pack = try XCTUnwrap(WorldPack.bundled().first { $0.folder == folder })
+            let island = try await Entity(contentsOf: pack.url(pack.scene)), root = Entity()
+            root.addChild(island)
+            var model = try XCTUnwrap(root.findEntity(named: try XCTUnwrap(plan.sea)))
+            while !model.components.has(ModelComponent.self) { model = try XCTUnwrap(model.children.first) }
+            let net = try XCTUnwrap(Lush.net(of: model, in: root)), ups = net.normals.map(\.y)
+            XCTAssertGreaterThan(ups.max() ?? 0, 0.95)
+            XCTAssertGreaterThan(ups.min() ?? -1, -0.3, "没有朝下的面")
+            XCTAssertLessThan(net.points.map(\.y).max() ?? 9, 0, "整片云海都在岛的下面")
+            XCTAssertGreaterThan(net.points.map(\.x).max() ?? 0, 8)
+        }
     }
 
     func testOldPictureAfterACrash() throws {
@@ -242,25 +260,27 @@ final class LushTests: XCTestCase {
     // MARK: 带纹路的、磨圆的网格（LushForm）
 
     func testFormFileFitsThePlan() throws {
-        let folder = try folder(), plan = try XCTUnwrap(LushPlan.load(folder)), bin = try Data(contentsOf: folder.appendingPathComponent("lush-form.bin"))
-        let skins = try XCTUnwrap(plan.skins), nets = try XCTUnwrap(plan.nets)
-        for (id, span) in skins {
-            let marks = try XCTUnwrap(LushForm.marks(span, in: bin), id)
-            XCTAssertGreaterThan(marks.count, 0, id)
-            XCTAssertTrue(marks.values.allSatisfy { (1...7).contains($0.kind) }, id)
-        }
-        for (id, span) in nets {
-            let all = try XCTUnwrap(LushForm.pieces(span, in: bin, paint: 0, ink: 1), id)
-            XCTAssertEqual(all.count, span.inkCorners > 0 ? 2 : 1, id)
-            for one in all {
-                XCTAssertEqual(one.corners.count % 3, 0)
-                XCTAssertLessThan(Int(one.corners.max() ?? 0), one.points.count)
-                for n in one.normals { XCTAssertEqual(simd_length(n), 1, accuracy: 0.03, id) }
+        for folder in try folders() {
+            let plan = try XCTUnwrap(LushPlan.load(folder)), bin = try Data(contentsOf: folder.appendingPathComponent("lush-form.bin"))
+            let skins = try XCTUnwrap(plan.skins), nets = try XCTUnwrap(plan.nets)
+            for (id, span) in skins {
+                let marks = try XCTUnwrap(LushForm.marks(span, in: bin), id)
+                XCTAssertGreaterThan(marks.count, 0, id)
+                XCTAssertTrue(marks.values.allSatisfy { (1...7).contains($0.kind) }, id)
             }
+            for (id, span) in nets {
+                let all = try XCTUnwrap(LushForm.pieces(span, in: bin, paint: 0, ink: 1), id)
+                XCTAssertEqual(all.count, span.inkCorners > 0 ? 2 : 1, id)
+                for one in all {
+                    XCTAssertEqual(one.corners.count % 3, 0)
+                    XCTAssertLessThan(Int(one.corners.max() ?? 0), one.points.count)
+                    for n in one.normals { XCTAssertEqual(simd_length(n), 1, accuracy: 0.03, id) }
+                }
+            }
+            // 文件坏了就照旧，不能崩
+            XCTAssertNil(LushForm.marks(LushForm.Span(first: 0, count: 10), in: Data(count: 10)))
+            XCTAssertNil(LushForm.pieces(LushForm.NetSpan(first: 0, points: 9, corners: 9, inkCorners: 0), in: Data(count: 10), paint: 0, ink: nil))
         }
-        // 文件坏了就照旧，不能崩
-        XCTAssertNil(LushForm.marks(LushForm.Span(first: 0, count: 10), in: Data(count: 10)))
-        XCTAssertNil(LushForm.pieces(LushForm.NetSpan(first: 0, points: 9, corners: 9, inkCorners: 0), in: Data(count: 10), paint: 0, ink: nil))
     }
 
     /// 顶点里存的种类和坐标，着色器拆出来还是原来的。
@@ -333,16 +353,18 @@ final class LushTests: XCTestCase {
     /// 每一样带纹路的东西都对得上模型里的点。
     @MainActor
     func testEveryMarkMeetsTheModel() async throws {
-        let folder = try folder(), plan = try XCTUnwrap(LushPlan.load(folder)), pack = try XCTUnwrap(WorldPack.bundled().first { $0.folder == folder })
-        let bin = try Data(contentsOf: folder.appendingPathComponent("lush-form.bin")), island = try await Entity(contentsOf: pack.url(pack.scene)), root = Entity()
-        root.addChild(island)
-        for (id, span) in try XCTUnwrap(plan.skins) {
-            guard let entity = root.findEntity(named: id) else { continue }
-            var model = entity
-            while !model.components.has(ModelComponent.self), let next = model.children.first { model = next }
-            let pieces = try XCTUnwrap(Lush.pieces(of: model), id), marks = try XCTUnwrap(LushForm.marks(span, in: bin), id)
-            let shape = LushForm.shape(pieces, turn: model.transformMatrix(relativeTo: root)) { LushForm.find($0, in: marks) }
-            XCTAssertGreaterThan(shape.found, span.count / 2, id)
+        for folder in try folders() {
+            let plan = try XCTUnwrap(LushPlan.load(folder)), pack = try XCTUnwrap(WorldPack.bundled().first { $0.folder == folder })
+            let bin = try Data(contentsOf: folder.appendingPathComponent("lush-form.bin")), island = try await Entity(contentsOf: pack.url(pack.scene)), root = Entity()
+            root.addChild(island)
+            for (id, span) in try XCTUnwrap(plan.skins) {
+                guard let entity = root.findEntity(named: id) else { continue }
+                var model = entity
+                while !model.components.has(ModelComponent.self), let next = model.children.first { model = next }
+                let pieces = try XCTUnwrap(Lush.pieces(of: model), id), marks = try XCTUnwrap(LushForm.marks(span, in: bin), id)
+                let shape = LushForm.shape(pieces, turn: model.transformMatrix(relativeTo: root)) { LushForm.find($0, in: marks) }
+                XCTAssertGreaterThan(shape.found, span.count / 2, id)
+            }
         }
     }
 }

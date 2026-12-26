@@ -58,12 +58,12 @@ vec3 melt(vec3 now, vec3 old, vec2 at) { return told < 0.75 ? now : mix(old, now
   const clouds = new THREE.DataTexture(rgba, image.width, image.height / 2)
   Object.assign(clouds, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, needsUpdate: true })
 
-  const feet = [], talls = [], swims = []
+  const feet = [], talls = [], swims = [], swimmers = Object.keys(world.actors).filter(id => ['swim', 'float'].includes(world.actors[id].element?.behavior ?? world.entities[id].userData.element.behavior))
   for (const id of Object.keys(world.actors).sort().slice(0, FEET)) {
     const a = world.actors[id], s = new THREE.Box3().setFromObject(a.entity).getSize(new THREE.Vector3())
     feet.push(new THREE.Vector4(...a.entity.position.toArray(), Math.max(Math.max(s.x, s.z) / 2, 0.06)))
     talls.push(s.y)
-    swims.push(/^(duck|fish)/.test(id) ? 1 : 0)
+    swims.push(swimmers.includes(id) ? 1 : 0)
   }
   while (feet.length < FEET) { feet.push(new THREE.Vector4(0, -99, 0, 0.06)); talls.push(0); swims.push(0) }
   const shared = { volume, field, clouds: { value: clouds }, shore: { value: shore }, ground: { value: ground }, swims: { value: swims }, feet: { value: feet }, talls: { value: talls }, clock: { value: clock }, alive: state.alive, rich: state.rich }
@@ -239,7 +239,7 @@ void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, 
     ink.material.vertexShader = ink.material.vertexShader.replace('(abs(uv.x) * s), 0.0, 1.0)', '(abs(uv.x) * s), -0.5, 1.0)')
     lines.push({ ink: ink.material.uniforms.ink, tint: ink.material.uniforms.tint, line: state.line, loses: false })
   }
-  for (const id of ['duck', 'fish']) world.entities[id]?.traverse(o => { if (o.isMesh && o.userData.material?.startsWith('shadow_')) o.visible = false }) // 水波圈由水面自己画
+  for (const id of swimmers) world.entities[id]?.traverse(o => { if (o.isMesh && o.userData.material?.startsWith('shadow_')) o.visible = false }) // 水波圈由水面自己画
   const sea = plan.sea && world.scene.getObjectByName(plan.sea)
   const seas = []
   sea?.traverse(o => { if (o.isMesh && o.material.uniforms && o.userData.material !== 'ink' && !o.userData.material?.startsWith('shadow_')) seas.push(o) })

@@ -1,4 +1,4 @@
-// 森林新画面的算法：风、草、小花、树叶、水、天空。只有纯计算，不碰贴图和 RealityKit。
+// 实景的算法：风、草、小花、树叶、水、天空。只有纯计算，不碰贴图和 RealityKit。
 // 只用 Metal 和 GLSL 都认得的写法（playground/tools/lush-preview.mjs 会把这个文件原样放进浏览器里画一遍，和样张对照）：
 // 不写引用参数、不写 f 后缀、整数和小数不混算。数字和样张 lush.js、air.js 一致。颜色都是 sRGB 数值。
 #ifndef LUSH_MATH

@@ -34,7 +34,7 @@ final class World3D {
     /// 正在画画：镜头在「小摄影棚」拍预览，见 rest(_:)。
     private var isResting = false
     let preview = PreviewStage()
-    /// 森林新画面（Lush.swift）；没有或者关掉时是 nil，和以前一样。
+    /// 实景（Lush.swift）；没有或者关掉时是 nil，和以前一样。
     var lush: Lush?
     let lushWatch = LushWatch()
     let lushKept = Lush.Kept()

@@ -5,6 +5,8 @@
 export const KIND = { none: 0, wood: 1, stone: 2, leaf: 3, soil: 4, mountain: 5, open: 6, sink: 7 }
 const base = id => id.replace(/\d+$/, '')
 const TREES = new Set(['tree', 'apple', 'orange', 'banana'])
+/** 按 id 查表：先找整个 id，再找去掉编号的（tower1 用 tower 的）。 */
+export const pick = (table, id) => table?.[id] ?? table?.[base(id)]
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
@@ -41,8 +43,10 @@ export function pieces(q) {
   return [...all.values()].map(g => ({ ...g, y: g.area > 0 ? g.y / g.area : g.low[1], wide: g.high[0] - g.low[0], tall: g.high[1] - g.low[1], deep: g.high[2] - g.low[2] }))
 }
 
-/** 哪几块长叶子，长多密（each）、多大（size）；frond：像香蕉叶那样从中间往外长。 */
-export function leafy(id, list) {
+/** 哪几块长叶子，长多密（each）、多大（size）；frond：像香蕉叶那样从中间往外长。
+ *  like：这样东西照森林里的哪一样长，写在 lush.src.json 里，例如 {"tree_big": "tree"}；没写就看它自己的 id。 */
+export function leafy(own, list, like) {
+  const id = pick(like, own) ?? own
   const out = [], name = base(id), most = Math.max(...list.map(g => g.area))
   const low = Math.min(...list.map(g => g.low[1])), top = Math.max(...list.map(g => g.high[1]))
   for (const g of list) {
@@ -72,9 +76,11 @@ export function axes(points) {
   return { mid, long, wide, thin, along: span(long), across: span(wide), through: span(thin) }
 }
 
-/** 这一块是什么做的。 */
-export function kindOf(id, g, q, isLeafy) {
-  const name = base(id)
+/** 这一块是什么做的。made：lush.src.json 里直接写明的，例如 {"tower": "stone"}；like 见 leafy。 */
+export function kindOf(own, g, q, isLeafy, { like, made } = {}) {
+  const told = pick(made, own)
+  if (told !== undefined) return isLeafy ? KIND.none : KIND[told]
+  const id = pick(like, own) ?? own, name = base(id)
   if (name === 'sand') return KIND.soil
   if (name === 'mountain') return KIND.mountain
   if (name === 'stone') return KIND.stone
@@ -93,10 +99,10 @@ export function kindOf(id, g, q, isLeafy) {
 }
 
 /** 每个点的纹路坐标：Map(点 → { p, kind, q })。没有纹路的块不在里面。 */
-export function skin(id, q, list, leaves) {
+export function skin(id, q, list, leaves, rules) {
   const out = new Map(), grown = new Set(leaves.map(l => l.piece))
   for (const g of list) {
-    const kind = kindOf(id, g, q, grown.has(g))
+    const kind = kindOf(id, g, q, grown.has(g), rules)
     if (!kind) continue
     const corners = [...g.corners], frame = kind === KIND.wood || kind === KIND.leaf ? axes(corners.map(i => at(q, i))) : null
     for (const i of corners) {

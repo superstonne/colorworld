@@ -1,4 +1,4 @@
-// 给森林新画面算好草、小花、树叶长在哪，水面离岸多远：node tools/bake-lush.mjs [世界]
+// 给实景（会长的草、花、叶子，水和云）算好草、小花、树叶长在哪，水面离岸多远：node tools/bake-lush.mjs [世界]
 // 读 content/worlds/<世界>/lush.src.json 和 public/worlds/<目录>/scene.glb（和 App 里的 scene.usdz 是同一份模型），
 // 写出 lush.json、lush.bin、lush-form.bin（木纹石纹、磨圆的日月星、软云）、lush-demo.json，存到 content/worlds/<世界>/（build-world.py 打包时会带上），并直接放进 App 的内容包。
 // 模型挪了位置以后要重算。怎么撒和样张 lush.js 一样；随机数的种子固定，每次算出来都一样。
@@ -13,7 +13,9 @@ import * as form from './lush-form.mjs'
 const APP = path.dirname(path.dirname(fileURLToPath(import.meta.url))), ROOT = path.dirname(APP)
 const world = process.argv[2] ?? 'forest', dir = process.argv[3] ?? `${world}-v4_1`
 const HOME = path.join(ROOT, 'content/worlds', world), PACK = path.join(ROOT, 'ios/ColorWorld/Resources/worlds', world), SOURCE = path.join(APP, 'public/worlds', dir)
-const S = JSON.parse(fs.readFileSync(path.join(HOME, 'lush.src.json'), 'utf8'))
+const S = { short: { on: [], wide: 0, tall: 1 }, round: [], soft: [], water: [], clear: [], ...JSON.parse(fs.readFileSync(path.join(HOME, 'lush.src.json'), 'utf8')) }
+S.land ??= [...S.grass.on, 'sand', 'path'] // 哪些算地面：水比它们低一点的地方是水底，不画水
+for (const [id, kind] of Object.entries(S.made ?? {})) if (!(kind in form.KIND)) throw new Error(`made 里 ${id} 写的 ${kind} 不认识，只能是 ${Object.keys(form.KIND).join('、')}`)
 const usual = new Rng(S.seed), rng = usual
 const SIZE = 15, CELL = 4.5 // 岛的范围（米，中心在原点）；草一块多大，看不见的整块不画
 
@@ -40,7 +42,7 @@ function readModel(file) {
     m.premultiply(parent)
     if (o.mesh !== undefined) for (const p of j.meshes[o.mesh].primitives) {
       const name = j.materials[p.material].name.replace(/\.\d+$/, '')
-      if (name.startsWith('shadow')) continue
+      if (!name.startsWith('paint_') && !['ink', S.sea].includes(name)) continue // 地上的影子、宝石、灯：不涂也不长东西
       const id = name === 'ink' ? o.name?.replace(/^el_/, '') ?? '' : name.replace(/^paint_/, ''), to = name === 'ink' ? inks : things, q = { P: read(p.attributes.POSITION).slice(), N: read(p.attributes.NORMAL).slice(), uv: read(p.attributes.TEXCOORD_0), I: read(p.indices) }, v = new THREE.Vector3(), turn = new THREE.Matrix3().getNormalMatrix(m)
       for (let k = 0; k < q.P.length; k += 3) {
         v.fromArray(q.P, k).applyMatrix4(m).toArray(q.P, k)
@@ -116,7 +118,7 @@ function scatter(q, each, keep, faces) {
   return out
 }
 /** 每个元素分成几块、哪几块长叶子。 */
-const parts = Object.fromEntries(Object.entries(things).map(([id, q]) => { const list = form.pieces(q); return [id, { list, leaves: form.leafy(id, list) }] }))
+const parts = Object.fromEntries(Object.entries(things).map(([id, q]) => { const list = form.pieces(q); return [id, { list, leaves: form.leafy(id, list, S.like) }] }))
 const wide = (x, z) => Math.sin(x * 1.7 + 1) * Math.cos(z * 1.3 + 2) * 0.5 + Math.sin(x * 0.7 - z * 0.9) * 0.5 // 高高低低、成片成片
 const near = (s, r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].map(([x, z]) => spot(s.p[0] + x, s.p[2] + z))
 const clear = s => {
@@ -221,7 +223,7 @@ for (const { on, from, to, count, mid } of S.grass.also ?? []) { // mid：水中
 // ---- 水面离岸多远：0.5 在岸边，1 在水中间 ----
 const M = 512, water = new Float32Array(M * M).fill(-99), land = new Float32Array(M * M).fill(-99)
 for (const id of S.water) raster(need(id), M, 0.5, (i, y) => { water[i] = Math.max(water[i], y) }, (a, b, c) => Math.max(a, b, c) - Math.min(a, b, c) > 0.2) // 从岛边流下去的那一段不算
-for (const id of [...grasses, 'sand', 'path']) if (things[id]) raster(things[id], M, 0, (i, y) => { land[i] = Math.max(land[i], y) })
+for (const id of S.land) if (things[id]) raster(things[id], M, 0, (i, y) => { land[i] = Math.max(land[i], y) })
 const r = Math.round(S.shore / SIZE * M)
 let shore = Float32Array.from(water, (y, i) => y > -90 && !(land[i] - y > 0.03 && land[i] - y < 0.3) ? 255 : 0)
 for (const [step, line] of [[1, M], [M, 1], [1, M], [M, 1]]) { // 横竖各抹两遍
@@ -292,7 +294,7 @@ for (const [id, { list, leaves }] of Object.entries(parts)) {
     const fine = form.split(q)
     saveNet(`soft_${id}`, { ...fine, N: form.normals(fine) })
   } else if (id === S.sea) saveSkin(id, form.sinks(q, list, true))
-  else { const map = form.skin(id, q, list, leaves); if (map.size) saveSkin(id, map) }
+  else { const map = form.skin(id, q, list, leaves, S); if (map.size) saveSkin(id, map) }
 }
 const formed = Buffer.concat(chunks)
 const json = { version: 1, shorePixels: M, records: records.length, patches, ground: S.ground, water: S.water, sky: S.sky, sea: S.sea, grain: S.grain, walk: S.walk, soft: S.soft, skins, nets, demoViews: S.demoViews }

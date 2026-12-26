@@ -1,7 +1,7 @@
 #include "ToonShared.h"
 #include "LushMath.h"
 
-// 森林新画面：把 LushMath.h 的算法接到 RealityKit 上。由 Lush.swift 安上去，关掉「新画面」时这个文件一行都不会跑。
+// 实景：把 LushMath.h 的算法接到 RealityKit 上。由 Lush.swift 安上去，关掉「新画面」时这个文件一行都不会跑。
 //
 // 每个材质的几个空位这样用（和 Lush.swift 的 dress、LushAir 对应）：
 //   roughness：scale 活过来几成；贴图是云图（颜色已乘厚度，a 是厚度）

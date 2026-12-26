@@ -565,7 +565,7 @@ def check_nav(world: dict, elements: list[dict], r: Report) -> None:
 
 def check_lush(folder: Path, ids: set[str], r: Report) -> None:
     if not (folder / "lush.json").exists():
-        r.note("没有 lush.json：没有会长的草、花和水波，用普通画面")
+        r.bad("没有 lush.json：每个世界都要有实景（会长的草、花、水波），写好 lush.src.json 后运行 playground/tools/bake-lush.mjs")
         return
     plan = read_json(folder / "lush.json", r, "lush.json")
     for name in ("lush.bin", "lush-form.bin", "lush-clouds.jpg", "lush-ground.png"):

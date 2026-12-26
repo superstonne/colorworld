@@ -8,7 +8,7 @@ export const APP = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 
 /** 用完一定关掉浏览器和服务器。 */
 export async function withPage(query, fn, { width = 1472, height = 820 } = {}) {
-  const server = await createServer({ root: APP, logLevel: 'error', server: { port: 8791, host: '127.0.0.1' } })
+  const server = await createServer({ root: APP, logLevel: 'error', server: { port: +(process.env.PLAY_PORT ?? 18811), host: '127.0.0.1' } })
   await server.listen()
   const url = `http://127.0.0.1:${server.config.server.port ?? 8791}`
   const real = server.resolvedUrls?.local?.[0]?.replace(/\/$/, '') ?? url
@@ -20,7 +20,7 @@ export async function withPage(query, fn, { width = 1472, height = 820 } = {}) {
     page.on('pageerror', e => errors.push(e.message))
     page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()) })
     await page.goto(`${real}/?${query}`)
-    await page.waitForFunction(() => window.app?.ready, null, { timeout: 120000 })
+    await page.waitForFunction(() => window.app?.ready, null, { timeout: 60000 }).catch(() => { throw new Error(`一分钟没打开 ${query}：${errors.slice(0, 5).join(' | ')}`) })
     return await fn(page, errors)
   } finally {
     await browser?.close()

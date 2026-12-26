@@ -36,8 +36,8 @@ struct LushToggle: View {
     var body: some View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("森林新画面")
-                Text(LushGate.shared.report ?? "草、小花、树叶、水和云；卡的时候可以关掉")
+                Text("实景画面")
+                Text(LushGate.shared.report ?? "涂好的地方会长出草、小花和树叶，每个世界都一样；卡的时候可以关掉")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
