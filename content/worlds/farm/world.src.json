@@ -4,7 +4,7 @@
  "en": "Happy Farm",
  "level": 3,
  "borrow": ["forest"],
- "lesson": {"rungs": ["word"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "heroesAwake", "asks": "heroNames", "questions": 10}},
+ "lesson": {"rungs": ["word", "act", "give"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "heroesAwake", "asks": "heroNames", "questions": 10}},
  "moveRate": {"cow": 0.86, "pig": 1.02, "sheep": 0.88, "horse": 0.93, "chicken": 0.89},
  "heroes": ["cow", "chicken", "pig", "sheep", "horse", "duck"],
  "leads": {},

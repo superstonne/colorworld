@@ -673,6 +673,7 @@ final class LanguageTests: XCTestCase {
         XCTAssertEqual(Voice.describeChinese(name: "鸟", color: pink, size: "big"), "粉色的大鸟")
         XCTAssertEqual(Voice.article("unicorn"), "a unicorn")
         XCTAssertEqual(Voice.article("apple"), "an apple")
+        XCTAssertEqual(Voice.article("milk"), "some milk")
     }
 
     /// 10 分钟最多 3 题；过一会儿自己恢复，不用重开 App。

@@ -40,14 +40,6 @@
    "sheet": "elements/grass1",
    "entity": "el_grass1",
    "motion": "none",
-   "zh": "草",
-   "place": "ground",
-   "backdrop": true,
-   "tone": [
-    0.945,
-    0.935,
-    0.91
-   ],
    "paintCamera": {
     "position": [
      -3.12815,
@@ -65,7 +57,15 @@
      -1.0
     ],
     "orthoHeight": 13.06707
-   }
+   },
+   "zh": "草",
+   "place": "ground",
+   "backdrop": true,
+   "tone": [
+    0.945,
+    0.935,
+    0.91
+   ]
   },
   {
    "id": "grass3",
@@ -76,14 +76,6 @@
    "sheet": "elements/grass3",
    "entity": "el_grass3",
    "motion": "none",
-   "zh": "草",
-   "place": "ground",
-   "backdrop": true,
-   "tone": [
-    0.945,
-    0.935,
-    0.91
-   ],
    "paintCamera": {
     "position": [
      3.21833,
@@ -101,7 +93,15 @@
      -1.0
     ],
     "orthoHeight": 13.10954
-   }
+   },
+   "zh": "草",
+   "place": "ground",
+   "backdrop": true,
+   "tone": [
+    0.945,
+    0.935,
+    0.91
+   ]
   },
   {
    "id": "grass2",
@@ -112,14 +112,6 @@
    "sheet": "elements/grass2",
    "entity": "el_grass2",
    "motion": "none",
-   "zh": "草",
-   "place": "ground",
-   "backdrop": true,
-   "tone": [
-    0.945,
-    0.935,
-    0.91
-   ],
    "paintCamera": {
     "position": [
      0.57687,
@@ -137,7 +129,15 @@
      -1.0
     ],
     "orthoHeight": 7.44925
-   }
+   },
+   "zh": "草",
+   "place": "ground",
+   "backdrop": true,
+   "tone": [
+    0.945,
+    0.935,
+    0.91
+   ]
   },
   {
    "id": "cloud_base",
@@ -148,13 +148,6 @@
    "sheet": "elements/cloud_base",
    "entity": "el_cloud_base",
    "motion": "none",
-   "place": "ground",
-   "backdrop": true,
-   "tone": [
-    0.95,
-    0.95,
-    0.97
-   ],
    "paintCamera": {
     "position": [
      0.10431,
@@ -172,7 +165,14 @@
      -0.21486
     ],
     "orthoHeight": 11.08441
-   }
+   },
+   "place": "ground",
+   "backdrop": true,
+   "tone": [
+    0.95,
+    0.95,
+    0.97
+   ]
   },
   {
    "id": "path",
@@ -183,12 +183,6 @@
    "sheet": "elements/path",
    "entity": "el_path",
    "motion": "none",
-   "place": "ground",
-   "tone": [
-    0.985,
-    0.97,
-    0.94
-   ],
    "paintCamera": {
     "position": [
      -0.06596,
@@ -206,7 +200,13 @@
      -0.94386
     ],
     "orthoHeight": 6.70474
-   }
+   },
+   "place": "ground",
+   "tone": [
+    0.985,
+    0.97,
+    0.94
+   ]
   },
   {
    "id": "pond",
@@ -217,14 +217,6 @@
    "sheet": "elements/pond",
    "entity": "el_pond",
    "motion": "flow",
-   "zh": "水",
-   "place": "water",
-   "backdrop": true,
-   "tone": [
-    0.8,
-    0.87,
-    0.9
-   ],
    "paintCamera": {
     "position": [
      3.70263,
@@ -242,7 +234,15 @@
      -0.97014
     ],
     "orthoHeight": 2.25368
-   }
+   },
+   "zh": "水",
+   "place": "water",
+   "backdrop": true,
+   "tone": [
+    0.8,
+    0.87,
+    0.9
+   ]
   },
   {
    "id": "sky",
@@ -253,13 +253,6 @@
    "sheet": "elements/sky",
    "entity": "el_sky",
    "motion": "none",
-   "place": "sky",
-   "backdrop": true,
-   "tone": [
-    0.95,
-    0.93,
-    0.98
-   ],
    "paintCamera": {
     "position": [
      0.0,
@@ -278,7 +271,14 @@
     ],
     "orthoHeight": 52.0
    },
-   "blank": "model"
+   "blank": "model",
+   "place": "sky",
+   "backdrop": true,
+   "tone": [
+    0.95,
+    0.93,
+    0.98
+   ]
   },
   {
    "id": "barn",
@@ -373,12 +373,6 @@
    "sheet": "elements/tree1",
    "entity": "el_tree1",
    "motion": "sway",
-   "zh": "树",
-   "tone": [
-    0.945,
-    0.935,
-    0.905
-   ],
    "paintCamera": {
     "position": [
      -3.17284,
@@ -396,7 +390,13 @@
      -0.33852
     ],
     "orthoHeight": 4.37928
-   }
+   },
+   "zh": "树",
+   "tone": [
+    0.945,
+    0.935,
+    0.905
+   ]
   },
   {
    "id": "apple",
@@ -407,13 +407,6 @@
    "sheet": "elements/apple",
    "entity": "el_apple",
    "motion": "sway",
-   "zh": "苹果",
-   "also": "tree",
-   "tone": [
-    0.945,
-    0.935,
-    0.905
-   ],
    "paintCamera": {
     "position": [
      3.16675,
@@ -431,7 +424,14 @@
      -0.35357
     ],
     "orthoHeight": 4.34487
-   }
+   },
+   "zh": "苹果",
+   "also": "tree",
+   "tone": [
+    0.945,
+    0.935,
+    0.905
+   ]
   },
   {
    "id": "tractor",
@@ -554,12 +554,6 @@
    "sheet": "elements/mud",
    "entity": "el_mud",
    "motion": "none",
-   "place": "ground",
-   "tone": [
-    0.93,
-    0.905,
-    0.875
-   ],
    "paintCamera": {
     "position": [
      -3.43173,
@@ -577,7 +571,13 @@
      -0.97014
     ],
     "orthoHeight": 1.78336
-   }
+   },
+   "place": "ground",
+   "tone": [
+    0.93,
+    0.905,
+    0.875
+   ]
   },
   {
    "id": "milk",
@@ -700,11 +700,6 @@
    "sheet": "elements/flower1",
    "entity": "el_flower1",
    "motion": "bloom",
-   "tone": [
-    0.97,
-    0.95,
-    0.92
-   ],
    "paintCamera": {
     "position": [
      0.80169,
@@ -722,7 +717,12 @@
      -0.53965
     ],
     "orthoHeight": 0.77762
-   }
+   },
+   "tone": [
+    0.97,
+    0.95,
+    0.92
+   ]
   },
   {
    "id": "flower2",
@@ -733,11 +733,6 @@
    "sheet": "elements/flower2",
    "entity": "el_flower2",
    "motion": "bloom",
-   "tone": [
-    0.97,
-    0.95,
-    0.92
-   ],
    "paintCamera": {
     "position": [
      -2.26677,
@@ -755,7 +750,12 @@
      -0.37846
     ],
     "orthoHeight": 0.75103
-   }
+   },
+   "tone": [
+    0.97,
+    0.95,
+    0.92
+   ]
   },
   {
    "id": "flower3",
@@ -766,11 +766,6 @@
    "sheet": "elements/flower3",
    "entity": "el_flower3",
    "motion": "bloom",
-   "tone": [
-    0.97,
-    0.95,
-    0.92
-   ],
    "paintCamera": {
     "position": [
      1.32249,
@@ -788,7 +783,12 @@
      -0.38637
     ],
     "orthoHeight": 0.77754
-   }
+   },
+   "tone": [
+    0.97,
+    0.95,
+    0.92
+   ]
   },
   {
    "id": "flower4",
@@ -799,11 +799,6 @@
    "sheet": "elements/flower4",
    "entity": "el_flower4",
    "motion": "bloom",
-   "tone": [
-    0.97,
-    0.95,
-    0.92
-   ],
    "paintCamera": {
     "position": [
      -4.54414,
@@ -821,7 +816,12 @@
      -0.3794
     ],
     "orthoHeight": 0.71602
-   }
+   },
+   "tone": [
+    0.97,
+    0.95,
+    0.92
+   ]
   },
   {
    "id": "tuft1",
@@ -832,11 +832,6 @@
    "sheet": "elements/tuft1",
    "entity": "el_tuft1",
    "motion": "sway",
-   "tone": [
-    0.93,
-    0.915,
-    0.87
-   ],
    "paintCamera": {
     "position": [
      -2.35173,
@@ -854,7 +849,12 @@
      -0.48865
     ],
     "orthoHeight": 0.58912
-   }
+   },
+   "tone": [
+    0.93,
+    0.915,
+    0.87
+   ]
   },
   {
    "id": "tuft2",
@@ -865,11 +865,6 @@
    "sheet": "elements/tuft2",
    "entity": "el_tuft2",
    "motion": "sway",
-   "tone": [
-    0.93,
-    0.915,
-    0.87
-   ],
    "paintCamera": {
     "position": [
      4.91816,
@@ -887,7 +882,12 @@
      -0.3796
     ],
     "orthoHeight": 0.59774
-   }
+   },
+   "tone": [
+    0.93,
+    0.915,
+    0.87
+   ]
   },
   {
    "id": "tuft3",
@@ -898,11 +898,6 @@
    "sheet": "elements/tuft3",
    "entity": "el_tuft3",
    "motion": "sway",
-   "tone": [
-    0.93,
-    0.915,
-    0.87
-   ],
    "paintCamera": {
     "position": [
      3.20978,
@@ -920,7 +915,12 @@
      -0.37857
     ],
     "orthoHeight": 0.58438
-   }
+   },
+   "tone": [
+    0.93,
+    0.915,
+    0.87
+   ]
   },
   {
    "id": "sun",
@@ -931,12 +931,6 @@
    "sheet": "elements/sun",
    "entity": "el_sun",
    "motion": "glow",
-   "place": "aloft",
-   "tone": [
-    0.98,
-    0.965,
-    0.93
-   ],
    "paintCamera": {
     "position": [
      -6.97963,
@@ -954,7 +948,13 @@
      -0.16481
     ],
     "orthoHeight": 3.33595
-   }
+   },
+   "place": "aloft",
+   "tone": [
+    0.98,
+    0.965,
+    0.93
+   ]
   },
   {
    "id": "cloud1",
@@ -965,12 +965,6 @@
    "sheet": "elements/cloud1",
    "entity": "el_cloud1",
    "motion": "drift",
-   "place": "aloft",
-   "tone": [
-    0.98,
-    0.975,
-    0.97
-   ],
    "paintCamera": {
     "position": [
      -10.94582,
@@ -988,7 +982,13 @@
      -0.16366
     ],
     "orthoHeight": 1.86202
-   }
+   },
+   "place": "aloft",
+   "tone": [
+    0.98,
+    0.975,
+    0.97
+   ]
   },
   {
    "id": "cloud2",
@@ -999,12 +999,6 @@
    "sheet": "elements/cloud2",
    "entity": "el_cloud2",
    "motion": "drift",
-   "place": "aloft",
-   "tone": [
-    0.98,
-    0.975,
-    0.97
-   ],
    "paintCamera": {
     "position": [
      -2.79953,
@@ -1022,7 +1016,13 @@
      -0.15916
     ],
     "orthoHeight": 2.24181
-   }
+   },
+   "place": "aloft",
+   "tone": [
+    0.98,
+    0.975,
+    0.97
+   ]
   },
   {
    "id": "cloud3",
@@ -1033,12 +1033,6 @@
    "sheet": "elements/cloud3",
    "entity": "el_cloud3",
    "motion": "drift",
-   "place": "aloft",
-   "tone": [
-    0.98,
-    0.975,
-    0.97
-   ],
    "paintCamera": {
     "position": [
      11.21704,
@@ -1056,7 +1050,13 @@
      -0.15018
     ],
     "orthoHeight": 1.89674
-   }
+   },
+   "place": "aloft",
+   "tone": [
+    0.98,
+    0.975,
+    0.97
+   ]
   },
   {
    "id": "cow",
@@ -1518,20 +1518,6 @@
   }
  ],
  "gems": [],
- "lesson": {
-  "rungs": [
-   "word"
-  ],
-  "prompts": [
-   "Find the {}.",
-   "Where is the {}?"
-  ],
-  "door": {
-   "opens": "heroesAwake",
-   "asks": "heroNames",
-   "questions": 10
-  }
- },
  "nav": {
   "origin": [
    -7.0,
@@ -1823,5 +1809,21 @@
    "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
    "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
   ]
+ },
+ "lesson": {
+  "rungs": [
+   "word",
+   "act",
+   "give"
+  ],
+  "prompts": [
+   "Find the {}.",
+   "Where is the {}?"
+  ],
+  "door": {
+   "opens": "heroesAwake",
+   "asks": "heroNames",
+   "questions": 10
+  }
  }
 }

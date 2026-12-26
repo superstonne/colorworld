@@ -32,7 +32,12 @@ def number(text: str, language: str, slow: bool = False) -> str:
     return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
+UNCOUNTED = {"milk", "corn", "hay", "mud"}      # 和 Voice.uncounted 一样
+
+
 def article(phrase: str) -> str:
+    if phrase.split(" ")[-1] in UNCOUNTED:
+        return "some " + phrase
     return ("an " if phrase[0] in "aeiou" and not phrase.startswith("uni") else "a ") + phrase
 
 
