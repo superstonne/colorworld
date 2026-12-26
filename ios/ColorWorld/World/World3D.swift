@@ -23,6 +23,9 @@ final class World3D {
     private var gemRests: [Transform] = []
     private var gemMotions: [GemMotion] = []
     private var motions: [(Entity, String, Transform)] = []
+    /// 会转的东西转到几度了；正在画板上的是哪个。
+    private var spins: [ObjectIdentifier: Float] = [:]
+    private var boardID: String?
     private var time: Float = 0
     /// 已经画出第一帧（开场动画等到这时再淡出，中间不露空白）。
     private(set) var hasRendered = false
@@ -1284,6 +1287,7 @@ final class World3D {
 
     /// 镜头飞到一个元素前面。close：进画板，记住现在的镜头，再对准涂色视角。
     func focus(on element: WorldPack.Element, close: Bool) {
+        boardID = close ? element.id : nil
         var look = element.paintCamera.lookAt.vec3
         var from = element.paintCamera.position.vec3
         // 角色的涂色相机按「站在家里、朝向 0」给出；它可能走开了、转了身，相机跟着它现在的位置和朝向转
@@ -1307,6 +1311,7 @@ final class World3D {
 
     /// 不画了：镜头平滑回到进画板前的样子。
     func leaveBoard() {
+        boardID = nil
         driver.stopPainting(duration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.6, around: surroundings)
         placeCamera()
     }
@@ -1432,6 +1437,8 @@ final class World3D {
                 t.scale = rest.scale * (1 + max(0, sin(time * 3 + rest.translation.x)) * 0.08)
             case "flow":
                 t.translation = rest.translation + SIMD3(0, Waves.river(time), 0)
+            case "spin":
+                t.rotation = rest.rotation * simd_quatf(angle: turn(entity, dt: dt), axis: [0, 0, 1])
             default:
                 break
             }
@@ -1468,6 +1475,22 @@ final class World3D {
         if let glow = door?.findEntity(named: "glow") {
             glow.scale = SIMD3(repeating: (1 + sin(time * 2.4) * 0.04) * gate.swell)
         }
+    }
+
+    /// 风车、摩天轮：涂活以后正对着她慢慢转。进画板时转回原来的样子，画才对得上。
+    private func turn(_ entity: Entity, dt: Float) -> Float {
+        let key = ObjectIdentifier(entity)
+        var angle = spins[key] ?? 0
+        let isAwake = awakeIDs.contains { entities[$0] === entity }
+        let isOnBoard = boardID.map { entities[$0] === entity } ?? false
+        if isAwake, !isOnBoard, !UIAccessibility.isReduceMotionEnabled {
+            angle += dt * 0.45
+        } else {
+            let home = (angle / (2 * .pi)).rounded() * 2 * .pi
+            angle += (home - angle) * min(1, dt * 9)
+        }
+        spins[key] = angle
+        return angle
     }
 
     private func glowSpot(_ id: String) -> Mood.Spot? {

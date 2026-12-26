@@ -38,6 +38,16 @@
   "rainbow": {},
   "balloon": {},
   "kite": {},
-  "garden": {}
+  "garden": {},
+  "mud": {"place": "ground", "tone": [0.93, 0.905, 0.875]},
+  "barn": {},
+  "windmill": {},
+  "sails": {},
+  "tractor": {},
+  "hay": {},
+  "corn": {},
+  "carrots": {},
+  "milk": {},
+  "eggs": {}
  }
 }

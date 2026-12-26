@@ -324,7 +324,7 @@ for (const e of pack.elements) {
     if (key) { const q = runs.get(key) ?? { n: 0, long: 0 }; q.n += i - from + 1; if (i - from + 1 > q.long) { q.long = i - from + 1; q.at = [((from + i) / 2 % W + 0.5) / W, (Math.floor(i / W) + 0.5) / 1200] } runs.set(key, q) }
     from = i + 1
   }
-  const list = [...runs.values()].sort((a, b) => b.n - a.n), set = S.demoColors[e.id.replace(/\d+$/, '')] ?? ['#ffcba4'], point = q => q.at.map(v => +v.toFixed(4))
+  const list = [...runs.values()].sort((a, b) => b.n - a.n), set = S.demoColors[e.id] ?? S.demoColors[e.id.replace(/\d+$/, '')] ?? ['#ffcba4'], point = q => q.at.map(v => +v.toFixed(4))
   demo.seed[e.id] = list.map(q => ({ at: point(q), color: dice.pick(COLORS) }))
   demo.nice[e.id] = list.map((q, i) => ({ at: point(q), color: set[Math.min(i, set.length - 1)] }))
 }
