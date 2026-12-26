@@ -33,7 +33,7 @@ extension Demo {
                     continue
                 }
                 await wait(12)
-                func drop(_ food: String, _ id: String) { if let p = world.circle(around: id)?.center { _ = model.dropFood(food, at: p) } }
+                @MainActor func drop(_ food: String, _ id: String) { if let p = world.circle(around: id)?.center { _ = model.dropFood(food, at: p) } }
                 if question.give != nil {
                     drop(screen == "feedwho" ? thing : "banana", screen == "feedwho" ? "cat" : who)
                     await wait(8)
