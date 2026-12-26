@@ -202,7 +202,7 @@ final class DayScene {
         for thing in things where thing.isGone { thing.holder.removeFromParent() }      // 已经缩没了
         things.removeAll { $0.isGone }
         // 平时自己玩：朋友偶尔跳一下，门口的蛋晃一晃
-        if time > nextPlay {
+        if time > nextPlay, !world.isHushed {
             nextPlay = time + .random(in: 3...6)
             let pick = things.filter { !$0.isBusy && !$0.isAsleep && ($0.gift.isFriend || $0.gift.opened == nil) }.randomElement()
             if let pick { if pick.gift.opened == nil && pick.gift.kind == .egg { pick.shake(0.7) } else { pick.hop() } }

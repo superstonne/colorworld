@@ -155,6 +155,8 @@ final class Actor {
     var isGuiding: Bool { guide != nil }
     /// 轮到涂它了：在原地等孩子，不走开。
     var isInvited = false
+    /// 正在问「谁在跳」：别的都站好，不走开、不蹦、不打盹，不然分不清是谁。
+    private var isHushed = false
     /// 站住了，正对着孩子说话。
     private var isAttending = false
     /// 还有几秒算是在出声；正在嚼东西。这两样时嘴自己动，不换别的小动作。
@@ -472,7 +474,7 @@ final class Actor {
     private func pause() {
         rest = Float.random(in: temper.rest) * patience
         idleLeft = 0
-        guard !awake, clips["sleep"] != nil, age >= 10, medium != .air || isPerched,
+        guard !awake, !isHushed, clips["sleep"] != nil, age >= 10, medium != .air || isPerched,
               mates.filter({ $0.nap > 0 }).count < 2, Float.random(in: 0...1) < 0.2 * sleepy else { return }
         nap = .random(in: 9...17)
         play("sleep", blend: 0.6)
@@ -480,7 +482,7 @@ final class Actor {
 
     /// 没涂色的隔一阵转过来看看孩子，做个小动作：「给我涂颜色吧」。一次只有一只，两次之间至少隔 4 秒。
     private func beckon() -> Bool {
-        guard !awake, twitch <= 0, medium != .air || isPerched,
+        guard !awake, !isHushed, twitch <= 0, medium != .air || isPerched,
               !mates.contains(where: { $0.hail == .child || $0.quiet < 4 }) else { return false }
         twitch = Float.random(in: 18...34) / curious
         let extras = ["idle2", "idle3"].filter { clips[$0] != nil }
@@ -598,7 +600,7 @@ final class Actor {
 
     /// 招呼一下孩子：看着她跳一跳。
     func wave() {
-        guard !isGentle, path.isEmpty, hover <= 0, leap == nil, hail == nil, greeting == nil, happyLeft <= 0, !inCeremony,
+        guard !isGentle, !isHushed, path.isEmpty, hover <= 0, leap == nil, hail == nil, greeting == nil, happyLeft <= 0, !inCeremony,
               medium != .air || isPerched else { return }
         nap = 0
         stepping = 0
@@ -989,7 +991,7 @@ final class Actor {
         } else {
             pause()
             if nap > 0 { return }
-            if !isGentle, Float.random(in: 0...1) < temper.hop {
+            if !isGentle, !isHushed, Float.random(in: 0...1) < temper.hop {
                 beHappy()
                 return
             }
@@ -1160,7 +1162,7 @@ final class Actor {
                 joy -= dt
                 if joy <= 0 {
                     joy = .random(in: Self.joyEvery)
-                    if !isGentle {
+                    if !isGentle, !isHushed {
                         beHappy()
                         return
                     }
@@ -1223,7 +1225,7 @@ final class Actor {
         idle(dt: dt)
         rest -= dt
         // 小动作播完再出发
-        if rest <= 0, !isInvited, playing == nil || playing == "idle" { setOut(among: others) }
+        if rest <= 0, !isInvited, !isHushed, playing == nil || playing == "idle" { setOut(among: others) }
     }
 }
 
@@ -1280,6 +1282,19 @@ extension Actor {
     }
 
     func hopForJoy() { beHappy() }
+
+    /// 大家安静：打盹的醒过来，在地上走的站住；正在演的、正飞着的不动它。
+    func hush(_ on: Bool) {
+        isHushed = on
+        guard on, script == nil else { return }
+        if nap > 0 {
+            nap = 0
+            playing = nil
+            idleLeft = 0
+            idle(dt: 0)
+        }
+        if medium != .air || isPerched { halt() }
+    }
 
     func doze() { play("sleep", blend: 0.6) }
 

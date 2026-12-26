@@ -33,6 +33,9 @@ final class Stories {
     var mayStart: (() -> Bool)?
     /// 有小动物等着许愿、界面那边也方便：正在演的早点散场。
     var isWishWaiting: (() -> Bool)?
+    /// 有要演的小任务在等：演了一会儿就早点散场，动物才腾得出来。
+    var isTaskWaiting = false
+    private static let enough: Float = 20
     /// 早点散场：地上的马上接着过日子，桥上的就地掉头走回来。
     private(set) var isClosing = false
     private(set) var now: Kind?
@@ -107,7 +110,7 @@ final class Stories {
     /// 演到哪了。
     private func follow(_ dt: Float) {
         age += dt
-        if !isClosing, age > Self.limit || isWished && world.relay.isQuiet {
+        if !isClosing, age > Self.limit || (isWished || isTaskWaiting && age > Self.enough) && world.relay.isQuiet {
             isClosing = true
             turnBack()
         }

@@ -63,10 +63,23 @@ final class AppModel: ObservableObject {
     @Published private(set) var boardLingers = false
     /// 正在进行的语言任务或守护者挑战。
     @Published private(set) var quest: Quest? {
-        didSet { if quest !== oldValue { asker = nil } }
+        didSet {
+            guard quest !== oldValue else { return }
+            playScene?.dismiss()      // 不管怎么结束的，站着等的都放走
+            playScene = nil
+            pickedFood = nil
+            asker = nil
+        }
     }
+    /// 小任务里正演着的：谁在做动作，谁等着喂（World/PlayScene.swift）。
+    private var playScene: PlayScene?
     /// 这一题是谁问的；没有就是主播。
     private var asker: String?
+    /// 喂食的盘子里各样吃的什么样；点中了、等着点小动物的那样。
+    @Published private(set) var foods: [String: UIImage] = [:]
+    @Published private(set) var pickedFood: String?
+    /// 上次动盘子的时候：正拖着就不收走。
+    private var lastFeed = Date.distantPast
     // 家长区的设置，存在 UserDefaults
     @Published var stayInside = UserDefaults.standard.object(forKey: "stayInside") as? Bool ?? true {
         didSet { UserDefaults.standard.set(stayInside, forKey: "stayInside") }
@@ -743,7 +756,7 @@ final class AppModel: ObservableObject {
         name(element, color: awake ? saved?.mainColor : nil, again: again)
         if let word = element.word { book.heard(word, in: "tap") }
         sound.tone(880, 0.1, volume: 0.1)
-        world.greet(element.id)
+        if !(awake && showsAct(element, in: world)) { world.greet(element.id) }
         // 涂好的留在原地招呼她，镜头不动；旁边冒出小画笔，想换颜色就点它
         if awake {
             showPen(for: element, at: beside(element, point), says: false)
@@ -753,6 +766,30 @@ final class AppModel: ObservableObject {
         }
         // 还没涂过的：念完名字停一下，自己进画板
         if !awake { openSoon(element) }
+    }
+
+    private var actorTaps = 0
+    private var lastAct: String?
+
+    /// 每点三次涂好的小动物，有一次它做个动作，自己说在做什么："Jump!" 听熟了就说 "I'm jumping!"。
+    /// 不开麦克风的孩子也能在玩里把动作词听熟，之后才拿来问（Ladder.acts）。一次只带一个新的。
+    private func showsAct(_ element: WorldPack.Element, in world: World3D) -> Bool {
+        guard element.kind == .actor, voiceOn else { return false }
+        actorTaps += 1
+        guard actorTaps % 3 == 2, let command = nextAct(for: element, in: world), PlayScene.show(command, by: element.id, in: world) else { return false }
+        lastAct = command.id
+        let line = command.telling(heard: book.words[command.key]?.heard ?? 0)
+        say(line.en, symbols: ["heart.fill"], word: command.key, chinese: line.zh, told: line.told(by: element.chinese), waits: false,
+            as: .role(element.id), interrupts: false)
+        book.heard(command.key, in: "tap")
+        return true
+    }
+
+    private func nextAct(for element: WorldPack.Element, in world: World3D) -> Command? {
+        let ways = world.pack.elements.filter { $0.kind == .actor && awakeIDs.contains($0.id) }.map(\.behavior)
+        let all = (TalkContent.bundled?.commands ?? []).filter { c in c.doing != nil && ways.contains { c.fits($0) } }
+        let heard = Dictionary(uniqueKeysWithValues: all.map { ($0.id, book.words[$0.key]?.heard ?? 0) })
+        return TalkPlan.next(for: element.behavior, open: TalkPlan.open(all, turns: heard, enough: Ladder.familiar), turns: heard, last: lastAct)
     }
 
     /// 点到东西了：小的亮一圈、弹一下；草地、河水这些大块的，在手指那里荡开一圈光。
@@ -1254,18 +1291,47 @@ final class AppModel: ObservableObject {
         quest != nil || passage != nil || isDoorMoment || wish != nil || board != nil || awakening || showUniverse || showCreations || showParent || resting
     }
 
-    func offerTask() {
-        guard isFreeForTask, pace.allows(Date()), let pack,
-              let q = Quest.task(world: pack, book: book, painted: paintedColors(in: pack), variant: taskVariant) else { return }
+    /// tries：轮到玩的题，可是正演着小故事，或者要演的那几只刚好在忙，过几秒再试；半分钟还不行就改问找一找。
+    func offerTask(tries: Int = 0) {
+        world?.stories.isTaskWaiting = false
+        guard isFreeForTask, pace.allows(Date()), let pack, let world else { return }
+        let canWait = tries < 10
+        if canWait, world.stories.isPlaying, Ladder.isPlayTurn(taskVariant, in: pack) {
+            world.stories.isTaskWaiting = true
+            return offerTaskSoon(tries: tries + 1)
+        }
+        let here = canWait ? Ladder.Here(actors: PlayScene.free(in: world), foods: Food.all.map(\.word), awake: awakeIDs) : .nobody
+        guard let q = Quest.task(world: pack, book: book, painted: paintedColors(in: pack), here: here, variant: taskVariant) else { return }
+        start(q)
+        guard quest === q else { return offerTaskSoon(tries: tries + 1) }
         taskVariant += 1
         pace.ask(Date())
-        start(q)
         // 25 秒没理就悄悄收起，不记录
         let current = q
+        if q.current?.play != nil { return leaveWhenIgnored(q) }
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 25_000_000_000)
             guard let self, self.quest === current, current.firstTry.isEmpty else { return }
             self.leaveQuest()
+        }
+    }
+
+    private func offerTaskSoon(tries: Int) {
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            self?.offerTask(tries: tries)
+        }
+    }
+
+    /// 要演的题：大家都站着等，所以半分钟没动静就放它们走，答过一次又走开的也一样。
+    private func leaveWhenIgnored(_ q: Quest) {
+        lastFeed = Date()
+        Task { [weak self] in
+            while true {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                guard let self, self.quest === q else { return }
+                if Date().timeIntervalSince(self.lastFeed) > 30 { return self.leaveQuest() }
+            }
         }
     }
 
@@ -1283,6 +1349,15 @@ final class AppModel: ObservableObject {
     }
 
     private func start(_ q: Quest) {
+        // 要演的题先请大家站好；请不到就不出这题
+        if let play = q.current?.play {
+            guard let world, let scene = PlayScene(play, in: world) else { return }
+            if case .give(let give) = play { foods = Dictionary(uniqueKeysWithValues: give.tray.compactMap { f in foodPicture(f).map { (f, $0) } }) }
+            world.relay.pause()      // 涂好时排着队要高兴的，先不高兴了
+            world.overview(around: nil)
+            quest = q
+            playScene = scene
+        }
         // 问宝石的题，宝石先摆出来
         if q.questions.contains(where: \.usesGems) {
             world?.showGems(true)
@@ -1309,9 +1384,21 @@ final class AppModel: ObservableObject {
         askNext(q, after: 4.8)
     }
 
-    /// 谁来问：请一只有空的、不是答案的小动物；没有就由主播问。
+    /// 谁来问：想吃东西的自己说；找一找请一只有空的、不是答案的小动物问。看动作、听给谁的时候由主播问，免得说话的那只被当成答案。
     private func someone(toAsk question: Quest.Question) -> String? {
-        world?.actors.filter { $0.value.canPlay() && !question.targets.contains($0.key) && voice.cast.look(of: .role($0.key)) != nil }.keys.sorted().randomElement()
+        switch question.play {
+        case .act: return nil
+        case .give(let give): return give.stage == .what ? give.who.first : nil
+        case nil:
+            guard let world else { return nil }
+            return PlayScene.free(in: world).keys.filter { !question.targets.contains($0) && voice.cast.look(of: .role($0)) != nil }.sorted().randomElement()
+        }
+    }
+
+    /// 一样吃的什么样：她最近画的那张；没画过就用线稿。
+    private func foodPicture(_ food: String) -> UIImage? {
+        if let pack, let wish = wishes.gallery(in: pack.id).first(where: { $0.word == food }), let image = wishes.picture(of: wish) { return image }
+        return Food.find(food).flatMap { Food.sheet($0)?.art.lines }.map { UIImage(cgImage: $0) }
     }
 
     /// 题目念出来了，点到的才算回答。
@@ -1353,9 +1440,10 @@ final class AppModel: ObservableObject {
         switch help {
         case .slowly:
             voice.saySlowly(question.phrase)
-            if let target { sound.play(target, volume: 0.5, after: 1.4) }
+            // 要演的题不放叫声：一听就知道是谁了
+            if let target, question.play == nil { sound.play(target, volume: 0.5, after: 1.4) }
         case .glow:
-            for id in question.targets { world?.greet(id); world?.cheerGem(id) }
+            nudge(question)
             if let target, let element = pack?.element(target), let world, !element.isBackdrop { light(element, in: world) }
         case .finger:
             world?.overview(around: nil)
@@ -1365,6 +1453,13 @@ final class AppModel: ObservableObject {
             if let name = question.chinese { voice.addChinese(name) }
         case .picture, .none:
             break
+        }
+    }
+
+    /// 让该找的那个动一动。正在做动作的那只不去惊动它，不然它就停下来了，只在身边闪一闪。
+    private func nudge(_ question: Quest.Question) {
+        for id in question.lights {
+            if case .act = question.play { world?.praise(id) } else { world?.greet(id); world?.cheerGem(id) }
         }
     }
 
@@ -1378,13 +1473,17 @@ final class AppModel: ObservableObject {
     /// 题目的小图，帮到这一层才有。宝石没有画，不出图。
     func picture(for q: Quest) -> UIImage? {
         guard q.help >= .picture, let question = q.current else { return nil }
+        // 要挑吃的：盘子里对的那样发亮，不另外出图
+        if let give = question.give, give.stage != .who { return nil }
+        // 看谁在做动作：出图就等于说出答案
+        if case .act = question.play { return nil }
         return example(of: question).flatMap { picture(of: $0) }
     }
 
     /// 算对的有好几个时拿哪个做提示：问树就给树，不给苹果树；再挑涂过的。
     private func example(of question: Quest.Question) -> String? {
         func rank(_ id: String) -> Int { (pack?.element(id)?.also == nil ? 0 : 2) + (awakeIDs.contains(id) ? 0 : 1) }
-        return question.targets.sorted().min { rank($0) < rank($1) }
+        return question.lights.sorted().min { rank($0) < rank($1) }
     }
 
     /// 帮到最后一层：小手指着谁。
@@ -1396,12 +1495,15 @@ final class AppModel: ObservableObject {
     /// 念题（也是「再听一遍」按钮）。
     func ask() {
         guard isAsking, let quest, let q = quest.current else { return }
-        say(q.prompt, symbols: ["magnifyingglass", "questionmark"], as: asker.map { .role($0) } ?? .host)
+        lastFeed = Date()
+        say(q.prompt, symbols: q.askSymbols, as: asker.map { .role($0) } ?? .host)
         for word in [q.word] + q.skills { quest.book.heard(word, in: "task") }
     }
 
     private func answer(_ element: WorldPack.Element) {
         guard let q = quest else { return }
+        if let give = q.current?.give { return tappedToFeed(element, give) }
+        lastFeed = Date()
         let art = pack.flatMap { store.art(world: $0.id, element: element.id) }
         let painted = art.flatMap { $0.isAwake ? Ladder.Painted(main: Voice.english($0.mainColor), used: []) : nil }
         answer(id: element.id, word: Ladder.tapped(element, for: q.current, painted: painted), in: q)
@@ -1409,7 +1511,7 @@ final class AppModel: ObservableObject {
 
     private func answer(id: String, word tapped: String?, in q: Quest) {
         guard let world else { return }
-        let index = q.index
+        let index = q.index, cheer = q.current?.cheer
         switch q.answer(element: id, word: tapped) {
         case .correct(let word):
             sound.right()
@@ -1417,7 +1519,7 @@ final class AppModel: ObservableObject {
             world.cheerGem(id)
             world.praise(id)
             if q.kind == .challenge { world.bringHome(id, index: index, of: q.questions.count) }
-            say("Yes! The \(word)!", symbols: ["star.fill"], picture: picture(of: id))
+            say("Yes! \(cheer ?? "The \(word)!")", symbols: ["star.fill"], picture: picture(of: id))
             if q.kind == .task { refreshDoor() }
             if q.isOver { finish(q) } else { askNext(q, after: 1.6) }
         case .other(let word):
@@ -1427,8 +1529,78 @@ final class AppModel: ObservableObject {
                 try? await Task.sleep(nanoseconds: 1_300_000_000)
                 guard let self, self.quest === q, q.index == index, let current = q.current else { return }
                 // 点错了：英文再说一遍，后面补中文；挑战里不补
-                self.say(current.prompt, symbols: ["magnifyingglass", "questionmark"], chinese: q.kind == .task ? current.chinese : nil)
-                for id in current.targets { world.greet(id); world.cheerGem(id) }
+                self.say(current.prompt, symbols: current.askSymbols, chinese: q.kind == .task ? current.chinese : nil)
+                self.nudge(current)
+            }
+        case .finished:
+            finish(q)
+        }
+    }
+
+    // MARK: 喂食（UI/FeedTray.swift）
+
+    /// 正拖着吃的。
+    func holdsFood() { lastFeed = Date() }
+
+    /// 点了盘子里的一样：它自己说想吃什么时，点一下就给它；别的时候先拿着，等她点小动物。
+    func pickFood(_ food: String) {
+        guard isAsking, let give = quest?.current?.give else { return }
+        lastFeed = Date()
+        if give.stage == .what, let who = give.who.first { return feed(food, to: who) }
+        sound.tone(880, 0.1, volume: 0.1)
+        withAnimation(Ease.pop) { pickedFood = food }
+    }
+
+    /// 拖到画面的 point 松手。落在谁身上（旁边一点也算）就喂给谁；谁都没碰到返回 false，自己回盘子里。
+    func dropFood(_ food: String, at point: CGPoint) -> Bool {
+        guard isAsking, let give = quest?.current?.give, let world else { return false }
+        lastFeed = Date()
+        let near = world.actors.keys.filter(awakeIDs.contains).compactMap { id -> (id: String, far: CGFloat)? in
+            guard let circle = world.circle(around: id) else { return nil }
+            let far = hypot(circle.center.x - point.x, circle.center.y - point.y)
+            return far < max(circle.radius * 1.3, 80) ? (id, far) : nil
+        }.min { $0.far < $1.far }
+        guard let near else { return false }
+        // 说想吃的只有一只，拖到旁边那只身上也是给它的
+        feed(food, to: give.stage == .what ? give.who.first ?? near.id : near.id)
+        return true
+    }
+
+    /// 喂食时点了世界里的东西：拿着吃的点小动物就是喂它；没拿就只念名字。
+    private func tappedToFeed(_ element: WorldPack.Element, _ give: Give) {
+        lastFeed = Date()
+        guard element.kind == .actor, awakeIDs.contains(element.id), let food = pickedFood ?? (give.tray.count == 1 ? give.tray.first : nil) else { return name(element, waits: false) }
+        feed(food, to: element.id)
+    }
+
+    private func feed(_ food: String, to who: String) {
+        guard isAsking, let q = quest, let give = q.current?.give, let world, let element = pack?.element(who) else { return }
+        let index = q.index, cheer = q.current?.cheer ?? "", image = foods[food], zh = Food.find(food)?.zh ?? food
+        pickedFood = nil
+        sound.tone(210, 0.07, volume: 0.22, slide: 120)
+        world.greet(who)
+        world.praise(who)
+        switch q.answer(element: give.answer(food, to: who), word: food) {
+        case .correct:
+            sound.right()
+            say("Yes! \(cheer)", symbols: ["star.fill"], picture: image)
+            let thanks = Wish(world: q.world, who: who, kind: .food, word: food).thanks
+            say(thanks.en, symbols: ["heart.fill"], word: thanks.key, chinese: thanks.zh, told: thanks.told(by: element.chinese), waits: false, as: .role(who), interrupts: false)
+            refreshDoor()
+            finish(q)
+        case .other:
+            // 喂给谁都吃得高兴，只说出它拿到的是什么；过一会儿再说一遍要什么
+            isAsking = false
+            helpTimer?.cancel()      // 帮助先停，不打断它道谢
+            say("\(Voice.article(food).capitalizedFirst) for me! Yummy!", symbols: ["heart.fill"], picture: image, word: food, chinese: "给我的\(zh)！真好吃！",
+                told: "\(element.chinese)吃到了\(zh)！", waits: false, as: .role(who))
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 3_200_000_000)
+                guard let self, self.quest === q, q.index == index, let current = q.current else { return }
+                self.isAsking = true
+                self.say(current.prompt, symbols: current.askSymbols, chinese: current.chinese, as: self.asker.map { .role($0) } ?? .host)
+                self.nudge(current)
+                self.startHelp()
             }
         case .finished:
             finish(q)

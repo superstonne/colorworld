@@ -50,6 +50,8 @@ final class World3D {
     private static let studio = SIMD3<Float>(0, -2000, 0)
     /// 预览的圆在画面上的位置（点）。
     var previewSlot: CGRect? { didSet { if isResting { aimAtPreview() } } }
+    /// 正在问「谁在跳」：除了在做动作的那只，谁都不动（PlayScene.swift）。门口的新朋友也看这个。
+    var isHushed = false { didSet { if isHushed != oldValue { actors.values.forEach { $0.hush(isHushed) } } } }
     /// 已经活过来的元素。
     private(set) var awakeIDs: Set<String> = []
     /// 画过几笔、还没画完的：也要看得见她的颜色。

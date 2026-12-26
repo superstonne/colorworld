@@ -70,6 +70,7 @@ struct RootView: View {
                     TalkLayer(talk: model.talk, world: world).allowsHitTesting(model.worldTouchable).ignoresSafeArea()
                 }
                 if let quest = model.quest {
+                    if let give = quest.current?.give { FeedTray(quest: quest, give: give).ignoresSafeArea().transition(.opacity) }
                     QuestOverlay(quest: quest)
                 }
                 if model.awakening {
@@ -160,6 +161,7 @@ struct RootView: View {
 /// reenter 录像用：森林全涂好，去彩虹王国再回来，看加载画面和揭开的那一下。
 /// 森林画面：half 涂了一半（一半东西涂好，兔子和一棵树只画了一点）；repaint 录像用，一棵树涂好、重涂，再关掉、打开新画面。
 /// 小人：kid 在涂好的森林里走、过桥、坐下，kidmenu 头顶亮着动作按钮，kidboard 挑发型衣服，kidtalk 听口令（假耳朵）。
+/// 小任务里玩的：feedwhat 它自己说想吃什么，feedwho 听给谁，feed 两样一起听，whojump 看谁在跳（见 DemoPlay.swift）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -310,6 +312,9 @@ enum Demo {
         case "talk", "teach":
             // 对小动物说话（假耳朵，8 秒后「听到」Jump）、教小熊：反复演，截图总能拍到
             Demo.talk(model)
+        case "feedwhat", "feedwho", "feed", "whojump":
+            // 喂食三步、看谁在做动作：反复出题，40 秒一次，截图总能拍到
+            Demo.play(model)
         case "wishsay":
             // 许愿说整句 "I want an apple!"：先让她会这几个词，停在泡泡亮着的时候（40 秒后它自己走开）
             for word in Food.all.map(\.word) {

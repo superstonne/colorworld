@@ -502,16 +502,16 @@ final class LanguageTests: XCTestCase {
         Ladder.questions(rung, in: world, book: book, painted: painted)
     }
 
-    /// 森林有名字和颜色；彩虹王国一级一级开，不会跳到三个特征一起考。
+    /// 森林有名字、动作、颜色、喂食；彩虹王国一级一级开，不会跳到三个特征一起考。
     func testLadderOpensOneStepAtATime() throws {
         let forest = try pack("forest"), rainbow = try pack("rainbow")
-        XCTAssertEqual(Ladder.Rung.allCases.filter { Ladder.isOpen($0, in: forest, book: book) }, [.word, .color])
+        XCTAssertEqual(Ladder.Rung.allCases.filter { Ladder.isOpen($0, in: forest, book: book) }, [.word, .act, .color, .give])
         func open() -> [Ladder.Rung] { Ladder.Rung.allCases.filter { Ladder.isOpen($0, in: rainbow, book: book) } }
-        XCTAssertEqual(open(), [.word, .size])
+        XCTAssertEqual(open(), [.word, .act, .size, .give])
         learn(["size:big", "size:small"])
-        XCTAssertEqual(open(), [.word, .size, .color, .shape])
+        XCTAssertEqual(open(), [.word, .act, .size, .color, .give, .shape])
         learn(["shape:heart", "shape:star", "shape:circle"])
-        XCTAssertEqual(open(), [.word, .size, .color, .shape, .pair])
+        XCTAssertEqual(open(), [.word, .act, .size, .color, .give, .shape, .pair])
         learn(Ladder.keys(.pair, in: rainbow).suffix(3))
         XCTAssertEqual(open(), Ladder.Rung.allCases)
     }

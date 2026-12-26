@@ -7,7 +7,7 @@ enum TalkPlan {
     static let enough = 2, whole = 3
 
     /// 已经开了的口令：一次只多一个新的。出过声或点过它就算玩过，不肯开口的孩子也能往下走。
-    static func open(_ all: [Command], turns: [String: Int]) -> [Command] {
+    static func open(_ all: [Command], turns: [String: Int], enough: Int = TalkPlan.enough) -> [Command] {
         guard let next = all.firstIndex(where: { turns[$0.id, default: 0] < enough }) else { return all }
         return Array(all[...next])
     }

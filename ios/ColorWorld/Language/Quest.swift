@@ -58,9 +58,13 @@ final class Quest: ObservableObject {
         let rung: Ladder.Rung
         /// 卡住时补的中文，没有就不补。
         let chinese: String?
+        /// 要演出来的题：谁在做动作、把吃的给谁。没有就是找一找。
+        let play: TaskPlay?
+        /// 答对时说的整句；没写就说 "The bird!"。
+        let cheer: String
 
         init(word: String, prompt: String, targets: Set<String>, phrase: String? = nil, skills: [String] = [],
-             rung: Ladder.Rung = .word, chinese: String? = nil) {
+             rung: Ladder.Rung = .word, chinese: String? = nil, play: TaskPlay? = nil, cheer: String? = nil) {
             self.word = word
             self.prompt = prompt
             self.targets = targets
@@ -68,10 +72,26 @@ final class Quest: ObservableObject {
             self.skills = skills
             self.rung = rung
             self.chinese = chinese
+            self.play = play
+            self.cheer = cheer ?? "The \(phrase ?? word)!"
+        }
+
+        var give: Give? { if case .give(let give) = play { return give } else { return nil } }
+
+        /// 问的时候气泡里放什么。
+        var askSymbols: [String] { give == nil ? ["magnifyingglass", "questionmark"] : ["fork.knife", "arrow.right", "pawprint.fill"] }
+
+        /// 提示时世界里谁发光。听它自己说想吃什么时，该亮的是盘子里的，不是它。
+        var lights: Set<String> {
+            switch play {
+            case nil: return targets
+            case .act(_, let who): return [who]
+            case .give(let give): return give.stage == .what ? [] : Set(give.who)
+            }
         }
 
         /// 找的是魔法宝石。宝石没有画，给不出小图。
-        var usesGems: Bool { rung >= .shape }
+        var usesGems: Bool { [.shape, .pair, .trio].contains(rung) }
     }
 
     enum Outcome: Equatable {
@@ -137,7 +157,10 @@ final class Quest: ObservableObject {
         guard let q = current else { return [] }
         return Self.plan(for: book.words[q.word], kind: kind, chinese: chinese).filter { step in
             switch step.help {
-            case .picture: return !q.usesGems
+            case .picture:
+                // 看谁在做动作：放出它的画就等于告诉她答案，图又说不清动作
+                if case .act = q.play { return false }
+                return !q.usesGems
             case .chinese: return q.chinese != nil
             default: return true
             }
@@ -210,8 +233,9 @@ final class Quest: ObservableObject {
     }
 
     /// 世界里的一个小任务，按语言阶梯挑，见 Ladder。没学熟的名字不问：至少在两种情境里听过 3 次。
-    static func task(world: WorldPack, book: LanguageBook, painted: [String: Ladder.Painted] = [:], variant: Int) -> Quest? {
-        guard let q = Ladder.next(in: world, book: book, painted: painted, variant: variant) else { return nil }
+    static func task(world: WorldPack, book: LanguageBook, painted: [String: Ladder.Painted] = [:],
+                     here: Ladder.Here = .nobody, variant: Int) -> Quest? {
+        guard let q = Ladder.next(in: world, book: book, painted: painted, here: here, variant: variant) else { return nil }
         return Quest(kind: .task, world: world.id, questions: [q], book: book)
     }
 }

@@ -22,7 +22,7 @@ TEMPLATE = """{{
  "en": {en},
  "level": {level},
  "borrow": ["forest"],
- "lesson": {{"rungs": ["word"], "prompts": ["Find the {{}}.", "Where is the {{}}?"], "door": {{"opens": "heroesAwake", "asks": "heroNames", "questions": 10}}}},
+ "lesson": {{"rungs": ["word", "act", "give"], "prompts": ["Find the {{}}.", "Where is the {{}}?"], "door": {{"opens": "heroesAwake", "asks": "heroNames", "questions": 10}}}},
  "moveRate": {{}},
  "heroes": [],
  "leads": {{}},

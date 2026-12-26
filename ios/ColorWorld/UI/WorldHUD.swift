@@ -259,7 +259,7 @@ struct QuestOverlay: View {
                 } else if let prompt = quest.current?.prompt {
                     if let image = model.picture(for: quest) { HelpPicture(image: image).allowsHitTesting(false) }
                     PressButton(name: "再听一遍", action: model.ask) {
-                        SpeechBubble(text: prompt, symbols: ["magnifyingglass", "questionmark"], isTalking: model.isTalking)
+                        SpeechBubble(text: prompt, symbols: quest.current?.askSymbols ?? [], isTalking: model.isTalking)
                     }
                     .padding(.bottom, 18 * u)
                 }
