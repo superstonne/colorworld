@@ -204,17 +204,17 @@ jobs:
             COUNT=26; [ "$demo" = everyworld ] && COUNT=78
             ( for i in $(seq 1 $COUNT); do sleep 5; P=$(pgrep -x ColorWorld | head -1); [ -n "$P" ] && sample "$P" 1 -file "shots/sample-$one-$i-$(date +%s).txt" >/dev/null 2>&1; [ -n "$P" ] && echo "$((i * 6)) 秒 $(footprint -p "$P" 2>/dev/null | grep -m1 -i "footprint:")" >> "shots/mem-$one.txt"; done ) &
             # tour：开场 + 两个世界的完整流程；alive：两个世界涂满后各绕一圈；child：孩子试玩
-            case "$demo" in alive) sleep 170 ;; child) sleep 660 ;; everyworld) sleep 480 ;; visit-*) sleep 300 ;; *) sleep 260 ;; esac
+            case "$demo" in alive) sleep 170 ;; child) sleep 660 ;; everyworld) sleep 330 ;; visit-*) sleep 300 ;; *) sleep 260 ;; esac
             # 查旧世界有没有放掉、谁还抓着
             P=$(pgrep -x ColorWorld | head -1)
-            footprint -p "$P" > "shots/probe-$one-footprint.txt" 2>&1 || true
-            perl -e 'alarm 240; exec @ARGV' heap "$P" > "shots/probe-$one-heap.txt" 2>&1 || true
-            perl -e 'alarm 120; exec @ARGV' heap "$P" -addresses 'ColorWorld.World3D|ColorWorld.Lush' > "shots/probe-$one-addr.txt" 2>&1 || true
-            for A in $(grep -oE '0x[0-9a-f]{6,}' "shots/probe-$one-addr.txt" | sort -u | head -6); do
-              echo "== $A" >> "shots/probe-$one-trace.txt"
-              perl -e 'alarm 200; exec @ARGV' leaks --trace="$A" "$P" 2>&1 | head -400 >> "shots/probe-$one-trace.txt" || true
+            DATA=$(xcrun simctl get_app_container "$UDID" com.colorworld.app data); cp "$DATA/Documents/probe.txt" shots/probe.txt || true
+            sudo perl -e 'alarm 240; exec @ARGV' heap "$P" > shots/probe-heap.txt 2>&1 || true
+            sudo perl -e 'alarm 120; exec @ARGV' heap "$P" -addresses 'ColorWorld.World3D' > shots/probe-addr.txt 2>&1 || true
+            for A in $(grep -oE '0x[0-9a-f]{6,}' shots/probe-addr.txt | sort -u | head -4); do
+              echo "== $A" >> shots/probe-trace.txt
+              sudo perl -e 'alarm 200; exec @ARGV' leaks --trace="$A" "$P" 2>&1 | head -400 >> shots/probe-trace.txt || true
             done
-            perl -e 'alarm 240; exec @ARGV' leaks "$P" 2>&1 | head -600 > "shots/probe-$one-leaks.txt" || true
+            xcrun simctl spawn "$UDID" heap "$P" > shots/probe-simheap.txt 2>&1 || true
             kill -INT $REC || true
             # 收尾超过三分钟就是卡住了（慢的机器要一分多钟），放弃这一段
             for i in $(seq 1 180); do kill -0 $REC 2>/dev/null || break; sleep 1; done

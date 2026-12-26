@@ -59,8 +59,11 @@ extension Demo {
         model.unlockAll()
         for (k, pack) in model.packs.enumerated() {
             if k > 0 {
+                let probe = model.world.map { Probe($0) }
                 model.travel(to: pack)
                 while model.world?.pack.id != pack.id || !model.worldVisible { await wait(0.3) }
+                await wait(6)
+                if k != 3 { await probe?.report() }      // 第三次什么都不动，留给外面的工具看
             }
             await wait(3)
             paintAll(model)
