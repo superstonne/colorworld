@@ -347,6 +347,8 @@ Blender 交付物的格式和检查标准见 `docs/ASSET-CONTRACT.md`。
 | 4 形状 | Find the heart.（魔法宝石） | 同上 |
 | 5 两个特征 | Find the red heart. | 形状词有六成到 M3 |
 | 6 三个特征 | Find the big red heart. | 三种两个特征的说法自己答对过 |
+| 数字 | Find three balloons. | 同一种东西有两组以上、数目不同；教大小的世界要大小词有一半到 M3 |
+| 方位 | What is under the table? | 同一件东西有两种以上方位；教数字的世界要数字有一半到 M3 |
 | 动作 | Who is jumping? | 动作词听过 3 遍，有两只动物得空 |
 | 给谁什么 | Give the rabbit an apple. | 吃的到 M2，动物的名字到 M3 |
 | 7 短句 | I want an apple!（小动物许愿，另做） | 句式还新时里面的词要先会，句式听过 3 遍后可以带出新词（I want a cake!）：`Ladder.canHearSentence` |

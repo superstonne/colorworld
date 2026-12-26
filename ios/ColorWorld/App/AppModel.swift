@@ -325,6 +325,11 @@ final class AppModel: ObservableObject {
     /// 念出一个东西的名字；涂过的带上颜色。
     private func name(_ element: WorldPack.Element, color: String? = nil, again: Bool = false, waits: Bool = true) {
         guard let word = element.spoken else { return }
+        if let pack, let line = Ladder.spotted(element, color: color, waking: !waits, in: pack, book: book) {
+            say(line.en, picture: picture(of: element.id), word: word, chinese: line.zh, again: again, waits: waits)
+            for one in line.heard { book.heard(one, in: waits ? "tap" : "wake") }
+            return
+        }
         let said = Ladder.naming(element, color: color, waking: !waits, book: book)
         say(Voice.describe(word: word, color: said.color, size: said.size), picture: picture(of: element.id), word: word,
             chinese: Voice.describeChinese(name: element.chinese, color: said.color, size: said.size), again: again, waits: waits)
@@ -537,7 +542,7 @@ final class AppModel: ObservableObject {
         world.relay.onInvite = { [weak self] id in
             // 头几个说出来，后面只发光，不一直催
             guard let self, self.board == nil, self.quest == nil, self.wish == nil, !self.talking, !self.days.isBusy, !self.showUniverse, !self.showCreations, world.relay.count <= 3, let element = pack.element(id), let word = element.spoken else { return }
-            self.say("Color the \(word)!", symbols: ["paintbrush.pointed.fill"], picture: self.picture(of: id), word: word,
+            self.say("Color the \(element.isMany ? Count.plural(word) : word)!", symbols: ["paintbrush.pointed.fill"], picture: self.picture(of: id), word: word,
                      chinese: "给\(element.chinese)涂颜色")
         }
         world.wishes.onEvent = { [weak self, weak world] event in
@@ -1524,7 +1529,7 @@ final class AppModel: ObservableObject {
             if q.isOver { finish(q) } else { askNext(q, after: 1.6) }
         case .other(let word):
             // 不说错：只说她点的是什么，再念一遍题，让对的东西发光
-            say(word.map { "That's \(Voice.article($0))!" } ?? "Hmm!", picture: picture(of: id))
+            say(word.map(Count.thats) ?? "Hmm!", picture: picture(of: id))
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 1_300_000_000)
                 guard let self, self.quest === q, q.index == index, let current = q.current else { return }

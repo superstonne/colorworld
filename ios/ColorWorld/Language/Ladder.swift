@@ -23,8 +23,12 @@ enum Ladder {
         case pair
         /// "Find the big red heart."
         case trio
+        /// "Find three balloons." 一组一组的东西，数目不同
+        case number
+        /// "What is under the table?"
+        case place
 
-        /// 内容包里的写法：word、act、size、color、give、shape、pair、trio。
+        /// 内容包里的写法：word、act、size、color、give、shape、pair、trio、number、place。
         nonisolated init?(name: String) {
             guard let rung = Self.allCases.first(where: { "\($0)" == name }) else { return nil }
             self = rung
@@ -40,6 +44,8 @@ enum Ladder {
             case .shape: return "形状"
             case .pair: return "颜色和形状一起听"
             case .trio: return "大小、颜色、形状一起听"
+            case .number: return "数字"
+            case .place: return "在里面、上面、下面"
             }
         }
     }
@@ -67,6 +73,8 @@ enum Ladder {
     static func size(_ s: String) -> String { "size:" + s }
     static func color(_ c: String) -> String { "color:" + c }
     static func shape(_ s: String) -> String { "shape:" + s }
+    static func number(_ n: Int) -> String { "number:" + (Count.word(n) ?? "\(n)") }
+    static func place(_ how: String) -> String { "place:" + how }
     /// 几个特征一起说的，每种说法各记各的："phrase:red heart"。
     static func phrase(_ p: String) -> String { "phrase:" + p }
 
@@ -82,6 +90,9 @@ enum Ladder {
         case .shape: return !world.gems.isEmpty && share(keys(.size, in: world), of: .m3, book) >= 0.5
         case .pair: return !world.gems.isEmpty && share(keys(.shape, in: world), of: .m3, book) >= 0.6
         case .trio: return keys(.pair, in: world).filter(book.didAlone).count >= 3
+        // 这个世界不教大小、数字的，不用等它们
+        case .number: return !keys(.number, in: world).isEmpty && (!world.lesson.rungs.contains(.size) || share(keys(.size, in: world), of: .m3, book) >= 0.5)
+        case .place: return !keys(.place, in: world).isEmpty && (!world.lesson.rungs.contains(.number) || share(keys(.number, in: world), of: .m3, book) >= 0.5)
         }
     }
 
@@ -98,6 +109,8 @@ enum Ladder {
         case .shape: return Set(world.gems.map(\.shape)).sorted().map(shape)
         case .pair: return Set(world.gems.map { "\($0.color) \($0.shape)" }).sorted().map(phrase)
         case .trio: return world.gems.map(\.phrase).sorted().map(phrase)
+        case .number: return Set(world.countedGroups.map(\.count)).sorted().map(number)
+        case .place: return Set(world.placedThings.map(\.how)).sorted().map(place)
         }
     }
 
@@ -210,7 +223,8 @@ enum Ladder {
         case .act, .give: return []      // 要看世界里谁有空，见 acts、gives
         case .word:
             return world.coreWords.filter { book.level($0) >= .m2 }.map {
-                Quest.Question(word: $0, prompt: ask($0), targets: world.elements(for: $0), chinese: chinese($0, in: world))
+                let said = world.asking($0, variant: variant)
+                return Quest.Question(word: $0, prompt: said.prompt, targets: world.elements(for: $0), phrase: said.phrase, chinese: chinese($0, in: world))
             }
         case .size:
             return sizePairs(in: world).filter { knows($0.noun) }.map { s in
@@ -221,6 +235,8 @@ enum Ladder {
         case .color:
             return world.coreWords.filter(knows).flatMap { noun -> [Quest.Question] in
                 let same = world.elements(for: noun)
+                // 有一组一组的，"the red balloon" 说不清是哪个，不问
+                guard !world.elements.contains(where: { same.contains($0.id) && $0.isMany }) else { return [] }
                 // 没涂的是白的，所以不问白色
                 return Set(same.compactMap { painted[$0]?.main }).subtracting(["white"]).sorted().compactMap { c in
                     let targets = same.filter { painted[$0]?.main == c }
@@ -247,6 +263,20 @@ enum Ladder {
                 Quest.Question(word: phrase(gem.phrase), prompt: ask(gem.phrase), targets: [gem.id], phrase: gem.phrase,
                                skills: [size(gem.size), color(gem.color), shape(gem.shape)], rung: .trio,
                                chinese: (sizeNames[gem.size] ?? "") + "的" + colorName(gem.color) + (shapeNames[gem.shape] ?? ""))
+            }
+        case .number:
+            return world.countedGroups.filter { knows($0.noun) }.map { g in
+                let phrase = Count.phrase(g.count, g.noun)
+                return Quest.Question(word: number(g.count), prompt: "Find \(phrase).", targets: g.targets, phrase: phrase, skills: [g.noun], rung: .number,
+                                      chinese: Count.phraseChinese(g.count, g.noun, name: chinese(g.noun, in: world)), cheer: "\(phrase.capitalizedFirst)!")
+            }
+        case .place:
+            // 旁边那件东西的名字要先听熟；放着的是什么不用会，点对就行
+            return world.placedThings.compactMap { p in
+                guard let by = p.by.spoken, book.level(by) >= .m2 else { return nil }
+                let phrase = "\(p.how) the \(by)"
+                return Quest.Question(word: place(p.how), prompt: "What is \(phrase)?", targets: p.targets, phrase: phrase, rung: .place,
+                                      chinese: Count.placeChinese(p.how, p.by.chinese) + "有什么？", cheer: "\(phrase.capitalizedFirst)!")
             }
         }
     }
@@ -345,11 +375,35 @@ enum Ladder {
         return waking ? (nil, hex) : (s, nil)
     }
 
+    /// 一组东西、放在别的东西旁边的东西，平时怎么念。普通的单个东西是 nil，照 naming 念。
+    /// 名字熟了才带上数目或方位，一次只带一样，听得少的先来；刚涂好时说她涂的颜色。
+    static func spotted(_ element: WorldPack.Element, color hex: String?, waking: Bool, in world: WorldPack, book: LanguageBook) -> Spotted? {
+        guard let word = element.word, element.count != nil || element.spot != nil else { return nil }
+        let many = element.isMany, name = element.chinese
+        if !waking, book.level(word) >= .m2 {
+            var lines: [Spotted] = []
+            if let n = element.count, world.lesson.rungs.contains(.number) {
+                lines.append(Spotted(en: Count.phrase(n, word).capitalizedFirst + "!", zh: Count.phraseChinese(n, word, name: name), heard: [number(n)]))
+            }
+            if let spot = element.spot, world.lesson.rungs.contains(.place), let by = world.element(spot.by), let thing = by.spoken, book.level(thing) >= .m1 {
+                lines.append(Spotted(en: "The \(many ? Count.plural(word) + " are" : word + " is") \(spot.how) the \(thing)!",
+                                     zh: name + "在" + Count.placeChinese(spot.how, by.chinese), heard: [place(spot.how), thing]))
+            }
+            func times(_ line: Spotted) -> Int { book.words[line.heard[0]]?.heard ?? 0 }
+            if let line = lines.min(by: { times($0) < times($1) }) { return line }
+        }
+        guard many else { return nil }
+        let color = Voice.english(hex)
+        return Spotted(en: [color, Count.plural(word)].compactMap { $0 }.joined(separator: " ").capitalizedFirst + "!",
+                       zh: Voice.describeChinese(name: name, color: hex), heard: color.map { [Self.color($0)] } ?? [])
+    }
+
     /// 答题时点了别的东西，说出它是什么；问的是大小就说大小，问的是颜色就说颜色。
     static func tapped(_ element: WorldPack.Element, for question: Quest.Question?, painted: Painted?) -> String? {
         guard let word = element.word else { return element.spoken }
         if question?.rung == .size, element.also == nil, let s = element.size { return "\(s) \(word)" }
         if question?.rung == .color, let c = painted?.main { return "\(c) \(word)" }
+        if element.isMany || question?.rung == .number, let n = element.count { return Count.phrase(n, word) }
         return word
     }
 }

@@ -491,7 +491,7 @@ extension TalkDirector {
         here.animals = free.compactMap { a in a.element.word.flatMap { knows($0) ? (a.element.id, $0) : nil } }
         if !free.isEmpty { here.foods = Food.all.map(\.word).filter(knows) }
         here.things = world.pack.elements.compactMap { e in
-            guard let word = e.word, knows(word), !e.isBackdrop, world.awakeIDs.contains(e.id) else { return nil }
+            guard let word = e.word, knows(word), !e.isBackdrop, !e.isMany, world.awakeIDs.contains(e.id) else { return nil }
             return (e.id, word)
         }
         var rng = SystemRandomNumberGenerator()
@@ -599,7 +599,7 @@ extension TalkDirector {
     private func lesson(visit: Int) -> BearLesson? {
         guard let model, let pack = model.pack else { return nil }
         let items = pack.elements.compactMap { e -> BearLesson.Item? in
-            guard let noun = e.word, !e.isInTheSky, model.awakeIDs.contains(e.id), let art = model.store.art(world: pack.id, element: e.id),
+            guard let noun = e.word, !e.isInTheSky, !e.isMany, model.awakeIDs.contains(e.id), let art = model.store.art(world: pack.id, element: e.id),
                   let hex = art.mainColor, let color = PaintColor.find(hex)?.en else { return nil }
             let used = Array(art.fills.values) + art.log.filter { $0.tool != Tool.eraser.rawValue }.map(\.color)
             return BearLesson.Item(id: e.id, noun: noun, color: color, hex: hex, used: Set(used.compactMap(PaintColor.find).flatMap(\.looksLike)))

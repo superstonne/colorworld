@@ -227,7 +227,8 @@ final class Quest: ObservableObject {
         var order = world.coreWords.filter { heroes.isEmpty || heroes.contains($0) }.sorted { book.level($0) < book.level($1) }
         if let best = order.popLast() { order.insert(best, at: 0) }
         let questions = order.prefix(count).enumerated().map { k, word in
-            Question(word: word, prompt: prompt(for: word, variant: k, from: world.lesson.prompts), targets: world.elements(for: word))
+            let said = world.asking(word, variant: k)
+            return Question(word: word, prompt: said.prompt, targets: world.elements(for: word), phrase: said.phrase)
         }
         return Quest(kind: .challenge, world: world.id, questions: questions, book: book)
     }

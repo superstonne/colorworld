@@ -33,6 +33,12 @@ enum WordBank {
             group("颜色", colors.map { Word(key: Ladder.color($0.en), en: $0.en, zh: $0.zh) }),
             group("大小和形状", Set(elements.compactMap(\.size) + gems.map(\.size)).sorted().map { Word(key: Ladder.size($0), en: $0, zh: "") }
                 + Set(gems.map(\.shape)).sorted().map { Word(key: Ladder.shape($0), en: $0, zh: "") }),
+            group("数字", Set(packs.filter { $0.lesson.rungs.contains(.number) }.flatMap(\.countedGroups).map(\.count)).sorted().map {
+                Word(key: Ladder.number($0), en: Count.word($0) ?? "", zh: $0 == 2 ? "二" : Count.chinese($0))
+            }),
+            group("在哪里", Count.places.filter { how in packs.contains { $0.lesson.rungs.contains(.place) && $0.placedThings.contains { $0.how == how } } }.map {
+                Word(key: Ladder.place($0), en: $0, zh: "在" + Count.placeChinese($0, ""))
+            }),
             group("只听不问的", elements.compactMap { e in e.word == nil ? e.say.map { Word(key: $0, en: $0, zh: e.chinese) } : nil }),
         ].filter { !$0.words.isEmpty }
     }

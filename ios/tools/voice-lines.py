@@ -50,6 +50,28 @@ def describe(word: str, color: str | None = None, size: str | None = None) -> st
     return capital(word if len(parts) == 1 else article(" ".join(parts))) + "!"
 
 
+def counting() -> tuple[list[str], dict[str, str]]:
+    """数字怎么念、复数不规则的词。从 Count.swift 读，改了那里这里跟着变。"""
+    text = (APP / "Language" / "Count.swift").read_text(encoding="utf-8")
+    words = re.findall(r'"(\w+)"', re.search(r"static let words = \[(.*?)\]", text).group(1))
+    return words, dict(re.findall(r'"(\w+)": "(\w+)"', re.search(r"irregular = \[(.*?)\n    \]", text, re.S).group(1)))
+
+
+def plural(noun: str) -> str:
+    """和 Count.plural 一样。"""
+    head, _, last = noun.rpartition(" ")
+    known = counting()[1]
+    if last in known:
+        last = known[last]
+    elif last.endswith(("s", "x", "ch", "sh")):
+        last += "es"
+    elif last.endswith("y") and last[-2:-1] not in tuple("aeiou"):
+        last = last[:-1] + "ies"
+    else:
+        last += "s"
+    return f"{head} {last}".strip()
+
+
 def palette() -> list[tuple[str, str | None]]:
     """所有颜色：（念出来的中文名，英文名）。从 Palette.swift 读，颜色改了这里跟着变。"""
     text = (APP / "Paint" / "Palette.swift").read_text(encoding="utf-8")
@@ -172,6 +194,50 @@ def load_talk() -> dict:
     return json.loads((APP / "Resources" / "talk.json").read_text(encoding="utf-8"))
 
 
+def groups(pack: dict, rungs: set[str], askers: list[str], colors: list[str], out: Lines) -> None:
+    """数字和方位（Ladder.questions 的 number、place，Ladder.spotted）。中文补在后面，量词跟着词变，不预先录。"""
+    elements = {e["id"]: e for e in pack["elements"]}
+    numbers = counting()[0]
+
+    def ask(prompt: str, phrase: str) -> None:
+        for who in ["host"] + askers:
+            out.add(who, prompt)
+        out.add("host", f"Yes! {capital(phrase)}!")
+        out.add("host", phrase, slow=True)
+
+    for e in pack["elements"]:
+        word = e.get("word")
+        if not word:
+            continue
+        n = e.get("count") or 1
+        many = plural(word)
+        if e.get("count"):
+            phrase = f"{numbers[n - 1]} {word if n == 1 else many}"
+            out.add("host", f"That's {phrase}!")
+            if "number" in rungs:
+                out.add("host", capital(phrase) + "!")
+                ask(f"Find {phrase}.", phrase)
+        if n > 1:
+            for text in [many] + [f"{c} {many}" for c in colors]:
+                out.add("host", capital(text) + "!", first=True)
+            out.add("host", f"Color the {many}!", first=True)
+        for how, by in (e.get("where") or {}).items():
+            thing = elements[by].get("word") or elements[by].get("say")
+            if "place" in rungs:
+                out.add("host", f"The {many + ' are' if n > 1 else word + ' is'} {how} the {thing}!")
+                ask(f"What is {how} the {thing}?", f"{how} the {thing}")
+    # 全是一组一组的词，问名字时用复数（WorldPack.asking）
+    for word in sorted({e["word"] for e in pack["elements"] if e.get("word")}):
+        same = [e for e in pack["elements"] if word in (e.get("word"), e.get("also"))]
+        if all((e.get("count") or 1) > 1 for e in same):
+            many = plural(word)
+            for p in pack.get("lesson", {}).get("prompts") or ["Find the {}.", "Where is the {}?"]:
+                for who in ["host"] + askers:
+                    out.add(who, p.replace("is the {}", "are the {}").replace("{}", many))
+            out.add("host", f"Yes! The {many}!")
+            out.add("host", many, slow=True)
+
+
 def world(world_id: str, out: Lines) -> None:
     pack = json.loads((APP / "Resources" / "worlds" / world_id / "world.json").read_text(encoding="utf-8"))
     colors = sorted({en for _, en in palette() if en})
@@ -230,6 +296,7 @@ def world(world_id: str, out: Lines) -> None:
                 if c != "white":
                     ask(f"{c} {noun}", None)
                 out.add("host", f"That's {article(f'{c} {noun}')}!")
+    groups(pack, rungs, askers, colors, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:

@@ -35,8 +35,9 @@ COLORS = {"red", "orange", "yellow", "green", "blue", "purple", "pink", "brown",
 MOTIONS = {"flow", "sway", "bloom", "drift", "glow", "twinkle", "spin", "whirl", "none"}             # World3D.update
 BEHAVIORS = {"walk", "hop", "fly", "swim", "float"}                                 # Actor
 PLACES = {"sky", "aloft", "far", "ground", "water", "land"}                         # WorldPack.Element.Place
-RUNGS = ("word", "act", "size", "color", "give", "shape", "pair", "trio")            # Ladder.Rung
+RUNGS = ("word", "act", "size", "color", "give", "shape", "pair", "trio", "number", "place")   # Ladder.Rung
 GEM_RUNGS = {"shape", "pair", "trio"}
+WHERE = ("in", "on", "under")                                                       # Count.places
 OPENS, ASKS = {"heroesAwake", "mastered"}, {"heroNames", "gems"}                    # DoorRule
 STORIES = {"bridge", "water", "nap", "hello"}                                       # StoryPlan.Kind
 MOVES = ("idle", "move", "happy")
@@ -111,6 +112,7 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
         if info.get("also") and info["also"] not in {i.get(k) for i in elements.values() for k in ("word", "say", "also")} - {None}:
             r.bad(f"{eid}：also 写的 {info['also']!r} 不是词")
     check_sizes(elements, r)
+    check_groups(elements, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
     for other in src.get("borrow", []):
@@ -150,6 +152,49 @@ def check_sizes(elements: dict, r: Report) -> None:
         nouns = {info.get("word"), info.get("also")} - {None}
         if size in SIZES and not any(SIZES[size] in groups.get(n, set()) for n in nouns):
             r.bad(f"{eid}：写了 {size}，可是没有同一种东西是 {SIZES[size]} 的，这个大小问不出来")
+
+
+def counted(elements: dict) -> dict[str, set[int]]:
+    """能拿来问数目的词：同一个词至少有两组，数目不同。"""
+    groups: dict[str, set[int]] = {}
+    for info in elements.values():
+        if info.get("word") and type(info.get("count")) is int:
+            groups.setdefault(info["word"], set()).add(info["count"])
+    return {noun: counts for noun, counts in groups.items() if len(counts) > 1}
+
+
+def placed(elements: dict) -> dict[str, set[str]]:
+    """能拿来问方位的东西：同一件东西至少有两种方位。"""
+    around: dict[str, set[str]] = {}
+    for info in elements.values():
+        if isinstance(info.get("where"), dict):
+            for how, by in info["where"].items():
+                around.setdefault(str(by), set()).add(how)
+    return {by: ways for by, ways in around.items() if len(ways) > 1}
+
+
+def check_groups(elements: dict, r: Report) -> None:
+    """一组几个（count）、放在哪（where）。"""
+    for eid, info in elements.items():
+        if "count" in info:
+            if type(info["count"]) is not int or not 1 <= info["count"] <= 10:
+                r.bad(f"{eid}：count 写的 {info['count']!r} 要是 1 到 10 的整数")
+            elif not info.get("word"):
+                r.bad(f"{eid}：写了 count，要有 word")
+            if info.get("size") or info.get("also"):
+                r.bad(f"{eid}：count 不能和 size、also 一起写，一次只问一样")
+        if "where" in info:
+            spot = info["where"]
+            if not isinstance(spot, dict) or len(spot) != 1 or next(iter(spot)) not in WHERE:
+                r.bad(f'{eid}：where 要写成 {{"under": "table"}}，左边只能是 {"、".join(WHERE)}')
+                continue
+            by = next(iter(spot.values()))
+            if by == eid or not isinstance(by, str) or by not in elements:
+                r.bad(f"{eid}：where 里的 {by!r} 不是别的东西的 id")
+            elif not elements[by].get("word") and not elements[by].get("say"):
+                r.bad(f"{eid}：where 里的 {by} 没有英文，念不出来")
+            if not info.get("word"):
+                r.bad(f"{eid}：写了 where，要有 word")
 
 
 def check_heroes(src: dict, elements: dict, r: Report) -> None:
@@ -193,6 +238,11 @@ def check_lesson(src: dict, elements: dict, r: Report) -> None:
     for need, by in (("size", "color"), ("size", "shape"), ("shape", "pair"), ("pair", "trio")):
         if by in rungs and need not in rungs and (need != "size" or sized):     # 没有大小可学就不用等它
             r.bad(f"lesson 教 {by} 之前要先教 {need}")
+    for rung, ready, how in (("number", counted(elements), "同一个 word 至少两组，count 不同"), ("place", placed(elements), "同一件东西至少两种方位，写在 where 里")):
+        if rung in rungs and not ready:
+            r.bad(f"lesson 要教 {rung}，可是没有能问的：{how}")
+        if rung not in rungs and ready:
+            r.note(f"有东西能拿来问 {rung}，lesson 的 rungs 里没有，不会问")
     prompts = lesson.get("prompts")
     if not prompts or any(not isinstance(p, str) or p.count("{}") != 1 for p in prompts):
         r.bad('lesson 的 prompts 每句都要有一个 {}，例如 "Find the {}."')
@@ -603,7 +653,9 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
                 r.bad(f"{e['id']}：不知道是哪一类，给它写 type（类型见 content/types.json，普通东西写 thing）")
                 continue
             traits = types[kind]
-        want = {k: info.get(k, traits.get(k)) for k in ("name", "word", "say", "zh", "size", "also", "place", "tone", "isSpread", "earnsColors", "visitSound")}
+        if e.get("kind") == "actor" and ("count" in info or "where" in info):
+            r.bad(f"{e['id']}：会动的不能写 count、where，它会走开")
+        want = {k: info.get(k, traits.get(k)) for k in ("name", "word", "say", "zh", "size", "also", "count", "where", "place", "tone", "isSpread", "earnsColors", "visitSound")}
         if any(e.get(k) != v for k, v in want.items()):
             old.append(e["id"])
     if old:
