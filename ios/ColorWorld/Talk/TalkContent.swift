@@ -20,6 +20,12 @@ struct TalkContent: Decodable {
     }
 
     let ask: Line
+    /// 请她叫一只动物的名字。
+    let call: Line
+    /// 二选一；选好以后。
+    let choose, chosen: Line
+    /// 小熊拿着包裹；打开以后；叫来的那只说的。
+    let guess, guessed, here: Line
     let commands: [Command]
     let bear: Bear
     /// 每种颜色可能被听成什么。
@@ -39,7 +45,7 @@ struct TalkContent: Decodable {
 /// 一个口令：孩子说 "Jump!"，小动物就跳。
 struct Command: Decodable, Equatable {
     /// 会做的动作，怎么动在 TalkMoves.swift。
-    enum Move: String, Decodable { case hop, jump, run, fly, swim, sleep, dance, spin, sit, go }
+    enum Move: String, Decodable { case hop, jump, run, fly, swim, sleep, dance, spin, sit, go, come }
 
     let id: String
     let say: String
@@ -72,6 +78,8 @@ struct Command: Decodable, Equatable {
     static var shown: [Command] { (TalkContent.bundled?.commands ?? []).filter { $0.isShown == true && $0.doing != nil } }
 
     func fits(_ behavior: String?) -> Bool { behaviors?.contains(behavior ?? "walk") ?? true }
-    /// 掌握度里的名字，和东西的词分开记。
-    var key: String { "say:" + id }
+    /// 叫名字时，说的就是这个词。
+    var word: String?
+    /// 掌握度里的名字，和东西的词分开记；叫名字的就记在名字上。
+    var key: String { word ?? "say:" + id }
 }

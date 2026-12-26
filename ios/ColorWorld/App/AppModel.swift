@@ -1396,7 +1396,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 一样吃的什么样：她最近画的那张；没画过就用线稿。
-    private func foodPicture(_ food: String) -> UIImage? {
+    func foodPicture(_ food: String) -> UIImage? {
         if let pack, let wish = wishes.gallery(in: pack.id).first(where: { $0.word == food }), let image = wishes.picture(of: wish) { return image }
         return Food.find(food).flatMap { Food.sheet($0)?.art.lines }.map { UIImage(cgImage: $0) }
     }
@@ -1464,7 +1464,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 气泡里的小图：她自己涂的那个；没涂过就用线稿。
-    private func picture(of id: String) -> UIImage? {
+    func picture(of id: String) -> UIImage? {
         guard let pack, let element = pack.element(id) else { return nil }
         if awakeIDs.contains(id), let image = store.texture(world: pack.id, element: id) { return UIImage(cgImage: image) }
         return UIImage(contentsOfFile: pack.url(element.sheet + "/lines.png").path)

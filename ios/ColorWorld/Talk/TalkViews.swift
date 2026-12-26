@@ -23,6 +23,12 @@ struct TalkLayer: View {
                     .transition(UIAccessibility.isReduceMotionEnabled ? AnyTransition.opacity : AnyTransition.move(edge: .bottom).combined(with: .opacity))
                 guide(nil)
                 back
+            case .chat(let now):
+                ChatView(now: now, pictures: talk.pictures, loudness: talk.loudness,
+                         mouth: { model.cue?.speaker == Bear.speaker ? model.voice.mouth : 0 }, pick: talk.choose)
+                    .transition(UIAccessibility.isReduceMotionEnabled ? AnyTransition.opacity : AnyTransition.move(edge: .bottom).combined(with: .opacity))
+                guide(nil)
+                back
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -49,8 +55,8 @@ struct TalkLayer: View {
                 .demoFrame("teach")
             }
             if talk.offersTalk {
-                PressButton(name: "对小动物说英语", action: { talk.talk() }) {
-                    Image(systemName: "mic.fill")
+                PressButton(name: "对小动物说英语", action: { talk.talk(isHers: true) }) {
+                    Image(systemName: talk.symbol)
                         .font(.system(size: 34 * u, weight: .bold))
                         .foregroundStyle(LinearGradient(colors: [Color.hex("#ff8fa3"), Color.hex("#ff5f8f")], startPoint: .top, endPoint: .bottom))
                         .frame(width: 76 * u, height: 76 * u)
@@ -108,7 +114,9 @@ private struct EarBubble: View {
     var body: some View {
         let size = max(118 * u, 100), isListening = turn.phase == .listening
         // 一直都在，只是变大变小、变色：出现、在听、听到了、收起，中间都接得上
-        let isShown = turn.phase == .asking || isListening, isGreen = isListening || turn.phase == .answering
+        // 没开麦克风时不亮耳朵：画一张嘴，轮到她说，点一下也行
+        let isWaiting = turn.phase == .waiting
+        let isShown = turn.phase == .asking || isListening || isWaiting, isGreen = isListening || turn.phase == .answering
         let light = Color.hex(turn.isHeard ? "#ff6fae" : "#34c759")
         TimelineView(.animation) { context in
             if let circle = world.circle(around: turn.who) {
@@ -117,7 +125,7 @@ private struct EarBubble: View {
                 let x = min(max(circle.center.x, size), max(size, world.viewSize.width - size))
                 let y = min(max(circle.center.y - circle.radius * 0.85 - size * 0.7, size * 0.75), world.viewSize.height - size)
                 PressButton(name: "点一下，它自己做", action: action) {
-                    Image(systemName: isGreen ? (turn.isHeard ? "heart.fill" : "ear.fill") : "speaker.wave.2.fill")
+                    Image(systemName: isGreen ? (turn.isHeard ? "heart.fill" : "ear.fill") : isWaiting ? "mouth.fill" : "speaker.wave.2.fill")
                         .font(.system(size: size * 0.44, weight: .bold))
                         .foregroundStyle(isGreen ? Color.white : Style.accent)
                         .contentTransition(.symbolEffect(.replace))
@@ -143,6 +151,70 @@ private struct EarBubble: View {
                 .position(x: x, y: y)
             }
         }
+    }
+}
+
+/// 二选一：两样吃的。猜包裹：小熊和一个包裹，打开是她画过的东西。说出来，或者点一下。
+private struct ChatView: View {
+    @Environment(\.unit) private var u
+    let now: TalkDirector.Talk
+    let pictures: [String: UIImage]
+    let loudness: Float
+    let mouth: () -> Float
+    let pick: (String) -> Void
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 26 * u) {
+            if now.isListening { ear }
+            if now.chat.kind == .guess {
+                tile(now.chat.word, isBox: !now.isOpen && now.got == nil)
+                Bear(mood: now.got == nil ? .thinking : .happy, mouth: mouth).allowsHitTesting(false)
+            } else {
+                ForEach(now.chat.options, id: \.self) { word in tile(word, isBox: false) }
+            }
+        }
+        .padding(.trailing, Style.margin * u)
+        .padding(.bottom, 14 * u)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+    }
+
+    /// 亮着就是在听，和小动物头上的耳朵一样。
+    private var ear: some View {
+        let light = Color.hex(now.isHeard ? "#ff6fae" : "#34c759")
+        return Image(systemName: now.isHeard ? "heart.fill" : "ear.fill")
+            .font(.system(size: 36 * u, weight: .bold))
+            .foregroundStyle(Color.white)
+            .frame(width: 80 * u, height: 80 * u)
+            .background(Circle().fill(light))
+            .background { Circle().fill(light.opacity(0.3)).scaleEffect(1.12 + CGFloat(loudness) * 0.7) }
+            .animation(Ease.quick, value: loudness)
+            .padding(.bottom, 40 * u)
+            .allowsHitTesting(false)
+    }
+
+    private func tile(_ word: String, isBox: Bool) -> some View {
+        let isGot = now.got == word, size = max(150 * u, 100)
+        let rim: Color = isGot ? Color.hex("#ffc83d") : Color.white
+        return PressButton(name: isBox ? "包裹" : word, action: { pick(word) }) {
+            Group {
+                if isBox {
+                    Image(systemName: "shippingbox.fill").font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(Color.hex("#e0a45c"))
+                } else if let picture = pictures[word] {
+                    Image(uiImage: picture).resizable().scaledToFit().padding(size * 0.1)
+                }
+            }
+            .frame(width: size, height: size)
+            .background(Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: 32 * u, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 32 * u, style: .continuous).stroke(rim, lineWidth: 6 * u))
+            .shadow(color: .black.opacity(0.18), radius: 10 * u, y: 4 * u)
+        }
+        .scaleEffect(isGot ? 1.12 : 1)
+        .opacity(now.got == nil || isGot ? 1 : 0.35)
+        .animation(Ease.pop, value: now.got)
+        .animation(Ease.pop, value: isBox)
+        .padding(.bottom, 26 * u)
+        .demoFrame("chat-" + word)
     }
 }
 
@@ -228,7 +300,7 @@ struct TalkSettings: View {
         } header: {
             Text("开口说英语")
         } footer: {
-            Text("打开后，小动物头上亮起绿色耳朵时才会听，听完就关。声音只在这台 iPad 上识别，不上传，不保存录音，也不保存识别出的字。\n系统对幼儿的发音常常听不准，所以这里不打分：听到孩子出声就算开口，听不清、不想说，小动物也会照做。上面的次数只表示开过口，不表示说得准不准。\n「教小熊」不用麦克风也能玩。")
+            Text("不打开也能玩：主播先说一遍，留几秒给孩子说，点一下小动物也会照做；这时不听，也不算说过。\n打开后，亮起绿色耳朵时才会听，听完就关。声音只在这台 iPad 上识别，不上传，不保存录音，只记下听清的是哪个词、哪天说的。\n系统对幼儿的发音常常听不准，所以这里不打分：听到孩子出声就算开口，听不清、不想说，小动物也会照做。上面的次数只表示开过口，不表示说得准不准。\n「教小熊」不用麦克风也能玩。")
         }
     }
 
@@ -240,13 +312,15 @@ extension Demo {
     @MainActor
     static func talk(_ model: AppModel) {
         for en in PaintColor.all.compactMap(\.en) { for context in ["paint", "wake", "tap"] { model.book.heard(Ladder.color(en), in: context) } }
-        let isTeaching = screen == "teach"
-        model.talk.use(PretendEars(isTeaching ? [] : ["Jump"], after: 8))
+        let isTeaching = screen == "teach", kind = Chat.Kind.allCases.first { "chat" + $0.rawValue == screen }
+        for w in ["rabbit", "apple", "banana"] { for c in ["paint", "wake", "tap"] { model.book.heard(w, in: c) } }
+        // talktap 是没开麦克风的样子
+        if screen != "talktap" { model.talk.use(PretendEars(isTeaching ? [] : kind == nil ? ["Jump"] : ["Rabbit apple"], after: 8)) }
         Task { @MainActor in
             while !model.worldVisible { try? await Task.sleep(nanoseconds: 200_000_000) }
             paintAll(model)
             while !Task.isCancelled {
-                if isTeaching { model.talk.teach() } else { model.talk.talk(only: "rabbit", command: "jump") }
+                if isTeaching { model.talk.teach() } else if let kind { model.talk.talk(chat: kind) } else { model.talk.talk(only: "rabbit", command: "jump") }
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }

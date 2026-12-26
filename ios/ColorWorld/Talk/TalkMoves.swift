@@ -16,6 +16,13 @@ extension Command.Move {
             return [.run { $0.stories.splash(at: $0.actor.spot, big: 0.8) }, .whirl(2, seconds: 3),
                     .run { $0.stories.splash(at: $0.actor.spot, big: 1) }, .hop(aloud: true)]
         case .sleep: return [.sleep { $0.memo.time > 4 }, .hop(aloud: true)]
+        case .come:
+            // 往孩子这边跑；飞着的、水里的做自己的那一下
+            if actor.medium == .air { return Command.Move.fly.steps(for: actor, in: world) }
+            let child = SIMD2(world.eye.x, world.eye.z), away = Geo.distance(actor.spot, child)
+            let spots: [SIMD2<Float>] = actor.medium == .land ? actor.landings(right: world.right).map { SIMD2($0.x, $0.z) } : []
+            guard let near = spots.min(by: { Geo.distance($0, child) < Geo.distance($1, child) }), Geo.distance(near, child) < away - 0.2 else { return Command.Move.jump.steps(for: actor, in: world) }
+            return [.go(near), .face(nil), .hop(aloud: true)]
         case .run:
             let here = actor.entity.position, back = SIMD2(here.x, here.z)
             guard let far = actor.landings(right: world.right).first else { return Command.Move.jump.steps(for: actor, in: world) }
