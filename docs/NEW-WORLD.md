@@ -48,7 +48,7 @@
 | `leaf.on` | 哪些树长叶子 |
 | `like` | id 不是森林那几种（tree、apple、orange、banana、cottage、tuft、flower）的，照哪一种长，例如 `{"tree_big": "tree"}` |
 | `made` | 直接写是什么做的：wood、stone、leaf、soil、mountain、none。塔和城堡这种又大又光滑的不要写 stone，看起来像发霉 |
-| `water`、`ground`、`clear` | 哪些是水、哪些算地面（类别名）、哪些地方不长草 |
+| `water`、`ground`、`clear` | 哪些是水、哪些算地面（类别名）、哪些地方不长草；再写 `"snug": true` 时只让开贴着地面的那一圈，屋檐底下照样长（新世界都写上） |
 | `round`、`soft` | 磨圆的（太阳月亮）、外面套一层软云的（云） |
 | `land` | 岸边算法里哪些是地面，不写是草地、sand、path |
 | `walk`、`demoViews` | 走进草里看的镜头；截图用的近景（一定要有 `water` 这个名字） |

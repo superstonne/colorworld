@@ -86,7 +86,6 @@ function raster(q, n, grow, touch, skip = () => false) {
   }
 }
 const grasses = S.grass.on, taken = new Uint8Array(N * N)
-for (const id of S.clear) raster(need(id), N, N / SIZE * 0.025, i => { taken[i] = 1 })
 const cell = v => Math.min(Math.max(Math.floor((v / SIZE + 0.5) * N), 0), N - 1), spot = (x, z) => cell(z) * N + cell(x)
 
 // 样张算好的地面光照图 soft.png（1024 见方，盖住 15 米），只要上半张：红是看得到多少天，绿是晒到多少太阳，蓝是地面多高（-3 到 3 米）。
@@ -96,6 +95,20 @@ const under = (x, z) => {
   const [i, k] = [x, z].map(v => Math.min(Math.max(Math.floor((v / SIZE + 0.5) * G), 0), G - 1)), o = (k * G + i) * 3
   return { open: ground[o] / 255, y: ground[o + 2] / 255 * 6 - 3 }
 }
+if (S.snug) { // 只让开贴着地面的那一圈：屋檐底下、埋在土里的那一截上面照样长草
+  for (const id of S.clear) {
+    const wall = new Uint8Array(N * N)
+    raster(need(id), N, N / SIZE * 0.025, (i, y) => { const high = y - under((i % N + 0.5) / N * SIZE - SIZE / 2, (Math.floor(i / N) + 0.5) / N * SIZE - SIZE / 2).y; if (high > -0.02 && high < 0.6) wall[i] = 1 })
+    // 从外面走得到的地方才算露着；墙围起来的里面不用种
+    const out = new Uint8Array(N * N), todo = [0]
+    out[0] = 1
+    while (todo.length) {
+      const i = todo.pop(), x = i % N
+      for (const k of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (k >= 0 && k < N * N && !out[k] && !wall[k]) { out[k] = 1; todo.push(k) }
+    }
+    for (let i = 0; i < N * N; i++) if (!out[i]) taken[i] = 1
+  }
+} else for (const id of S.clear) raster(need(id), N, N / SIZE * 0.025, i => { taken[i] = 1 })
 
 // ---- 撒 ----
 /** 在一块网格上均匀撒点。 */

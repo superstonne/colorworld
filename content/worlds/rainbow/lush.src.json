@@ -19,10 +19,11 @@
     "each": 260,
     "size": [0.08, 0.17]
   },
-  "like": { "tree_big": "tree", "tree_small": "tree", "apple_tree": "apple" },
-  "made": { "castle_wall": "stone", "steps": "stone", "gate": "wood" },
+  "like": { "tree_big": "tree1", "tree_small": "tree", "apple_tree": "apple" },
+  "made": { "gate": "wood" },
   "water": [],
   "ground": ["grass", "path"],
+  "snug": true,
   "clear": ["path", "steps", "fountain", "garden1", "garden2", "garden3", "castle_wall", "castle_hall", "tower_tall", "tower_short", "gate"],
   "sky": "sky",
   "sea": "cloudsea",
