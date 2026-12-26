@@ -251,20 +251,29 @@ static float3 lushSkin(float3 c, float3 q, float kind, float up, float amount)
 }
 
 // ---- 天空 ----
-static float3 lushBlue(float3 d)
+/// 内容包自己的天色写在云图最上面几行：从左到右是正下方到正上方（lushTintSpot），最右边一格是云海乘的颜色（lushSeaSpot）。
+/// 全黑就是没写，照平常的蓝天白云画。这几行在天顶一度以内，平时看不到。
+static float2 lushTintSpot(float3 d) { return float2(0.02 + (asin(clamp(d.y, -1.0, 1.0)) / 3.14159 + 0.5) * 0.9, 0.0008); }
+static float2 lushSeaSpot() { return float2(0.98, 0.0008); }
+static float lushTinted(float3 own) { return smoothstep(0.03, 0.08, max(own.r, max(own.g, own.b))); }
+/// 云海乘的颜色，没写就是 1。
+static float3 lushSeaTone(float3 own) { return mix(float3(1.0), max(own, float3(0.05)), lushTinted(own)); }
+
+/// own 是内容包自己的天色。
+static float3 lushBlue(float3 d, float3 own)
 {
     float3 low = mix(float3(0.86, 0.94, 0.99), float3(0.52, 0.79, 0.98), smoothstep(-0.95, -0.12, d.y));
-    return mix(low, float3(0.17, 0.50, 0.90), smoothstep(-0.12, 0.6, d.y));
+    return mix(mix(low, float3(0.17, 0.50, 0.90), smoothstep(-0.12, 0.6, d.y)), own, lushTinted(own));
 }
 
 /// 往 d 这个方向看，云图上是哪一点。云慢慢飘。
 static float2 lushCloudSpot(float3 d, float clock)
 {
-    return float2(atan2(d.x, -d.z) / 6.28318 + 0.5 + clock * 0.0006, clamp(0.5 - asin(clamp(d.y, -1.0, 1.0)) / 3.14159, 0.002, 0.998));
+    return float2(atan2(d.x, -d.z) / 6.28318 + 0.5 + clock * 0.0006, clamp(0.5 - asin(clamp(d.y, -1.0, 1.0)) / 3.14159, 0.008, 0.998));
 }
 
 /// 蓝天盖上云。cloud 是云图的颜色（已经乘过厚度）和厚度。
-static float3 lushHeaven(float3 d, float4 cloud) { return lushBlue(d) * (1.0 - cloud.a) + cloud.rgb; }
+static float3 lushHeaven(float3 d, float4 cloud, float3 own) { return lushBlue(d, own) * (1.0 - cloud.a) + cloud.rgb; }
 
 /// 云跟着她涂的天空偏一点那个色：越灰的地方（云影）越跟着，白的地方还是白的。mine 是她涂的平均颜色，own 是涂了几成天空。
 static float3 lushWarm(float3 c, float3 mine, float own)
@@ -275,9 +284,9 @@ static float3 lushWarm(float3 c, float3 mine, float own)
 }
 
 /// 天空：old 是原来的样子。her 是她涂的颜色，a 是这里涂了几成：涂过的地方是她的颜色，没涂的还是蓝天；云在她画的地方薄一些，每一笔都看得见。
-static float3 lushSky(float3 old, float3 d, float4 cloud, float4 her, float4 mine, float life)
+static float3 lushSky(float3 old, float3 d, float4 cloud, float4 her, float4 mine, float life, float3 own)
 {
-    float3 back = mix(lushBlue(d), her.rgb, her.a);
+    float3 back = mix(lushBlue(d, own), her.rgb, her.a);
     float thin = 1.0 - her.a * 0.3;
     return mix(old, back * (1.0 - cloud.a * thin) + lushWarm(cloud.rgb, mine.rgb, mine.a) * thin, life);
 }

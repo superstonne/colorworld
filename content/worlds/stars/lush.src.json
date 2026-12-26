@@ -1,0 +1,388 @@
+{
+ "about": "实景（草、小花、树叶、水、云）种在哪些东西上。改完跑 playground/tools/bake-lush.mjs stars stars-v1。每一项是什么意思见 docs/NEW-WORLD.md。",
+ "seed": 71,
+ "grass": {
+  "on": [
+   "grass1",
+   "grass2",
+   "grass3"
+  ],
+  "each": 420,
+  "edge": 0.6,
+  "tall": [
+   0.07,
+   0.21
+  ]
+ },
+ "limit": 604000,
+ "patches": 28,
+ "round": [
+  "moon",
+  "star_big",
+  "star_small",
+  "planet_big",
+  "planet_small"
+ ],
+ "soft": [
+  "cloud"
+ ],
+ "bloom": {
+  "like": [
+   "flower1",
+   "flower2",
+   "flower3",
+   "flower4"
+  ],
+  "each": 80
+ },
+ "leaf": {
+  "on": [
+   "tree1",
+   "tree2"
+  ],
+  "each": 240,
+  "size": [
+   0.08,
+   0.17
+  ]
+ },
+ "made": {
+  "crater": "soil",
+  "stone": "stone",
+  "rocket": "none",
+  "telescope": "none",
+  "crystal_big": "none",
+  "crystal_small": "none",
+  "lights": "none"
+ },
+ "water": [
+  "pond"
+ ],
+ "ground": [
+  "grass",
+  "path",
+  "pond",
+  "crater"
+ ],
+ "snug": true,
+ "clear": [
+  "path",
+  "pond",
+  "crater",
+  "telescope",
+  "rocket",
+  "car"
+ ],
+ "sky": "sky",
+ "sea": "cloudsea",
+ "shore": 0.16,
+ "grain": {
+  "usual": 0.12,
+  "grass": 0.6,
+  "tree": 0.6,
+  "stone": 0.35,
+  "path": 0.4,
+  "crater": 0.4,
+  "cloud": 0.12,
+  "cloud_base": 0.12,
+  "actors": 0.12
+ },
+ "walk": {
+  "target": [
+   1.2,
+   0.65,
+   1.9
+  ],
+  "distance": 4.8,
+  "pitch": -0.13,
+  "yaw": 0.1
+ },
+ "demoViews": {
+  "water": {
+   "target": [
+    3.5,
+    0.3,
+    1.95
+   ],
+   "distance": 5,
+   "pitch": -0.42,
+   "yaw": 0
+  }
+ },
+ "demoColors": {
+  "alien": [
+   "#8fd14f",
+   "#8fd14f",
+   "#e6f7b0",
+   "#34c759",
+   "#34c759",
+   "#ff6fae",
+   "#34c759"
+  ],
+  "astronaut": [
+   "#ff9f0a",
+   "#ffd2ae",
+   "#ffffff",
+   "#ff9f0a",
+   "#ff9f0a",
+   "#ffffff",
+   "#8a5a3c",
+   "#0a84ff",
+   "#9fd8ff",
+   "#0a84ff",
+   "#ffffff",
+   "#ffffff",
+   "#0a84ff",
+   "#ff3b30",
+   "#ffd60a",
+   "#ff3b30",
+   "#ffd60a"
+  ],
+  "car": [
+   "#5a7cf0",
+   "#9fd8ff",
+   "#ff3b30",
+   "#ffd60a",
+   "#ff9f0a",
+   "#ffd60a",
+   "#5ac8fa",
+   "#ffffff",
+   "#ffd60a",
+   "#ffd60a",
+   "#2ecfc0",
+   "#ff6fae"
+  ],
+  "cloud1": [
+   "#ffffff"
+  ],
+  "cloud2": [
+   "#ff8fa3"
+  ],
+  "cloud_base": [
+   "#e8dcff"
+  ],
+  "crater": [
+   "#c9a8e8",
+   "#ffe2a6"
+  ],
+  "crystal_big": [
+   "#9fd8ff",
+   "#ff8fa3",
+   "#5ac8fa",
+   "#ffc0d8",
+   "#c9b6f2",
+   "#a259e6"
+  ],
+  "crystal_small": [
+   "#ffc0d8",
+   "#ff8fa3",
+   "#ffe2a6",
+   "#9fd8ff",
+   "#ffd60a",
+   "#5ac8fa"
+  ],
+  "flag1": [
+   "#0a84ff",
+   "#ff9f0a",
+   "#ffd60a"
+  ],
+  "flower1": [
+   "#a259e6",
+   "#34c759",
+   "#ff8fa3",
+   "#34c759",
+   "#ffd60a",
+   "#ff9f0a"
+  ],
+  "flower2": [
+   "#ff6fae",
+   "#34c759",
+   "#ffd60a",
+   "#34c759",
+   "#ffd60a",
+   "#ff9f0a"
+  ],
+  "flower3": [
+   "#0a84ff",
+   "#34c759",
+   "#ffffff",
+   "#34c759",
+   "#ffd60a",
+   "#ffd60a"
+  ],
+  "flower4": [
+   "#ff9f0a",
+   "#34c759",
+   "#ff6fae",
+   "#34c759",
+   "#ffd60a",
+   "#ffd60a"
+  ],
+  "grass1": [
+   "#7ddc9a"
+  ],
+  "grass2": [
+   "#5cc9a0"
+  ],
+  "grass3": [
+   "#8ce58c"
+  ],
+  "lights1": [
+   "#0a84ff",
+   "#ffd60a",
+   "#5a7cf0",
+   "#ff8fa3",
+   "#ff9f0a"
+  ],
+  "lights2": [
+   "#0a84ff",
+   "#ff8fa3",
+   "#ffd60a",
+   "#5a7cf0",
+   "#ff9f0a"
+  ],
+  "moon": [
+   "#ffd60a"
+  ],
+  "owl": [
+   "#a883e0",
+   "#ffffff",
+   "#fff3a3",
+   "#7d5cc8",
+   "#7d5cc8",
+   "#ff9f0a",
+   "#ff9f0a",
+   "#7d5cc8"
+  ],
+  "path": [
+   "#cdbcff",
+   "#ffd60a",
+   "#ffd60a",
+   "#ff8fa3",
+   "#ffd60a",
+   "#5ac8fa",
+   "#ffd60a",
+   "#c9b6f2",
+   "#ff8fa3",
+   "#ffd60a"
+  ],
+  "planet_big": [
+   "#ff6fae",
+   "#ffe2a6",
+   "#ff9f0a"
+  ],
+  "planet_small": [
+   "#8fe6c0",
+   "#2ecfc0"
+  ],
+  "pond": [
+   "#5ac8fa"
+  ],
+  "robot": [
+   "#d8f4ff",
+   "#5ac8fa",
+   "#5ac8fa",
+   "#5a7cf0",
+   "#8fa5c8",
+   "#ff9f0a",
+   "#ff9f0a",
+   "#fff3a3",
+   "#ff9f0a",
+   "#ff3b30",
+   "#ff6fae",
+   "#ffd60a",
+   "#ff3b30",
+   "#34c759"
+  ],
+  "rocket": [
+   "#ffffff",
+   "#9fd8ff",
+   "#ff3b30",
+   "#ff3b30",
+   "#ff3b30",
+   "#ff9f0a",
+   "#ffd60a",
+   "#ffd60a",
+   "#5ac8fa",
+   "#5a7cf0",
+   "#ffd60a"
+  ],
+  "sky": [
+   "#5a7cf0"
+  ],
+  "star_big1": [
+   "#ffd60a"
+  ],
+  "star_big2": [
+   "#ffd60a"
+  ],
+  "star_big3": [
+   "#ff9f0a"
+  ],
+  "star_small1": [
+   "#ff8fa3"
+  ],
+  "star_small2": [
+   "#5ac8fa"
+  ],
+  "star_small3": [
+   "#ffd60a"
+  ],
+  "star_small4": [
+   "#ffd60a"
+  ],
+  "stone1": [
+   "#c9c3e0",
+   "#a79fc8"
+  ],
+  "stone2": [
+   "#d9d0ea",
+   "#b3a8d2"
+  ],
+  "telescope": [
+   "#c9b6f2",
+   "#9fd8ff",
+   "#ff9f0a",
+   "#ff6fae",
+   "#a259e6",
+   "#5ac8fa",
+   "#7d6cf0",
+   "#ffd60a",
+   "#ffd60a",
+   "#2ecfc0",
+   "#ffd60a",
+   "#ffd60a",
+   "#5a7cf0"
+  ],
+  "tree1": [
+   "#2ecfc0",
+   "#b98adf",
+   "#ff9f0a",
+   "#ffd60a",
+   "#34c759",
+   "#ff8fa3"
+  ],
+  "tree2": [
+   "#b48cf5",
+   "#a2845e",
+   "#ff8fa3",
+   "#c9b6f2",
+   "#2ecfc0"
+  ],
+  "tuft1": [
+   "#2ecfc0",
+   "#34c759"
+  ],
+  "tuft2": [
+   "#34c759",
+   "#2ecfc0"
+  ],
+  "ufo": [
+   "#c9b6f2",
+   "#5ac8fa",
+   "#ffd60a",
+   "#a259e6",
+   "#ff6fae"
+  ]
+ }
+}
