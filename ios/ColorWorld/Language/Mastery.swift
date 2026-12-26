@@ -89,6 +89,11 @@ final class LanguageBook: ObservableObject {
         return calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: calendar.startOfDay(for: date)).day ?? 0
     }
 
+    /// 第几天是哪一天。取中午，不受夏令时影响。
+    static func date(of day: Int) -> Date {
+        Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 1 + day, hour: 12)) ?? Date(timeIntervalSince1970: 0)
+    }
+
     func level(_ word: String) -> Mastery { words[word]?.level ?? .m0 }
 
     // MARK: 记录
