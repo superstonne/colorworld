@@ -68,7 +68,8 @@ def run(ID, FACES, INK):
     if actor:
         names = [old.j['nodes'][k]['name'] for k in old.j['skins'][0]['joints']]
         def full(at, n): J, w = old.get(at['JOINTS_0']).astype(int), old.get(at['WEIGHTS_0']).astype(float); M = np.zeros((n, len(names))); [np.add.at(M, (np.arange(n), J[:, k]), w[:, k]) for k in range(4)]; return M / M.sum(1, keepdims=True)
-        fw = full(at, len(OP)); B0 = np.zeros((len(q), len(names))); B0[wid] = fw; hide = [i for i, n in enumerate(names) if n.startswith('cr') or n.startswith('lid')]; frozen0 = (B0[:, hide].sum(1) > .5)[F0].all(1)
+        fw = full(at, len(OP)); B0 = np.zeros((len(q), len(names))); B0[wid] = fw; hide = [i for i, n in enumerate(names) if n.startswith('cr') and n != 'crN' or n.startswith('lid')]; frozen0 = (B0[:, hide].sum(1) > .5)[F0].all(1)
+        # 上一行：crN 是独角兽的脖子，不是胡萝卜，要一起做细
     else: B0 = np.zeros((len(q), 1)); frozen0 = np.zeros(len(F0), bool)
     good = (F0[:, 0] != F0[:, 1]) & (F0[:, 1] != F0[:, 2]) & (F0[:, 0] != F0[:, 2]); F0, OI, frozen0 = F0[good], OI[good], frozen0[good]
     U0 = OUV[OI]; C0 = soft_corners(P0, F0); C0[frozen0] = unit(ON[OI[frozen0]]); d = np.hypot(*np.moveaxis(U0 * (1600, 1200) - proj(P0[F0]), -1, 0)); s0 = np.ones(len(P0)); s0[F0[d > 5]] = 0; s0[F0[frozen0]] = 0      # 被挡住、朝后的地方不做浮雕，边上慢慢收
@@ -150,6 +151,7 @@ def run(ID, FACES, INK):
     if actor: lidink = (full(ik, len(IP))[:, hide].sum(1) > .5)[II].all(1); tick |= lidink        # 眼皮、胡萝卜的描边照旧
     now[0] = R2 * (ID not in sculpt.INKFLAT); F0, U0, C0, frozen0 = (x[~frozen0] for x in (F0, U0, C0, frozen0)); hP, hF, _, _, hB, hN, tol2, _, _ = fit(INK, .012); hN = vnorm(hP, hF, np.cross(hP[hF[:, 1]] - hP[hF[:, 0]], hP[hF[:, 2]] - hP[hF[:, 0]])[:, None].repeat(3, 1)); solid = np.unique(II[~tick]); th = IT[solid][cKDTree(IP[solid]).query(hP)[1], 0]
     if actor and ID not in sculpt.FLAT: tick = lidink if (B0[:, [i for i in hide if names[i].startswith('cr')]].sum() > 0 or ID == 'rabbit') else (full(ik, len(IP))[:, [i for i in hide if not names[i].startswith('cr')]].sum(1) > .5)[II].all(1)      # 零件相接处那些交叉的小线段像缝线，不要了；外壳自己就把零件分开
+    if ID == 'unicorn': cc = comp[II[:, 0]]; nc = comp.max() + 1; lo, hi = np.full((nc, 3), 9.), np.full((nc, 3), -9.); np.minimum.at(lo, comp[II.ravel()], IP[II.ravel()]); np.maximum.at(hi, comp[II.ravel()], IP[II.ravel()]); tick |= ((hi - lo).max(1) < .055)[cc] & (lo[cc, 1] > 1.5) | ((hi[:, 1] < .17) & (lo[:, 1] > .1))[cc]      # 角上的螺旋线、蹄子一圈的线是画在模型上的，要留着
     kp = np.unique(II[tick]); mp = np.zeros(len(IP), int); mp[kp] = np.arange(len(kp)) + len(hP)
     xP, xN, xU, xI = np.r_[hP + hN * (th + min((tol1 + tol2) * .7, size * .0018))[:, None], IP[kp]], np.r_[-hN, IN[kp]], np.r_[np.c_[th, 0 * th], IT[kp]], np.r_[hF[:, ::-1], mp[II[tick]]]; xB = np.r_[hB, full(ik, len(IP))[kp]] if actor else None
     def write(name, P, N, U, I, w):

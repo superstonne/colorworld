@@ -143,7 +143,7 @@ def slim(P, F, N, U, B, want, size, uvm, side, lock, nw=.03):
 def one(ID, FACES, INK):
     z = dict(np.load(H / f'mesh-full/{ID}.npz', allow_pickle=True)); world = json.load(open(W / 'world.json', encoding='utf8')); E = next(e for e in world['elements'] if e['id'] == ID); actor = E['kind'] == 'actor'
     mpp = E['paintCamera']['orthoHeight'] / 1200; P, F, B = z['P'].astype(float), z['F'].astype(int), z['B'].astype(float); size = np.ptp(P, 0).max(); names = [str(n) for n in z['bones']]
-    hide = [i for i, n in enumerate(names) if n.startswith('cr') or n.startswith('lid')]; lk = lambda b: b[:, hide].sum(1) > .5 if hide else np.zeros(len(b), bool)
+    hide = [i for i, n in enumerate(names) if n.startswith('cr') and n != 'crN' or n.startswith('lid')]; lk = lambda b: b[:, hide].sum(1) > .5 if hide else np.zeros(len(b), bool)
     F, N, U, _, e1 = slim(P, F, z['N'], z['U'], B, FACES, size, np.array([1600, 1200]) * mpp * 2, np.zeros(len(F), int), lk(B))
     iP, iF, iB = z['iP'].astype(float), z['iF'].astype(int), z['iB'].astype(float); iN, iU = z['iN'].astype(float), z['iU'].astype(float)
     if INK: iF, cN, cU, _, e2 = slim(iP, iF, iN[iF], iU[iF], iB, INK, size, np.array([0, 0]), np.zeros(len(iF), int), lk(iB), .02)

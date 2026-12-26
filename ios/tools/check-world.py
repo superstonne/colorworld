@@ -600,6 +600,7 @@ def check_fine(folder: Path, elements: list[dict], r: Report) -> None:
             r.bad(f"fine/{name} 不该在这里，涂色纸只能有一套")
         elif name.endswith(".usdz"):
             try:
+                if not (folder / name).exists(): continue      # 原来的缺了，前面已经报过
                 lost = {n for n in names_in((folder / name).read_bytes()) if n.startswith(("el_", "paint_"))} - names_in(file.read_bytes())
             except ValueError as error:
                 r.bad(f"fine/{name} 读不懂：{error}")
