@@ -28,7 +28,7 @@ final class KidPartner: TalkPartner {
     func act(_ command: Command, in world: World3D) {
         let child = eye(world)
         switch command.move {
-        case .hop: kid.perform([.wave], looking: child)
+        case .hop, .come: kid.perform([.wave], looking: child)
         case .jump, .fly, .swim: kid.perform([.jump, .jump, .jump], looking: child)
         case .spin: kid.perform([.spin, .spin], looking: child)
         case .dance: kid.perform([.happy, .spin, .happy], looking: child)

@@ -274,7 +274,7 @@ final class Days: ObservableObject {
         let here = Set(world.pack.coreWords)
         let far = model.packs.filter { $0.id != world.pack.id && model.progress.isUnlocked($0.id) }.flatMap { pack in
             pack.elements.compactMap { element -> DayMemory? in
-                guard let word = element.word, !here.contains(word), model.book.rested(word) >= Wish.restDays,
+                guard let word = element.word, !element.isMany, !here.contains(word), model.book.rested(word) >= Wish.restDays,
                       let art = model.store.art(world: pack.id, element: element.id), art.isAwake else { return nil }
                 return DayMemory(who: by, deed: .faraway(word: word, zh: element.chinese), color: nil,
                                  day: LanguageBook.dayNumber(art.updated), picture: element.id, world: pack.id)

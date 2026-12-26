@@ -1,5 +1,11 @@
 {
   "ask": {"en": "Say: {say}", "zh": "用英语对它说：{zh}！"},
+  "call": {"en": "Call the {word}! {say}", "zh": "叫{zh}过来！"},
+  "here": {"en": "Here I am!", "zh": "我来啦！", "told": "{zh}来啦！"},
+  "choose": {"en": "{a} or {b}?", "zh": "{az}还是{bz}？", "told": "{who}问：{az}还是{bz}？"},
+  "chosen": {"en": "{a}! Yummy!", "zh": "{az}！真好吃！", "told": "{who}吃到了{az}！"},
+  "guess": {"en": "Look! What is it?", "zh": "看！这是什么呀？", "told": "小熊问：这是什么呀？"},
+  "guessed": {"en": "{a}! Thank you!", "zh": "是{az}！谢谢你！", "told": "小熊知道了，是{az}！"},
   "commands": [
     {"id": "hello", "say": "Hello", "zh": "你好", "move": "hop", "hears": ["hello", "hallo", "hi", "hey", "halo", "hollow", "yellow"]},
     {"id": "jump", "say": "Jump", "zh": "跳", "move": "jump", "doing": "jumping", "shown": true, "hears": ["jump", "jumps", "jumped", "jumping", "dump", "chomp", "champ", "john", "junk", "jam"]},

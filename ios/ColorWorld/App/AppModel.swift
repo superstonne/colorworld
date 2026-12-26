@@ -325,6 +325,11 @@ final class AppModel: ObservableObject {
     /// 念出一个东西的名字；涂过的带上颜色。
     private func name(_ element: WorldPack.Element, color: String? = nil, again: Bool = false, waits: Bool = true) {
         guard let word = element.spoken else { return }
+        if let pack, let line = Ladder.spotted(element, color: color, waking: !waits, in: pack, book: book) {
+            say(line.en, picture: picture(of: element.id), word: line.fresh ?? word, chinese: line.zh, again: again, waits: waits)
+            for one in line.heard { book.heard(one, in: waits ? "tap" : "wake") }
+            return
+        }
         let said = Ladder.naming(element, color: color, waking: !waits, book: book)
         say(Voice.describe(word: word, color: said.color, size: said.size), picture: picture(of: element.id), word: word,
             chinese: Voice.describeChinese(name: element.chinese, color: said.color, size: said.size), again: again, waits: waits)
@@ -537,7 +542,7 @@ final class AppModel: ObservableObject {
         world.relay.onInvite = { [weak self] id in
             // 头几个说出来，后面只发光，不一直催
             guard let self, self.board == nil, self.quest == nil, self.wish == nil, !self.talking, !self.days.isBusy, !self.showUniverse, !self.showCreations, world.relay.count <= 3, let element = pack.element(id), let word = element.spoken else { return }
-            self.say("Color the \(word)!", symbols: ["paintbrush.pointed.fill"], picture: self.picture(of: id), word: word,
+            self.say("Color the \(element.isMany ? Count.plural(word) : word)!", symbols: ["paintbrush.pointed.fill"], picture: self.picture(of: id), word: word,
                      chinese: "给\(element.chinese)涂颜色")
         }
         world.wishes.onEvent = { [weak self, weak world] event in
@@ -1396,7 +1401,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 一样吃的什么样：她最近画的那张；没画过就用线稿。
-    private func foodPicture(_ food: String) -> UIImage? {
+    func foodPicture(_ food: String) -> UIImage? {
         if let pack, let wish = wishes.gallery(in: pack.id).first(where: { $0.word == food }), let image = wishes.picture(of: wish) { return image }
         return Food.find(food).flatMap { Food.sheet($0)?.art.lines }.map { UIImage(cgImage: $0) }
     }
@@ -1464,7 +1469,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 气泡里的小图：她自己涂的那个；没涂过就用线稿。
-    private func picture(of id: String) -> UIImage? {
+    func picture(of id: String) -> UIImage? {
         guard let pack, let element = pack.element(id) else { return nil }
         if awakeIDs.contains(id), let image = store.texture(world: pack.id, element: id) { return UIImage(cgImage: image) }
         return UIImage(contentsOfFile: pack.url(element.sheet + "/lines.png").path)
@@ -1524,7 +1529,7 @@ final class AppModel: ObservableObject {
             if q.isOver { finish(q) } else { askNext(q, after: 1.6) }
         case .other(let word):
             // 不说错：只说她点的是什么，再念一遍题，让对的东西发光
-            say(word.map { "That's \(Voice.article($0))!" } ?? "Hmm!", picture: picture(of: id))
+            say(word.map(Count.thats) ?? "Hmm!", picture: picture(of: id))
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 1_300_000_000)
                 guard let self, self.quest === q, q.index == index, let current = q.current else { return }
@@ -1801,7 +1806,8 @@ final class AppModel: ObservableObject {
     /// 演示录像用：出一个指定的小任务（平常按掌握度挑词）。
     func demoTask(word: String) {
         guard quest == nil, let pack else { return }
-        let q = Quest.Question(word: word, prompt: Quest.prompt(for: word, variant: 1, from: pack.lesson.prompts), targets: pack.elements(for: word),
+        let said = pack.asking(word, variant: 1)
+        let q = Quest.Question(word: word, prompt: said.prompt, targets: pack.elements(for: word), phrase: said.phrase,
                                chinese: pack.elements.first { $0.word == word }?.chinese)
         start(Quest(kind: .task, world: pack.id, questions: [q], book: book))
     }

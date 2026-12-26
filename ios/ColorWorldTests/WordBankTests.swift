@@ -24,6 +24,16 @@ final class WordBankTests: XCTestCase {
         for pack in packs {
             for e in pack.elements { if let w = e.spoken { spoken.insert(w) } }
             for e in pack.elements { if let s = Ladder.naming(e, color: nil, waking: false, book: knowing(e)).size { spoken.insert(Ladder.size(s)) } }
+            for e in pack.elements {
+                // 一组几个、放在哪：平时点它，几样轮着念
+                let book = knowing(e)
+                if let by = e.spot.flatMap({ pack.element($0.by)?.spoken }) { book.heard(by, in: "tap") }
+                for _ in 0..<4 {
+                    guard let line = Ladder.spotted(e, color: nil, waking: false, in: pack, book: book) else { break }
+                    for one in line.heard { book.heard(one, in: "tap") }
+                    spoken.formUnion(line.heard)
+                }
+            }
             for rung in Ladder.Rung.allCases where pack.lesson.rungs.contains(rung) {
                 for q in Ladder.questions(rung, in: pack, book: book, painted: [:]) { spoken.formUnion([q.word] + q.skills) }
             }

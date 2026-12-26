@@ -86,6 +86,10 @@ struct WorldPack: Decodable {
         let size: String?
         /// 它同时也是什么：苹果树的词是 apple，它也是 tree，问树时点它也算对。写了它时，size 说的是这个。
         let also: String?
+        /// 这个元素里有几个：三个气球合成一个元素时写 3。同一个词有两组以上、数目不同时才会拿来问。
+        let count: Int?
+        /// 放在哪件东西的哪里：{"under": "table"}，左边是 in、on、under，右边是那件东西的 id。
+        let `where`: [String: String]?
         /// 涂色纸文件夹：labels.bin、lines.png、sheet.json。
         let sheet: String
         let paintCamera: PaintCamera
@@ -189,6 +193,11 @@ struct WorldPack: Decodable {
         if lesson.door.asks == .gems, gems.isEmpty { try fail("门要考宝石，可是没有宝石") }
         for id in heroIDs where element(id) == nil { try fail("主角里没有这个元素：\(id)") }
         for e in elements {
+            if let n = e.count, e.kind == .actor || !(1...10).contains(n) { try fail("\(e.id) 的 count 要是 1 到 10，会动的不能写") }
+            if let spot = e.where {
+                guard e.kind == .scenery, spot.count == 1, let (how, by) = spot.first, Count.places.contains(how), by != e.id, let thing = element(by), thing.kind == .scenery, thing.spoken != nil
+                else { try fail("\(e.id) 的 where 要写成 {\"under\": \"table\"}，两样都要是不会动的") }
+            }
             if let tone = e.tone, tone.count != 3 { try fail("\(e.id) 的 tone 要三个数") }
             for file in ["labels.bin", "lines.png"] where !exists("\(e.sheet)/\(file)") { try fail("\(e.id) 缺少 \(file)") }
             guard e.paintCamera.position.count == 3, e.paintCamera.lookAt.count == 3 else { try fail("\(e.id) 涂色相机") }

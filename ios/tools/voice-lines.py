@@ -50,6 +50,34 @@ def describe(word: str, color: str | None = None, size: str | None = None) -> st
     return capital(word if len(parts) == 1 else article(" ".join(parts))) + "!"
 
 
+def counting() -> tuple[list[str], dict[str, str]]:
+    """数字怎么念、复数不规则的词。从 Count.swift 读，改了那里这里跟着变。"""
+    text = (APP / "Language" / "Count.swift").read_text(encoding="utf-8")
+    words = re.findall(r'"(\w+)"', re.search(r"static let words = \[(.*?)\]", text).group(1))
+    return words, dict(re.findall(r'"(\w+)": "(\w+)"', re.search(r"irregular = \[(.*?)\n    \]", text, re.S).group(1)))
+
+
+def measures() -> dict[str, str]:
+    """中文的量词。从 Count.swift 读。"""
+    text = (APP / "Language" / "Count.swift").read_text(encoding="utf-8")
+    return dict(re.findall(r'"(\w+)": "([^"]+)"', re.search(r"units = \[(.*?)\n    \]", text, re.S).group(1)))
+
+
+def plural(noun: str) -> str:
+    """和 Count.plural 一样。"""
+    head, _, last = noun.rpartition(" ")
+    known = counting()[1]
+    if last in known:
+        last = known[last]
+    elif last.endswith(("s", "x", "ch", "sh")):
+        last += "es"
+    elif last.endswith("y") and last[-2:-1] not in tuple("aeiou"):
+        last = last[:-1] + "ies"
+    else:
+        last += "s"
+    return f"{head} {last}".strip()
+
+
 def palette() -> list[tuple[str, str | None]]:
     """所有颜色：（念出来的中文名，英文名）。从 Palette.swift 读，颜色改了这里跟着变。"""
     text = (APP / "Paint" / "Palette.swift").read_text(encoding="utf-8")
@@ -96,6 +124,9 @@ def shared(out: Lines) -> None:
     for c in talk["commands"]:
         out.add("host", talk["ask"]["en"].replace("{say}", c["say"] + "!"), first=True)
         out.zh("host", talk["ask"]["zh"].replace("{zh}", c["zh"]), first=True)
+    # 有理由开口：猜包裹的问话，别的跟着东西走（在下面）
+    out.add("bear", talk["guess"]["en"], first=True)
+    out.zh("host", talk["guess"]["told"], first=True)
     for line in talk["bear"].values():
         if "{" not in line["en"]:
             out.add("bear", line["en"], first=True)
@@ -169,6 +200,51 @@ def load_talk() -> dict:
     return json.loads((APP / "Resources" / "talk.json").read_text(encoding="utf-8"))
 
 
+def groups(pack: dict, rungs: set[str], askers: list[str], colors: list[str], out: Lines) -> None:
+    """数字和方位（Ladder.questions 的 number、place，Ladder.spotted）。中文补在后面，量词跟着词变，不预先录。"""
+    elements = {e["id"]: e for e in pack["elements"]}
+    numbers = counting()[0]
+
+    def ask(prompt: str, phrase: str) -> None:
+        for who in ["host"] + askers:
+            out.add(who, prompt)
+        out.add("host", f"Yes! {capital(phrase)}!")
+        out.add("host", phrase, slow=True)
+
+    for e in pack["elements"]:
+        word = e.get("word")
+        if not word:
+            continue
+        n = e.get("count") or 1
+        many = plural(word)
+        if e.get("count"):
+            phrase = f"{numbers[n - 1]} {word if n == 1 else many}"
+            out.add("host", f"That's {phrase}!")
+            if "number" in rungs:
+                out.add("host", capital(phrase) + "!")
+            if "number" in rungs and n > 1:
+                ask(f"Find {phrase}.", phrase)
+        if n > 1:
+            for text in [many] + [f"{c} {many}" for c in colors]:
+                out.add("host", capital(text) + "!", first=True)
+            out.add("host", f"Color the {many}!", first=True)
+        for how, by in (e.get("where") or {}).items():
+            thing = elements[by].get("word") or elements[by].get("say")
+            if "place" in rungs:
+                out.add("host", f"The {many + ' are' if n > 1 else word + ' is'} {how} the {thing}!")
+                ask(f"What is {how} the {thing}?", f"{how} the {thing}")
+    # 全是一组一组的词，问名字时用复数（WorldPack.asking）
+    for word in sorted({e["word"] for e in pack["elements"] if e.get("word")}):
+        same = [e for e in pack["elements"] if word in (e.get("word"), e.get("also"))]
+        if all((e.get("count") or 1) > 1 for e in same):
+            many = plural(word)
+            for p in pack.get("lesson", {}).get("prompts") or ["Find the {}.", "Where is the {}?"]:
+                for who in ["host"] + askers:
+                    out.add(who, p.replace("is the {}", "are the {}").replace("{}", many))
+            out.add("host", f"Yes! The {many}!")
+            out.add("host", many, slow=True)
+
+
 def world(world_id: str, out: Lines) -> None:
     pack = json.loads((APP / "Resources" / "worlds" / world_id / "world.json").read_text(encoding="utf-8"))
     colors = sorted({en for _, en in palette() if en})
@@ -216,6 +292,10 @@ def world(world_id: str, out: Lines) -> None:
             out.add("host", f"Color the {spoken}!", first=True)
             out.zh("host", f"给{zh}涂颜色", first=True)
     for noun, zh in nouns.items():
+        # 全是一组一组的，问的是复数，见 groups
+        if all((e.get("count") or 1) > 1 for e in pack["elements"] if noun in (e.get("word"), e.get("also"))):
+            out.zh("host", zh)
+            continue
         ask(noun, zh, first=True)
         if "size" in rungs:
             for s in sorted(sizes.get(noun, ())):
@@ -227,6 +307,7 @@ def world(world_id: str, out: Lines) -> None:
                 if c != "white":
                     ask(f"{c} {noun}", None)
                 out.add("host", f"That's {article(f'{c} {noun}')}!")
+    groups(pack, rungs, askers, colors, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:
@@ -237,6 +318,12 @@ def world(world_id: str, out: Lines) -> None:
                 ask(phrase, zh)
                 out.add("host", f"That's {article(phrase)}!")
 
+    # 小熊拿来的包裹，打开是她画过的东西
+    for e in pack["elements"]:
+        if e.get("word") and not e.get("backdrop") and (e.get("count") or 1) == 1:
+            zh = e.get("zh") or e["name"]
+            out.add("bear", load_talk()["guessed"]["en"].replace("{a}", capital(e["word"])))
+            out.zh("host", load_talk()["guessed"]["told"].replace("{az}", zh))
     # 小熊问的、孩子教会它的；动物照口令做时跟着喊
     talk = load_talk()
     bear = talk["bear"]
@@ -248,6 +335,10 @@ def world(world_id: str, out: Lines) -> None:
             out.add("bear", bear["ask"]["en"].replace("{phrase}", phrase))
             for key in ("oh", "remember"):
                 out.add("bear", bear[key]["en"].replace("{color}", capital(c)).replace("{phrase}", capital(phrase)))
+        # 叫它的名字，它跑过来。二选一是哪只动物问哪两样，搭配太多，不预先录
+        out.add("host", talk["call"]["en"].replace("{word}", e["word"]).replace("{say}", capital(e["word"]) + "!"))
+        out.add(e["id"], talk["here"]["en"], first=True)
+        out.zh("host", talk["here"]["told"].replace("{zh}", e.get("zh") or e["name"]))
         for c in talk["commands"]:
             if not c.get("for") or e.get("behavior") in c["for"]:
                 out.add(e["id"], f"{c['say']}! {c['say']}!")
@@ -316,7 +407,7 @@ def world(world_id: str, out: Lines) -> None:
 
     # 记得她在别的世界里画过、这里没有的（DayMemory.faraway）
     for other in sorted((APP / "Resources" / "worlds").glob("*/world.json")):
-        far = {e["word"]: e.get("zh") or e["name"] for e in json.loads(other.read_text(encoding="utf-8"))["elements"] if e.get("word") and e["word"] not in nouns}
+        far = {e["word"]: e.get("zh") or e["name"] for e in json.loads(other.read_text(encoding="utf-8"))["elements"] if e.get("word") and (e.get("count") or 1) == 1 and e["word"] not in nouns}
         for word, zh in far.items():
             for e in pack["elements"]:
                 if e["kind"] == "actor":

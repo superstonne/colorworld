@@ -138,6 +138,26 @@ class NewWorld(unittest.TestCase):
         self.source(change)
         self.finds("'verb' 不认识", "教 trio 之前要先教 pair", "每句都要有一个 {}", "door 要写 opens", "内容包里的 lesson 是旧的")
 
+    def test_numbers_and_places(self):
+        def good(d):
+            d["elements"]["garden1"].update(count=3, where={"on": "gate"})
+            d["elements"]["garden2"].update(count=2, where={"under": "gate"})
+            d["lesson"]["rungs"] += ["number", "place"]
+        self.source(good)
+        self.world(lambda d: d.update(lesson=json.loads((self.home / "world.src.json").read_text(encoding="utf-8"))["lesson"]))
+        self.element("garden1", count=3, where={"on": "gate"})
+        self.element("garden2", count=2, where={"under": "gate"})
+        count, text = checker.check(self.root, "third")
+        self.assertEqual(count, 0, text)
+
+        def bad(d):
+            d["elements"]["garden1"].update(count=12, where={"beside": "gate"})
+            d["elements"]["garden2"].update(where={"on": "nothing"})
+            d["elements"]["unicorn"].update(count=2)
+        self.source(bad)
+        self.finds("garden1：count 写的 12", "garden1：where 要写成", "garden2：where 里的 'nothing'", "unicorn：会动的不能写",
+                   "要教 place，可是没有能问的")
+
     def test_lesson_needs_gems(self):
         self.world(lambda d: d.update(gems=[]))
         self.finds("lesson 要用魔法宝石，可是没有 gems")
@@ -223,6 +243,7 @@ class SameRules(unittest.TestCase):
         self.assertEqual(checker.COLORS, set(re.findall(r'en: "(\w+)"', app("Paint/Palette.swift"))))
         rungs = re.search(r"enum Rung: .*?var title", ladder, re.S).group()
         self.assertEqual(list(checker.RUNGS), re.findall(r"^        case (\w+)$", rungs, re.M))
+        self.assertEqual(checker.WHERE, tuple(re.findall(r'"(\w+)"', re.search(r"static let places = \[(.*?)\]", app("Language/Count.swift")).group(1))))
         quest = app("Language/Quest.swift")
         for known, name in ((checker.OPENS, "Opens"), (checker.ASKS, "Asks")):
             self.assertEqual(known, set(re.findall(r"case (\w+)", re.search(rf"enum {name}: .*?\n    }}", quest, re.S).group())))

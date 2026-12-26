@@ -174,7 +174,7 @@ final class TalkTests: XCTestCase {
                              book: LanguageBook(file: nil), packs: [], progressFile: nil)
         XCTAssertFalse(model.talk.isMicOn)
         XCTAssertFalse(model.talk.canListen)
-        XCTAssertFalse(model.talk.talk(), "没有麦克风就不邀请她说话")
+        XCTAssertFalse(model.talk.talk(), "没有世界就不邀请她说话")
         XCTAssertFalse(model.talking)
     }
 }
