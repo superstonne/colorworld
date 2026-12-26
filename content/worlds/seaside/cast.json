@@ -2,7 +2,7 @@
  "roles": {
   "mother": {"face": [0.489, 0.387, 0.62], "mouth": [0.508, 0.452, 0.052, 0.055], "jaw": true, "voice": {"pitch": 1.12, "rate": 0.38}},
   "father": {"face": [0.488, 0.33, 0.62], "mouth": [0.509, 0.395, 0.052, 0.055], "jaw": true, "voice": {"pitch": 0.78, "rate": 0.37}},
-  "doctor": {"face": [0.488, 0.349, 0.62], "mouth": [0.525, 0.427, 0.052, 0.055], "jaw": true, "voice": {"pitch": 0.92, "rate": 0.38}},
+  "doctor": {"face": [0.488, 0.349, 0.62], "mouth": [0.526, 0.416, 0.052, 0.055], "jaw": true, "voice": {"pitch": 0.92, "rate": 0.38}},
   "teacher": {"face": [0.486, 0.326, 0.62], "mouth": [0.515, 0.395, 0.052, 0.055], "jaw": true, "voice": {"pitch": 1.22, "rate": 0.37}},
   "cat": {"face": [0.547, 0.42, 0.66], "mouth": [0.55, 0.515, 0.07, 0.075], "jaw": true, "voice": {"pitch": 1.4, "rate": 0.37}},
   "duck": {"face": [0.31, 0.36, 0.62], "mouth": [0.2, 0.4, 0.09, 0.07], "voice": {"pitch": 1.15, "rate": 0.41}}

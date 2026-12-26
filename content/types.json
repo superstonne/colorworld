@@ -81,6 +81,18 @@
   "crater": {"place": "ground", "tone": [0.95, 0.93, 0.95]},
   "lights": {},
   "planet": {"place": "aloft", "tone": [0.98, 0.965, 0.93]},
+  "submarine": {},
+  "rock": {"tone": [0.9, 0.885, 0.86]},
+  "shell": {},
+  "box": {},
+  "treasure": {},
+  "coral": {"tone": [0.97, 0.95, 0.92]},
+  "seaweed": {"tone": [0.93, 0.915, 0.87]},
+  "jellyfish": {},
+  "fish": {},
+  "starfish": {},
+  "anchor": {},
+  "bubbles": {},
   "ufo": {"place": "aloft", "tone": [0.97, 0.965, 0.975]}
  }
 }

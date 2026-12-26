@@ -110,8 +110,8 @@
     "cloud2": ["#ffffff"],
     "cloud3": ["#ff8fa3"],
     "mother": ["#a2845e", "#ffd9b8", "#ff6fae", "#ffffff", "#ff8fa3", "#ff3b30", "#ffd9b8", "#ffd9b8"],
-    "father": ["#ffd9b8", "#ff9f0a", "#8fd14f", "#0a84ff", "#8fd14f", "#a2845e", "#ffd9b8", "#ff9f0a"],
-    "doctor": ["#ffffff", "#a259e6", "#ffd9b8", "#0a84ff", "#ff3b30", "#5ac8fa", "#ffd9b8", "#ffd60a"],
+    "father": ["#ff9f0a", "#ffd9b8", "#8fd14f", "#0a84ff", "#8fd14f", "#a2845e", "#ffd9b8", "#ff9f0a"],
+    "doctor": ["#ffffff", "#ffd9b8", "#a259e6", "#0a84ff", "#ff3b30", "#5ac8fa", "#5ac8fa", "#ffd9b8", "#ffd60a"],
     "teacher": ["#ffd60a", "#ffd9b8", "#a259e6", "#5ac8fa", "#ff9f0a", "#a259e6", "#a259e6", "#ffd9b8", "#ffd9b8"]
   }
 }
