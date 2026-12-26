@@ -85,8 +85,8 @@
     "grass2": ["#8fd14f"],
     "lighthouse": ["#ff3b30", "#ffffff", "#fff3a3", "#ff3b30", "#c9b6f2", "#ffffff", "#ffd60a", "#ff9f0a", "#5ac8fa", "#ffffff", "#5ac8fa", "#ffd60a", "#ffd60a"],
     "school": ["#5ac8fa", "#fff3a3", "#ff3b30", "#ffffff", "#5ac8fa", "#fff3a3", "#ffffff", "#ffffff", "#ffd60a", "#ffd60a"],
-    "house": ["#ff3b30", "#ffffff", "#5ac8fa", "#5ac8fa", "#ffd60a", "#ff9f0a", "#fff3a3", "#a2845e", "#ff6fae", "#ffd60a", "#ffd60a"],
-    "shop": ["#ffffff", "#ffffff", "#8fd14f", "#ff8fa3", "#a259e6", "#ffd60a", "#5ac8fa", "#a2845e", "#ff3b30", "#ffffff", "#ffd60a", "#ff9f0a", "#8fd14f", "#ffd60a"],
+    "house": ["#ff3b30", "#ffffff", "#5ac8fa", "#5ac8fa", "#ffd60a", "#fff3a3", "#ff9f0a", "#a2845e", "#ff6fae", "#ffd60a", "#ffd60a"],
+    "shop": ["#ffffff", "#ff8fa3", "#ffffff", "#8fd14f", "#ffd60a", "#a259e6", "#5ac8fa", "#a2845e", "#ff3b30", "#ffffff", "#ffd60a", "#ff9f0a", "#8fd14f", "#ffd60a"],
     "palm1": ["#8fd14f", "#a2845e", "#8fd14f", "#a2845e"],
     "palm2": ["#8fd14f", "#a2845e", "#8fd14f", "#a2845e"],
     "umbrella": ["#ffd60a", "#ff6fae", "#a259e6", "#ffffff", "#5ac8fa"],
@@ -96,7 +96,7 @@
     "hat": ["#ffd60a", "#ff3b30", "#ff3b30"],
     "chair": ["#a2845e", "#ff9f0a", "#ff9f0a"],
     "book": ["#5ac8fa", "#ffd60a", "#ffffff"],
-    "shoes": ["#8fd14f", "#ffffff", "#ffd60a"],
+    "shoes": ["#ff3b30", "#ffffff", "#ffd60a"],
     "shells3": ["#c9b6f2", "#ff8fa3", "#ff9f0a"],
     "shells2": ["#ff6fae", "#ffd60a"],
     "flower1": ["#a259e6", "#8fd14f", "#ff8fa3", "#8fd14f", "#ffd60a", "#ff9f0a"],
@@ -111,7 +111,7 @@
     "cloud3": ["#ff8fa3"],
     "mother": ["#a2845e", "#ffd9b8", "#ff6fae", "#ffffff", "#ff8fa3", "#ff3b30", "#ffd9b8", "#ffd9b8"],
     "father": ["#ffd9b8", "#ff9f0a", "#8fd14f", "#0a84ff", "#8fd14f", "#a2845e", "#ffd9b8", "#ff9f0a"],
-    "doctor": ["#ffffff", "#ffd9b8", "#a259e6", "#0a84ff", "#5ac8fa", "#5ac8fa", "#ffd9b8", "#5ac8fa", "#ffd60a", "#ffd60a"],
+    "doctor": ["#ffffff", "#a259e6", "#ffd9b8", "#0a84ff", "#ff3b30", "#5ac8fa", "#ffd9b8", "#ffd60a"],
     "teacher": ["#ffd60a", "#ffd9b8", "#a259e6", "#5ac8fa", "#ff9f0a", "#a259e6", "#a259e6", "#ffd9b8", "#ffd9b8"]
   }
 }
