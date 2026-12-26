@@ -62,7 +62,11 @@ final class AppModel: ObservableObject {
     /// 画板刚收起，底色还垫在世界后面。
     @Published private(set) var boardLingers = false
     /// 正在进行的语言任务或守护者挑战。
-    @Published private(set) var quest: Quest?
+    @Published private(set) var quest: Quest? {
+        didSet { if quest !== oldValue { asker = nil } }
+    }
+    /// 这一题是谁问的；没有就是主播。
+    private var asker: String?
     // 家长区的设置，存在 UserDefaults
     @Published var stayInside = UserDefaults.standard.object(forKey: "stayInside") as? Bool ?? true {
         didSet { UserDefaults.standard.set(stayInside, forKey: "stayInside") }
@@ -314,6 +318,8 @@ final class AppModel: ObservableObject {
         let context = waits ? "tap" : "wake"
         if let size = said.size { book.heard(Ladder.size(size), in: context) }
         if let en = Voice.english(said.color) { book.heard(Ladder.color(en), in: context) }
+        // 只听不问的（桥、房子、天空）也记下来，家长看得到
+        if element.word == nil { book.heard(word, in: context) }
     }
 
     /// 念选中的颜色。橙色和橘子都叫 orange，所以颜色单独记。
@@ -1041,7 +1047,7 @@ final class AppModel: ObservableObject {
         let walkers = world.wishes.walkers.filter { one == nil || $0 == one }
         var next = wishes.pending(in: pack.id).flatMap { walkers.contains($0.who) ? $0 : nil }
         if next == nil {
-            next = Wish.next(in: pack.id, words: pack.coreWords, walkers: walkers, past: wishes.all(in: pack.id)) {
+            next = Wish.next(in: pack.id, words: pack.coreWords, walkers: walkers, past: wishes.all(in: pack.id), rested: book.rested) {
                 Voice.english(store.art(world: pack.id, element: $0)?.mainColor)
             }
             if let next { wishes.add(next) }
@@ -1286,6 +1292,7 @@ final class AppModel: ObservableObject {
         withAnimation(Ease.fade) { quest = q }
         guard q.kind == .challenge else {
             isAsking = true
+            asker = q.current.flatMap(someone(toAsk:))
             ask()
             startHelp()
             return
@@ -1300,6 +1307,11 @@ final class AppModel: ObservableObject {
             say("Oh no, they are lost! Help them come home!", symbols: ["pawprint.fill", "arrow.right", "door.left.hand.open"], chinese: "大家迷路了，帮它们回家吧！")
         }
         askNext(q, after: 4.8)
+    }
+
+    /// 谁来问：请一只有空的、不是答案的小动物；没有就由主播问。
+    private func someone(toAsk question: Quest.Question) -> String? {
+        world?.actors.filter { $0.value.canPlay() && !question.targets.contains($0.key) && voice.cast.look(of: .role($0.key)) != nil }.keys.sorted().randomElement()
     }
 
     /// 题目念出来了，点到的才算回答。
@@ -1384,7 +1396,7 @@ final class AppModel: ObservableObject {
     /// 念题（也是「再听一遍」按钮）。
     func ask() {
         guard isAsking, let quest, let q = quest.current else { return }
-        say(q.prompt, symbols: ["magnifyingglass", "questionmark"])
+        say(q.prompt, symbols: ["magnifyingglass", "questionmark"], as: asker.map { .role($0) } ?? .host)
         for word in [q.word] + q.skills { quest.book.heard(word, in: "task") }
     }
 

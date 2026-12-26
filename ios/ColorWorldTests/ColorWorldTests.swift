@@ -502,10 +502,10 @@ final class LanguageTests: XCTestCase {
         Ladder.questions(rung, in: world, book: book, painted: painted)
     }
 
-    /// 森林只有名字；彩虹王国一级一级开，不会跳到三个特征一起考。
+    /// 森林有名字和颜色；彩虹王国一级一级开，不会跳到三个特征一起考。
     func testLadderOpensOneStepAtATime() throws {
         let forest = try pack("forest"), rainbow = try pack("rainbow")
-        XCTAssertEqual(Ladder.Rung.allCases.filter { Ladder.isOpen($0, in: forest, book: book) }, [.word])
+        XCTAssertEqual(Ladder.Rung.allCases.filter { Ladder.isOpen($0, in: forest, book: book) }, [.word, .color])
         func open() -> [Ladder.Rung] { Ladder.Rung.allCases.filter { Ladder.isOpen($0, in: rainbow, book: book) } }
         XCTAssertEqual(open(), [.word, .size])
         learn(["size:big", "size:small"])
@@ -701,7 +701,7 @@ final class LanguageTests: XCTestCase {
         func whole(_ word: String) -> Bool { Ladder.canHearSentence(with: [word], frame: "wish:want", in: forest, book: book) }
         for c in ["tap", "paint", "wake"] { for w in ["apple", "color:blue"] { book.heard(w, in: c) } }
         XCTAssertFalse(whole("apple"), "森林会问 apple，答对过才算")
-        XCTAssertTrue(whole("color:blue"), "森林不问颜色，听熟了就行")
+        XCTAssertTrue(whole("color:blue"), "颜色听熟了就行，不用先答对")
         XCTAssertFalse(whole("cake"))
         learn(["apple"])
         XCTAssertTrue(whole("apple"))

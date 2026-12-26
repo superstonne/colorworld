@@ -4,7 +4,7 @@
  "en": "Forest of Life",
  "level": 1,
  "symbol": "leaf.fill",
- "lesson": {"rungs": ["word"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "heroesAwake", "asks": "heroNames", "questions": 10}},
+ "lesson": {"rungs": ["word", "color"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "heroesAwake", "asks": "heroNames", "questions": 10}},
  "moveRate": {"rabbit": 1.34, "cat": 1.26, "dog": 1.26},
  "heroes": ["rabbit", "cat", "dog", "bird", "fish", "duck", "frog", "butterfly"],
  "first": "rabbit",

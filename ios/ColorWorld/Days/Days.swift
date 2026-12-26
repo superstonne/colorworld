@@ -186,10 +186,10 @@ final class Days: ObservableObject {
     // MARK: 说话
 
     /// 说一句。who 是 nil 就是主播说。heard：句子里还有哪些词算听过一遍。
-    private func say(_ line: Wish.Line, as who: String? = nil, symbols: [String] = [], picture: UIImage? = nil, heard: [String] = []) {
+    private func say(_ line: Wish.Line, as who: String? = nil, symbols: [String] = [], picture: UIImage? = nil, heard: [String] = [], context: String = "day") {
         model.say(line.en, symbols: symbols, picture: picture, word: line.key, chinese: line.zh,
                   told: who.flatMap(name(of:)).map { line.told(by: $0) }, waits: false, as: who.map { .role($0) } ?? .host)
-        for key in Set(heard + [line.key]) { model.book.heard(key, in: "day") }
+        for key in Set(heard + [line.key]) { model.book.heard(key, in: context) }
     }
 
     private static let friend = "friend:"
@@ -206,10 +206,11 @@ final class Days: ObservableObject {
         model.join(voice(of: thing.gift), picture: picture, look: model.voice.cast.visitor(thing.gift.form), body: thing.bob)
     }
 
-    private func greet(_ thing: DayThing) {
+    /// context：刚认识时说的，还是她点了它才说的。两种情境都听过，才算听熟。
+    private func greet(_ thing: DayThing, context: String = "day") {
         guard let shape = content?.shape(thing.gift.form), let pack = model.pack else { return }
         let knows = Ladder.canHearSentence(with: [shape.word], frame: DayGift.hello, in: pack, book: model.book)
-        say(DayGift.greeting(shape, knows: knows), as: voice(of: thing.gift), symbols: ["hand.wave.fill"], heard: knows ? [DayGift.hello] : [])
+        say(DayGift.greeting(shape, knows: knows), as: voice(of: thing.gift), symbols: ["hand.wave.fill"], heard: knows ? [DayGift.hello] : [], context: context)
     }
 
     /// 念它的颜色和名字："A red flower!"
@@ -268,7 +269,22 @@ final class Days: ObservableObject {
         return (gave + painted).filter { world.actors[$0.who] != nil }
     }
 
+    /// 在别的世界里涂过、这里没有、又几天没听到的东西，搁得最久的一样。
+    private func faraway(from world: World3D, told by: String) -> DayMemory? {
+        let here = Set(world.pack.coreWords)
+        let far = model.packs.filter { $0.id != world.pack.id && model.progress.isUnlocked($0.id) }.flatMap { pack in
+            pack.elements.compactMap { element -> DayMemory? in
+                guard let word = element.word, !here.contains(word), model.book.rested(word) >= Wish.restDays,
+                      let art = model.store.art(world: pack.id, element: element.id), art.isAwake else { return nil }
+                return DayMemory(who: by, deed: .faraway(word: word, zh: element.chinese), color: nil,
+                                 day: LanguageBook.dayNumber(art.updated), picture: element.id, world: pack.id)
+            }
+        }
+        return far.max { model.book.rested($0.words[0]) < model.book.rested($1.words[0]) }
+    }
+
     private func picture(of memory: DayMemory, in world: World3D) -> UIImage? {
+        if let far = memory.world { return model.store.texture(world: far, element: memory.picture).map { UIImage(cgImage: $0) } }
         if memory.deed == .painted { return model.store.texture(world: world.pack.id, element: memory.picture).map { UIImage(cgImage: $0) } }
         return model.wishes.all(in: world.pack.id).first { $0.id == memory.picture }.flatMap { model.wishes.picture(of: $0) }
     }
@@ -276,7 +292,10 @@ final class Days: ObservableObject {
     /// 走过来看着她，头上冒出她画的那张画：「你昨天给我画了蓝苹果！」
     private func recall(in world: World3D) async {
         let here = memories.filter { world.actors[$0.who]?.canPlay() == true }
-        guard let memory = DayMemory.pick(from: here, today: today, told: store.told), let actor = world.actors[memory.who],
+        let own = DayMemory.pick(from: here, today: today, told: store.told)
+        // 隔一天说一次别的世界里的
+        let far = today % 2 == 0 ? own.flatMap { faraway(from: world, told: $0.who) } : nil
+        guard let memory = far ?? own, let actor = world.actors[memory.who],
               let picture = picture(of: memory, in: world) else {
             waited += 1
             if waited * Int(Self.settling) > Self.patience { store.recalled(nil, on: today) }
@@ -361,11 +380,12 @@ final class Days: ObservableObject {
         if thing.gift.opened == nil {
             stopPointing()
             model.paint(thing.gift)
+            if let shape = content?.shape(thing.gift.shape) { say(DayGift.answer(shape), picture: nil, context: "paint") }
         } else if thing.isAsleep {
             thing.shake(0.5)      // 翻个身，接着睡
         } else {
             thing.hop(times: thing.gift.isFriend ? 2 : 1)
-            if !isBusy { if thing.gift.isFriend { greet(thing) } else { name(thing.gift) } }
+            if !isBusy { if thing.gift.isFriend { greet(thing, context: "tap") } else { name(thing.gift) } }
         }
         return true
     }

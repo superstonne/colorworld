@@ -112,7 +112,8 @@ enum Ladder {
     /// 家长页：每一级听懂了几个。
     static func report(_ world: WorldPack, book: LanguageBook) -> [(rung: Rung, done: Int, total: Int)] {
         Rung.allCases.compactMap { rung in
-            let all = keys(rung, in: world)
+            // 只列这个世界教的
+            let all = world.lesson.rungs.contains(rung) || rung == .word ? keys(rung, in: world) : []
             return all.isEmpty ? nil : (rung, all.filter { book.level($0) >= .m3 }.count, all.count)
         }
     }

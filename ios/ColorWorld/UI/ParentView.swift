@@ -13,14 +13,14 @@ struct ParentView: View {
                 Section("成长报告") {
                     row("已经唤醒的东西", "\(awakeCount) 个")
                     row("已解锁的世界", "\(progress.progress.unlocked.count) / \(model.packs.count)")
-                    row("听过的英语词", "\(count(.m1)) 个")
+                    row("听过的英语词", "\(count(.m1)) / \(allWords.count) 个")
                     row("独立理解的词", "\(count(.m4)) 个")
                     row("稳定理解的词", "\(count(.m5)) 个")
                     row("这周新认识的词", "\(newThisWeek.count) 个")
-                    if !nextFocus.isEmpty { row("接下来多练", nextFocus.joined(separator: "、")) }
+                    if !nextFocus.isEmpty { row("接下来多练", nextFocus.map(\.en).joined(separator: "、")) }
                 }
                 Section {
-                    NavigationLink("每个词的情况") { WordList(book: book, words: allWords) }
+                    NavigationLink("每个词的情况") { WordList(book: book, groups: groups) }
                 } footer: {
                     Text("「独立理解」是没有提示、第一下就点对，而且不是第一次听到的那天；「稳定理解」是在两个不同的日子都做到，或在守护者挑战里做到。")
                 }
@@ -102,23 +102,22 @@ struct ParentView: View {
         LabeledContent(title, value: value)
     }
 
-    private var allWords: [String] {
-        var seen = Set<String>()
-        return model.packs.flatMap(\.coreWords).filter { seen.insert($0).inserted }
+    private var groups: [WordBank.Group] {
+        WordBank.groups(model.packs, foods: Food.all, daily: model.days.content, commands: model.talk.content?.commands ?? [])
     }
+    private var allWords: [WordBank.Word] { groups.flatMap(\.words) }
 
-    private func count(_ atLeast: Mastery) -> Int { allWords.filter { book.level($0) >= atLeast }.count }
+    private func count(_ atLeast: Mastery) -> Int { allWords.filter { book.level($0.key) >= atLeast }.count }
 
-    private var newThisWeek: [String] {
+    private var newThisWeek: [WordBank.Word] {
         let today = book.today()
-        return allWords.filter { (book.words[$0]?.firstDay).map { today - $0 < 7 } ?? false }
+        return allWords.filter { (book.words[$0.key]?.firstDay).map { today - $0 < 7 } ?? false }
     }
 
     /// 听过但还没独立理解、最近错得多的词。
-    private var nextFocus: [String] {
-        Array(allWords.filter { (.m1 ..< .m4).contains(book.level($0)) }
-            .sorted { (book.words[$0]?.trials.filter { !$0.correct }.count ?? 0) > (book.words[$1]?.trials.filter { !$0.correct }.count ?? 0) }
-            .prefix(4))
+    private var nextFocus: [WordBank.Word] {
+        func misses(_ word: WordBank.Word) -> Int { book.words[word.key]?.trials.filter { !$0.correct }.count ?? 0 }
+        return Array(allWords.filter { (.m1 ..< .m4).contains(book.level($0.key)) }.sorted { misses($0) > misses($1) }.prefix(4))
     }
 
     private var awakeCount: Int {
@@ -131,28 +130,33 @@ struct ParentView: View {
 /// 每个词：掌握到哪一级、最近几次怎么答的。
 private struct WordList: View {
     @ObservedObject var book: LanguageBook
-    let words: [String]
+    let groups: [WordBank.Group]
 
     var body: some View {
-        List(words, id: \.self) { word in
-            let r = book.words[word]
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(word).font(.headline)
-                    Spacer()
-                    Text(book.level(word).title).foregroundStyle(color(book.level(word)))
-                }
-                if let r, !r.trials.isEmpty {
-                    Text(r.trials.suffix(6).map { t in
-                        t.correct ? (t.hinted ? "提示后对" : "对") : "点了 \(t.picked ?? "别的")"
-                    }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
-                } else if let r {
-                    Text("听过 \(r.heard) 次").font(.caption).foregroundStyle(.secondary)
-                }
-            }
+        List(groups) { group in
+            Section(group.title) { ForEach(group.words) { row($0) } }
         }
         .navigationTitle("每个词的情况")
+    }
+
+    private func row(_ word: WordBank.Word) -> some View {
+        let r = book.words[word.key], level = book.level(word.key)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(word.en).font(.headline)
+                Text(word.zh).foregroundStyle(.secondary)
+                Spacer()
+                Text(level.title).foregroundStyle(color(level))
+            }
+            if let r, !r.trials.isEmpty {
+                Text(r.trials.suffix(6).map { t in
+                    t.correct ? (t.hinted ? "提示后对" : "对") : t.picked.map { "点了 \($0)" } ?? "没点对"
+                }.joined(separator: " · "))
+                .font(.caption).foregroundStyle(.secondary)
+            } else if let r {
+                Text("听过 \(r.heard) 次").font(.caption).foregroundStyle(.secondary)
+            }
+        }
     }
 
     private func color(_ m: Mastery) -> Color {
