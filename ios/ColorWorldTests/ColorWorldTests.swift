@@ -513,7 +513,7 @@ final class LanguageTests: XCTestCase {
         learn(["shape:heart", "shape:star", "shape:circle"])
         XCTAssertEqual(open(), [.word, .act, .size, .color, .give, .shape, .pair])
         learn(Ladder.keys(.pair, in: rainbow).suffix(3))
-        XCTAssertEqual(open(), Ladder.Rung.allCases)
+        XCTAssertEqual(open(), rainbow.lesson.rungs)
     }
 
     func testSizeQuestionsUseWordsSheKnows() throws {

@@ -28,6 +28,10 @@ enum WordBank {
         let sizes: [String] = Set(elements.compactMap(\.size) + gems.map(\.size)).sorted()
         let shapes: [String] = Set(gems.map(\.shape)).sorted()
         let measures: [Word] = sizes.map { Word(key: Ladder.size($0), en: $0, zh: "") } + shapes.map { Word(key: Ladder.shape($0), en: $0, zh: "") }
+        let counts: [Int] = Set(packs.filter { $0.lesson.rungs.contains(.number) }.flatMap(\.countedGroups).map(\.count)).sorted()
+        let numbers: [Word] = counts.map { Word(key: Ladder.number($0), en: Count.word($0) ?? "", zh: $0 == 2 ? "二" : Count.chinese($0)) }
+        let spots: [String] = Count.places.filter { how in packs.contains { $0.lesson.rungs.contains(.place) && $0.placedThings.contains { $0.how == how } } }
+        let places: [Word] = spots.map { Word(key: Ladder.place($0), en: $0, zh: "在" + Count.placeChinese($0, "")) }
         var guests: [DayShape] = []
         if let daily { guests = [daily.egg, daily.letter] + daily.hatchlings + daily.flowers + daily.friends }
         return [
@@ -37,6 +41,8 @@ enum WordBank {
             group("动作", commands.map { Word(key: $0.key, en: $0.say.lowercased(), zh: $0.zh) }),
             group("颜色", colors.map { Word(key: Ladder.color($0.en), en: $0.en, zh: $0.zh) }),
             group("大小和形状", measures),
+            group("数字", numbers),
+            group("在哪里", places),
             group("只听不问的", elements.compactMap { e in e.word == nil ? e.say.map { Word(key: $0, en: $0, zh: e.chinese) } : nil }),
         ].filter { !$0.words.isEmpty }
     }
