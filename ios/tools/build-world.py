@@ -19,6 +19,7 @@
       python ios/tools/build-world.py forest --mouths           给已经打好的包补上会张嘴的下巴（cast.json 里写了 jaw 的，见 mouths.py）
       python ios/tools/build-world.py forest --export export_v2   用第 2 版交付物（manifest.json 在 export_v2 里面）
       python ios/tools/build-world.py forest --bases    只从已有的 scene.usdz 重新取 base.png，不用 Blender 交付物
+      python ios/tools/build-world.py forest --fine 文件夹   放进精致的模型（和原来的并排，家长能换回）
 """
 from __future__ import annotations
 
@@ -34,6 +35,9 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+
+# 精致的模型能换哪些文件（还有 actors/ 里的）；涂色纸不能换
+FINE_FILES = {"scene.usdz", "lush.json", "lush.bin", "lush-form.bin", "lush-demo.json"}
 
 ROOT = Path(__file__).resolve().parents[2]
 W, H = 1600, 1200
@@ -154,7 +158,10 @@ def build(world_id: str, export_name: str = "export") -> Path:
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
 
     if out.exists():
-        shutil.rmtree(out)
+        # 精致的模型是另外放进来的，重新打包时留着
+        for old in out.iterdir():
+            if old.name != "fine":
+                shutil.rmtree(old) if old.is_dir() else old.unlink()
     (out / "actors").mkdir(parents=True)
     shutil.copy2(export / "scene.usdz", out / "scene.usdz")
     # 自己没有的模型向 world.src.json 的 borrow 里写的世界借，按先后找
@@ -279,8 +286,25 @@ def add_mouths(world_id: str) -> None:
     for item in world["elements"]:
         role = roles.get(item["id"], {})
         if item["kind"] == "actor" and role.get("jaw"):
+            fine = out / "fine" / item["file"]
+            if fine.exists():      # 精致的那一份也要有下巴，两段动作的帧数和原来的一样
+                mouths.add(fine, item, role["mouth"])
             item["anims"].update(mouths.add(out / item["file"], item, role["mouth"]))
     file.write_text(json.dumps(world, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def add_fine(world_id: str, source: Path) -> None:
+    """精致的模型：scene.usdz、actors/、lush.json、lush.bin、lush-form.bin 放进内容包的 fine 文件夹，和原来的并排放。
+    涂色纸不在里面：两种模型用同一套，孩子的画才不会错位。做法见 docs/FINE-MODELS.md。"""
+    out = ROOT / "ios" / "ColorWorld" / "Resources" / "worlds" / world_id
+    for file in sorted(p for p in source.rglob("*") if p.is_file()):
+        name = file.relative_to(source).as_posix()
+        if name not in FINE_FILES and not (name.startswith("actors/") and (out / name).exists()):
+            raise BuildError(f"精致的模型里多了一个文件：{name}")
+        (out / "fine" / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(file, out / "fine" / name)
+    add_mouths(world_id)
+    print(f"完成：{world_id} 的精致模型")
 
 
 def refresh_words(world_id: str) -> None:
@@ -325,6 +349,12 @@ if __name__ == "__main__":
     if "--bases" in args:
         args.remove("--bases")
         bases(args[0] if args else "forest")
+        sys.exit()
+    if "--fine" in args:
+        i = args.index("--fine")
+        folder = Path(args[i + 1])
+        del args[i:i + 2]
+        add_fine(args[0] if args else "forest", folder)
         sys.exit()
     export_name = "export"
     if "--export" in args:

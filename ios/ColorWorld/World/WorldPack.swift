@@ -223,6 +223,23 @@ struct WorldPack: Decodable {
     }
 
     func url(_ path: String) -> URL { folder.appendingPathComponent(path) }
+
+    /// 模型和跟着模型走的文件。要精致的、fine 文件夹里又有这一份，就用它；没有就用原来的。
+    /// 涂色纸只有一套，在 elements 里，两种模型都贴同一张画。
+    func model(_ path: String, isFine: Bool) -> URL {
+        let fine = url("fine/" + path)
+        return isFine && FileManager.default.fileExists(atPath: fine.path) ? fine : url(path)
+    }
+}
+
+/// 精致的模型用不用。家长能改；下次进世界时换。
+enum FineModels {
+    static let key = "fineModels"
+    /// 家长没动过时：面数多了四成多，内存不到 3.5 GB 的旧 iPad 默认用原来的模型。
+    static func fits(memory: UInt64 = ProcessInfo.processInfo.physicalMemory) -> Bool { memory > 3_758_096_384 }
+    static func isWanted(_ defaults: UserDefaults = .standard, memory: UInt64 = ProcessInfo.processInfo.physicalMemory) -> Bool {
+        defaults.object(forKey: key) == nil ? fits(memory: memory) : defaults.bool(forKey: key)      // 启动参数 -fineModels NO 也认
+    }
 }
 
 extension CodingUserInfoKey {

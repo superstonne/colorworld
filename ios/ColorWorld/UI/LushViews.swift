@@ -28,6 +28,22 @@ struct WalkButton: View {
     }
 }
 
+/// 家长设置里的开关：精致的模型，还是原来的。孩子的画两边都一样。
+struct FineToggle: View {
+    @AppStorage(FineModels.key) private var isOn = FineModels.fits()
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("精致的模型")
+                Text("关掉就用原来的模型，画好的颜色都在；下次进世界时换")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
 /// 家长设置里的开关，下面一行小字是这台 iPad 跑得怎么样。
 struct LushToggle: View {
     @AppStorage(LushSwitch.key) private var isOn = true

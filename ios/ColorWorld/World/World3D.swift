@@ -7,6 +7,8 @@ import UIKit
 @MainActor
 final class World3D {
     let pack: WorldPack
+    /// 进来时定好，在里面一直不变：模型和草木的纹路要是同一套。
+    let isFine = FineModels.isWanted()
     let root = Entity()
     let camera = PerspectiveCamera()
     private let store: ArtStore
@@ -178,7 +180,7 @@ final class World3D {
         // 提前读的那个可能中途不要了：早点停下，别去改两个世界共用的光影
         try Task.checkCancellation()
         LightVolume.use(pack.url("light.png"))
-        let island = try await Entity(contentsOf: pack.url(pack.scene))
+        let island = try await Entity(contentsOf: pack.model(pack.scene, isFine: isFine))
         Toon.apply(to: island)
         root.addChild(island)
         for gem in pack.gems {
@@ -202,7 +204,7 @@ final class World3D {
                 if let motion = element.motion, motion != "none" { motions.append((found, motion, found.transform)) }
             case .actor:
                 guard let file = element.file else { continue }
-                let model = try await Entity(contentsOf: pack.url(file))
+                let model = try await Entity(contentsOf: pack.model(file, isFine: isFine))
                 Toon.apply(to: model)
                 let holder = Entity()
                 holder.name = element.id

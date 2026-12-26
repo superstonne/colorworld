@@ -1,4 +1,5 @@
 import Metal
+import RealityKit
 import XCTest
 @testable import ColorWorld
 
@@ -763,6 +764,59 @@ final class LanguageTests: XCTestCase {
 /// App 自带的 3D 世界内容包。
 @MainActor
 final class PackTests: XCTestCase {
+    // MARK: 精致的模型
+
+    /// 家长开着就用 fine 里的，关了用原来的；没有的那几份照旧。涂色纸永远只有一套。
+    func testFineModelsSwitch() throws {
+        let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" })
+        XCTAssertEqual(pack.model("scene.usdz", isFine: true).path, pack.url("fine/scene.usdz").path)
+        XCTAssertEqual(pack.model("scene.usdz", isFine: false).path, pack.url("scene.usdz").path)
+        XCTAssertEqual(pack.model("没有这个.usdz", isFine: true).path, pack.url("没有这个.usdz").path)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: pack.url("fine/elements").path), "涂色纸不能有第二套，旧画会错位")
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "fine-models-test"))
+        defaults.removePersistentDomain(forName: "fine-models-test")
+        let giga: UInt64 = 1_073_741_824
+        XCTAssertTrue(FineModels.isWanted(defaults, memory: 8 * giga))
+        XCTAssertFalse(FineModels.isWanted(defaults, memory: 2 * giga), "iPad 6 默认用原来的模型")
+        defaults.set(false, forKey: FineModels.key)
+        XCTAssertFalse(FineModels.isWanted(defaults, memory: 8 * giga))
+        defaults.set(true, forKey: FineModels.key)
+        XCTAssertTrue(FineModels.isWanted(defaults, memory: 2 * giga), "家长打开了就用")
+    }
+
+    /// 精致的模型要能替原来的：名字、位置、大小、骨头和动作都对得上。
+    @MainActor
+    func testFineModelsStandInForTheOld() async throws {
+        func size(_ e: Entity) -> BoundingBox { e.visualBounds(relativeTo: nil) }
+        func bones(_ e: Entity) -> Set<String> {
+            var all = Set((e as? ModelEntity)?.jointNames ?? [])
+            for child in e.children { all.formUnion(bones(child)) }
+            return all
+        }
+        for pack in WorldPack.bundled() where FileManager.default.fileExists(atPath: pack.url("fine").path) {
+            let old = try await Entity(contentsOf: pack.model(pack.scene, isFine: false)), new = try await Entity(contentsOf: pack.model(pack.scene, isFine: true))
+            for name in pack.elements.compactMap(\.entity) {
+                let a = size(try XCTUnwrap(old.findEntity(named: name), name)), b = size(try XCTUnwrap(new.findEntity(named: name), "精致的场景里没有 \(name)"))
+                XCTAssertLessThan(simd_distance(a.center, b.center), max(0.05, simd_length(a.extents) * 0.04), name)
+                XCTAssertLessThan(simd_distance(a.extents, b.extents), max(0.05, simd_length(a.extents) * 0.06), name)
+            }
+            for file in pack.elements.compactMap(\.file) where FileManager.default.fileExists(atPath: pack.url("fine/" + file).path) {
+                let old = try await Entity(contentsOf: pack.model(file, isFine: false)), new = try await Entity(contentsOf: pack.model(file, isFine: true))
+                XCTAssertEqual(bones(old), bones(new), file)
+                XCTAssertFalse(bones(new).isEmpty, file)
+                XCTAssertFalse(new.availableAnimations.isEmpty, file)
+                XCTAssertLessThan(simd_distance(size(old).extents, size(new).extents), simd_length(size(old).extents) * 0.08, file)
+            }
+        }
+    }
+
+    /// 草木的纹路按点的位置对回模型：精致的场景要配自己那一套，不然木纹石纹对不上。
+    func testFineLushFitsItsPlan() throws {
+        let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" })
+        let plan = try XCTUnwrap(LushPlan.load(pack.model("lush.json", isFine: true))), bin = try Data(contentsOf: pack.model("lush-form.bin", isFine: true))
+        for (id, span) in try XCTUnwrap(plan.skins) { XCTAssertGreaterThan(try XCTUnwrap(LushForm.marks(span, in: bin), id).count, 0, id) }
+    }
+
     func testForestPackLoadsAndEveryElementHasASheet() throws {
         let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" }, "生命森林内容包读不出来")
         XCTAssertNoThrow(try pack.validate())

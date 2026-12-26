@@ -450,6 +450,7 @@ def check_pack(root: Path, world_id: str, src: dict | None, types: dict, r: Repo
         if not (folder / name).exists():
             r.note(f"没有 {name}：{why}")
     check_lush(folder, {e["id"] for e in elements}, r)
+    check_fine(folder, elements, r)
     stories = folder / "stories.json"
     if stories.exists():
         plan = read_json(stories, r, "内容包的 stories.json")
@@ -585,6 +586,37 @@ def check_lush(folder: Path, ids: set[str], r: Report) -> None:
         ends += [n["first"] + n["points"] * 24 + (n["corners"] + n["inkCorners"]) * 4 for n in plan.get("nets", {}).values()]
         if form.stat().st_size != max(ends, default=0):
             r.bad("lush-form.bin 和 lush.json 对不上，重跑 bake-lush.mjs")
+
+
+def check_fine(folder: Path, elements: list[dict], r: Report) -> None:
+    """精致的模型（fine 文件夹）：元素的名字、骨头和原来的一样，不带自己的涂色纸，草木的文件是成套的。"""
+    fine = folder / "fine"
+    if not fine.exists():
+        return
+    allowed = {"scene.usdz", "lush.json", "lush.bin", "lush-form.bin", "lush-demo.json"} | {e["file"] for e in elements if e.get("file")}
+    for file in sorted(p for p in fine.rglob("*") if p.is_file()):
+        name = file.relative_to(fine).as_posix()
+        if name not in allowed:
+            r.bad(f"fine/{name} 不该在这里，涂色纸只能有一套")
+        elif name.endswith(".usdz"):
+            try:
+                lost = {n for n in names_in((folder / name).read_bytes()) if n.startswith(("el_", "paint_"))} - names_in(file.read_bytes())
+            except ValueError as error:
+                r.bad(f"fine/{name} 读不懂：{error}")
+                continue
+            if lost:
+                r.bad(f"fine/{name} 里少了 {'、'.join(sorted(lost)[:6])}")
+    if (fine / "scene.usdz").exists():      # 纹路按点的位置对，场景换了就要一起换
+        for name in ("lush.json", "lush.bin", "lush-form.bin"):
+            if (folder / name).exists() and not (fine / name).exists():
+                r.bad(f"fine/ 里有 scene.usdz 却没有 {name}")
+    plan = read_json(fine / "lush.json", r, "fine/lush.json") if (fine / "lush.json").exists() else None
+    if plan is not None:
+        ends = [s["first"] + s["count"] * 20 for s in plan.get("skins", {}).values()]
+        ends += [n["first"] + n["points"] * 24 + (n["corners"] + n["inkCorners"]) * 4 for n in plan.get("nets", {}).values()]
+        for name, size in (("lush.bin", plan.get("shorePixels", 0) ** 2 + plan.get("records", 0) * 16), ("lush-form.bin", max(ends, default=0))):
+            if (fine / name).exists() and (fine / name).stat().st_size != size:
+                r.bad(f"fine/{name} 和 fine/lush.json 对不上，重跑 bake-lush.mjs")
 
 
 def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: list[dict], types: dict, r: Report) -> None:

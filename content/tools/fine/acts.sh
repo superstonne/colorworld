@@ -1,0 +1,2 @@
+cd "$(dirname "$0")"; PY=/f/ai/hunyuan3d/.venv/Scripts/python.exe; export PYTHONUTF8=1
+($PY refine.py cat 11000 8500|tail -1; $PY refine.py frog 8000 6000|tail -1; $PY refine.py fish 5500 4500|tail -1)& ($PY refine.py dog 10500 8500|tail -1; $PY refine.py duck 6500 5000|tail -1)& ($PY refine.py butterfly 7000 6500|tail -1; $PY refine.py bird 6500 5000|tail -1; $PY refine.py rabbit 12000 8000|tail -1)& wait

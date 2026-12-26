@@ -35,7 +35,7 @@ extension Demo {
         }
         let isShot = screen != "lush", isWater = screen == "lush-water"
         let set = UserDefaults.standard.string(forKey: "lushColors") ?? (isWater ? "nice" : "seed")
-        guard let data = try? Data(contentsOf: world.pack.url("lush-demo.json")),
+        guard let data = try? Data(contentsOf: world.pack.model("lush-demo.json", isFine: world.isFine)),
               let dabs = (try? JSONDecoder().decode([String: [String: [Dab]]].self, from: data))?[set] else { return }
         for element in world.pack.elements {
             guard let list = dabs[element.id], let sheet = world.pack.sheet(for: element) else { continue }
