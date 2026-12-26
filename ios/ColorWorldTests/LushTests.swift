@@ -181,8 +181,27 @@ final class LushTests: XCTestCase {
         one.running(true)
         one.running(false)
         XCTAssertFalse(one.crashedLastTime())
+        // 旧版正开着时装了新版：旧版被打断不算出事，新版第一次打开就有新画面
+        LushSwitch(defaults: defaults, install: "old").running(true)
+        XCTAssertFalse(one.crashedLastTime(), "是装新版打断的")
+        defaults.set(true, forKey: LushSwitch.mark)              // 更早的版本留的记号
+        XCTAssertFalse(one.crashedLastTime())
         defaults.set(false, forKey: LushSwitch.key)
         XCTAssertFalse(one.isWanted)
+    }
+
+    func testLowMemoryGetsOneMoreTry() {
+        var memory = LushMemory()
+        XCTAssertEqual(memory.level(.top), .top)
+        memory.warn()
+        XCTAssertTrue(memory.isResting, "先用旧画面")
+        memory.enter()
+        XCTAssertFalse(memory.isResting, "重新进世界再试一次")
+        XCTAssertEqual(memory.level(.top), .high)
+        XCTAssertEqual(memory.level(.low), .low, "再低就没有草了")
+        memory.warn()
+        memory.enter()
+        XCTAssertTrue(memory.isResting, "两次都不够就不试了")
     }
 
     /// 天空只涂一块：别处还是蓝天；涂过的地方取得出她的颜色。

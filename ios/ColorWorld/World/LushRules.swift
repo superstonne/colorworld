@@ -130,20 +130,39 @@ struct LushPace {
 struct LushSwitch {
     static let key = "lushOn", mark = "lushRunning"
     let defaults: UserDefaults
+    /// 这一次装的是哪一份：每装一次，系统都换一个文件夹。装新版会打断正开着的旧版，那不算出事。
+    var install = Bundle.main.bundlePath
 
     var isWanted: Bool { defaults.object(forKey: Self.key) as? Bool ?? true }
 
     /// App 打开后问一次：上次的记号还在，说明没有正常离开。问完就清掉，再下一次照常打开新画面。
     func crashedLastTime() -> Bool {
-        let was = defaults.bool(forKey: Self.mark)
+        let was = defaults.string(forKey: Self.mark) == install
         defaults.removeObject(forKey: Self.mark)
         return was
     }
 
     /// 新画面正在前台跑时留个记号；切到后台、关掉都算正常离开。
     func running(_ on: Bool) {
-        if on { defaults.set(true, forKey: Self.mark) } else { defaults.removeObject(forKey: Self.mark) }
+        if on { defaults.set(install, forKey: Self.mark) } else { defaults.removeObject(forKey: Self.mark) }
     }
+}
+
+/// 系统说内存不够时怎么办：第一次先退回旧画面，下回打开世界时低一档再试；再不够，这次打开 App 期间就不用了。
+struct LushMemory {
+    private(set) var warnings = 0
+    private(set) var isResting = false
+    var isDone: Bool { warnings >= 2 }
+
+    mutating func warn() {
+        warnings += 1
+        isResting = true
+    }
+
+    /// 重新打开一个世界。
+    mutating func enter() { if !isDone { isResting = false } }
+
+    func level(_ usual: LushLevel) -> LushLevel { warnings > 0 ? min(usual, max(.low, usual.lower ?? .low)) : usual }
 }
 
 /// 她在天空上涂了哪里、什么颜色。天空涂好以后是柔柔的色带（SoftPaint），和没涂时的底图比一比就知道。

@@ -118,6 +118,7 @@ final class Lush {
     /// 这个世界有新画面、家长没关、上次没出事，才有；否则是 nil，一点新东西都不加载。
     static func make(for world: World3D) -> Lush? {
         LushGate.shared.running(false)
+        LushGate.shared.memory.enter()
         guard LushGate.shared.isOpen, let plan = LushPlan.load(world.pack.folder) else { return nil }
         return Lush(world: world, plan: plan)
     }
@@ -144,9 +145,11 @@ final class Lush {
         }
     }
 
-    /// 内存不够：马上撤掉，退回旧画面；这次打开 App 期间不再用。
+    /// 内存不够：马上撤掉，退回旧画面。以后还用不用，见 LushMemory。
     @objc private func memoryIsLow() {
-        LushGate.shared.giveUp("系统说内存不够，已经换回旧画面")
+        guard !isOver else { return }
+        LushGate.shared.memory.warn()
+        LushGate.shared.report = LushGate.shared.memory.isDone ? "系统两次说内存不够，这次先用旧画面；下次打开 App 会再试" : "系统说内存不够，先换回旧画面；重新进森林会再试"
         close()
     }
 
@@ -1037,13 +1040,15 @@ final class LushWatch { var canWalk = false }
 final class LushGate {
     static let shared = LushGate()
     private let store = LushSwitch(defaults: .standard)
-    private var isBlocked: Bool
+    private let isBlocked: Bool
+    var memory = LushMemory()
     private var isRunning = false
     /// 正在用新画面的那个世界。
     weak var current: Lush?
     /// 最近一次的情况，给家长页看。
     var report: String?
-    let level: LushLevel
+    private let usual: LushLevel
+    var level: LushLevel { memory.level(usual) }
 
     private init() {
         // 演示和测试会被直接关掉，不算出事
@@ -1052,11 +1057,11 @@ final class LushGate {
         if crashed { report = "上次没有正常退出，这次先用旧画面；下次打开会再试" }
         // 启动参数 -lushLevel 0~4 可以指定一档，对比用；云端截图总是最高档，模拟器再慢也不降
         if Demo.isShot {
-            level = .top
+            usual = .top
         } else if let forced = UserDefaults.standard.string(forKey: "lushLevel").flatMap({ Int($0) }).flatMap(LushLevel.init(rawValue:)) {
-            level = forced
+            usual = forced
         } else {
-            level = LushLevel.fit(memory: ProcessInfo.processInfo.physicalMemory, chip: Self.chip)
+            usual = LushLevel.fit(memory: ProcessInfo.processInfo.physicalMemory, chip: Self.chip)
         }
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(leave), name: UIApplication.willResignActiveNotification, object: nil)
@@ -1064,12 +1069,7 @@ final class LushGate {
         center.addObserver(self, selector: #selector(comeBack), name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
-    var isOpen: Bool { store.isWanted && !isBlocked && !Demo.isTesting }
-
-    func giveUp(_ why: String) {
-        isBlocked = true
-        report = why
-    }
+    var isOpen: Bool { store.isWanted && !isBlocked && !memory.isResting && !Demo.isTesting }
 
     func running(_ on: Bool) {
         isRunning = on
