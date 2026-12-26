@@ -1,0 +1,11 @@
+{
+ "nap": {
+  "spark": ["palm1", "umbrella"],
+  "spots": {"mother": [-4.3, 2.3], "father": [-2.75, 3.0], "doctor": [-2.2, 1.3]},
+  "guest": "duck",
+  "crown": {}
+ },
+ "hello": {
+  "cast": ["mother", "father", "doctor", "teacher", "cat"]
+ }
+}

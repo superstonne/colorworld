@@ -1,0 +1,11 @@
+{
+ "nap": {
+  "spark": ["treasure", "seaweed1"],
+  "spots": {"octopus": [-2.9, 2.3], "turtle_big": [2.0, 2.4], "turtle_small": [-0.6, 3.6]},
+  "guest": "dolphin",
+  "crown": {}
+ },
+ "hello": {
+  "cast": ["whale", "dolphin", "shark", "octopus", "turtle_big", "turtle_small"]
+ }
+}

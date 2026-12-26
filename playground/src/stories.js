@@ -494,7 +494,7 @@ export class Stories {
     const team = this.some(Object.keys(P.spots)).sort((a, b) => b.height - a.height)
     if (team.length < this.enough(P)) return false
     let tired = null, g = null
-    const S = { down: 0, up: false }, long = team[0].rng.range(...R.nap), guest = this.ready(this.world.actors[P.guest], true) && this.world.actors[P.guest], big = team[0]
+    const S = { down: 0, up: false }, long = team[0].rng.range(...R.nap), big = team[0], guest = P.crown?.[big.element.id] && this.ready(this.world.actors[P.guest], true) && this.world.actors[P.guest] // 没写头顶在哪就不来，和 App 一样
     // 蝴蝶没来，或者半路被孩子叫走了：睡够了自己醒
     const up = () => S.up || ((!g || g.left) && asleep() && this.age > (tired ??= this.age + long))
     const roles = team.map((a, i) => {

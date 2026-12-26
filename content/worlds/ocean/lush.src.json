@@ -3,9 +3,9 @@
   "seed": 97,
   "grass": {
     "on": ["grass1", "grass2"],
-    "each": 640,
+    "each": 1300,
     "edge": 0.6,
-    "tall": [0.07, 0.21]
+    "tall": [0.1, 0.3]
   },
   "limit": 604000,
   "patches": 28,
@@ -13,7 +13,7 @@
   "soft": [],
   "bloom": {
     "like": ["coral1", "coral2", "coral3"],
-    "each": 80
+    "each": 7
   },
   "leaf": {
     "on": [],
@@ -24,7 +24,7 @@
   "water": [],
   "ground": ["grass", "sand", "path"],
   "snug": true,
-  "clear": ["path", "sand1", "rock", "shell", "coral1", "coral2", "coral3", "coral4"],
+  "clear": ["path", "rock", "shell", "coral1", "coral2", "coral3", "coral4", "coral5"],
   "sky": "sky",
   "sea": "cloudsea",
   "shore": 0.16,
@@ -99,6 +99,7 @@
     "shark": ["#c9b6f2", "#0a84ff", "#ffffff", "#0a84ff", "#0a84ff"],
     "octopus": ["#a259e6", "#a259e6", "#ff6fae"],
     "turtle_big": ["#8fd14f", "#8fd14f", "#8fd14f", "#8fd14f", "#ff9f0a", "#ffd60a"],
-    "turtle_small": ["#ff9f0a", "#8fd14f", "#8fd14f", "#ff6fae", "#ff3b30", "#ffd60a"]
+    "turtle_small": ["#ff9f0a", "#8fd14f", "#8fd14f", "#ff6fae", "#ff3b30", "#ffd60a"],
+    "coral5": ["#ff9f0a"]
   }
 }
