@@ -1,0 +1,113 @@
+{
+  "about": "实景（草、小花、树叶、水、云）种在哪些东西上。改完跑 playground/tools/bake-lush.mjs park park-v1。每一项是什么意思见 docs/NEW-WORLD.md。",
+  "seed": 71,
+  "grass": {
+    "on": ["grass1", "grass2", "grass3"],
+    "each": 420,
+    "edge": 0.6,
+    "tall": [0.07, 0.21]
+  },
+  "limit": 604000,
+  "patches": 28,
+  "round": ["sun"],
+  "soft": ["cloud"],
+  "bloom": {
+    "like": ["flower1", "flower2", "flower3", "flower4"],
+    "each": 80
+  },
+  "leaf": {
+    "on": ["tree1", "apple"],
+    "each": 240,
+    "size": [0.08, 0.17]
+  },
+  "made": {
+    "table": "wood"
+  },
+  "water": ["pond"],
+  "ground": ["grass", "path", "pond"],
+  "snug": true,
+  "clear": ["path", "pond", "ferris_base", "tent", "carousel", "slide", "train", "icecream", "balloons3", "balloons2", "table", "lamp1", "lamp2"],
+  "sky": "sky",
+  "sea": "cloudsea",
+  "shore": 0.16,
+  "grain": {
+    "usual": 0.3,
+    "grass": 0.6,
+    "tree": 0.6,
+    "apple": 0.6,
+    "path": 0.4,
+    "sun": 0.12,
+    "cloud": 0.12,
+    "cloud_base": 0.12,
+    "actors": 0.12,
+    "ferris": 0.12,
+    "tent": 0.12,
+    "carousel": 0.12,
+    "slide": 0.12,
+    "train": 0.12,
+    "icecream": 0.12,
+    "balloons": 0.12,
+    "apples": 0.12,
+    "ball": 0.12,
+    "lamp": 0.12
+  },
+  "walk": {
+    "target": [-0.6, 0.75, 0.9],
+    "distance": 5.6,
+    "pitch": -0.13,
+    "yaw": 0.08
+  },
+  "demoViews": {
+    "water": {
+      "target": [3.7, 0.4, 1.6],
+      "distance": 5.4,
+      "pitch": -0.38,
+      "yaw": 0
+    }
+  },
+  "demoColors": {
+    "cloud_base": ["#ffffff"],
+    "grass": ["#8fd14f"],
+    "path": ["#fff3a3", "#ff9f0a", "#ff8fa3", "#ffd60a", "#5ac8fa", "#ff9f0a", "#c9b6f2", "#ffd60a", "#ff8fa3", "#5ac8fa"],
+    "pond": ["#5ac8fa"],
+    "tree": ["#34c759", "#a2845e", "#34c759"],
+    "apple": ["#34c759", "#a2845e", "#8fd14f", "#ff3b30", "#ff3b30", "#ffd60a", "#ff3b30", "#8fd14f"],
+    "cloud": ["#ffffff"],
+    "sun": ["#ffd60a", "#ff9f0a", "#ff9f0a", "#ff9f0a"],
+    "flower": ["#ff8fa3", "#ffd60a", "#ff6fae", "#34c759"],
+    "tuft": ["#34c759", "#8fd14f"],
+    "grass1": ["#8fd14f"],
+    "grass3": ["#8fd14f"],
+    "grass2": ["#8fd14f"],
+    "tree1": ["#8fd14f", "#a2845e", "#5ac8fa"],
+    "flower1": ["#a259e6", "#8fd14f", "#ff8fa3", "#8fd14f", "#ffd60a", "#ff9f0a"],
+    "flower2": ["#ff3b30", "#8fd14f", "#ffd60a", "#8fd14f", "#ffd60a", "#ff9f0a"],
+    "flower3": ["#5ac8fa", "#8fd14f", "#ffffff", "#8fd14f", "#ffd60a", "#ffd60a"],
+    "flower4": ["#ff9f0a", "#8fd14f", "#ff6fae", "#8fd14f", "#ffd60a", "#ffd60a"],
+    "tuft1": ["#5ac8fa", "#8fd14f"],
+    "tuft2": ["#8fd14f", "#5ac8fa"],
+    "tuft3": ["#8fd14f", "#8fd14f"],
+    "cloud1": ["#ffffff"],
+    "cloud2": ["#ffffff"],
+    "cloud3": ["#ff8fa3"],
+    "cat": ["#ff9f0a", "#ffd9b8"],
+    "dog": ["#ffcba4", "#a2845e"],
+    "ferris_base": ["#5ac8fa", "#c9b6f2", "#ffd60a", "#a259e6"],
+    "ferris": ["#ffffff", "#5ac8fa", "#8fd14f", "#ffd60a", "#a259e6", "#ff3b30", "#ffd60a", "#ff6fae", "#ff9f0a", "#ffd60a"],
+    "tent": ["#ffffff", "#ff3b30", "#ffd60a", "#ffffff", "#ff3b30", "#ffd60a", "#a259e6", "#5ac8fa", "#ffd60a"],
+    "carousel": ["#c9b6f2", "#5ac8fa", "#fff3a3", "#ff6fae", "#fff3a3", "#5ac8fa", "#ff9f0a", "#ff8fa3", "#ff3b30", "#ffd60a", "#ffd60a", "#ffd60a"],
+    "slide": ["#ffd60a", "#ff3b30", "#ff3b30", "#5ac8fa", "#ff9f0a", "#ffd60a", "#ffd60a"],
+    "train": ["#ff3b30", "#0a84ff", "#ffb3ba", "#ffd60a", "#8fd14f", "#5ac8fa", "#ffd60a", "#a259e6", "#ff9f0a", "#0a84ff", "#a2845e", "#0a84ff", "#5ac8fa", "#ffd60a", "#ff6fae", "#ffd60a"],
+    "icecream": ["#ff6fae", "#ffffff", "#ff8fa3", "#ffffff", "#a2845e", "#ffffff", "#ff9f0a", "#ffd60a", "#ffd9b8", "#ff8fa3"],
+    "balloons3": ["#ffd60a", "#5ac8fa", "#ff3b30", "#ffffff", "#ffd60a", "#ff9f0a"],
+    "balloons2": ["#a259e6", "#ff9f0a", "#ffffff", "#5ac8fa", "#ffd60a"],
+    "table": ["#fff3a3", "#a2845e"],
+    "apples2": ["#8fd14f", "#ff3b30", "#8fd14f"],
+    "ball": ["#ffd60a", "#5ac8fa", "#ff3b30"],
+    "lamp1": ["#5ac8fa", "#5ac8fa", "#fff3a3"],
+    "lamp2": ["#5ac8fa", "#5ac8fa", "#fff3a3"],
+    "elephant": ["#c9b6f2", "#c9b6f2", "#c9b6f2", "#c9b6f2", "#ff8fa3", "#ffffff", "#c9b6f2", "#5ac8fa", "#5ac8fa"],
+    "lion": ["#ffcba4", "#ff9f0a", "#ffcba4", "#ffcba4", "#fff3a3", "#ffcba4", "#fff3a3", "#ff9f0a", "#ff9f0a"],
+    "bear": ["#a2845e", "#a2845e", "#a2845e", "#fff3a3", "#a2845e", "#fff3a3", "#ff8fa3", "#ff3b30", "#a2845e"]
+  }
+}

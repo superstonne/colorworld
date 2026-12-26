@@ -1441,6 +1441,8 @@ final class World3D {
                 t.translation = rest.translation + SIMD3(0, Waves.river(time), 0)
             case "spin":
                 t.rotation = rest.rotation * simd_quatf(angle: turn(entity, dt: dt), axis: [0, 0, 1])
+            case "whirl":
+                t.rotation = simd_quatf(angle: turn(entity, dt: dt), axis: [0, 1, 0]) * rest.rotation
             default:
                 break
             }
@@ -1479,7 +1481,7 @@ final class World3D {
         }
     }
 
-    /// 风车、摩天轮：涂活以后正对着她慢慢转。进画板时转回原来的样子，画才对得上。
+    /// 风车、摩天轮（spin）正对着她转，旋转木马（whirl）绕着柱子转，都是涂活以后才慢慢转。进画板时转回原来的样子，画才对得上。
     private func turn(_ entity: Entity, dt: Float) -> Float {
         let key = ObjectIdentifier(entity)
         var angle = spins[key] ?? 0
