@@ -84,6 +84,12 @@ def dog(p):
 def feathers(p, m, lines, h): return p.pillow(m, h) + np.where(m, sum(groove(curve(*l), 9, 6) for l in lines), 0)
 def duck(p): return feathers(p, p.at(987, 830), [((870, 800), (1030, 800), (1200, 730)), ((830, 965), (980, 985), (1120, 905))], 16)
 def bird(p): return feathers(p, p.at(1000, 740), [((880, 800), (1000, 850), (1150, 850)), ((960, 620), (1080, 670), (1160, 740))], 15)
+def bird_big(p): return p.pillow(p.at(1000, 740), 12)      # 翅膀只鼓起来，不刻浅沟：远看像脏印
+bird_small = bird_big        # 彩虹王国的两只鸟和森林的鸟用同一张涂色纸
+def unicorn(p):       # 尾巴三绺圆圆鼓起来，顺着毛各一道浅沟；鬃毛鼓一点，刘海不动，鼓了会出折面
+    h = p.pillow(p.at(860, 560), 9)
+    for x, y in ((500, 400), (480, 520), (480, 720)): h += p.pillow(p.at(x, y), 12)
+    return h + np.where(p.at(500, 400), groove(curve((600, 500), (470, 330), (355, 620)), 10, 5), 0)
 def fish(p):
     t = p.at(1335, 400); f = p.at(640, 250); q = p.at(800, 800)
     return p.pillow(q, 14) + np.where(t, groove([(1160, 590), (1420, 380)], 12, 4) + groove([(1140, 560), (1330, 340)], 12, 4) + groove([(1190, 740), (1330, 890)], 12, 4), 0) + np.where(f, groove([(560, 380), (600, 190)], 12, 4) + groove([(850, 370), (890, 220)], 12, 4), 0)
