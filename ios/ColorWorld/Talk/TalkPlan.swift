@@ -45,6 +45,12 @@ enum TalkPlan {
         return nil
     }
 
+    /// 听到的就是这个词（单数、复数都算），不是读音像的别的词。
+    static func isClear(_ heard: [String], hears: [String]) -> Bool {
+        guard let word = hears.first else { return false }
+        return heard.map(plain).contains { has($0, [word, word + "s"]) }
+    }
+
     private static func plain(_ s: String) -> String {
         s.lowercased().split { !$0.isLetter }.joined(separator: " ")
     }

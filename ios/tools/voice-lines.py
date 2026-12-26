@@ -91,7 +91,7 @@ def shared(out: Lines) -> None:
     for c in talk["commands"]:
         out.add("host", talk["ask"]["en"].replace("{say}", c["say"] + "!"), first=True)
         out.zh("host", talk["ask"]["zh"].replace("{zh}", c["zh"]), first=True)
-    # 有理由开口：猜包裹的问话。叫名字、二选一跟着动物和食物变，搭配太多，不预先录
+    # 有理由开口：猜包裹的问话，别的跟着东西走（在下面）
     out.add("bear", talk["guess"]["en"], first=True)
     out.zh("host", talk["guess"]["told"], first=True)
     for line in talk["bear"].values():
@@ -235,6 +235,12 @@ def world(world_id: str, out: Lines) -> None:
                 ask(phrase, zh)
                 out.add("host", f"That's {article(phrase)}!")
 
+    # 小熊拿来的包裹，打开是她画过的东西
+    for e in pack["elements"]:
+        if e.get("word") and not e.get("backdrop"):
+            zh = e.get("zh") or e["name"]
+            out.add("bear", load_talk()["guessed"]["en"].replace("{a}", capital(e["word"])))
+            out.zh("host", load_talk()["guessed"]["told"].replace("{az}", zh))
     # 小熊问的、孩子教会它的；动物照口令做时跟着喊
     talk = load_talk()
     bear = talk["bear"]
@@ -246,6 +252,10 @@ def world(world_id: str, out: Lines) -> None:
             out.add("bear", bear["ask"]["en"].replace("{phrase}", phrase))
             for key in ("oh", "remember"):
                 out.add("bear", bear[key]["en"].replace("{color}", capital(c)).replace("{phrase}", capital(phrase)))
+        # 叫它的名字，它跑过来。二选一是哪只动物问哪两样，搭配太多，不预先录
+        out.add("host", talk["call"]["en"].replace("{word}", e["word"]).replace("{say}", capital(e["word"]) + "!"))
+        out.add(e["id"], talk["here"]["en"], first=True)
+        out.zh("host", talk["here"]["told"].replace("{zh}", e.get("zh") or e["name"]))
         for c in talk["commands"]:
             if not c.get("for") or e.get("behavior") in c["for"]:
                 out.add(e["id"], f"{c['say']}! {c['say']}!")

@@ -40,10 +40,10 @@ enum ChatPlan {
 
     static func isDue(_ said: Said?, today: Int) -> Bool {
         guard let said, said.times > 0, let last = said.days.last else { return true }
-        return today - last >= gaps[min(said.times, gaps.count) - 1]
+        return today - last >= gaps[min(said.days.count, gaps.count) - 1]
     }
 
-    /// 下一次。说过、到了日子、上次又不是在这种场合的词先来；再是没说过的。不和上次玩同一种，除非没有别的。
+    /// 下一次。说过、到了日子、上次又不是这种玩法的词先来；再是没说过的。不和上次玩同一种，除非没有别的。
     static func next(_ here: Here, said: [String: Said], today: Int, last: Chat.Kind?, only: Chat.Kind? = nil,
                      using rng: inout some RandomNumberGenerator) -> Chat? {
         var all: [Chat] = here.animals.map { Chat(kind: .call, id: $0.id, word: $0.word) } + here.things.map { Chat(kind: .guess, id: $0.id, word: $0.word) }
@@ -52,7 +52,11 @@ enum ChatPlan {
         let others = all.filter { $0.kind != last }
         let pool = others.isEmpty ? all : others
         let due = pool.filter { isDue(said[$0.word], today: today) }
-        let again = due.filter { (said[$0.word]?.times ?? 0) > 0 && said[$0.word]?.place != $0.kind.rawValue }
+        // 只有一种玩法能用到的词，就还用那种
+        let again = due.filter { one in
+            guard let before = said[one.word] else { return false }
+            return before.place != one.kind.rawValue || !all.contains { $0.word == one.word && $0.kind != one.kind }
+        }
         let fresh = due.filter { said[$0.word] == nil }
         // 先抽玩哪一种，再抽词：动物少、画过的东西多时，也不会老是猜包裹
         func draw(_ list: [Chat]) -> Chat? {

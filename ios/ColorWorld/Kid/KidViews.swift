@@ -13,7 +13,7 @@ enum KidArt {
     }
 }
 
-/// 点了小人，头顶上弹出来的一排：跳、挥手、坐下、跳舞，家长开了麦克风就多一个「对它说」，最后是画笔（重新打扮）。没有字。
+/// 点了小人，头顶上弹出来的一排：跳、挥手、坐下、跳舞，再一个「对它说」（关了朗读就没有），最后是画笔（重新打扮）。没有字。
 struct KidMenu: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.unit) private var u
@@ -40,7 +40,7 @@ struct KidMenu: View {
     }
 
     private var side: CGFloat { max(84 * u, 70) }
-    private var count: Int { Kids.Trick.allCases.count + 2 }
+    private var count: Int { Kids.Trick.allCases.count + (model.voiceOn ? 2 : 1) }
     private var width: CGFloat { CGFloat(count) * side + CGFloat(count - 1) * 10 * u }
 
     private var row: some View {
@@ -51,7 +51,9 @@ struct KidMenu: View {
                 }
                 .popIn(order: i)
             }
-            button("对它说英语", tint: "#ff8fa3", action: say) { symbol(talk.symbol, "#ff5f8f") }.popIn(order: 4)
+            if model.voiceOn {
+                button("对它说英语", tint: "#ff8fa3", action: say) { symbol(talk.symbol, "#ff5f8f") }.popIn(order: 4)
+            }
             button("给它打扮", tint: "#a98bff", action: model.paintKid) { symbol("paintbrush.pointed.fill", "#7b5cf0") }.popIn(order: 5)
         }
         .fixedSize()
@@ -153,7 +155,7 @@ struct KidSettings: View {
         Section {
             Toggle("生命森林里的小人", isOn: $kids.isOn)
         } footer: {
-            Text("孩子涂好第一样东西以后，会从小房子那里走出来一个小人，由孩子自己打扮、自己操控：点空地就走过去，点小动物就过去打招呼，点它自己可以跳、挥手、坐下、跳舞。发型、衣服、肤色随便搭，不问男孩女孩。\n长按小人可以重新打扮。打开下面的麦克风以后，也可以对它说英语口令。\n关掉只是先不出来，打扮好的样子都留着。")
+            Text("孩子涂好第一样东西以后，会从小房子那里走出来一个小人，由孩子自己打扮、自己操控：点空地就走过去，点小动物就过去打招呼，点它自己可以跳、挥手、坐下、跳舞。发型、衣服、肤色随便搭，不问男孩女孩。\n长按小人可以重新打扮。也可以对它说英语口令，点嘴巴那个按钮就行。\n关掉只是先不出来，打扮好的样子都留着。")
         }
     }
 }
@@ -162,7 +164,7 @@ extension Demo {
     /// 截图用。kid 走一圈，反复演；kidmenu 亮着按钮；kidboard 画板上挑；kidtalk 听口令。
     @MainActor
     static func kid(_ model: AppModel) {
-        if screen == "kidtalk" { model.talk.use(PretendEars(["Jump"], after: 8)) }
+        if screen == "kidtalk" { model.talk.use(PretendEars(["Jump"], after: 3)) }
         Task { @MainActor in
             func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
             while !model.worldVisible { await wait(0.2) }
