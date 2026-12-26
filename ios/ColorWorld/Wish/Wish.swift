@@ -27,11 +27,14 @@ struct Wish: Codable, Identifiable, Equatable {
     var keptFor: String?
 
     static let order: [Kind] = [.food, .color, .surprise, .food, .food, .surprise]
+    /// 几天没听到就该再听一次。
+    static let restDays = 3
     static var colors: [String] { WishContent.bundled.colors }
 
     /// 下一个愿。past 是以前的愿（旧样子不算）；walkers 是涂好了、走得到东西跟前的动物；colorOf 是它现在的颜色（英文）。
-    /// 想吃的先挑这个世界里学的词，再挑新的。
-    static func next(in world: String, words: [String], walkers: [String], past: [Wish], colorOf: (String) -> String?) -> Wish? {
+    /// 想吃的先挑这个世界里学的词，再挑新的。rested：这个词几天没听到了，搁了几天的先拿出来，许愿也是复习。
+    static func next(in world: String, words: [String], walkers: [String], past: [Wish],
+                     rested: (String) -> Int = { _ in 0 }, colorOf: (String) -> String?) -> Wish? {
         guard !walkers.isEmpty else { return nil }
         let past = past.filter { $0.kind != .keepsake }
         let kind = order[past.count % order.count]
@@ -47,7 +50,9 @@ struct Wish: Codable, Identifiable, Equatable {
         case .food:
             let foods = Food.all.filter { words.contains($0.word) } + Food.all.filter { !words.contains($0.word) }
             guard !foods.isEmpty else { return Wish(world: world, who: who, kind: .surprise, word: nil) }
-            return Wish(world: world, who: who, kind: .food, word: foods[before % foods.count].word)
+            let turn = foods[before % foods.count].word
+            let longest = foods.map(\.word).filter { rested($0) >= restDays }.max { rested($0) < rested($1) }
+            return Wish(world: world, who: who, kind: .food, word: longest ?? turn)
         case .color:
             // 已经是这个颜色的就不许了
             let options = colors.filter { $0 != colorOf(who) }

@@ -2449,7 +2449,8 @@
  "symbol": "leaf.fill",
  "lesson": {
   "rungs": [
-   "word"
+   "word",
+   "color"
   ],
   "prompts": [
    "Find the {}.",

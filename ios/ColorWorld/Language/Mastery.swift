@@ -162,6 +162,9 @@ final class LanguageBook: ObservableObject {
     /// 到期几天了；没问过的、还没到的都算 0。
     func overdue(_ word: String) -> Int { max(0, today() - (words[word]?.nextDue ?? today())) }
 
+    /// 几天没听到了；从没听过的算 0。
+    func rested(_ word: String) -> Int { words[word]?.lastDay.map { max(0, today() - $0) } ?? 0 }
+
     /// 今天还值不值得问：到了复习的日子，或者还没学会、今天也还没问过。
     func isWorthAsking(_ word: String) -> Bool {
         guard let r = words[word] else { return true }

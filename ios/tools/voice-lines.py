@@ -106,6 +106,10 @@ def shared(out: Lines) -> None:
         if "{}" not in told:
             out.add("host", en, first=True)
             out.zh("host", told, first=True)
+    # 她要打开了，主播说出它是什么（DayGift.answer）
+    for shape in [daily["egg"], daily["letter"]] + daily["flowers"] + daily["friends"]:
+        out.add("host", describe(article(shape["word"])), first=True)
+        out.zh("host", shape["zh"] + "！", first=True)
     for flower in daily["flowers"]:
         out.add("host", describe(flower["word"]), first=True)
         out.zh("host", flower["zh"], first=True)
@@ -113,7 +117,7 @@ def shared(out: Lines) -> None:
             out.add("host", describe(flower["word"], en))
             out.zh("host", f"{zh}的{flower['zh']}")
     for friend in daily["hatchlings"] + daily["friends"]:
-        out.add(friend["id"], "Hello!", first=True)
+        out.add(friend["id"], f"Hello! {capital(friend['word'])}!", first=True)
         out.add(friend["id"], f"Hello! I'm {article(friend['word'])}!")
         out.zh("host", f"这是{friend['zh']}，它说你好！", first=True)
 
@@ -168,7 +172,8 @@ def world(world_id: str, out: Lines) -> None:
 
     def ask(phrase: str, chinese: str | None, first: bool = False) -> None:
         for p in prompts:
-            out.add("host", p.replace("{}", phrase), first=first)
+            for who in ["host"] + askers:
+                out.add(who, p.replace("{}", phrase), first=first and who == "host")
         out.add("host", f"Yes! The {phrase}!", first=first)
         out.add("host", phrase, slow=True, first=first)
         if chinese:
@@ -181,6 +186,7 @@ def world(world_id: str, out: Lines) -> None:
 
     sizes: dict[str, set] = {}
     nouns: dict[str, str] = {}
+    askers: list[str] = []
     for e in pack["elements"]:
         spoken, zh = e.get("word") or e.get("say"), e.get("zh") or e["name"]
         if not spoken:
@@ -196,6 +202,9 @@ def world(world_id: str, out: Lines) -> None:
             out.zh("host", SIZE_ZH[e["size"]] + zh)
             for c in colors:
                 out.add("host", describe(spoken, c, e["size"]))
+        if e["kind"] == "actor":
+            # 找一找由有空的小动物开口问
+            askers.append(e["id"])
         if e.get("word"):
             nouns.setdefault(e["word"], zh)
         if e["id"] in ({pack.get("first")} | set((pack.get("leads") or {}).values())):
@@ -268,6 +277,16 @@ def world(world_id: str, out: Lines) -> None:
                 for f in foods:
                     for tone in [""] + [zh + "的" for zh, _ in painted()]:
                         out.zh("host", f"{name}记得你{time}给它画了{tone}{f['zh']}！")
+
+    # 记得她在别的世界里画过、这里没有的（DayMemory.faraway）
+    for other in sorted((APP / "Resources" / "worlds").glob("*/world.json")):
+        far = {e["word"]: e.get("zh") or e["name"] for e in json.loads(other.read_text(encoding="utf-8"))["elements"] if e.get("word") and e["word"] not in nouns}
+        for word, zh in far.items():
+            for e in pack["elements"]:
+                if e["kind"] == "actor":
+                    out.add(e["id"], describe(article(word)))
+                    out.add(e["id"], f"I like your {word}!")
+                    out.zh("host", f"{e.get('zh') or e['name']}喜欢你画的{zh}！")
 
     # 会来许愿的小动物：走得到地上东西跟前的
     wishes = json.loads((APP / "Resources" / "wishes.json").read_text(encoding="utf-8"))

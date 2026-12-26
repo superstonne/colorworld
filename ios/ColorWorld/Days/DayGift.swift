@@ -79,10 +79,16 @@ struct DayGift: Codable, Identifiable, Equatable {
     static let night = Wish.Line(en: "Good night!", zh: "晚安！", retold: "晚安！", key: "day:night")
 
     static let hello = "day:iam"
-    /// 新朋友打招呼：句式听熟了才说整句。
+    /// 她要打开了，说出它是什么：回答刚才那句 "What's this?"。
+    @MainActor
+    static func answer(_ shape: DayShape) -> Wish.Line {
+        Wish.Line(en: Voice.article(shape.word).capitalizedFirst + "!", zh: shape.zh + "！", retold: shape.zh + "！", key: shape.word)
+    }
+
+    /// 新朋友打招呼：先只报名字，名字听熟了才说整句。没有别的地方会教这个词，所以每次都要说出来。
     @MainActor
     static func greeting(_ shape: DayShape, knows: Bool) -> Wish.Line {
         let name = Voice.article(shape.word)
-        return Wish.Line(en: knows ? "Hello! I'm \(name)!" : "Hello!", zh: "你好！我是\(shape.zh)！", retold: "这是{}，它说你好！", key: knows ? shape.word : "day:hello")
+        return Wish.Line(en: knows ? "Hello! I'm \(name)!" : "Hello! \(shape.word.capitalizedFirst)!", zh: "你好！我是\(shape.zh)！", retold: "这是{}，它说你好！", key: shape.word)
     }
 }

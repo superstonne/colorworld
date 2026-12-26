@@ -10,6 +10,8 @@ struct DayMemory: Equatable {
         case surprise
         /// 把它涂成这个颜色
         case painted
+        /// 在别的世界里涂过的东西，这里没有它。换了世界，那边学的词也还听得到
+        case faraway(word: String, zh: String)
     }
 
     let who: String
@@ -20,6 +22,8 @@ struct DayMemory: Equatable {
     let day: Int
     /// 那张画在哪：愿望的编号，或者元素自己。
     let picture: String
+    /// 画在哪个世界；没写就是现在这个。
+    var world: String?
 
     static func == (a: DayMemory, b: DayMemory) -> Bool { a.picture == b.picture && a.who == b.who && a.day == b.day }
 
@@ -38,16 +42,26 @@ struct DayMemory: Equatable {
         switch deed {
         case .food: return 2
         case .surprise: return 1
-        case .painted: return 0
+        case .painted, .faraway: return 0
         }
     }
 
     /// 句式，和里面的词分开记听过几遍（见 Ladder.canHearSentence）。
-    var frame: String { deed == .painted ? "day:painted" : "day:gave" }
+    var frame: String {
+        switch deed {
+        case .painted: return "day:painted"
+        case .faraway: return "day:like"
+        case .food, .surprise: return "day:gave"
+        }
+    }
     /// 句子里要先会的词。
     var words: [String] {
         var list = color.map { ["color:" + $0.en] } ?? []
-        if case .food(let word, _) = deed { list.append(word) }
+        switch deed {
+        case .food(let word, _): list.append(word)
+        case .faraway(let word, _): return [word]      // 一次只听一样，颜色不说
+        case .surprise, .painted: break
+        }
         return list
     }
 
@@ -61,6 +75,8 @@ struct DayMemory: Equatable {
             return Wish.Line(en: knows ? "You gave me \(thing)!" : thing.capitalizedFirst + "!", zh: "你\(time)给我画了\(tint)\(zh)！", retold: "{}记得你\(time)给它画了\(tint)\(zh)！", key: knows ? frame : word)
         case .surprise:
             return Wish.Line(en: knows ? "You gave me a surprise!" : "A surprise!", zh: "你\(time)给我画了一个惊喜！", retold: "{}记得你\(time)给它画了一个惊喜！", key: knows ? frame : "wish:surprise")
+        case .faraway(let word, let zh):
+            return Wish.Line(en: knows ? "I like your \(word)!" : Voice.article(word).capitalizedFirst + "!", zh: "我喜欢你画的\(zh)！", retold: "{}喜欢你画的\(zh)！", key: word)
         case .painted:
             let en = color?.en ?? ""
             return Wish.Line(en: knows ? "You painted me \(en)!" : en.capitalizedFirst + "!", zh: "你\(time)把我涂成了\(color?.zh ?? "")！", retold: "{}记得你\(time)把它涂成了\(color?.zh ?? "")！", key: knows ? frame : "color:" + en)
