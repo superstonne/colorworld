@@ -92,8 +92,8 @@
 | 字段 | 写什么 |
 |---|---|
 | `type` | 是哪一类，对应 `content/types.json`。不写就用 id 去掉末尾数字或 `_` 后面的部分，`tree2`、`tree_big` 都是 `tree` |
-| `count` | 数字。好几个合成一个元素（一张涂色纸、一次点选），里面有几个就写几，最多 10；单独一个想被问到就写 1。同一个 `word` 要有两组以上、数目不同才会问，例如三个气球写 `"count": 3`，另外两个写 `"count": 2`："Find three balloons." `word` 写单数，复数由程序变（特别的在 `Count.swift` 里加）。不和 `size`、`also` 一起写 |
-| `where` | 方位。`{"under": "table"}`：左边只能是 in、on、under，右边是那件东西的 id，它要有 `word` 或 `say`。同一件东西要有两种以上方位才会问，例如苹果在桌上、球在桌下："What is under the table?" |
+| `count` | 数字。好几个合成一个元素（一张涂色纸、一次点选），里面有几个就写几，最多 10；单独一个写 1，用来做对比：点到会念 "One balloon!"，不会问 "Find one balloon."，因为三个里面也有一个。同一个 `word` 要有两组以上、数目不同才会问，例如三个气球写 `"count": 3`，另外两个写 `"count": 2`："Find three balloons." `word` 写单数，复数由程序变（特别的在 `Count.swift` 里加）。不和 `size`、`also` 一起写 |
+| `where` | 方位。`{"under": "table"}`：左边只能是 in、on、under，右边是那件东西的 id，它不会动、有 `word` 或 `say`；看得见放在它里面、上面、下面的东西都要写上 `where`，也别放在动物常走的地方，不然点对了会算错。同一件东西要有两种以上方位才会问，例如苹果在桌上、球在桌下："What is under the table?" |
 | `earnsColors` | 涂好别的东西，它就多亮一种颜色，像彩虹王国的彩虹 |
 | `visitSound` | 飞过来时有声音，像蝴蝶 |
 
