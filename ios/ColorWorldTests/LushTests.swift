@@ -204,6 +204,16 @@ final class LushTests: XCTestCase {
         XCTAssertTrue(memory.isResting, "两次都不够就不试了")
     }
 
+    /// 进世界时：没换好不揭开；第一次多等一会；一直卡着也会揭开，不会一直停在加载画面。
+    func testWorldOpensWhenTheNewPictureIsReady() {
+        XCTAssertFalse(LushWait.isSettled(time: 0, frames: 0, isFirst: false), "还没换好")
+        XCTAssertFalse(LushWait.isSettled(time: 0.3, frames: 20, isFirst: true), "绘制程序还在编")
+        XCTAssertTrue(LushWait.isSettled(time: 0.3, frames: 20, isFirst: false))
+        XCTAssertTrue(LushWait.isSettled(time: 1.6, frames: 20, isFirst: true))
+        XCTAssertTrue(LushWait.isSettled(time: 4.1, frames: 0, isFirst: true), "一直卡着")
+        XCTAssertGreaterThan(LushWait.most, 4)
+    }
+
     /// 天空只涂一块：别处还是蓝天；涂过的地方取得出她的颜色。
     func testSkyInkIsOnlyWhereShePainted() {
         let blue = SIMD4<Float>(0.6, 0.8, 1, 1), red = SIMD4<Float>(1, 0.2, 0.2, 1)

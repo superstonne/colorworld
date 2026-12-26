@@ -148,6 +148,17 @@ struct LushSwitch {
     }
 }
 
+/// 进世界时等新画面准备好再揭开，孩子看不到旧画面换成新画面。
+enum LushWait {
+    /// 最多等几秒，再久就先揭开，新画面好了再慢慢长出来。云端的模拟器慢，多等一会。
+    static let most: Double = 12, mostInDemo: Double = 100
+
+    /// 都换好以后还要稳几帧；第一次多等一会，绘制程序在编，编好以前是不画的。一直卡着也不死等。
+    static func isSettled(time: Double, frames: Int, isFirst: Bool) -> Bool {
+        time > 0 && (time >= 4 || frames >= 12 && (!isFirst || time >= 1.5))
+    }
+}
+
 /// 系统说内存不够时怎么办：第一次先退回旧画面，下回打开世界时低一档再试；再不够，这次打开 App 期间就不用了。
 struct LushMemory {
     private(set) var warnings = 0

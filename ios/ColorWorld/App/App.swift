@@ -31,7 +31,7 @@ struct RootView: View {
                     WorldView(world: world, onTap: { model.tapped($0, at: $1) }, onTapNothing: { model.tappedSky(at: $0) }, onLongPress: { model.longPressed($0) },
                               canHold: { model.canRepaint($0) })
                         // 上面盖着别的画面时，手指碰不到世界
-                        .allowsHitTesting(model.worldVisible && model.board == nil && !model.showUniverse && !model.showCreations)
+                        .allowsHitTesting(model.worldTouchable && model.board == nil && !model.showUniverse && !model.showCreations)
                         .ignoresSafeArea()
                     // 和 3D 画面用同一套坐标，所以也铺满屏幕
                     ZStack {
@@ -59,15 +59,18 @@ struct RootView: View {
                 }
                 // 世界还没画出第一帧时盖着加载画面：朝着她点的那座小岛飞过去，飞到了就穿进去
                 if model.loadError == nil, !model.worldVisible, !model.showUniverse {
-                    LoadingView(pack: model.loading)
+                    LoadingView(pack: model.loading) { step in
+                        // 每点一下高一个音，五声音阶，乱点也好听
+                        model.sound.tone(523 * pow(2, Double([0, 2, 4, 7, 9, 12, 9, 7, 4, 2][step % 10]) / 12), 0.3, volume: 0.14)
+                    }
                         .ignoresSafeArea()
                         .transition(.asymmetric(insertion: .opacity, removal: .dive(at: .center)))
                 }
                 if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !model.talking, !Demo.isShot {
-                    WorldControls().transition(.opacity)
+                    WorldControls().allowsHitTesting(model.worldTouchable).transition(.opacity)
                 }
                 if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !Demo.isShot, let world = model.world {
-                    TalkLayer(talk: model.talk, world: world).ignoresSafeArea()
+                    TalkLayer(talk: model.talk, world: world).allowsHitTesting(model.worldTouchable).ignoresSafeArea()
                 }
                 if let quest = model.quest {
                     QuestOverlay(quest: quest)
@@ -129,7 +132,11 @@ struct RootView: View {
             .task {
                 guard !Demo.isTesting else { return }
                 // 真正使用时停在主界面，点小岛才进世界；只有演示会自己走进去
-                guard Demo.isOn else { return }
+                guard Demo.isOn else {
+                    // 让宇宙先动起来，再在后面准备
+                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                    return model.prepare()
+                }
                 Demo.beforeWorld(model)
                 if Demo.screen == "universe" { return }
                 if model.world == nil, let first = Demo.firstPack(model) { await model.enter(first) }
@@ -139,6 +146,7 @@ struct RootView: View {
                 if Demo.screen == "gate" { await Demo.gate(model) }
                 if Demo.screen == "relay" { await Demo.relay(model) }
                 if Demo.screen == "repaint" { await Demo.repaint(model) }
+                if Demo.screen == "reenter" { await Demo.reenter(model) }
                 if Demo.screen == "motions" { await Demo.motions(model) }
                 if Demo.screen == "alive" { await Demo.alive(model) }
                 if Demo.screen == "stories" { await Demo.stories(model) }
@@ -152,6 +160,7 @@ struct RootView: View {
 
 /// 截图和测试用的演示模式：启动参数 -demo world|rainbow|board|awake|door|universe|parent|wish|wishrainbow|wishunicorn|wishboard|wishsay|talk|teach|gems|gatequest|gateopen|skyfew|skymany|skyrainbow|skypink|skycastle|tour|gate|relay|motions|alive|stories|child（后七个录像用，child 见 DemoChild.swift）。
 /// 每天的惊喜：daygift 门口有颗蛋，dayhatch 蛋打开，dayguest、dayflower、dayletter 另外三种，daydusk 傍晚，daynight 晚上大家睡着。
+/// reenter 录像用：森林全涂好，去彩虹王国再回来，看加载画面和揭开的那一下。
 /// 森林画面：half 涂了一半（一半东西涂好，兔子和一棵树只画了一点）；repaint 录像用，一棵树涂好、重涂，再关掉、打开新画面。
 /// 小人：kid 在涂好的森林里走、过桥、坐下，kidmenu 头顶亮着动作按钮，kidboard 挑发型衣服，kidtalk 听口令（假耳朵）。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
@@ -520,6 +529,24 @@ enum Demo {
             UserDefaults.standard.set(on, forKey: LushSwitch.key)
             world.refreshLush()
             await wait(15)
+        }
+    }
+
+    /// 录像用：涂好的森林重新进一次，揭开时就该是实景。
+    @MainActor
+    static func reenter(_ model: AppModel) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        while !model.worldVisible { await wait(0.5) }
+        paintAll(model)
+        model.unlockAll()
+        await wait(3)
+        for id in ["rainbow", "forest"] {
+            guard let pack = model.packs.first(where: { $0.id == id }) else { return }
+            model.openUniverse()
+            await wait(3)
+            model.travel(to: pack)
+            while model.world?.pack.id != id || !model.worldVisible { await wait(0.3) }
+            await wait(5)
         }
     }
 

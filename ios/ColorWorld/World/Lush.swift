@@ -98,6 +98,20 @@ final class Lush {
     private var isReady = false, isOver = false
     /// 画过几帧了，见 rehearse。
     private var frames = 0
+    /// 都长好以后：过了几秒，连着几帧不卡。
+    private var steady: (time: Double, frames: Int) = (0, 0)
+    private let began = Date()
+    /// 全换好、长好，绘制程序也编完了：可以给孩子看了。
+    var isSettled: Bool { isOver || LushWait.isSettled(time: steady.time, frames: steady.frames, isFirst: !Self.rehearsed.contains(settling)) }
+    private var settling: String { "\(world?.pack.id ?? "") \(built) settled" }
+    /// 揭开时叫一次：编好的一直留着，下次不用再等那么久；用了多久也记一笔，家长页看得到。
+    func revealed() {
+        guard isReady, !isOver else { return }
+        if isSettled { for part in ["things", "plants", "settled"] { Self.rehearsed.insert("\(world?.pack.id ?? "") \(built) \(part)") } }
+        took = Date().timeIntervalSince(began)
+        report()
+    }
+    private var took: Double?
     /// 截图用：风和水停在这一刻。
     var frozen: Float?
     /// 种好了，活过来的也都长完了。
@@ -309,7 +323,8 @@ final class Lush {
     /// 所以先把同样的网格和材质缩到不足一个像素，在镜头前画一会儿，编好了再真的换。
     /// 编好的一直留到 App 关掉，同一个世界同一档只预演一次。
     private func rehearse(_ stand: Entity, as part: String) async {
-        guard let world, !stand.children.isEmpty else { return }
+        // 还盖着加载画面，孩子看不到：直接换上，编好了再揭开（isSettled）
+        guard let world, world.isShown, !stand.children.isEmpty else { return }
         let key = "\(world.pack.id) \(built) \(part)"
         guard !Self.rehearsed.contains(key) else { return }
         stand.name = "shadow_rehearsal"
@@ -610,7 +625,14 @@ final class Lush {
     private static var templates: [String: CustomMaterial] = [:]
 
     /// 先在后台把每种画法编译好，画面不会顿一下。退回旧画面用的那种也备着，内存不够时不用再编译。
-    private static func warmUp() async {
+    /// 选小岛时就先编好；进世界时接着等同一次，不编两遍。
+    static func warmUp() async {
+        if warming == nil { warming = Task { await compile() } }
+        await warming?.value
+    }
+    private static var warming: Task<Void, Never>?
+
+    private static func compile() async {
         guard let library else { return }
         let usual: [Look] = [.plain, .alive, .ground, .water, .sky, .sea, .mist, .skin, .soil, .soft, .ink]
         var all: [(Look, String?)] = usual.map { ($0, $0.geometry) }
@@ -845,7 +867,8 @@ final class Lush {
         let isCalm = UIAccessibility.isReduceMotionEnabled
         if let frozen { clock = frozen } else if !isCalm { clock += min(dt, 0.1) }
         // 减弱动态效果时也淡过去，只是不慢慢长
-        func part(of seconds: Float) -> Float { dt / (isCalm ? Self.calm : seconds) }
+        // 还没揭开时不用慢慢长，一步到位
+        func part(of seconds: Float) -> Float { world.isShown ? dt / (isCalm ? Self.calm : seconds) : 1 }
         opened = min(1, max(0, opened + part(of: Self.leave) * (isLeaving ? -1 : 1)))
         air?.step(dt)
         tell()
@@ -895,6 +918,7 @@ final class Lush {
             showSea()
         }
         if isLeaving, isGone { return close() }
+        if isReady, !world.isShown, !isGrowing { steady = (steady.time + Double(dt), dt < 0.1 ? steady.frames + 1 : 0) }
         for i in beds.indices {
             guard let follow = beds[i].follow, beds[i].entity.isEnabled else { continue }
             let now = follow.tree.transformMatrix(relativeTo: nil) * follow.back
@@ -996,7 +1020,7 @@ final class Lush {
     private func report() {
         let share = beds.reduce(0) { $0 + $1.sprig.indexCount(share: LushPlenty.shown($1.sprig.kind, built: built, now: level)) / 3 }
         let speed = pace.recent.map { String(format: "平均每秒 %.0f 帧，最慢 %.0f 帧", $0.average, $0.worst) } ?? "刚打开"
-        let line = "\(LushGate.machine)，\(level.name)档，\(speed)，内存 \(LushGate.megabytes()) MB，草花叶 \(share / 1000) 千个三角形"
+        let line = "\(LushGate.machine)，\(level.name)档，\(speed)，内存 \(LushGate.megabytes()) MB，草花叶 \(share / 1000) 千个三角形" + (took.map { String(format: "，准备了 %.1f 秒", $0) } ?? "")
         LushGate.shared.report = line
         if UserDefaults.standard.bool(forKey: "lushLog") { Self.log.notice("\(line, privacy: .public)") }
     }

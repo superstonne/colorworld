@@ -26,6 +26,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var loadError: String?
     /// 当前世界已经画出第一帧（之前盖着加载画面）。
     @Published private(set) var worldVisible = false
+    /// 揭开后过一小会儿才收手指：她在加载画面上连着点，不会误点到世界里的东西。
+    @Published private(set) var worldTouchable = false
     /// 这次打开 App 以后已经画出过一个世界，着色器都准备好了。
     private static var warm = false
     /// 正在画的元素。
@@ -458,14 +460,15 @@ final class AppModel: ObservableObject {
     func enter(_ pack: WorldPack) async {
         loadError = nil
         worldVisible = false
+        worldTouchable = false
         loading = pack
         guard MTLCreateSystemDefaultDevice() != nil, !World3D.unsupportedSimulator else {
             failed("这台设备不能显示 3D 世界")
             return
         }
-        let world = World3D(pack: pack, store: store)
+        let world: World3D
         do {
-            try await world.load()
+            world = try await ready(pack)
         } catch {
             failed("\(pack.name) 打不开：\(error.localizedDescription)")
             return
@@ -508,11 +511,20 @@ final class AppModel: ObservableObject {
             while !world.hasRendered { try? await Task.sleep(nanoseconds: 50_000_000) }
             // 第一次打开时显卡还在准备着色器，这时揭开只看得到半成品：小岛多飞一会儿
             try? await Task.sleep(nanoseconds: Self.warm ? 300_000_000 : 2_500_000_000)
+            // 实景也准备好了再揭开；太久就先揭开，不让孩子一直等
+            let since = Date(), most = Demo.isOn ? LushWait.mostInDemo : LushWait.most
+            while let lush = world.lush, !lush.isSettled, Date().timeIntervalSince(since) < most { try? await Task.sleep(nanoseconds: 50_000_000) }
             guard let self, self.world === world else { return }
             Self.warm = true
+            world.lush?.revealed()
             world.isShown = true
             if isFirstVisit, !Demo.isShot { world.arrive() }
             withAnimation(.easeIn(duration: 0.6)) { self.worldVisible = true }
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                guard let self, self.world === world, self.worldVisible else { return }
+                self.worldTouchable = true
+            }
             self.sound.startMusic(pack.id + "-music")
             self.showTitle()
             self.loading = nil
@@ -530,6 +542,37 @@ final class AppModel: ObservableObject {
         refreshDoor()
         scheduleTask()
         talk.live(in: world)
+    }
+
+    /// 选小岛时先在后面把最可能去的那个世界读好，点了就少等一会。
+    private var preparing: (id: String, task: Task<World3D, Error>)?
+
+    /// 只在还没进过世界时做：进过的那个本来就留着，两个一起留太占内存。
+    func prepare(_ pack: WorldPack? = nil) {
+        let wanted = pack ?? packs.first { $0.id == progress.progress.current } ?? packs.first
+        guard world == nil, loading == nil, preparing == nil, let wanted, progress.isUnlocked(wanted.id),
+              MTLCreateSystemDefaultDevice() != nil, !World3D.unsupportedSimulator else { return }
+        preparing = (wanted.id, load(wanted))
+    }
+
+    private func load(_ pack: WorldPack) -> Task<World3D, Error> {
+        let store = self.store
+        return Task {
+            let world = World3D(pack: pack, store: store)
+            try await world.load()
+            return world
+        }
+    }
+
+    /// 先读好的那个能用就用，正在读就接着等它，不读两遍；没读成就重新读一次。
+    private func ready(_ pack: WorldPack) async throws -> World3D {
+        let early = preparing
+        preparing = nil
+        if let early, early.id == pack.id, let world = try? await early.task.value {
+            world.refreshLush()      // 读好以后家长可能开关过「森林新画面」
+            return world
+        }
+        return try await load(pack).value
     }
 
     /// 世界打不开：回到主界面，不把孩子留在加载画面里。
@@ -1564,6 +1607,7 @@ final class AppModel: ObservableObject {
             lit = nil
             loadError = nil
             worldVisible = false
+            worldTouchable = false
             world = nil
             awakeIDs = []
             created = 0
@@ -1606,7 +1650,9 @@ final class AppModel: ObservableObject {
         quest = nil
         board = nil
         worldVisible = false
+        worldTouchable = false
         world = nil
+        preparing = nil
         loading = nil
         awakeIDs = []
         created = 0

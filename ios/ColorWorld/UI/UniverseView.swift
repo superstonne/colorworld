@@ -411,9 +411,11 @@ struct RestOverlay: View {
 /// 飞向一座小岛：星星迎面过来，她点的那座岛从远处飘近、轻轻浮动，下面一条光慢慢变长。加载世界时盖在上面。
 struct LoadingView: View {
     let pack: WorldPack?
+    /// 她点了一下，第几下。
+    var onTap: (Int) -> Void = { _ in }
 
     var body: some View {
-        FlightView(island: pack.flatMap { UniverseView.art(level: $0.level) })
+        FlightView(island: pack.flatMap { UniverseView.art(level: $0.level) }, onTap: onTap)
             .accessibilityHidden(true)
     }
 }
@@ -421,18 +423,26 @@ struct LoadingView: View {
 /// 加载 3D 世界时主线程很忙，SwiftUI 的动画会一顿一顿的；这里全用 Core Animation，由系统在别的进程里放，一直是顺的。
 private struct FlightView: UIViewRepresentable {
     let island: UIImage?
+    let onTap: (Int) -> Void
 
-    func makeUIView(context: Context) -> FlightCanvas { FlightCanvas(island: island) }
+    func makeUIView(context: Context) -> FlightCanvas {
+        let view = FlightCanvas(island: island)
+        view.onTap = onTap
+        return view
+    }
     func updateUIView(_ view: FlightCanvas, context: Context) { view.show(island) }
 }
 
 private final class FlightCanvas: UIView {
     private let sky = CAGradientLayer(), stars = CAEmitterLayer()
-    private let islandLayer = CALayer(), track = CAShapeLayer(), bar = CAShapeLayer()
+    private let islandLayer = CALayer()
+    var onTap: (Int) -> Void = { _ in }
+    private var taps = 0
     private var hasStarted = false
 
     init(island: UIImage?) {
         super.init(frame: .zero)
+        isMultipleTouchEnabled = true
         sky.colors = ["#1d2a86", "#3f4bc4", "#8a78e0"].map { UIColor(hex: $0).cgColor }
         layer.addSublayer(sky)
 
@@ -459,15 +469,6 @@ private final class FlightCanvas: UIView {
         islandLayer.shadowRadius = 34
         islandLayer.shadowOffset = .zero
         layer.addSublayer(islandLayer)
-
-        for line in [track, bar] {
-            line.fillColor = nil
-            line.lineWidth = 14
-            line.lineCap = .round
-            layer.addSublayer(line)
-        }
-        track.strokeColor = UIColor.white.withAlphaComponent(0.25).cgColor
-        bar.strokeColor = UIColor(hex: "#ffd36b").cgColor
     }
 
     @available(*, unavailable)
@@ -492,11 +493,6 @@ private final class FlightCanvas: UIView {
         stars.emitterSize = CGSize(width: side * 0.5, height: side * 0.5)
         islandLayer.bounds = CGRect(x: 0, y: 0, width: side, height: side)
         islandLayer.position = center
-        let path = UIBezierPath()
-        path.move(to: CGPoint(x: bounds.midX - side * 0.32, y: center.y + side * 0.68))
-        path.addLine(to: CGPoint(x: bounds.midX + side * 0.32, y: center.y + side * 0.68))
-        track.path = path.cgPath
-        bar.path = path.cgPath
         CATransaction.commit()
         start()
     }
@@ -504,15 +500,6 @@ private final class FlightCanvas: UIView {
     private func start() {
         guard !hasStarted else { return }
         hasStarted = true
-        // 光条：先快后慢，留最后一点，世界好了整个画面就穿过去了
-        bar.strokeEnd = 0.94
-        let fill = CABasicAnimation(keyPath: "strokeEnd")
-        fill.fromValue = 0.02
-        fill.toValue = 0.94
-        fill.duration = 8
-        fill.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.7, 0.4, 1)
-        bar.add(fill, forKey: "fill")
-
         guard !UIAccessibility.isReduceMotionEnabled else { return }
         islandLayer.transform = CATransform3DMakeScale(1.12, 1.12, 1)
         let come = CABasicAnimation(keyPath: "transform.scale")
@@ -530,6 +517,58 @@ private final class FlightCanvas: UIView {
         float.repeatCount = .infinity
         float.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         islandLayer.add(float, forKey: "float")
+    }
+
+    // MARK: 等的时候点着玩
+
+    /// 点哪里，哪里就开一朵小星花；点到小岛，小岛弹一下。手指只在这一层玩，不会带进世界里。
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            let at = touch.location(in: self)
+            bloom(at: at)
+            if hypot(at.x - islandLayer.position.x, at.y - islandLayer.position.y) < islandLayer.bounds.width * 0.6 { bounce() }
+            onTap(taps)
+            taps += 1
+        }
+    }
+
+    private static let petals = ["#ffd36b", "#ff8fa3", "#7fe0c3", "#8fd0ff", "#d9b3ff"].map { UIColor(hex: $0).cgColor }
+
+    private func bloom(at point: CGPoint) {
+        let isGentle = UIAccessibility.isReduceMotionEnabled, time = 0.8, turn = Double(taps) * 0.4
+        let flower = CALayer()
+        flower.position = point
+        layer.addSublayer(flower)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { flower.removeFromSuperlayer() }
+        for k in 0..<10 {
+            let angle = turn + Double(k) / 10 * 2 * .pi, far = isGentle ? 34 : k % 2 == 0 ? 96.0 : 62.0, size = k % 2 == 0 ? 20.0 : 13.0
+            let petal = CALayer()
+            petal.bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            petal.cornerRadius = size / 2
+            petal.backgroundColor = Self.petals[(k + taps) % Self.petals.count]
+            petal.position = CGPoint(x: cos(angle) * far, y: sin(angle) * far)
+            petal.opacity = 0
+            flower.addSublayer(petal)
+            let fly = CABasicAnimation(keyPath: "position"), fade = CAKeyframeAnimation(keyPath: "opacity"), all = CAAnimationGroup()
+            fly.fromValue = NSValue(cgPoint: isGentle ? petal.position : .zero)
+            fade.values = [0, 1, 1, 0]
+            fade.keyTimes = [0, 0.12, 0.5, 1]
+            all.animations = [fly, fade]
+            all.duration = time
+            all.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            petal.add(all, forKey: "bloom")
+        }
+        CATransaction.commit()
+    }
+
+    private func bounce() {
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        let hop = CAKeyframeAnimation(keyPath: "transform.scale")
+        hop.values = [0, 0.1, -0.05, 0.02, 0]
+        hop.isAdditive = true
+        hop.duration = 0.5
+        islandLayer.add(hop, forKey: "hop")
     }
 
     private static let dot: CGImage? = {
