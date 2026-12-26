@@ -146,6 +146,7 @@ struct RootView: View {
                 if Demo.screen == "repaint" { await Demo.repaint(model) }
                 if Demo.screen == "reenter" { await Demo.reenter(model) }
                 if Demo.screen == "motions" { await Demo.motions(model) }
+                if Demo.visited != nil { await Demo.visit(model) }
                 if Demo.screen == "alive" { await Demo.alive(model) }
                 if Demo.screen == "stories" { await Demo.stories(model) }
                 if Demo.screen == "child" { await Demo.child(model) }
@@ -188,11 +189,14 @@ enum Demo {
         return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(), progressFile: nil)
     }
 
+    /// visit-farm 录 farm 这个世界（DemoPlay.swift）。
+    static var visited: String? { screen.flatMap { $0.hasPrefix("visit-") ? String($0.dropFirst(6)) : nil } }
+
     /// 先进哪个世界：加了 -world farm 就是那个；rainbow、gems、wishrainbow、wishunicorn 和 skycastle 去有宝石的彩虹王国。
     /// 云端截图只能传一个名字，所以名字最后写 -世界 也行，例如 lush-home-rainbow。
     @MainActor
     static func firstPack(_ model: AppModel) -> WorldPack? {
-        let names = [UserDefaults.standard.string(forKey: "world")] + lushWords.map(Optional.init)
+        let names = [UserDefaults.standard.string(forKey: "world"), visited] + lushWords.map(Optional.init)
         if let chosen = model.packs.first(where: { names.contains($0.id) }) { return chosen }
         return ["rainbow", "gems", "wishrainbow", "wishunicorn", "skycastle"].contains(screen ?? "") ? model.packs.first { !$0.gems.isEmpty } : model.packs.first
     }

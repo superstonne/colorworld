@@ -50,4 +50,53 @@ extension Demo {
             }
         }
     }
+
+    /// 录像用，例如 visit-farm：没涂的样子，一下子全涂好，绕岛看一圈；会转的点开画板、重涂、回来接着转；
+    /// 动物重涂一次；有数字和方位的各问一题；最后去下一个世界。
+    @MainActor
+    static func visit(_ model: AppModel) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        while !model.worldVisible { await wait(0.3) }
+        guard let world = model.world, let pack = model.pack else { return }
+        await wait(8)
+        paintAll(model)
+        model.unlockAll()
+        await wait(18)      // 等花草长完
+        await orbit(model, seconds: 36)
+        world.overview(around: nil, duration: 1)
+        await wait(4)
+        var again: [WorldPack.Element] = pack.elements.filter { $0.motion == "spin" || $0.motion == "whirl" }
+        if let animal = pack.elements.first(where: { $0.kind == .actor }) { again.append(animal) }
+        for element in again {
+            model.open(element)
+            await wait(5)
+            if let engine = model.board?.engine { paint(engine, colors: ["#ff3b30", "#ffd60a", "#007aff"]) }
+            await wait(2)
+            model.finishBoard()
+            while model.awakening { await wait(0.3) }
+            await wait(8)
+        }
+        var questions: [Quest.Question] = []
+        if let group = pack.countedGroups.last {
+            let phrase = Count.phrase(group.count, group.noun)
+            questions.append(Quest.Question(word: Ladder.number(group.count), prompt: "Find \(phrase).", targets: group.targets, phrase: phrase, rung: .number))
+        }
+        if let spot = pack.placedThings.last, let by = spot.by.spoken {
+            let phrase = "\(spot.how) the \(by)"
+            questions.append(Quest.Question(word: Ladder.place(spot.how), prompt: "What is \(phrase)?", targets: spot.targets, phrase: phrase, rung: .place))
+        }
+        for question in questions {
+            model.demoTask(question)
+            await wait(6)
+            if let id = question.targets.first, let entity = world.entities[id] { model.tapped(entity) }
+            await wait(6)
+            model.leaveQuest()
+            await wait(3)
+        }
+        guard let here = model.packs.firstIndex(where: { $0.id == pack.id }) else { return }
+        let next = model.packs[(here + 1) % model.packs.count]
+        model.travel(to: next)
+        while model.world?.pack.id != next.id || !model.worldVisible { await wait(0.3) }
+        await wait(10)
+    }
 }
