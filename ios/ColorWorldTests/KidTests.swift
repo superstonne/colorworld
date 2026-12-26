@@ -173,7 +173,7 @@ final class KidTests: XCTestCase {
         XCTAssertEqual(TalkPlan.match(["go to the house"], among: sayings, wanted: "jump"), "go-house")
         XCTAssertEqual(TalkPlan.match(["jump"], among: sayings, wanted: "hello"), "jump")
         // 小动物不会坐下，也不会被叫去树那儿
-        for behavior in ["walk", "hop", "fly", "swim", "float"] { XCTAssertFalse(able.filter { ["sit", "go-tree"].contains($0.id) }.contains { $0.fits(behavior) }) }
+        for behavior in ["walk", "hop", "fly", "swim", "float", "dive"] { XCTAssertFalse(able.filter { ["sit", "go-tree"].contains($0.id) }.contains { $0.fits(behavior) }) }
     }
 
     // MARK: 换发型和衣服，画过的一笔不丢

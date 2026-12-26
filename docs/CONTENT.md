@@ -55,7 +55,7 @@
 ```
 
 - `x, y`：在世界里站的位置；`height`：在世界里多高；`foot`：角色图上脚踩地的点。
-- `behavior`：`hop` 跳、`walk` 走、`fly` 飞、`swim` 游、`float` 漂。
+- `behavior`：`hop` 跳、`walk` 走、`fly` 飞、`swim` 游、`float` 漂、`dive` 在整个世界里到处游（海底用；动起来和飞一样，说话说 swim）。
 - `roam`：能走动的范围 `[x, y, 宽, 高]`，世界坐标。
 - `parts`：部件。`seeds` 是角色图上属于这个部件的块（每块点一个点）；`pivot` 是转动支点；`parent` 是挂在哪个部件上，只有一个部件没有 parent（根部件）；没指定的块都并给根部件。
 - `role`：部件怎么动：`ear` 抖、`tail` 摇、`head` 点头、`wing` 扇、`fin` 摆、`none`。

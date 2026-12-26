@@ -25,6 +25,13 @@ static float4 cloudIn(texture2d<half> clouds, float3 d, float clock)
     return float4(clouds.sample(s, lushCloudSpot(d, clock), level(0.0)));
 }
 
+/// 内容包自己的天色、云海的颜色，见 LushMath.h 的 lushTintSpot。
+static float3 tintIn(texture2d<half> clouds, float2 spot)
+{
+    constexpr sampler s(filter::linear, s_address::repeat, t_address::clamp_to_edge);
+    return float3(clouds.sample(s, spot, level(0.0)).rgb);
+}
+
 /// 新画面里每一样东西最后都走这里，没涂的奶白也是（seen 是 sRGB）。
 /// 新画面刚打开的一两秒里从旧画面的亮度慢慢换成准的，不会一下子变亮。
 static void lushOutput(realitykit::surface_parameters params, float3 seen)
@@ -197,7 +204,7 @@ void lushSoftSurface(realitykit::surface_parameters params)
     // 和 lushMistSurface 一样，盖多厚按夜里的颜色算
     float3 at = params.geometry().world_position();
     texture2d<half> volume = params.textures().emissive_color();
-    params.surface().set_opacity(half(lushVeil(toonHour(volume, clamp(cloud.rgb, 0.0, 1.0), at, 0.0), toonHour(volume, clamp(lushBlue(-v), 0.0, 1.0), at, 0.0), cloud.a * alive, newsAt(news, 16).w)));
+    params.surface().set_opacity(half(lushVeil(toonHour(volume, clamp(cloud.rgb, 0.0, 1.0), at, 0.0), toonHour(volume, clamp(lushBlue(-v, tintIn(params.textures().roughness(), lushTintSpot(-v))), 0.0, 1.0), at, 0.0), cloud.a * alive, newsAt(news, 16).w)));
 }
 
 /// 河和池塘：波纹、映着天、岸边白沫。
@@ -212,7 +219,8 @@ void lushWaterSurface(realitykit::surface_parameters params)
         float rich = richIn(params), clock = clockIn(params.textures().specular());
         float3 paint = lushGrain(lushOwn(seen), at, params.material_constants().metallic_scale() * alive, rich);
         float3 v = normalize(params.geometry().view_direction()), n = lushRipple(at.xz, clock), r = reflect(-v, n);
-        float3 sky = rich > 0.0 ? mix(lushBlue(r), lushHeaven(r, cloudIn(params.textures().roughness(), r, clock)), rich) : lushBlue(r);
+        float3 own = tintIn(params.textures().roughness(), lushTintSpot(r));
+        float3 sky = rich > 0.0 ? mix(lushBlue(r, own), lushHeaven(r, cloudIn(params.textures().roughness(), r, clock), own), rich) : lushBlue(r, own);
         float4 ground = groundIn(params.textures().metallic(), at);
         float deep = saturate(ground.x * 2.0 - 1.0);
         float4 water = lushWater(paint, at, n, v, sky, deep, clock, lushFall(normalize(params.geometry().normal()).y) * alive);
@@ -246,7 +254,7 @@ void lushSkySurface(realitykit::surface_parameters params)
         float4 her = float4(ink.rgb / max(ink.a, 0.004), ink.a);   // 她的颜色是按 sRGB 存的，不用换；天空不打光，不然背光那边发暗发紫
         float3 d = normalize(at);
         texture2d<half> news = params.textures().specular();
-        seen = lushSky(seen, d, cloudIn(params.textures().roughness(), d, clockIn(news)), her, newsAt(news, 18), life);
+        seen = lushSky(seen, d, cloudIn(params.textures().roughness(), d, clockIn(news)), her, newsAt(news, 18), life, tintIn(params.textures().roughness(), lushTintSpot(d)));
     }
     lushOutput(params, seen);
 }
@@ -295,8 +303,9 @@ void lushSeaSurface(realitykit::surface_parameters params)
         float3 v = normalize(params.geometry().view_direction()), d = lushBehind(at, v);
         float clock = clockIn(params.textures().specular());
         float4 mine = newsAt(params.textures().specular(), 18), high = cloudIn(params.textures().roughness(), d, clock);
-        float3 back = mix(lushBlue(d), mine.rgb, mine.a) * (1.0 - high.a) + lushWarm(high.rgb, mine.rgb, mine.a);
-        float3 cloud = lushSea(at, normalize(params.geometry().normal()), v, back, clock, distance(eye, at));
+        float3 back = mix(lushBlue(d, tintIn(params.textures().roughness(), lushTintSpot(d))), mine.rgb, mine.a) * (1.0 - high.a) + lushWarm(high.rgb, mine.rgb, mine.a);
+        float3 tone = lushSeaTone(tintIn(params.textures().roughness(), lushSeaSpot()));
+        float3 cloud = tone * lushSea(at, normalize(params.geometry().normal()), v, back / tone, clock, distance(eye, at));
         lushOutput(params, mix(lushOwn(seen), lushWarm(cloud, mine.rgb, mine.a), life));
         return;
     }
@@ -311,9 +320,10 @@ void lushMistSurface(realitykit::surface_parameters params)
     float life = params.material_constants().roughness_scale();
     texture2d<half> news = params.textures().specular();
     float4 mine = newsAt(news, 18);
-    float3 back = mix(lushBlue(-v), mine.rgb, mine.a);
+    float3 back = mix(lushBlue(-v, tintIn(params.textures().roughness(), lushTintSpot(-v))), mine.rgb, mine.a), tone = lushSeaTone(tintIn(params.textures().roughness(), lushSeaSpot()));
     // 朝上几成存在 uv0.x 里
-    float4 cloud = lushMist(at, normalize(params.geometry().normal()), v, back, clockIn(news), distance(newsAt(news, 16).xyz, at), params.geometry().uv0().x);
+    float4 cloud = lushMist(at, normalize(params.geometry().normal()), v, back / tone, clockIn(news), distance(newsAt(news, 16).xyz, at), params.geometry().uv0().x);
+    cloud.rgb *= tone;
     cloud.rgb = lushWarm(cloud.rgb, mine.rgb, mine.a);
     lushOutput(params, cloud.rgb);
     // 盖多厚按夜里的颜色算，边上才化得一样干净

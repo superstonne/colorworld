@@ -83,6 +83,7 @@ vec2 stored(vec3 p) {
 vec2 lightAt(vec3 p) { vec2 l = stored(p); return vec2(smoothstep(0.08, 0.92, l.x), min(l.y / 0.72, 1.0)); }
 vec4 groundIn(vec3 p) { vec2 q = p.xz / 15.0 + 0.5; return vec4(textureLod(shore, q, 0.0).r, textureLod(ground, q, 0.0).rgb); }
 vec4 cloudIn(vec3 d) { return textureLod(clouds, lushCloudSpot(d, clock), 0.0); }
+vec3 tintIn(vec2 q) { return textureLod(clouds, q, 0.0).rgb; }
 `
   // ---- 草、花、叶 ----
   const BODY = {
@@ -205,7 +206,7 @@ void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, 
   for (const id of Object.keys(world.entities)) {
     const isWater = plan.water.includes(id), isGround = plan.ground.includes(id.replace(/\d+$/, ''))
     if (id === plan.sky) {
-      visit(id, o => patch(o, s => s.replace('void main() {', `${lib}\nvoid main() {`).replace(/gl_FragColor = c;\s*}\s*$/, `vec3 d = normalize(vP); vec4 her = ${skyInk ? 'vec4(1.0, 0.35, 0.25, 1.0) * vec4(vec3(1.0), smoothstep(0.1, -0.1, d.x))' : 'vec4(0.0)'}; c.rgb = lushSky(c.rgb, d, cloudIn(d), her, ${skyInk ? 'vec4(1.0, 0.35, 0.25, 0.5)' : 'vec4(0.0)'}, min(1.0, alive * ${(done / sum / 0.6).toFixed(3)})); gl_FragColor = c; }`)))
+      visit(id, o => patch(o, s => s.replace('void main() {', `${lib}\nvoid main() {`).replace(/gl_FragColor = c;\s*}\s*$/, `vec3 d = normalize(vP); vec4 her = ${skyInk ? 'vec4(1.0, 0.35, 0.25, 1.0) * vec4(vec3(1.0), smoothstep(0.1, -0.1, d.x))' : 'vec4(0.0)'}; c.rgb = lushSky(c.rgb, d, cloudIn(d), her, ${skyInk ? 'vec4(1.0, 0.35, 0.25, 0.5)' : 'vec4(0.0)'}, min(1.0, alive * ${(done / sum / 0.6).toFixed(3)}), tintIn(lushTintSpot(d))); gl_FragColor = c; }`)))
       continue
     }
     if (!world.awake.has(id)) continue
@@ -217,7 +218,7 @@ void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, 
   vec3 shade = mix(`).replace(/if \(baked > 0\.5\) c\.rgb \*= (mix\(vec3\(0\.62.*\));/, 'c.rgb *= mix($1, lushHollow(G0.y), on);')
     const water = `vec3 V0 = normalize(cameraPosition - vP), N0 = lushRipple(vP.xz, clock), R0 = reflect(-V0, N0);
   float deep = clamp(groundIn(vP).x * 2.0 - 1.0, 0.0, 1.0);
-  vec4 W0 = lushWater(c.rgb, vP, N0, V0, mix(lushBlue(R0), lushHeaven(R0, cloudIn(R0)), rich), deep, clock, lushFall(normalize(vN).y) * alive); c.rgb = mix(c.rgb, W0.rgb, alive); float glint = W0.w * alive;`
+  vec4 W0 = lushWater(c.rgb, vP, N0, V0, mix(lushBlue(R0, tintIn(lushTintSpot(R0))), lushHeaven(R0, cloudIn(R0), tintIn(lushTintSpot(R0))), rich), deep, clock, lushFall(normalize(vN).y) * alive); c.rgb = mix(c.rgb, W0.rgb, alive); float glint = W0.w * alive;`
     visit(id, o => { wear(o, id); patch(o, s => (isGround ? lit(isWater)(s) : s.replace(/vec2 light = baked[^;]*;/, `vec3 e1 = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), e2 = cross(e1, n);
   vec2 light = mix(stored(vP + n * 0.14), (stored(vP + n * 0.2 + e1 * 0.1) + stored(vP + n * 0.2 - e1 * 0.1) + stored(vP + n * 0.2 + e2 * 0.1) + stored(vP + n * 0.2 - e2 * 0.1)) * 0.25, 0.8 * alive * rich);${plan.nets?.[id] ? ' light = vec2(1.0);' : ''}`)).replace('void main() {', `varying vec4 vSkin;\n${lib}\nvoid main() {`)
       .replace('#ifdef SHADE\n  vec3 n', `c.rgb = lushGrain(c.rgb, vP, ${grain(id).toFixed(3)} * alive, rich); c.rgb = lushSkin(c.rgb, vSkin.xyz, floor(vSkin.w + 0.5), normalize(vN).y, alive * rich);\n  ${isWater ? water : ''}\n  #ifdef SHADE\n  vec3 n`)
@@ -253,7 +254,7 @@ void main() { vec2 shape = position.xy; float part = position.z, seed = more.x, 
     patch(solid, s => s, { sunk: { get value() { return seaSunk() } } })
     solid.material.vertexShader = solid.material.vertexShader.replace(...SKIN).replace(...CARRY)
     const mine = skyInk ? 'vec4(1.0, 0.35, 0.25, 0.5)' : 'vec4(0.0)'
-    patch(o, s => s.replace('void main() {', `varying float vDome;\n${lib}\nvoid main() {`).replace(/gl_FragColor = c;\s*}\s*$/, `vec3 V1 = normalize(cameraPosition - vP); vec4 M1 = ${mine}, A1 = lushMist(vP, normalize(vN), V1, mix(lushBlue(-V1), M1.rgb, M1.a), clock, distance(cameraPosition, vP), vDome); gl_FragColor = vec4(lushWarm(A1.rgb, M1.rgb, M1.a), A1.a * min(1.0, alive / 0.6)); }`))
+    patch(o, s => s.replace('void main() {', `varying float vDome;\n${lib}\nvoid main() {`).replace(/gl_FragColor = c;\s*}\s*$/, `vec3 V1 = normalize(cameraPosition - vP); vec3 T1 = lushSeaTone(tintIn(lushSeaSpot())); vec4 M1 = ${mine}, A1 = lushMist(vP, normalize(vN), V1, mix(lushBlue(-V1, tintIn(lushTintSpot(-V1))), M1.rgb, M1.a) / T1, clock, distance(cameraPosition, vP), vDome); A1.rgb *= T1; gl_FragColor = vec4(lushWarm(A1.rgb, M1.rgb, M1.a), A1.a * min(1.0, alive / 0.6)); }`))
     // App 的 scene.usdz 里顶点是 Z 朝上的，靠外层节点转正；这里的 glb 已经转正了。先还原成 App 拿到的样子，再照 Lush.swift 的 smooth 做
     const turn = new THREE.Matrix4().makeRotationX(-Math.PI / 2)
     o.geometry = o.geometry.clone().applyMatrix4(turn.clone().invert())

@@ -23,7 +23,7 @@ final class TalkTests: XCTestCase {
             XCTAssertFalse(c.zh.isEmpty)
             XCTAssertEqual(c.hears.first, c.say.lowercased(), "第一个是标准的说法")
         }
-        for behavior in ["walk", "hop", "fly", "swim", "float"] {
+        for behavior in ["walk", "hop", "fly", "swim", "float", "dive"] {
             XCTAssertGreaterThanOrEqual(content.commands.filter { $0.fits(behavior) }.count, 3, behavior)
         }
         for color in Set(PaintColor.all.compactMap(\.en)) { XCTAssertEqual(content.colors[color]?.first, color) }
@@ -43,6 +43,7 @@ final class TalkTests: XCTestCase {
         XCTAssertEqual(TalkPlan.next(for: "fly", open: all, turns: turns, last: nil)?.id, "fly")
         XCTAssertEqual(TalkPlan.next(for: "walk", open: all, turns: turns, last: nil)?.id, "run")
         XCTAssertEqual(TalkPlan.next(for: "swim", open: all, turns: turns, last: nil)?.id, "swim")
+        XCTAssertEqual(TalkPlan.next(for: "dive", open: all, turns: turns, last: nil)?.id, "swim", "海底的动物说游泳，不说飞")
         XCTAssertNotEqual(TalkPlan.next(for: "walk", open: all, turns: turns, last: "run")?.id, "run", "不连着说同一句")
         XCTAssertEqual(TalkPlan.next(for: "walk", open: [all[0]], turns: [:], last: all[0].id)?.id, all[0].id, "只有一句时还是它")
     }

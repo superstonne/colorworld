@@ -38,7 +38,7 @@
 涂好的东西长出草、小花、树叶，水会动，天上有大朵的云。App 代码对所有世界都一样，只看内容包里有没有 `lush.json`；没有就算错。
 
 1. 把 `content/worlds/rainbow/lush.src.json` 复制到新世界改一改，云图 `lush-clouds.jpg` 也复制过去（或者 `node tools/bake-clouds.mjs <id>` 重画一张）。
-2. 在 `playground/` 运行 `node tools/bake-lush.mjs <id> <public/worlds 里的目录>`，要先有那个目录里的 `soft.png`。
+2. 在 `playground/` 运行 `node tools/bake-lush.mjs <id> <public/worlds 里的目录>`，要先有那个目录里的 `soft.png`。`soft.png` 必须用这个世界自己的模型算（`lush-sample` 分支的 `playground/tools/bake.mjs`），拿别的世界的顶替，草地会在不该秃的地方秃。
 3. `node tools/lush-preview.mjs <存到哪> nice world=<id> from=<目录>` 出图看；加 `plain` 是没涂的样子，加 `near` 每样东西看近景。
 
 | 字段 | 写什么 |
