@@ -1,0 +1,11 @@
+{
+ "nap": {
+  "spark": ["tree_big", "tree_small"],
+  "spots": {"unicorn": [-3.75, 2.4], "rabbit": [-4.0, 0.4]},
+  "guest": "bird_small",
+  "crown": {"unicorn": [0.542, 0.99, 0.078], "rabbit": [0.005, 0.855, 0]}
+ },
+ "hello": {
+  "cast": ["unicorn", "rabbit", "bird_big", "bird_small"]
+ }
+}
