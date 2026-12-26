@@ -139,23 +139,23 @@
   "bunting1": [
    "#a259e6",
    "#ff9f0a",
-   "#9fd8ff",
-   "#ff6fae",
    "#ffd60a",
-   "#ff3b30"
+   "#9fd8ff",
+   "#ff3b30",
+   "#ff6fae"
   ],
   "bunting2": [
    "#a259e6",
    "#ff9f0a",
    "#ff6fae",
-   "#9fd8ff",
+   "#ff3b30",
    "#ffd60a",
-   "#ff3b30"
+   "#9fd8ff"
   ],
   "carriage": [
    "#a259e6",
-   "#ffd60a",
    "#ff9f0a",
+   "#ffd60a",
    "#ffb84d",
    "#ffd60a",
    "#ffd60a",
@@ -209,6 +209,7 @@
    "#ff9f0a",
    "#ff6fae",
    "#5ac8fa",
+   "#ff3b30",
    "#0a84ff",
    "#ffd60a"
   ],
@@ -216,9 +217,8 @@
    "#34c759",
    "#ff9f0a",
    "#fff0a8",
-   "#34c759",
    "#ffd60a",
-   "#ffd60a"
+   "#34c759"
   ],
   "flag1": [
    "#ff3b30",
@@ -258,10 +258,10 @@
   ],
   "fountain": [
    "#c9b6f2",
-   "#9fd8ff",
    "#5ac8fa",
-   "#ffffff",
+   "#9fd8ff",
    "#c9b6f2",
+   "#ffffff",
    "#ff6fae",
    "#ffd60a"
   ],
@@ -276,19 +276,19 @@
   ],
   "knight": [
    "#ffd60a",
+   "#b9c4dc",
    "#ffd2ae",
    "#b9c4dc",
-   "#ff9f0a",
    "#ff3b30",
+   "#0a84ff",
    "#8d9cc0",
    "#ff3b30",
-   "#b9c4dc",
-   "#0a84ff",
+   "#ff9f0a",
    "#9fd8ff",
    "#9fd8ff",
    "#ff3b30",
-   "#ffd60a",
-   "#0a84ff"
+   "#0a84ff",
+   "#ffd60a"
   ],
   "moon": [
    "#ffd60a"
@@ -323,8 +323,8 @@
    "#5ac8fa"
   ],
   "princess": [
-   "#b48cf5",
    "#9a5a34",
+   "#b48cf5",
    "#ffd2ae",
    "#8fe6c0",
    "#9a5a34",
@@ -334,6 +334,7 @@
    "#2ecfc0",
    "#2ecfc0",
    "#b48cf5",
+   "#ff6fae",
    "#ff6fae"
   ],
   "sky": [
