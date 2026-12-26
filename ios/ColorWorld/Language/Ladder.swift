@@ -107,9 +107,9 @@ enum Ladder {
         return world.doorRule.opens == .heroesAwake && !world.heroIDs.isEmpty && world.heroIDs.allSatisfy(awake.contains)
     }
 
-    /// 挑战要考的都学会了没有：名字有八成能独立听懂；门要考宝石的世界，大小、颜色、形状也都练过，三个一起听的也自己答对过一半。
+    /// 挑战要考的都学会了没有：名字有七成能独立听懂；门要考宝石的世界，大小、颜色、形状也都练过，三个一起听的也自己答对过一半。
     static func isReadyForChallenge(_ world: WorldPack, book: LanguageBook) -> Bool {
-        guard book.shareIndependent(world.coreWords) >= 0.8 else { return false }
+        guard book.shareIndependent(world.coreWords) >= 0.7 else { return false }
         guard world.doorRule.asks == .gems, !world.gems.isEmpty else { return true }
         let trios = keys(.trio, in: world)
         let tested = Set(world.gems.map { size($0.size) }).sorted() + keys(.color, in: world) + keys(.shape, in: world)
@@ -145,7 +145,7 @@ enum Ladder {
 
     /// 下一题，三种轮着来：最高一级里还没自己答对过的、大小颜色这些的复习、名字的复习。轮到的没有可问的就往下换。
     /// 往上走的要单独留位置：隔几天才玩一次的孩子，到期的复习永远排不完，会把新的一级一直挤掉。
-    private static func every(in world: WorldPack) -> Int { world.lesson.rungs.contains(.trio) ? 3 : 2 }
+    private static func every(in world: WorldPack) -> Int { world.lesson.rungs.contains(.trio) ? 4 : 2 }
 
     /// 这一题轮到玩的。
     static func isPlayTurn(_ variant: Int, in world: WorldPack) -> Bool {
@@ -154,13 +154,14 @@ enum Ladder {
     }
 
     /// 有动物得空时，隔一题换成玩的：看谁在做动作、给谁喂吃的。「找一找」就不会一直问。
-    /// 还要学宝石的世界三题里玩一题，不然要练的太多，门很久都开不了。
+    /// 还要学宝石的世界四题里玩一题，不然要练的太多，门很久都开不了。
     static func next(in world: WorldPack, book: LanguageBook, painted: [String: Painted], here: Here = .nobody, variant: Int) -> Quest.Question? {
         guard here != .nobody else { return find(in: world, book: book, painted: painted, variant: variant) }
         let turn = variant / every(in: world)
         if isPlayTurn(variant, in: world) {
+            // 喂食要听名字、听吃的，三次里占两次；看动作不练名字，占一次
             let act = { acts(in: world, book: book, here: here) }, give = { gives(in: world, book: book, here: here, turn: turn) }
-            if let play = turn % 2 == 0 ? give() ?? act() : act() ?? give() { return play }
+            if let play = turn % 3 != 2 ? give() ?? act() : act() ?? give() { return play }
         }
         return find(in: world, book: book, painted: painted, variant: isPlayTurn(variant, in: world) ? variant : variant - turn)
     }
@@ -177,18 +178,22 @@ enum Ladder {
         let fresh = steps.lazy.compactMap { list in pick(list.filter { !book.didAlone($0.word) }, book) }.first
         switch variant % 3 {
         case 0: return fresh ?? review ?? words
-        case 1: return review ?? words
+        // 复习的位置三次里让一次给往上走的
+        case 1: return (variant / 3 % 3 == 0 ? fresh : nil) ?? review ?? words
         default: return words ?? review
         }
     }
 
-    /// 先到期最久的，再看最不熟的，再从低的一级开始。今天答对过、还没到复习日子的不再问。
+    /// 一题里还不会的词越多越先问（"Find the big bird." 答对，big 和 bird 都算练过），题目不多也学得快；
+    /// 一样多时先到期最久的，再看最不熟的，再从低的一级开始。今天答对过、还没到复习日子的不再问。
     private static func pick(_ list: [Quest.Question], _ book: LanguageBook) -> Quest.Question? {
         let ranked = list.shuffled().filter { book.isWorthAsking($0.word) }.map { q in
-            (q: q, overdue: book.overdue(q.word), level: book.level(q.word).rawValue,
+            (q: q, gain: Set([q.word] + q.skills).filter { !$0.hasPrefix(phrase("")) && book.level($0) < .m4 }.count,
+             overdue: book.overdue(q.word), level: book.level(q.word).rawValue,
              rest: q.skills.map { book.level($0).rawValue }.reduce(0, +))
         }
         return ranked.min { a, b in
+            if a.gain != b.gain { return a.gain > b.gain }
             if a.overdue != b.overdue { return a.overdue > b.overdue }
             if a.level != b.level { return a.level < b.level }
             if a.q.rung != b.q.rung { return a.q.rung.rawValue < b.q.rung.rawValue }
@@ -267,15 +272,18 @@ enum Ladder {
         guard world.lesson.rungs.contains(.give) else { return nil }
         let foods = here.foods.filter { book.level($0) >= .m2 }
         let nouns = Dictionary(grouping: here.actors.keys.sorted()) { world.element($0)?.word ?? "" }.filter { !$0.key.isEmpty }
-        let known = nouns.keys.filter { book.level($0) >= .m3 }.sorted()
+        // 盘子里只有一样时，和「找一找」一样只听名字，所以听熟了就能问
+        let heard = nouns.keys.filter { book.level($0) >= .m2 }.sorted()
+        // 两样一起听时，名字要先会
+        let known = heard.filter { book.level($0) >= .m3 }
         var open: [Give.Stage] = []
         if foods.count >= 2, !nouns.isEmpty { open.append(.what) }
-        if !foods.isEmpty, !known.isEmpty, nouns.count >= 2 { open.append(.who) }
-        if open.count == 2, open.allSatisfy({ book.didAlone($0.key) }) { open.append(.both) }
+        if !foods.isEmpty, !heard.isEmpty, nouns.count >= 2 { open.append(.who) }
+        if open.count == 2, open.allSatisfy({ book.didAlone($0.key) }) { open = [.both, .who] }
         // 新开的一步先来，问过以后轮着来：老是答错的那步不会占着位置
         guard let stage = open.first(where: { book.words[$0.key]?.trials.isEmpty ?? true }) ?? (open.isEmpty ? nil : open[turn / 2 % open.count]),
               let food = soonest(foods, by: \.self, book),
-              let noun = stage == .what ? nouns.keys.sorted().randomElement() : soonest(known, by: \.self, book),
+              let noun = stage == .what ? nouns.keys.sorted().randomElement() : soonest(stage == .both && !known.isEmpty ? known : heard, by: \.self, book),
               let free = nouns[noun], let who = free.first else { return nil }
         let ids = Set(free).union(here.awake.filter { world.element($0)?.word == noun }).sorted()
         let others = stage == .who ? [] : Array(foods.filter { $0 != food }.shuffled().prefix(2))
@@ -293,7 +301,7 @@ enum Ladder {
         }
     }
 
-    /// 玩的题不等复习日子：今天问得最少的先来，再看到期多久、熟不熟。喂食、看动作的时候，名字和吃的也跟着复习了。
+    /// 玩的题不等复习日子：今天问得最少的先来，再是还不会的，再看到期多久、熟不熟。喂食、看动作的时候，名字和吃的也跟着复习了。
     private static func soonest<T>(_ list: [T], by key: (T) -> String, _ book: LanguageBook) -> T? {
         let day = book.today()
         return list.shuffled().map { one -> (one: T, asked: Int, overdue: Int, level: Int) in
@@ -301,6 +309,7 @@ enum Ladder {
             return (one, book.words[k]?.trials.filter { $0.day == day }.count ?? 0, book.overdue(k), book.level(k).rawValue)
         }.min { a, b in
             if a.asked != b.asked { return a.asked < b.asked }
+            if (a.level < Mastery.m4.rawValue) != (b.level < Mastery.m4.rawValue) { return a.level < b.level }
             if a.overdue != b.overdue { return a.overdue > b.overdue }
             return a.level < b.level
         }?.one

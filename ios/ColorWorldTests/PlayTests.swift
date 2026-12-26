@@ -127,6 +127,29 @@ final class PlayTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(gives(plays(in: rainbow, blank)).first { $0.stage == .who }).who, ["bird_big"])
     }
 
+    /// 听懂一句，里面的名字和吃的都算练过；没听熟的名字也能靠喂食往上走。
+    func testFeedingTeachesTheNames() throws {
+        hear(["apple", "banana", "rabbit", "cat"])
+        book.answered(Give.Stage.what.key, correct: true, firstTry: true, hinted: false, picked: nil, inChallenge: false)
+        day += 1
+        let here = Ladder.Here(actors: actors, foods: ["apple", "banana"])
+        let question = try XCTUnwrap(plays(in: try pack("forest"), here).first { $0.give?.stage == .who })
+        let noun = try XCTUnwrap(question.skills.first)
+        XCTAssertEqual(book.level(noun), .m2)
+        let q = Quest(kind: .task, world: "forest", questions: [question], book: book)
+        _ = q.answer(element: try XCTUnwrap(question.targets.first), word: nil)
+        XCTAssertGreaterThanOrEqual(book.level(noun), .m4)
+    }
+
+    /// 都会了的旧题不挡路：一题里还不会的词多的先问。
+    func testQuestionsThatTeachMoreComeFirst() throws {
+        let rainbow = try pack("rainbow")
+        learn(["bird"])
+        hear(["tree"])
+        day += 20      // bird 早就到期了
+        XCTAssertEqual(Ladder.next(in: rainbow, book: book, painted: [:], variant: 2)?.word, "tree")
+    }
+
     /// 「找一找」只占一半左右，彩虹王国的宝石照样往上走。
     func testHalfOfTheTasksArePlay() throws {
         let forest = try pack("forest")
@@ -135,7 +158,7 @@ final class PlayTests: XCTestCase {
         let here = Ladder.Here(actors: actors, foods: Food.all.map(\.word))
         XCTAssertEqual(plays(in: forest, here, count: 40).count, 20)
         let rainbow = try pack("rainbow")
-        XCTAssertEqual(plays(in: rainbow, .init(actors: ["unicorn": "walk", "bird_big": "fly"], foods: ["apple", "banana"]), count: 30).count, 10, "还要学宝石，玩的少一点")
+        XCTAssertEqual(plays(in: rainbow, .init(actors: ["unicorn": "walk", "bird_big": "fly"], foods: ["apple", "banana"]), count: 40).count, 10, "还要学宝石，玩的少一点")
         XCTAssertTrue(plays(in: forest, here, count: 8).contains { $0.rung == .act })
         XCTAssertTrue(plays(in: forest, here, count: 8).contains { $0.rung == .give })
     }
