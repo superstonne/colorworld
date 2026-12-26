@@ -1,13 +1,15 @@
 cd "$(dirname "$0")"; PY=/f/ai/hunyuan3d/.venv/Scripts/python.exe; export PYTHONUTF8=1
+cp app/playground/public/worlds/forest-v4_1/scene.glb app/playground/public/worlds/forest-new/scene.glb      # 从原来的场景重新开始；草丛盲审两次都输，用原来的
 while read i a b; do $PY refine.py $i $a $b 2>&1 | tail -1 | cut -c1-120; done <<L
+cottage 20000 11000
+flower1 7000 5500
+flower2 7000 5500
+flower3 7000 5500
+flower4 7000 5500
+flower5 7000 5500
 banana 6000 5000
 fence 4000 4000
 mushrooms 5500 5500
-tuft1 2800 2700
-tuft2 2800 2700
-tuft3 2800 2700
-tuft4 2800 2700
-tuft5 2800 2700
 stone 2000 1500
 stone2 2400 1700
 stone3 2400 1700
