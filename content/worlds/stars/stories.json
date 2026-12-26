@@ -1,7 +1,7 @@
 {
  "nap": {
-  "spark": ["tree2"],
-  "spots": {"astronaut": [2.4, 0.1], "robot": [3.5, 0.4], "alien": [4.6, 0.5], "rabbit": [1.9, 1.25]},
+  "spark": ["tree1"],
+  "spots": {"robot": [-3.25, 2.0], "alien": [-2.25, 0.2]},
   "guest": "owl",
   "crown": {}
  },
