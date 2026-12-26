@@ -19,6 +19,7 @@ struct ParentView: View {
                     row("这周新认识的词", "\(newThisWeek.count) 个")
                     if !nextFocus.isEmpty { row("接下来多练", nextFocus.map(\.en).joined(separator: "、")) }
                 }
+                WeekSection(week: Week(words: book.words, said: model.talk.store.record.said ?? [:], today: book.today()), words: allWords)
                 Section {
                     NavigationLink("每个词的情况") { WordList(book: book, groups: groups) }
                 } footer: {
@@ -124,6 +125,63 @@ struct ParentView: View {
         model.packs.reduce(0) { sum, pack in
             sum + pack.elements.filter { model.store.art(world: pack.id, element: $0.id)?.isAwake == true }.count
         }
+    }
+}
+
+/// 这一周：听懂了什么、说过什么、隔久了还记得几个。每个数字点开是哪天、怎么来的。
+private struct WeekSection: View {
+    let week: Week
+    let words: [WordBank.Word]
+
+    var body: some View {
+        Section {
+            link("新听懂的", "\(week.understood.count) 个", week.understood, note: "没有提示、第一下就点对，而且不是第一次听到的那天。")
+            link("说过的", "\(week.said.count) 个", week.said, note: "开着麦克风时听清的词。只说明说过，不说明发音准不准；没开麦克风时不听，也不记。")
+            link("隔了一周还记得", "\(week.remembered.count) / \(week.asked.count) 个", week.asked, note: "两次小任务隔了 7 天以上，再问时不给提示就点对，才算还记得。")
+        } header: {
+            Text("这一周")
+        } footer: {
+            Text("最近 7 天，点开能看到是哪天。还没有记录的就是 0。")
+        }
+    }
+
+    private func link(_ title: String, _ value: String, _ items: [Week.Item], note: String) -> some View {
+        NavigationLink {
+            WeekList(title: title, items: items, note: note, words: words)
+        } label: {
+            LabeledContent(title, value: value)
+        }
+    }
+}
+
+private struct WeekList: View {
+    let title: String
+    let items: [Week.Item]
+    let note: String
+    let words: [WordBank.Word]
+
+    var body: some View {
+        List {
+            Section {
+                if items.isEmpty { Text("这周还没有").foregroundStyle(.secondary) }
+                ForEach(items) { item in
+                    let word = words.first { $0.key == item.key }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(word?.en ?? item.key).font(.headline)
+                            Text(word?.zh ?? "").foregroundStyle(.secondary)
+                            Spacer()
+                            Text(LanguageBook.date(of: item.day), format: .dateTime.month().day().weekday()).foregroundStyle(.secondary)
+                        }
+                        Text(item.detail).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } footer: {
+                Text(note)
+            }
+        }
+        .environment(\.locale, Locale(identifier: "zh_CN"))
+        .navigationTitle(title)
     }
 }
 
