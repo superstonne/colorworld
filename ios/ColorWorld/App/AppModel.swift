@@ -207,6 +207,30 @@ final class AppModel: ObservableObject {
         /// 手指点的位置（画面上的点）。
         let point: CGPoint
         static let seconds = 4.0
+        /// 涂好的东西旁边多留一会，她要先看它动一动才想起来换颜色。
+        static let longer = 8.0
+    }
+
+    /// 画笔拿在手里：都涂好以后点右下角的画笔，再点什么就直接打开什么的画板，接着原来的画涂。
+    @Published private(set) var isBrushHeld = false
+    private var brushTimer: Task<Void, Never>?
+
+    private func holdBrush() {
+        sound.tone(784, 0.14, volume: 0.12)
+        say("Tap something to paint it again!", symbols: ["paintbrush.pointed.fill", "hand.tap.fill"], chinese: "想给谁换颜色，就点一点它")
+        withAnimation(Ease.pop) { isBrushHeld = true }
+        brushTimer?.cancel()
+        brushTimer = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 20_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.dropBrush()
+        }
+    }
+
+    private func dropBrush() {
+        brushTimer?.cancel()
+        guard isBrushHeld else { return }
+        withAnimation(Ease.quick) { isBrushHeld = false }
     }
 
     /// 刚被点过一次的元素；再点一次进入画板。
@@ -401,6 +425,7 @@ final class AppModel: ObservableObject {
         guard board == nil, quest == nil, !awakening, !isDelivering, let sky = pack?.sky else { return }
         autoOpen?.cancel()
         focused = nil
+        if isBrushHeld { return open(sky, at: point) }
         showPen(for: sky, at: Self.aside(point, in: world?.viewSize ?? .zero))
     }
 
@@ -412,8 +437,10 @@ final class AppModel: ObservableObject {
     /// 右下角的画笔按钮：挑一个还没涂的东西，镜头飞过去、念名字，然后自己进画板。
     func suggest() {
         guard board == nil, quest == nil, !awakening, !isDelivering, let world else { return }
+        if isBrushHeld { return dropBrush() }
         dropWish()
-        guard let element = world.invited.flatMap(world.pack.element) ?? Self.next(in: world.pack, awake: awakeIDs) else { return }
+        // 都涂好了：拿起画笔，想重新涂哪个就点哪个
+        guard let element = world.invited.flatMap(world.pack.element) ?? Self.next(in: world.pack, awake: awakeIDs) else { return holdBrush() }
         autoOpen?.cancel()
         hidePen()
         name(element)
@@ -629,6 +656,18 @@ final class AppModel: ObservableObject {
     /// point 是手指在画面上的位置；演示脚本点实体时不给，就用它在画面上的中心。
     func tapped(_ entity: Entity, at point: CGPoint? = nil) {
         guard board == nil, let world else { return }
+        if isBrushHeld, canRepaint(entity) {
+            talk.cancel()
+            if kids.canPaint(entity) {
+                dropBrush()
+                return paintKid()
+            }
+            if !world.isDoor(entity), let element = world.element(for: entity) {
+                touched(element, at: point, in: world)
+                name(element)
+                return open(element, at: element.isBackdrop ? point : nil)
+            }
+        }
         if talk.tapped(kids.isKid(entity) ? Kid.id : world.element(for: entity)?.id) { return }
         if days.tapped(at: point, over: entity) { return }
         hidePen()
@@ -763,7 +802,8 @@ final class AppModel: ObservableObject {
             sound.tone(880, 0.1, volume: 0.1)
         }
         penTimer = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(Pen.seconds * 1_000_000_000))
+            let isDone = self?.awakeIDs.contains(element.id) == true
+            try? await Task.sleep(nanoseconds: UInt64((isDone ? Pen.longer : Pen.seconds) * 1_000_000_000))
             guard !Task.isCancelled, let self, self.pen?.id == pen.id else { return }
             withAnimation(.easeIn(duration: 0.25)) { self.pen = nil }
         }
@@ -792,16 +832,19 @@ final class AppModel: ObservableObject {
 
     /// 长按这个能不能进画板。
     func canRepaint(_ entity: Entity) -> Bool {
-        board == nil && quest == nil && !awakening && !isDelivering && (world?.element(for: entity) != nil || kids.canPaint(entity))
+        // 小任务随时能放下；守护者挑战时不行，手指按久了不该打断它
+        board == nil && quest?.kind != .challenge && !awakening && !isDelivering && (world?.element(for: entity) != nil || kids.canPaint(entity))
     }
 
     /// 长按 1 秒：接着上次的画重新画（SPEC 5.4）。
     func longPressed(_ entity: Entity) {
         if canRepaint(entity), kids.canPaint(entity) {
             sound.tone(660, 0.12, volume: 0.1)
+            if quest != nil { leaveQuest() }
             return paintKid()
         }
         guard canRepaint(entity), let world, let element = world.element(for: entity) else { return }
+        if quest != nil { leaveQuest() }
         sound.tone(660, 0.12, volume: 0.1)
         open(element)
     }
@@ -814,6 +857,7 @@ final class AppModel: ObservableObject {
         autoOpen?.cancel()
         focused = nil
         hidePen()
+        dropBrush()
         guard board == nil, !isDelivering, let world, let sheet = world.pack.sheet(for: element) else { return }
         hushRole()
         if wish == nil { dropWish() }
@@ -824,8 +868,10 @@ final class AppModel: ObservableObject {
         let engine = store.open(world: pack.id, element: element.id, sheet: sheet)
         engine.stayInside = stayInside
         var toKeep = wish
+        hasEdited = false
         engine.onEdit = { [weak self, weak engine] in
             guard let self, let engine else { return }
+            self.hasEdited = true
             self.voice.cancelLater()
             if let wish = toKeep {
                 toKeep = nil
@@ -843,6 +889,9 @@ final class AppModel: ObservableObject {
         boardSpot = (point ?? world.circle(around: id)?.center).map { UnitPoint($0, in: world.viewSize) } ?? .center
     }
 
+    /// 这次打开画板以后动过笔。
+    private var hasEdited = false
+
     /// 不画了，回到世界。画过的都已经自动存了；画过一点就先换上贴图。
     func closeBoard() {
         if let board, let world, let element = board.element {
@@ -851,7 +900,11 @@ final class AppModel: ObservableObject {
             let cleared = engine.isBlank && engine.sheet.base != nil && store.art(world: world.pack.id, element: id) != nil
             if !engine.isBlank || cleared, let image = engine.textureImage() {
                 world.showDraft(id, with: image)
-                if cleared { store.save(world: world.pack.id, element: id, engine: engine, texture: image) }
+                // 贴图也存下：没点「画好了」就退出的，下次打开 App 也是现在的样子。活过来的还是活的
+                if hasEdited || cleared {
+                    let isAwake = store.art(world: world.pack.id, element: id)?.isAwake == true
+                    store.save(world: world.pack.id, element: id, engine: engine, awake: isAwake ? true : nil, texture: image)
+                }
             }
         }
         if board?.element != nil { world?.leaveBoard() }
@@ -1185,7 +1238,7 @@ final class AppModel: ObservableObject {
     var isFree: Bool { !talking && !isInterruptingTalk && worldVisible }
 
     /// 小任务、开口说都让着每天的惊喜：它等着、正演着、大家要睡时先不来。
-    private var isFreeForTask: Bool { isFree && !days.isWaiting }
+    private var isFreeForTask: Bool { isFree && !days.isWaiting && !isBrushHeld }
 
     /// 能不能开始对小动物说话、教小熊。朗读关着时玩不了：听不到要说什么。
     var isFreeToTalk: Bool { isFreeForTask && voiceOn && pen == nil && !isDelivering }
@@ -1616,6 +1669,7 @@ final class AppModel: ObservableObject {
 
     /// 从世界回到「我的宇宙」。世界留在下面，不丢。
     func openUniverse() {
+        dropBrush()
         worldTouched()
         dropWish()
         hushRole()

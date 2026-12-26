@@ -545,6 +545,12 @@ enum Demo {
             while model.world?.pack.id != id || !model.worldVisible { await wait(0.3) }
             await wait(5)
         }
+        // 都涂好了：拿起画笔，点一棵树，直接接着涂
+        model.suggest()
+        await wait(3)
+        if let tree = model.world?.entities["tree1"] { model.tapped(tree) }
+        await wait(4)
+        model.closeBoard()
     }
 
     /// 录像用：整个世界一下子全涂上颜色、全活过来，镜头慢慢绕岛转，看「涂完以后」的整体样子。

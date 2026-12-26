@@ -59,7 +59,7 @@ struct WorldControls: View {
                 .transition(.bubble)
                 .padding(.bottom, 18 * u)
                 Spacer()
-                BrushButton(showHint: false, action: model.suggest)
+                BrushButton(isHeld: model.isBrushHeld, action: model.suggest)
             }
         }
         .padding(Style.margin * u)
@@ -177,7 +177,8 @@ struct StarCount: View {
 /// 右下发光的画笔：点一下，镜头飞到一个还没涂的东西，自己进画板。小手只指着世界里要涂的那个（HeroHint），这里不再放第二只。
 struct BrushButton: View {
     @Environment(\.unit) private var u
-    let showHint: Bool
+    /// 画笔拿在手里：按钮鼓起来、变成金色，等她点想重涂的东西。
+    let isHeld: Bool
     let action: () -> Void
     @State private var pulse = false
 
@@ -187,7 +188,7 @@ struct BrushButton: View {
                 .font(.system(size: 36 * u, weight: .bold))
                 .foregroundStyle(LinearGradient(colors: [Color.hex("#a98bff"), Style.violet], startPoint: .top, endPoint: .bottom))
                 .frame(width: 96 * u, height: 96 * u)
-                .background(Circle().fill(Color.white))
+                .background(Circle().fill(isHeld ? Color.hex("#ffe27a") : Color.white))
                 .overlay(Circle().stroke(LinearGradient(colors: [Color.hex("#ffe27a"), Color.hex("#ffb020")], startPoint: .top, endPoint: .bottom), lineWidth: 4 * u))
                 .shadow(color: Color.hex("#ffd36b").opacity(0.9), radius: pulse ? 22 * u : 12 * u)
                 .overlay(alignment: .topLeading) {
@@ -197,13 +198,7 @@ struct BrushButton: View {
                         .offset(x: -10 * u, y: -8 * u)
                         .opacity(pulse ? 1 : 0.4)
                 }
-                .overlay(alignment: .bottomLeading) {
-                    if showHint {
-                        TapHand(size: 46 * u)
-                            .offset(x: -22 * u, y: 8 * u)
-                            .transition(.opacity)
-                    }
-                }
+                .scaleEffect(isHeld ? 1.14 : 1)
         }
         .onAppear {
             guard !UIAccessibility.isReduceMotionEnabled else { return }
