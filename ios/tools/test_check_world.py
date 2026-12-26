@@ -168,7 +168,8 @@ class NewWorld(unittest.TestCase):
 
     def test_unknown_type(self):
         """以前 starfish 会被当成天上的星星；现在认不出就要写明。"""
-        self.assertIsNone(checker.type_of("starfish", {}, self.types()))
+        self.assertIsNone(checker.type_of("starship", {}, self.types()))
+        self.assertEqual(checker.type_of("starfish1", {}, self.types()), "starfish")
         self.assertEqual(checker.type_of("starfish", {"type": "thing"}, self.types()), "thing")
         self.source(lambda d: d["elements"]["gate"].update(type="gatee"))
         self.finds("gate：不知道是哪一类")

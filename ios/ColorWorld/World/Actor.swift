@@ -178,7 +178,7 @@ final class Actor {
         yaw = (element.heading ?? 0) * .pi / 180
         let medium: Medium
         switch element.behavior {
-        case "fly": medium = .air
+        case "fly", "dive": medium = .air      // dive：海底世界里到处游，动起来和飞一样，说话说 swim
         case "swim", "float": medium = .water
         default: medium = .land
         }
@@ -249,6 +249,7 @@ final class Actor {
         switch behavior {
         case "fly": return 0.9
         case "swim": return 0.6
+        case "dive": return 0.55
         case "float": return 0.25
         case "hop": return 0.55
         default: return 0.45
@@ -287,7 +288,7 @@ final class Actor {
     /// 现在的快慢：走的速度和动作的快慢一起乘这个数，脚才不打滑。
     private var vigor: Float { temper.pace * tempo * zip * (guide?.haste ?? 1) * (script?.haste ?? 1) }
     /// 走得慢的（小猫每秒 0.15 米）在全景里看着像没动：脚步和速度一起加快，最多 1.7 倍，加到每秒 0.36 米为止。
-    private var zip: Float { element.behavior == "fly" ? 1 : min(1.7, max(1, 0.36 / speed)) }
+    private var zip: Float { medium == .air ? 1 : min(1.7, max(1, 0.36 / speed)) }
     /// 现在全速每秒走多少米。
     private var swift: Float { speed * vigor }
     private var mates: [Actor] { near.compactMap(\.actor) }

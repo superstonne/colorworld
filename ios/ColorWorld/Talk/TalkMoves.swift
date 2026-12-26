@@ -13,6 +13,8 @@ extension Command.Move {
         case .spin: return [.whirl(2, seconds: 1.8), .hop(aloud: true)]
         case .dance: return [.sway(2.7), .whirl(1, seconds: 0.8), .hop(aloud: true)]
         case .swim:
+            // 整个世界都是水的（dive），游一圈回来，不溅水花
+            if actor.medium == .air { return Command.Move.fly.steps(for: actor, in: world) }
             return [.run { $0.stories.splash(at: $0.actor.spot, big: 0.8) }, .whirl(2, seconds: 3),
                     .run { $0.stories.splash(at: $0.actor.spot, big: 1) }, .hop(aloud: true)]
         case .sleep: return [.sleep { $0.memo.time > 4 }, .hop(aloud: true)]

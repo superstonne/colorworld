@@ -14,7 +14,7 @@ const f = (x, n = 2) => x.toFixed(n)
 export async function stories(world, seeds = [1, 2, 3, 4, 5, 6, 7, 8]) {
   const s = world.stories, checks = [], name = id => world.element(id).name, actors = Object.entries(world.actors)
   const add = (title, bad, note) => checks.push({ name: title, ok: !bad.length, note: bad.length ? [...new Set(bad)].slice(0, 6).join('；') : note })
-  const crash = [], jump = [], lost = [], late = [], absent = [], miss = {}, taps = { all: 0, hit: 0 }, times = {}
+  const crash = [], jump = [], lost = [], late = [], absent = [], awake = [], miss = {}, taps = { all: 0, hit: 0 }, times = {}
   await world.paintAll(7)
   s.off = true
   const begin = (seed, kind) => {
@@ -26,6 +26,7 @@ export async function stories(world, seeds = [1, 2, 3, 4, 5, 6, 7, 8]) {
   for (const seed of seeds) for (const kind of s.kinds) {
     if (!begin(seed, kind)) { absent.push(`${kind} 种子 ${seed} 等了一分钟也没开始`); continue }
     let t = 0
+    const cast = s.roles.map(r => r.a.element.id), napping = new Set(), plays = actors.map(([id, a]) => { const play = a.play; a.play = function (clip, ...rest) { if (clip === 'sleep') napping.add(id); return play.call(this, clip, ...rest) }; return () => { delete a.play } })
     const old = Object.fromEntries(actors.map(([id, a]) => [id, a.entity.position.clone()]))
     for (; s.now && t < LIMITS.long + 20; t += DT) {
       world.update(DT)
@@ -53,11 +54,14 @@ export async function stories(world, seeds = [1, 2, 3, 4, 5, 6, 7, 8]) {
         if (got === a.element.id) taps.hit++; else (miss[`${kind}：点${name(a.element.id)}成了${got ? name(got) : '空'}`] ??= []).push(seed)
       }
     }
+    plays.forEach(undo => undo())
+    if (kind === 'nap') for (const id of Object.keys(s.plan.nap.spots)) if (cast.includes(id) && !napping.has(id)) awake.push(`种子 ${seed} ${name(id)}没躺下`)
     if (t >= LIMITS.long + 1) late.push(`${kind} 种子 ${seed} 演了 ${f(t, 0)} 秒`)
     ;(times[kind] ??= []).push(Math.round(t))
   }
   add('每个故事都演得起来', absent, Object.entries(times).map(([k, l]) => `${k} ${l.join('/')} 秒`).join('，'))
   add('故事会结束', late, `都在 ${LIMITS.long} 秒内`)
+  add('打盹时该睡的都睡下', awake, '每次开局都躺下了')
   add('演的时候不重叠', crash, `插进去不超过 ${LIMITS.overlap} 米`)
   add('演的时候不瞬移', jump, '每步都不超过速度上限')
   add('不下水、不进障碍（桥上除外）', lost, '按能走的地图逐步查')
@@ -119,8 +123,7 @@ export async function stories(world, seeds = [1, 2, 3, 4, 5, 6, 7, 8]) {
   add('重新涂、清空都不会卡住', broken, '打断以后都能演完，大家都回到地上')
   s.off = false
   // 不管它，自己一个接一个演
-  world.awaken('rabbit', false)
-  for (const id of ['cat', 'dog', 'fish', 'duck', 'frog', 'bird', 'butterfly']) world.awaken(id, false)
+  for (const [id] of actors) world.awaken(id, false)
   world.restart(7)
   const seen = []
   let quiet = 0, longest = 0, before = null
