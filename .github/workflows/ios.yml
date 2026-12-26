@@ -40,7 +40,7 @@ concurrency:
 jobs:
   build:
     runs-on: ${{ inputs.runner || 'macos-26' }} # 要有 Xcode 26.6
-    timeout-minutes: 70
+    timeout-minutes: 120 # 录五段加压缩、上传要一个多小时，超时录像就全丢了
     defaults:
       run:
         working-directory: ios
@@ -181,7 +181,7 @@ jobs:
 
       - name: 录演示视频
         if: ${{ !cancelled() && !inputs.pack_only && inputs.video }}
-        timeout-minutes: 32
+        timeout-minutes: 45
         env:
           DEMO: ${{ inputs.demo || 'tour' }}
         run: |
