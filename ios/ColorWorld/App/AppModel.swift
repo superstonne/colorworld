@@ -1084,7 +1084,7 @@ final class AppModel: ObservableObject {
         let walkers = world.wishes.walkers.filter { one == nil || $0 == one }
         var next = wishes.pending(in: pack.id).flatMap { walkers.contains($0.who) ? $0 : nil }
         if next == nil {
-            next = Wish.next(in: pack.id, words: pack.coreWords, walkers: walkers, past: wishes.all(in: pack.id), rested: book.rested) {
+            next = Wish.next(in: pack.id, words: pack.coreWords, walkers: walkers, past: wishes.all(in: pack.id), rested: { book.rested($0) }) {
                 Voice.english(store.art(world: pack.id, element: $0)?.mainColor)
             }
             if let next { wishes.add(next) }

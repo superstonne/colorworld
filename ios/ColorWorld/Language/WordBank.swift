@@ -25,14 +25,18 @@ enum WordBank {
             if let en = c.en, !list.contains(where: { $0.en == en }) { list.append((en, PaintColor.all.last { $0.en == en }?.spokenName ?? "")) }
         }
         let gems = packs.flatMap(\.gems)
+        let sizes: [String] = Set(elements.compactMap(\.size) + gems.map(\.size)).sorted()
+        let shapes: [String] = Set(gems.map(\.shape)).sorted()
+        let measures: [Word] = sizes.map { Word(key: Ladder.size($0), en: $0, zh: "") } + shapes.map { Word(key: Ladder.shape($0), en: $0, zh: "") }
+        var guests: [DayShape] = []
+        if let daily { guests = [daily.egg, daily.letter] + daily.hatchlings + daily.flowers + daily.friends }
         return [
             group("东西和小动物", elements.compactMap { e in e.word.map { Word(key: $0, en: $0, zh: e.chinese) } }),
             group("吃的", foods.map { Word(key: $0.word, en: $0.word, zh: $0.zh) }),
-            group("来做客的新朋友", (daily.map { [$0.egg, $0.letter] + $0.hatchlings + $0.flowers + $0.friends } ?? []).map { Word(key: $0.word, en: $0.word, zh: $0.zh) }),
+            group("来做客的新朋友", guests.map { Word(key: $0.word, en: $0.word, zh: $0.zh) }),
             group("动作", commands.map { Word(key: $0.key, en: $0.say.lowercased(), zh: $0.zh) }),
             group("颜色", colors.map { Word(key: Ladder.color($0.en), en: $0.en, zh: $0.zh) }),
-            group("大小和形状", Set(elements.compactMap(\.size) + gems.map(\.size)).sorted().map { Word(key: Ladder.size($0), en: $0, zh: "") }
-                + Set(gems.map(\.shape)).sorted().map { Word(key: Ladder.shape($0), en: $0, zh: "") }),
+            group("大小和形状", measures),
             group("只听不问的", elements.compactMap { e in e.word == nil ? e.say.map { Word(key: $0, en: $0, zh: e.chinese) } : nil }),
         ].filter { !$0.words.isEmpty }
     }
