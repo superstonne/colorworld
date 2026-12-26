@@ -31,7 +31,29 @@
 
 少写一只，检查时会报错。主播在 `Resources/host.json`，所有世界共用。
 
-小故事（`stories.json`）和会长的草、花、水波（`lush.json`）可以后补，没有也能玩，检查时只提醒。
+小故事（`stories.json`）可以后补，没有也能玩，检查时只提醒。
+
+### 实景 lush.src.json（每个世界都要有）
+
+涂好的东西长出草、小花、树叶，水会动，天上有大朵的云。App 代码对所有世界都一样，只看内容包里有没有 `lush.json`；没有就算错。
+
+1. 把 `content/worlds/rainbow/lush.src.json` 复制到新世界改一改，云图 `lush-clouds.jpg` 也复制过去（或者 `node tools/bake-clouds.mjs <id>` 重画一张）。
+2. 在 `playground/` 运行 `node tools/bake-lush.mjs <id> <public/worlds 里的目录>`，要先有那个目录里的 `soft.png`。
+3. `node tools/lush-preview.mjs <存到哪> nice world=<id> from=<目录>` 出图看；加 `plain` 是没涂的样子，加 `near` 每样东西看近景。
+
+| 字段 | 写什么 |
+|---|---|
+| `grass.on` | 哪些元素长草。`each` 每平方米几丛，`edge` 岛边往外垂几成，`tall` 高矮（米） |
+| `bloom.like` | 小花照哪几朵花的颜色开 |
+| `leaf.on` | 哪些树长叶子 |
+| `like` | id 不是森林那几种（tree、apple、orange、banana、cottage、tuft、flower）的，照哪一种长，例如 `{"tree_big": "tree"}` |
+| `made` | 直接写是什么做的：wood、stone、leaf、soil、mountain、none。塔和城堡这种又大又光滑的不要写 stone，看起来像发霉 |
+| `water`、`ground`、`clear` | 哪些是水、哪些算地面（类别名）、哪些地方不长草；再写 `"snug": true` 时只让开贴着地面的那一圈，屋檐底下照样长（新世界都写上） |
+| `round`、`soft` | 磨圆的（太阳月亮）、外面套一层软云的（云） |
+| `land` | 岸边算法里哪些是地面，不写是草地、sand、path |
+| `walk`、`demoViews` | 走进草里看的镜头；截图用的近景（一定要有 `water` 这个名字） |
+
+花草一共不能超过 `limit` 个三角形、`patches` 块；超了工具会自己把草均匀变稀。岛要在 15 米见方以内。
 
 ## world.src.json 里的规则
 

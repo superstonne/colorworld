@@ -4,7 +4,7 @@ import RealityKit
 import UIKit
 import os
 
-/// 森林新画面：涂好的草地长草开小花，树冠长叶子，水起波纹映着天，天上有大朵的云。
+/// 实景：涂好的草地长草开小花，树冠长叶子，水起波纹映着天，天上有大朵的云。
 /// 颜色全部从孩子的画上取，改了颜色马上跟着变；没涂的地方还是干净的奶白色。
 /// 只加东西：点选、涂色、镜头、动物走路都不变。关掉时什么都不加载，和以前一模一样。
 /// 长在哪在 lush.json / lush.bin（LushMesh.swift），怎么画在 Lush.metal，分档和降档在 LushRules.swift。
@@ -164,7 +164,7 @@ final class Lush {
     @objc private func memoryIsLow() {
         guard !isOver else { return }
         LushGate.shared.memory.warn()
-        LushGate.shared.report = LushGate.shared.memory.isDone ? "系统两次说内存不够，这次先用旧画面；下次打开 App 会再试" : "系统说内存不够，先换回旧画面；重新进森林会再试"
+        LushGate.shared.report = LushGate.shared.memory.isDone ? "系统两次说内存不够，这次先用旧画面；下次打开 App 会再试" : "系统说内存不够，先换回旧画面；重新进世界会再试"
         close()
     }
 
@@ -1167,7 +1167,7 @@ final class LushGate {
 }
 
 extension World3D {
-    /// 家长开关了「森林新画面」：慢慢换过去。
+    /// 家长开关了「实景画面」：慢慢换过去。
     func refreshLush() {
         if LushGate.shared.isOpen {
             if let lush { lush.stay() } else { lush = Lush.make(for: self) }

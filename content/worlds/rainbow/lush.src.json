@@ -1,0 +1,89 @@
+{
+  "about": "实景（草、小花、树叶、水、云）种在哪些东西上。改完跑 playground/tools/bake-lush.mjs rainbow。每一项是什么意思见 docs/NEW-WORLD.md。",
+  "seed": 31,
+  "grass": {
+    "on": ["grass1", "grass2", "grass3"],
+    "each": 420,
+    "edge": 0.6,
+    "tall": [0.07, 0.21]
+  },
+  "limit": 606000, "patches": 28,
+  "round": ["sun"],
+  "soft": ["cloud"],
+  "bloom": {
+    "like": ["flower1", "flower2", "flower3", "flower4", "flower5"],
+    "each": 90
+  },
+  "leaf": {
+    "on": ["tree_big", "tree_small", "apple_tree"],
+    "each": 260,
+    "size": [0.08, 0.17]
+  },
+  "like": { "tree_big": "tree1", "tree_small": "tree", "apple_tree": "apple" },
+  "made": { "gate": "wood" },
+  "water": [],
+  "ground": ["grass", "path"],
+  "snug": true,
+  "clear": ["path", "steps", "fountain", "garden1", "garden2", "garden3", "castle_wall", "castle_hall", "tower_tall", "tower_short", "gate"],
+  "sky": "sky",
+  "sea": "cloudsea",
+  "shore": 0.16,
+  "grain": {
+    "usual": 0.3,
+    "grass": 0.6,
+    "tree_big": 0.6,
+    "tree_small": 0.6,
+    "apple_tree": 0.6,
+    "sun": 0.12,
+    "cloud": 0.12,
+    "cloud_base": 0.12,
+    "rainbow": 0.12,
+    "balloon_big": 0.12,
+    "balloon_small": 0.12,
+    "actors": 0.12
+  },
+  "walk": {
+    "target": [-0.9, 0.75, 2.1],
+    "distance": 4.8,
+    "pitch": -0.12,
+    "yaw": -0.12
+  },
+  "demoViews": {
+    "water": {
+      "target": [1.95, 0.45, 1.75],
+      "distance": 5,
+      "pitch": -0.42,
+      "yaw": 0
+    }
+  },
+  "demoColors": {
+    "cloud_base": ["#ffffff"],
+    "grass": ["#8fd14f"],
+    "path": ["#ffd9b8", "#ffcba4", "#ffd9b8"],
+    "tower_tall": ["#ffb3ba", "#c9b6f2", "#ffd60a"],
+    "tower_short": ["#ffb3ba", "#c9b6f2", "#ffd60a"],
+    "castle_wall": ["#ffd9b8", "#ffb3ba"],
+    "castle_hall": ["#fff3a3", "#ff8fa3", "#c9b6f2"],
+    "gate": ["#a2845e", "#ffcba4", "#ffd60a"],
+    "flag": ["#ff3b30", "#ffd60a"],
+    "steps": ["#ffd9b8", "#ffcba4"],
+    "fountain": ["#5ac8fa", "#ffd9b8", "#5ac8fa"],
+    "rainbow": ["#ff3b30", "#ff9f0a", "#ffd60a", "#34c759", "#5ac8fa", "#0a84ff", "#a259e6"],
+    "cloud": ["#ffffff"],
+    "sun": ["#ffd60a", "#ff9f0a"],
+    "balloon_big": ["#ff8fa3", "#ffd60a", "#a2845e"],
+    "balloon_small": ["#5ac8fa", "#ffffff", "#a2845e"],
+    "kite_long": ["#a259e6", "#ffd60a", "#ff8fa3"],
+    "kite_short": ["#ff9f0a", "#5ac8fa"],
+    "tree_big": ["#34c759", "#a2845e", "#34c759"],
+    "tree_small": ["#8fd14f", "#a2845e"],
+    "apple_tree": ["#34c759", "#a2845e", "#ff3b30"],
+    "garden": ["#ffcba4", "#a2845e", "#ff6fae", "#ffd60a", "#ff8fa3"],
+    "flower": ["#ff8fa3", "#ffd60a", "#ff6fae", "#34c759"],
+    "tuft": ["#34c759", "#8fd14f"],
+    "unicorn": ["#ffffff", "#ffb3ba", "#c9b6f2", "#ffd60a"],
+    "rabbit": ["#ffffff", "#ffb3ba", "#ff8fa3"],
+    "bird_big": ["#5ac8fa", "#ffd60a"],
+    "bird_small": ["#ffd60a", "#ff9f0a"]
+  }
+}

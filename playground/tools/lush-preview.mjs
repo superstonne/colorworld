@@ -1,4 +1,5 @@
-// 不用 iPad 先看森林新画面：node tools/lush-preview.mjs [存到哪个文件夹] [下面的参数，可以写几个]
+// 不用 iPad 先看实景：node tools/lush-preview.mjs [存到哪个文件夹] [下面的参数，可以写几个]
+//   world=rainbow  看哪个世界（不写是森林）；目录不叫 <世界>-v4_1 时再写 from=farm-v1
 //   nice       换成协调的那套颜色（不写是乱涂的 seed 颜色）
 //   plain      全都没涂      draft  全都画了一半
 //   lapse      活过来的过程连拍，并量相邻两张差多少：哪一步突然变大就是突跳
@@ -11,15 +12,21 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { APP, withPage } from '../test/play.mjs'
+import { pick } from './lush-form.mjs'
 
-const args = new Set(process.argv.slice(3)), out = path.resolve(process.argv[2] ?? path.join(APP, 'shots')), from = 'http://lush.local/'
-const PACK = path.join(APP, '../ios/ColorWorld/Resources/worlds/forest'), at = f => path.join(PACK, f)
+const args = new Set(process.argv.slice(3)), given = Object.fromEntries([...args].filter(a => a.includes('=')).map(a => a.split('='))), WORLD = given.world ?? 'forest', out = path.resolve(process.argv[2] ?? path.join(APP, 'shots')), from = 'http://lush.local/'
+const PACK = path.join(APP, '../ios/ColorWorld/Resources/worlds', WORLD), at = f => path.join(PACK, f)
 const FILES = { ripple: path.join(APP, '../ios/ColorWorld/World/RippleMath.h'), daily: path.join(APP, '../ios/ColorWorld/Resources/daily.json'), hour: path.join(APP, '../ios/ColorWorld/World/HourMath.h'), math: path.join(APP, '../ios/ColorWorld/World/LushMath.h'), plan: at('lush.json'), bin: at('lush.bin'), form: at('lush-form.bin'), clouds: at('lush-clouds.jpg'), ground: at('lush-ground.png') }
 const VIEWS = [['home', null], ['water', 'water'], ['walk', 'walk'], ['left', [-90, 0]], ['right', [90, 0]], ['back', [180, 0]], ['down', [0, -28]]]
-/** 元素名、凑多近（几倍大小）、转多少度、低头多少度。 */
-const NEAR = [['tree1', 1.5], ['tree3', 1.5], ['apple', 1.5], ['banana', 1.5], ['cottage', 1.5], ['bridge', 1.6], ['fence', 1.6], ['stone', 2], ['leaves', 1.1, 0, -50], ['tuft1', 2], ['flower1', 2], ['mountain1', 1.3], ['sun', 1.8], ['moon', 1.8], ['star1', 2], ['cloud1', 1.6], ['river', 1.0, 0, -20], ['river', 0.9, 90, 0], ['sand', 1.1, 0, -10], ['cloudsea', 0.7, 0, 0]]
+/** 元素名、凑多近（几倍大小）、转多少度、低头多少度。别的世界自动挑：长草的、长叶子的、有纹路的、磨圆的各看一样，小动物每只都看。 */
+const NEAR = WORLD !== 'forest' ? nearList() : [['tree1', 1.5], ['tree3', 1.5], ['apple', 1.5], ['banana', 1.5], ['cottage', 1.5], ['bridge', 1.6], ['fence', 1.6], ['stone', 2], ['leaves', 1.1, 0, -50], ['tuft1', 2], ['flower1', 2], ['mountain1', 1.3], ['sun', 1.8], ['moon', 1.8], ['star1', 2], ['cloud1', 1.6], ['river', 1.0, 0, -20], ['river', 0.9, 90, 0], ['sand', 1.1, 0, -10], ['cloudsea', 0.7, 0, 0]]
+function nearList() {
+  const plan = JSON.parse(fs.readFileSync(at('lush.json'), 'utf8')), pack = JSON.parse(fs.readFileSync(at('world.json'), 'utf8')), seen = new Set()
+  const small = id => { const name = id.replace(/\d+$/, ''); return !seen.has(name) && seen.add(name) }
+  return pack.elements.filter(e => e.id !== plan.sky && (e.kind === 'actor' || small(e.id))).map(e => [e.id, e.kind === 'actor' ? 2.2 : plan.water.includes(e.id) || pick({ grass: 1 }, e.id) ? 0.9 : 1.6, 0, pick({ grass: 1 }, e.id) ? -20 : 0]).concat(plan.sea ? [[plan.sea, 0.7, 0, 0]] : [])
+}
 fs.mkdirSync(out, { recursive: true })
-await withPage('world=forest-v4_1&seed=1&painted=1&test=1&play=1&baked=1', async (page, errors) => {
+await withPage(`world=${given.from ?? `${WORLD}-v4_1`}&seed=1&painted=1&test=1&play=1&baked=1`, async (page, errors) => {
   await page.route(`${from}*`, r => r.fulfill({ body: fs.readFileSync(FILES[r.request().url().slice(from.length)]), headers: { 'access-control-allow-origin': '*' } }))
   const files = Object.fromEntries(Object.keys(FILES).map(k => [k, from + k]))
   const demo = JSON.parse(fs.readFileSync(at('lush-demo.json'), 'utf8'))
@@ -57,7 +64,7 @@ await withPage('world=forest-v4_1&seed=1&painted=1&test=1&play=1&baked=1', async
     return app.renderer.domElement.toDataURL('image/png').slice(22)
   }, view)
   if (args.has('spread')) {
-    for (const [id, center, near] of [['grass1', [0.3, 0.6], 1.0], ['cottage', [0.62, 0.35], 1.4], ['tree1', [0.5, 0.3], 1.5]]) {
+    for (const [id, center, near] of [['grass1', [0.3, 0.6], 1.0], ['cottage', [0.62, 0.35], 1.4], ['tree1', [0.5, 0.3], 1.5]].filter(v => WORLD === 'forest' || v[0] === 'grass1')) {
       await look([id, near])
       const r = await page.evaluate(({ id, center: [cx, cy] }) => {
         const w = app.world, p = w.papers[id], tw = p.target.width, th = p.target.height, sheet = () => { const c = document.createElement('canvas'); c.width = tw; c.height = th; return c }

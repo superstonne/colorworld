@@ -166,10 +166,12 @@ enum Demo {
     /// App 打开的时刻，截图前后要做的事按它算。
     static let began = Date()
     static var isOn: Bool { screen != nil || isTesting }
-    /// 云端给森林新画面拍照（DemoLush.swift）。
+    /// 云端给实景拍照（DemoLush.swift）。
     static var isShot: Bool { screen?.hasPrefix("lush-") == true }
     /// 云海用不透明的画法拍一张，和半透明的比。
-    static var isSolidSea: Bool { screen == "lush-solid" }
+    static var isSolidSea: Bool { lushWords.contains("solid") }
+    /// lush-water-rainbow 拆成 water、rainbow：拍什么、拍哪个世界。
+    static var lushWords: [String] { isShot ? (screen ?? "").split(separator: "-").dropFirst().map(String.init) : [] }
     /// 启动参数 -lushRaw YES：新画面的颜色不换成 P3，在真机上对比哪种才准。
     static let isLushRaw = UserDefaults.standard.bool(forKey: "lushRaw")
     /// 单元测试时 App 只当宿主，不自动打开 3D 世界（云端的模拟器可能没有 GPU）。
@@ -183,10 +185,13 @@ enum Demo {
         return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(), progressFile: nil)
     }
 
-    /// 先进哪个世界：rainbow、gems、wishrainbow、wishunicorn 和 skycastle 去有宝石的彩虹王国。
+    /// 先进哪个世界：加了 -world farm 就是那个；rainbow、gems、wishrainbow、wishunicorn 和 skycastle 去有宝石的彩虹王国。
+    /// 云端截图只能传一个名字，所以名字最后写 -世界 也行，例如 lush-home-rainbow。
     @MainActor
     static func firstPack(_ model: AppModel) -> WorldPack? {
-        ["rainbow", "gems", "wishrainbow", "wishunicorn", "skycastle"].contains(screen ?? "") ? model.packs.first { !$0.gems.isEmpty } : model.packs.first
+        let names = [UserDefaults.standard.string(forKey: "world")] + lushWords.map(Optional.init)
+        if let chosen = model.packs.first(where: { names.contains($0.id) }) { return chosen }
+        return ["rainbow", "gems", "wishrainbow", "wishunicorn", "skycastle"].contains(screen ?? "") ? model.packs.first { !$0.gems.isEmpty } : model.packs.first
     }
 
     /// 按演示要求摆好画面。
@@ -505,7 +510,7 @@ enum Demo {
         await wait(4)
     }
 
-    /// 录像用：看森林新画面变来变去顺不顺。一棵树第一次涂好、换颜色重涂，再像家长那样关掉、打开新画面。
+    /// 录像用：看实景变来变去顺不顺。一棵树第一次涂好、换颜色重涂，再像家长那样关掉、打开新画面。
     @MainActor
     static func repaint(_ model: AppModel) async {
         func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }

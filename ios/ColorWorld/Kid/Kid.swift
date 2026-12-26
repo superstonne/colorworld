@@ -159,7 +159,7 @@ final class Kid {
             }
             if now.time >= Self.dressTime { dressing = nil }
         }
-        // 森林开着新画面时，它和小动物用一样的画法；刚打开、刚换了一身都要重新给它换上
+        // 世界开着实景时，它和小动物用一样的画法；刚打开、刚换了一身都要重新给它换上
         if let lush = world.lush, lush !== painter || look.model !== painted {
             painter = lush
             painted = look.model

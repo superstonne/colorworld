@@ -10,9 +10,11 @@ import UIKit
 ///   -demo lush-solid                         同 lush-home，岛下的云用不透明的画法（慢的机器看到的）
 ///   -demo lush-chart                         色卡，量画面上的颜色准不准
 /// 真机上也能开；再加 -lushRaw YES，新画面的颜色就不换成 P3，左上那组和右下比，哪种更像哪种就对。
+///   -demo lush-nice                          全景，协调的那套颜色
+/// 后面都可以再加世界的 id，例如 lush-nice-rainbow、lush-water-farm；不加是第一个世界。
 ///   -demo lush                               同 lush-home，可以再加下面几个参数
 ///   -demo lush -lushColors nice              换成样张协调的那套颜色
-///   -demo lush -lushView water               水边近景；walk 是走进草里
+///   -demo lush -lushView water               近景（每个世界在 lush.json 的 demoViews 里自己定）；walk 是走进草里
 /// 名字带横线的是云端截图用的：强制最高档，时间停在同一刻，动物站在家里不动，按钮和小手藏起来，每次拍的都能对比；长好了会在 Documents 里放一个 lush-ready.txt。
 /// 颜色和镜头写在内容包的 lush-demo.json、lush.json 里。加 -lushLog YES 每 5 秒记一次帧率。
 extension Demo {
@@ -26,15 +28,15 @@ extension Demo {
     static func lush(_ model: AppModel) async {
         func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
         guard let world = model.world else { return }
-        if screen == "lush-chart" {
+        if lushWords.contains("chart") {
             while !model.worldVisible { await wait(0.2) }
             let note = chart(in: world)
             await wait(3)
             ready(note)
             return
         }
-        let isShot = screen != "lush", isWater = screen == "lush-water"
-        let set = UserDefaults.standard.string(forKey: "lushColors") ?? (isWater ? "nice" : "seed")
+        let isShot = screen != "lush", isWater = lushWords.contains("water")
+        let set = UserDefaults.standard.string(forKey: "lushColors") ?? (isWater || lushWords.contains("nice") ? "nice" : "seed")
         guard let data = try? Data(contentsOf: world.pack.url("lush-demo.json")),
               let dabs = (try? JSONDecoder().decode([String: [String: [Dab]]].self, from: data))?[set] else { return }
         for element in world.pack.elements {
