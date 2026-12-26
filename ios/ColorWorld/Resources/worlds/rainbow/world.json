@@ -2067,8 +2067,10 @@
  "lesson": {
   "rungs": [
    "word",
+   "act",
    "size",
    "color",
+   "give",
    "shape",
    "pair",
    "trio"

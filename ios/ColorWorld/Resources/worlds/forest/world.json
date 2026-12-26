@@ -2450,7 +2450,9 @@
  "lesson": {
   "rungs": [
    "word",
-   "color"
+   "act",
+   "color",
+   "give"
   ],
   "prompts": [
    "Find the {}.",

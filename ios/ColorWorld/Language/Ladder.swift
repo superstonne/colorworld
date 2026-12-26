@@ -9,10 +9,14 @@ enum Ladder {
         nonisolated static func < (a: Rung, b: Rung) -> Bool { a.rawValue < b.rawValue }
         /// "Find the bird."
         case word
+        /// "Who is jumping?" 动作词，和「开口说」的口令记在一起
+        case act
         /// "Find the big bird."
         case size
         /// "Find the blue bird." 问的是孩子自己涂的颜色
         case color
+        /// "Give the rabbit an apple." 听懂整句才知道把什么给谁
+        case give
         /// "Find the heart." 从这里起用魔法宝石
         case shape
         /// "Find the red heart."
@@ -20,7 +24,7 @@ enum Ladder {
         /// "Find the big red heart."
         case trio
 
-        /// 内容包里的写法：word、size、color、shape、pair、trio。
+        /// 内容包里的写法：word、act、size、color、give、shape、pair、trio。
         nonisolated init?(name: String) {
             guard let rung = Self.allCases.first(where: { "\($0)" == name }) else { return nil }
             self = rung
@@ -29,8 +33,10 @@ enum Ladder {
         var title: String {
             switch self {
             case .word: return "东西的名字"
+            case .act: return "动作"
             case .size: return "大小长短"
             case .color: return "颜色"
+            case .give: return "听一句话，把吃的给对"
             case .shape: return "形状"
             case .pair: return "颜色和形状一起听"
             case .trio: return "大小、颜色、形状一起听"
@@ -42,6 +48,15 @@ enum Ladder {
     struct Painted: Equatable {
         let main: String?
         let used: Set<String>
+    }
+
+    /// 现在世界里谁手上没事、能来演（元素 id → 怎么走动），有哪些吃的可以给。谁都没空就是空的，这时只问找东西。
+    struct Here: Equatable {
+        var actors: [String: String] = [:]
+        var foods: [String] = []
+        /// 涂好的都算，忙着的也在里面：两只鸟都叫 bird，正飞着的那只也能喂。
+        var awake: Set<String> = []
+        static let nobody = Here()
     }
 
     static let opposites = ["big": "small", "small": "big", "long": "short", "short": "long"]
@@ -61,7 +76,7 @@ enum Ladder {
     static func isOpen(_ rung: Rung, in world: WorldPack, book: LanguageBook) -> Bool {
         guard world.lesson.rungs.contains(rung) else { return false }
         switch rung {
-        case .word: return true
+        case .word, .act, .give: return true      // 动作和喂食够不够条件，看世界里有谁、听熟了哪些词（acts、gives）
         case .size: return !keys(.size, in: world).isEmpty
         case .color: return share(keys(.size, in: world), of: .m3, book) >= 0.5
         case .shape: return !world.gems.isEmpty && share(keys(.size, in: world), of: .m3, book) >= 0.5
@@ -74,6 +89,10 @@ enum Ladder {
     static func keys(_ rung: Rung, in world: WorldPack) -> [String] {
         switch rung {
         case .word: return world.coreWords
+        case .act:
+            let ways = world.elements.filter { $0.kind == .actor }.map(\.behavior)
+            return Command.shown.filter { c in ways.contains { c.fits($0) } }.map(\.key)
+        case .give: return Give.Stage.allCases.map(\.key)
         case .size: return Set(sizePairs(in: world).map(\.size)).sorted().map(size)
         case .color: return Set(world.gems.map(\.color)).sorted().map(color)
         case .shape: return Set(world.gems.map(\.shape)).sorted().map(shape)
@@ -126,9 +145,29 @@ enum Ladder {
 
     /// 下一题，三种轮着来：最高一级里还没自己答对过的、大小颜色这些的复习、名字的复习。轮到的没有可问的就往下换。
     /// 往上走的要单独留位置：隔几天才玩一次的孩子，到期的复习永远排不完，会把新的一级一直挤掉。
-    static func next(in world: WorldPack, book: LanguageBook, painted: [String: Painted], variant: Int) -> Quest.Question? {
+    private static func every(in world: WorldPack) -> Int { world.lesson.rungs.contains(.trio) ? 3 : 2 }
+
+    /// 这一题轮到玩的。
+    static func isPlayTurn(_ variant: Int, in world: WorldPack) -> Bool {
+        let cycle = every(in: world)
+        return variant % cycle == cycle - 1 && (world.lesson.rungs.contains(.act) || world.lesson.rungs.contains(.give))
+    }
+
+    /// 有动物得空时，隔一题换成玩的：看谁在做动作、给谁喂吃的。「找一找」就不会一直问。
+    /// 还要学宝石的世界三题里玩一题，不然要练的太多，门很久都开不了。
+    static func next(in world: WorldPack, book: LanguageBook, painted: [String: Painted], here: Here = .nobody, variant: Int) -> Quest.Question? {
+        guard here != .nobody else { return find(in: world, book: book, painted: painted, variant: variant) }
+        let turn = variant / every(in: world)
+        if isPlayTurn(variant, in: world) {
+            let act = { acts(in: world, book: book, here: here) }, give = { gives(in: world, book: book, here: here, turn: turn) }
+            if let play = turn % 2 == 0 ? give() ?? act() : act() ?? give() { return play }
+        }
+        return find(in: world, book: book, painted: painted, variant: isPlayTurn(variant, in: world) ? variant : variant - turn)
+    }
+
+    private static func find(in world: WorldPack, book: LanguageBook, painted: [String: Painted], variant: Int) -> Quest.Question? {
         let words = pick(questions(.word, in: world, book: book, painted: painted, variant: variant), book)
-        let open = Rung.allCases.dropFirst().filter { isOpen($0, in: world, book: book) }
+        let open = Rung.allCases.filter { ![.word, .act, .give].contains($0) && isOpen($0, in: world, book: book) }
             .map { questions($0, in: world, book: book, painted: painted, variant: variant) }
         let review = pick(open.flatMap { $0 }, book)
         // 她自己涂的颜色先问一次：不然宝石的「红色爱心」先把颜色教完了，就轮不到问她涂的那只。
@@ -163,6 +202,7 @@ enum Ladder {
         /// 只拿会了的名字来带新东西。
         func knows(_ noun: String) -> Bool { book.level(noun) >= .m3 }
         switch rung {
+        case .act, .give: return []      // 要看世界里谁有空，见 acts、gives
         case .word:
             return world.coreWords.filter { book.level($0) >= .m2 }.map {
                 Quest.Question(word: $0, prompt: ask($0), targets: world.elements(for: $0), chinese: chinese($0, in: world))
@@ -204,6 +244,66 @@ enum Ladder {
                                chinese: (sizeNames[gem.size] ?? "") + "的" + colorName(gem.color) + (shapeNames[gem.shape] ?? ""))
             }
         }
+    }
+
+    // MARK: 动作和喂食
+
+    /// 听过几遍的动作才拿来问。平时点小动物，它一边做一边说（AppModel.act），所以不开麦克风也听得熟。
+    static let familiar = 3
+
+    /// "Who is jumping?" 一只在做，别的都站着，所以只有一个答案。
+    private static func acts(in world: WorldPack, book: LanguageBook, here: Here) -> Quest.Question? {
+        guard world.lesson.rungs.contains(.act), here.actors.count >= 2 else { return nil }
+        let able = Command.shown.filter { c in (book.words[c.key]?.heard ?? 0) >= familiar && here.actors.values.contains { c.fits($0) } }
+        guard let command = soonest(able, by: \.key, book), let doing = command.doing,
+              let who = here.actors.filter({ command.fits($0.value) }).keys.sorted().randomElement(),
+              let noun = world.element(who)?.word else { return nil }
+        return Quest.Question(word: command.key, prompt: "Who is \(doing)?", targets: [who], phrase: doing, rung: .act,
+                              chinese: "谁在\(command.during)？", play: .act(command: command.id, who: who), cheer: "The \(noun) is \(doing)!")
+    }
+
+    /// 喂食三步，一次只多听一样：它自己说想吃什么 → 给谁 → 给谁、给什么一起听。
+    private static func gives(in world: WorldPack, book: LanguageBook, here: Here, turn: Int) -> Quest.Question? {
+        guard world.lesson.rungs.contains(.give) else { return nil }
+        let foods = here.foods.filter { book.level($0) >= .m2 }
+        let nouns = Dictionary(grouping: here.actors.keys.sorted()) { world.element($0)?.word ?? "" }.filter { !$0.key.isEmpty }
+        let known = nouns.keys.filter { book.level($0) >= .m3 }.sorted()
+        var open: [Give.Stage] = []
+        if foods.count >= 2, !nouns.isEmpty { open.append(.what) }
+        if !foods.isEmpty, !known.isEmpty, nouns.count >= 2 { open.append(.who) }
+        if open.count == 2, open.allSatisfy({ book.didAlone($0.key) }) { open.append(.both) }
+        // 新开的一步先来，问过以后轮着来：老是答错的那步不会占着位置
+        guard let stage = open.first(where: { book.words[$0.key]?.trials.isEmpty ?? true }) ?? (open.isEmpty ? nil : open[turn / 2 % open.count]),
+              let food = soonest(foods, by: \.self, book),
+              let noun = stage == .what ? nouns.keys.sorted().randomElement() : soonest(known, by: \.self, book),
+              let free = nouns[noun], let who = free.first else { return nil }
+        let ids = Set(free).union(here.awake.filter { world.element($0)?.word == noun }).sorted()
+        let others = stage == .who ? [] : Array(foods.filter { $0 != food }.shuffled().prefix(2))
+        let give = Give(stage: stage, food: food, who: stage == .what ? [who] : ids, tray: ([food] + others).shuffled())
+        let thing = Voice.article(food), zh = Food.find(food)?.zh ?? food
+        let name = chinese(noun, in: world)
+        switch stage {
+        case .what:
+            return Quest.Question(word: stage.key, prompt: "I want \(thing), please!", targets: give.answers, phrase: food, skills: [food], rung: .give,
+                                  chinese: "我想吃\(zh)！", play: .give(give), cheer: "\(thing.capitalizedFirst)!")
+        case .who, .both:
+            return Quest.Question(word: stage.key, prompt: "Give the \(noun) \(thing).", targets: give.answers,
+                                  phrase: stage == .who ? "the \(noun)" : "\(thing) for the \(noun)", skills: stage == .who ? [noun] : [food, noun], rung: .give,
+                                  chinese: "把\(zh)给\(name)。", play: .give(give), cheer: "\(thing.capitalizedFirst) for the \(noun)!")
+        }
+    }
+
+    /// 玩的题不等复习日子：今天问得最少的先来，再看到期多久、熟不熟。喂食、看动作的时候，名字和吃的也跟着复习了。
+    private static func soonest<T>(_ list: [T], by key: (T) -> String, _ book: LanguageBook) -> T? {
+        let day = book.today()
+        return list.shuffled().map { one -> (one: T, asked: Int, overdue: Int, level: Int) in
+            let k = key(one)
+            return (one, book.words[k]?.trials.filter { $0.day == day }.count ?? 0, book.overdue(k), book.level(k).rawValue)
+        }.min { a, b in
+            if a.asked != b.asked { return a.asked < b.asked }
+            if a.overdue != b.overdue { return a.overdue > b.overdue }
+            return a.level < b.level
+        }?.one
     }
 
     /// 同一种东西里一大一小（一长一短）的，才能拿来问大小。

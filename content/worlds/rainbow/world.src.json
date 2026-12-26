@@ -4,7 +4,7 @@
  "en": "Rainbow Kingdom",
  "level": 2,
  "borrow": ["forest"],
- "lesson": {"rungs": ["word", "size", "color", "shape", "pair", "trio"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "mastered", "asks": "gems", "questions": 10}},
+ "lesson": {"rungs": ["word", "act", "size", "color", "give", "shape", "pair", "trio"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "mastered", "asks": "gems", "questions": 10}},
  "moveRate": {"rabbit": 1.34, "unicorn": 1.06},
  "heroes": ["unicorn", "rabbit", "bird_big", "bird_small", "rainbow", "castle_hall", "balloon_big1", "kite_long"],
  "elements": {

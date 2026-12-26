@@ -51,8 +51,25 @@ struct Command: Decodable, Equatable {
     let hears: [String]
     /// go：走到世界里的哪个东西那儿（元素 id）。
     var to: String?
+    /// 正在做的说法："jumping"。有的，小动物会一边做一边说。
+    var doing: String?
+    /// 「正在做」的中文；没写就用 zh。
+    var doingZh: String?
+    /// 站在原地做、一眼看得出来的，可以问 "Who is jumping?"。跑、飞、游平时也在做，分不清，不问。
+    var isShown: Bool?
 
-    enum CodingKeys: String, CodingKey { case id, say, zh, move, behaviors = "for", hears, to }
+    enum CodingKeys: String, CodingKey { case id, say, zh, move, behaviors = "for", hears, to, doing, doingZh, isShown = "shown" }
+
+    var during: String { doingZh ?? zh }
+
+    /// 一边做一边说：先只说动作，听熟了才说整句。
+    @MainActor
+    func telling(heard: Int) -> Wish.Line {
+        Wish.Line(en: heard < Ladder.familiar || doing == nil ? say + "!" : "I'm \(doing ?? "")!", zh: "我在\(during)！", retold: "{}在\(during)！", key: key)
+    }
+
+    /// 可以拿来问的动作。
+    static var shown: [Command] { (TalkContent.bundled?.commands ?? []).filter { $0.isShown == true && $0.doing != nil } }
 
     func fits(_ behavior: String?) -> Bool { behaviors?.contains(behavior ?? "walk") ?? true }
     /// 掌握度里的名字，和东西的词分开记。

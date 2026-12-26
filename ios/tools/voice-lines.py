@@ -246,6 +246,16 @@ def world(world_id: str, out: Lines) -> None:
         for c in talk["commands"]:
             if not c.get("for") or e.get("behavior") in c["for"]:
                 out.add(e["id"], f"{c['say']}! {c['say']}!")
+                if c.get("doing"):
+                    # 点到它时一边做一边说（Command.telling）
+                    out.add(e["id"], f"{c['say']}!")
+                    out.add(e["id"], f"I'm {c['doing']}!")
+                    out.zh("host", f"{e.get('zh') or e['name']}在{c.get('doingZh') or c['zh']}！")
+                if c.get("shown") and "act" in rungs:
+                    out.add("host", f"Who is {c['doing']}?")
+                    out.add("host", c["doing"], slow=True)
+                    out.zh("host", f"谁在{c.get('doingZh') or c['zh']}？")
+                    out.add("host", f"Yes! The {e['word']} is {c['doing']}!")
 
     # 每天的惊喜：困了、收到信、记得她做过的事（DayGift、DayMemory）
     foods = json.loads((APP / "Resources" / "wishes.json").read_text(encoding="utf-8"))["foods"]
@@ -277,6 +287,27 @@ def world(world_id: str, out: Lines) -> None:
                 for f in foods:
                     for tone in [""] + [zh + "的" for zh, _ in painted()]:
                         out.zh("host", f"{name}记得你{time}给它画了{tone}{f['zh']}！")
+
+    # 喂食：它自己说想吃什么、把什么给谁（Ladder.gives）
+    if "give" in rungs:
+        for e in pack["elements"]:
+            if e["kind"] != "actor" or not e.get("word"):
+                continue
+            name = e.get("zh") or e["name"]
+            out.add("host", f"the {e['word']}", slow=True)
+            out.add(e["id"], "Yummy! Thank you!")
+            for f in foods:
+                thing = article(f["word"])
+                out.add(e["id"], f"I want {thing}, please!")
+                out.add(e["id"], f"{capital(thing)} for me! Yummy!")
+                out.zh("host", f"{name}吃到了{f['zh']}！")
+                out.add("host", f"Give the {e['word']} {thing}.")
+                out.zh("host", f"把{f['zh']}给{name}。")
+                out.add("host", f"Yes! {capital(thing)} for the {e['word']}!")
+                out.add("host", f"{thing} for the {e['word']}", slow=True)
+                out.add("host", f"Yes! {capital(thing)}!")
+                out.add("host", f["word"], slow=True)
+                out.zh("host", f"我想吃{f['zh']}！")
 
     # 记得她在别的世界里画过、这里没有的（DayMemory.faraway）
     for other in sorted((APP / "Resources" / "worlds").glob("*/world.json")):
