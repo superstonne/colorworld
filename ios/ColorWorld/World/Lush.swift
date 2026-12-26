@@ -110,6 +110,7 @@ final class Lush {
         if isSettled { for part in ["things", "plants", "settled"] { Self.rehearsed.insert("\(world?.pack.id ?? "") \(built) \(part)") } }
         took = Date().timeIntervalSince(began)
         report()
+        prepareOld(after: 6)
     }
     private var took: Double?
     /// 截图用：风和水停在这一刻。
@@ -171,6 +172,7 @@ final class Lush {
     func retire() {
         guard !isOver, isReady else { return close() }
         isLeaving = true
+        prepareOld(after: 0)
         world?.lushWatch.canWalk = false
     }
 
@@ -347,13 +349,45 @@ final class Lush {
     /// 至少画这么多秒、这么多帧；画面停着时也不会一直等。
     private static let rehearsal: (least: Double, frames: Int, most: Double) = (1.5, 24, 5)
 
-    /// 把 entity 里的每个模型照样子摆一份到 stand 里，只有网格和材质。
-    private static func double(_ entity: Entity, into stand: Entity) {
+    /// 把 entity 里的每个模型照样子摆一份到 stand 里，只有网格和材质。without 里的不摆。
+    private static func double(_ entity: Entity, into stand: Entity, without: [Entity] = []) {
         models(entity) { model in
-            guard let component = model.components[ModelComponent.self] else { return }
+            guard !without.contains(where: { $0 === model }), let component = model.components[ModelComponent.self] else { return }
             let copy = Entity()
             copy.components.set(component)
             stand.addChild(copy)
+        }
+    }
+
+    /// 换回旧画面也要先预演：这次进来没用旧画面画过，直接换会满屏闪成棕色影子。
+    /// 揭开几秒后在后台做好备着，家长关掉、内存不够时都不用现编。
+    private func readyOld() async {
+        guard let world, !isOver else { return }
+        let stand = Entity()
+        // 软云和水雾挂在元素身上，旧画面里没有它们，close 会先摘掉；软云的材质没设过 faceCulling，一读就闪退
+        var extra = parts.values.compactMap(\.soft)
+        if let mist { extra.append(mist) }
+        func add(_ entity: Entity) {
+            let one = Entity()
+            Self.double(entity, into: one, without: extra)
+            dye(one, look: .plain)
+            stand.addChild(one)
+        }
+        for element in world.pack.elements { if let part = parts[element.id] { add(part.entity) } }
+        for prop in props { if let entity = prop.entity { add(entity) } }
+        if let sea { add(sea) }
+        await rehearse(stand, as: "old")
+    }
+    private var oldTask: Task<Void, Never>?
+    /// 旧画面预演完了没有；没做完先不撤。
+    private var hasOld = false
+
+    private func prepareOld(after seconds: Double) {
+        guard oldTask == nil else { return }
+        oldTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            await self?.readyOld()
+            self?.hasOld = true
         }
     }
 
@@ -917,7 +951,7 @@ final class Lush {
             if let sky = plan.sky.flatMap({ parts[$0]?.entity }) { Self.change(sky) { $0.roughness.scale = life } }
             showSea()
         }
-        if isLeaving, isGone { return close() }
+        if isLeaving, isGone, hasOld { return close() }
         if isReady, !world.isShown, !isGrowing { steady = (steady.time + Double(dt), dt < 0.1 ? steady.frames + 1 : 0) }
         for i in beds.indices {
             guard let follow = beds[i].follow, beds[i].entity.isEnabled else { continue }

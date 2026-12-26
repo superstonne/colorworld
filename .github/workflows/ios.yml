@@ -199,8 +199,8 @@ jobs:
             sleep 2
             # 90 秒还没启动就不等了，录下一段
             perl -e 'alarm 90; exec @ARGV' xcrun simctl launch --terminate-running-process "$UDID" $APP -demo "$demo" $HOUR || { echo "$one 没启动起来"; kill -9 $REC || true; continue; }
-            # 每 6 秒记一次程序在忙什么，录像里看到卡顿时对着查
-            ( for i in $(seq 1 26); do sleep 5; P=$(pgrep -x ColorWorld | head -1); [ -n "$P" ] && sample "$P" 1 -file "shots/sample-$one-$i-$(date +%s).txt" >/dev/null 2>&1; done ) &
+            # 每 6 秒记一次程序在忙什么、占多少内存，录像里看到卡顿时对着查，也和上一版比内存
+            ( for i in $(seq 1 26); do sleep 5; P=$(pgrep -x ColorWorld | head -1); [ -n "$P" ] && sample "$P" 1 -file "shots/sample-$one-$i-$(date +%s).txt" >/dev/null 2>&1; [ -n "$P" ] && echo "$((i * 6)) 秒 $(footprint -p "$P" 2>/dev/null | grep -m1 -i "footprint:")" >> "shots/mem-$one.txt"; done ) &
             # tour：开场 + 两个世界的完整流程；alive：两个世界涂满后各绕一圈；child：孩子试玩
             case "$one" in alive) sleep 170 ;; child) sleep 660 ;; *) sleep 260 ;; esac
             kill -INT $REC || true
