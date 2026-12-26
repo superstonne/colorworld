@@ -232,7 +232,7 @@ struct KidRoute {
             let options = ends.compactMap { e in e.path.map { walk(bridge, from: from, to: e.end) + $0 } }
             return options.min { KidWalk.length(from: start, $0) < KidWalk.length(from: start, $1) } ?? []
         }
-        let mine = Set(land.reachable(from: here, radius: Self.body))
+        let mine = area(from: here)
         guard !bridge.isEmpty else { return path(here, goal, mine, crowd) }
         // 从哪头上桥
         let near = isIn(mine, 0) ? 0 : isIn(mine, bridge.count - 1) ? bridge.count - 1 : nil
@@ -240,14 +240,30 @@ struct KidRoute {
         let away = bridge.count - 1 - near
         let up = { path(here, flat(near), mine, crowd) }
         if let onto { return up() + walk(bridge, from: near, to: onto) }
-        let other = Set(land.reachable(from: flat(away), radius: Self.body))
+        let other = area(from: flat(away))
         guard let cell = land.nearestOpen(goal, radius: Self.body, where: { mine.contains($0) || other.contains($0) }) else { return [] }
         if mine.contains(cell) { return path(here, goal, mine, crowd) }
         return up() + walk(bridge, from: near, to: away) + path(flat(away), goal, other, crowd)
     }
 
     private func flat(_ i: Int) -> SIMD2<Float> { SIMD2(bridge[i].x, bridge[i].z) }
-    private func isIn(_ cells: Set<Int>, _ i: Int) -> Bool { land.nearestOpen(flat(i), radius: Self.body).map(cells.contains) ?? false }
+    private func isIn(_ cells: Area, _ i: Int) -> Bool {
+        guard let cell = land.nearestOpen(flat(i), radius: Self.body) else { return false }
+        return cells.contains(cell)
+    }
+
+    /// 走得到的一片地方：每一格走不走得到。
+    /// 不用 Set 的 contains 当参数传：安装包（Release）里那样写会闪退，iPad 上的闪退记录就指着那一行。
+    private struct Area {
+        var has: [Bool]
+        func contains(_ i: Int) -> Bool { i >= 0 && i < has.count && has[i] }
+    }
+
+    private func area(from p: SIMD2<Float>) -> Area {
+        var one = Area(has: [Bool](repeating: false, count: land.clear.count))
+        for i in land.reachable(from: p, radius: Self.body) { one.has[i] = true }
+        return one
+    }
 
     /// 离这里最近的桥上的点；在草地上、离桥远的不算。
     private func step(near p: SIMD2<Float>) -> Int? {
@@ -263,15 +279,15 @@ struct KidRoute {
 
     /// 从桥的这一头走不走得到。
     private func cross(_ end: Int, _ goal: SIMD2<Float>, _ crowd: [Crowd]) -> [SIMD3<Float>]? {
-        let cells = Set(land.reachable(from: flat(end), radius: Self.body))
-        let other = Set(land.reachable(from: flat(bridge.count - 1 - end), radius: Self.body))
+        let cells = area(from: flat(end))
+        let other = area(from: flat(bridge.count - 1 - end))
         guard let cell = land.nearestOpen(goal, radius: Self.body, where: { cells.contains($0) || other.contains($0) }), cells.contains(cell) else { return nil }
         return path(flat(end), goal, cells, crowd)
     }
 
-    private func path(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ cells: Set<Int>, _ crowd: [Crowd]) -> [SIMD3<Float>] {
+    private func path(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ cells: Area, _ crowd: [Crowd]) -> [SIMD3<Float>] {
         // 点在树上、房子上、水里：走到最近的空地
-        guard let cell = land.nearestOpen(b, radius: Self.body, where: cells.contains) else { return [] }
+        guard let cell = land.nearestOpen(b, radius: Self.body, where: { cells.contains($0) }) else { return [] }
         let end = land.index(b) == cell ? b : land.center(cell)
         let found = land.path(from: a, to: end, radius: Self.body, avoiding: crowd) ?? land.path(from: a, to: end, radius: Self.body) ?? []
         return found.map { SIMD3($0.x, ground, $0.y) }

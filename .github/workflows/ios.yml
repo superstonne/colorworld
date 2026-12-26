@@ -106,9 +106,17 @@ jobs:
         if: ${{ !inputs.pack_only }}
         run: |
           set -o pipefail
-          xcodebuild test -project ColorWorld.xcodeproj -scheme ColorWorld \
+          # 和安装包一样用 Release 编译：有的错只有整体优化以后才出现（小人找路那次，Debug 全过，装到 iPad 就闪退）
+          xcodebuild test -project ColorWorld.xcodeproj -scheme ColorWorld -configuration Release ENABLE_TESTABILITY=YES \
             -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
             2>&1 | tee build.log | grep -E "error:|warning: .*swift|Test Case|\*\* |Executed" || { tail -80 build.log; exit 1; }
+
+      - name: 编译截图录像用的 App
+        if: ${{ !cancelled() && !inputs.pack_only && (inputs.screens != '' || inputs.video) }}
+        run: |
+          # 编译选项和安装包完全一样，只是给模拟器用
+          xcodebuild build -project ColorWorld.xcodeproj -scheme ColorWorld -configuration Release \
+            -destination "id=$UDID" -derivedDataPath build-sim > app.log 2>&1 || { tail -40 app.log; exit 1; }
 
       # 测试没全过也照样截图、录像：云端的 Mac 很难排到，一轮多带点东西回来（整轮仍然算失败）
       - name: 截图
@@ -118,11 +126,7 @@ jobs:
         run: |
           mkdir -p shots
           APP=com.colorworld.app
-          # 测试代码编不过时 App 还没编出来：单独编一份，照样拍
-          BUILT=build/Build/Products/Debug-iphonesimulator/ColorWorld.app
-          if [ ! -d "$BUILT" ]; then
-            xcodebuild build -project ColorWorld.xcodeproj -scheme ColorWorld -destination "id=$UDID" -derivedDataPath build > app.log 2>&1 || { tail -40 app.log; exit 1; }
-          fi
+          BUILT=build-sim/Build/Products/Release-iphonesimulator/ColorWorld.app
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$BUILT"
           # 名字后面加 @night 拍晚上九点的样子，例如 gateopen@night，存成 gateopen-night
@@ -181,7 +185,7 @@ jobs:
         run: |
           mkdir -p shots
           APP=com.colorworld.app
-          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/ColorWorld.app
+          xcrun simctl install "$UDID" build-sim/Build/Products/Release-iphonesimulator/ColorWorld.app
           # 可以一次录几段，例如 demo="tour alive"
           for want in $DEMO; do
             demo="${want%@night}"; one="${want/@/-}"; HOUR=""
