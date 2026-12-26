@@ -51,6 +51,24 @@ extension Demo {
         }
     }
 
+    /// 录像用：从第一个世界起一个个走过去，每个都涂好、长完、绕一小圈，看门都通、默认都是实景。
+    @MainActor
+    static func everyWorld(_ model: AppModel) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        while !model.worldVisible { await wait(0.3) }
+        model.unlockAll()
+        for (k, pack) in model.packs.enumerated() {
+            if k > 0 {
+                model.travel(to: pack)
+                while model.world?.pack.id != pack.id || !model.worldVisible { await wait(0.3) }
+            }
+            await wait(3)
+            paintAll(model)
+            await wait(16)
+            await orbit(model, seconds: 14)
+        }
+    }
+
     /// 录像用，例如 visit-farm：没涂的样子，一下子全涂好，绕岛看一圈；会转的点开画板、重涂、回来接着转；
     /// 动物重涂一次；有数字和方位的各问一题；最后去下一个世界。
     @MainActor

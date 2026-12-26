@@ -146,7 +146,9 @@ struct RootView: View {
                 if Demo.screen == "repaint" { await Demo.repaint(model) }
                 if Demo.screen == "reenter" { await Demo.reenter(model) }
                 if Demo.screen == "motions" { await Demo.motions(model) }
-                if Demo.visited != nil { await Demo.visit(model) }
+                if Demo.screen?.hasPrefix("visit-") == true { await Demo.visit(model) }
+                if Demo.screen?.hasPrefix("stories-") == true { await Demo.stories(model) }
+                if Demo.screen == "everyworld" { await Demo.everyWorld(model) }
                 if Demo.screen == "alive" { await Demo.alive(model) }
                 if Demo.screen == "stories" { await Demo.stories(model) }
                 if Demo.screen == "child" { await Demo.child(model) }
@@ -189,8 +191,11 @@ enum Demo {
         return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(), progressFile: nil)
     }
 
-    /// visit-farm 录 farm 这个世界（DemoPlay.swift）。
-    static var visited: String? { screen.flatMap { $0.hasPrefix("visit-") ? String($0.dropFirst(6)) : nil } }
+    /// visit-farm 录 farm 这个世界（DemoPlay.swift），stories-farm 录它的小故事；everyworld 把所有世界走一遍。
+    static var visited: String? {
+        for kind in ["visit-", "stories-"] { if let screen, screen.hasPrefix(kind) { return String(screen.dropFirst(kind.count)) } }
+        return nil
+    }
 
     /// 先进哪个世界：加了 -world farm 就是那个；rainbow、gems、wishrainbow、wishunicorn 和 skycastle 去有宝石的彩虹王国。
     /// 云端截图只能传一个名字，所以名字最后写 -世界 也行，例如 lush-home-rainbow。
