@@ -39,7 +39,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ${{ inputs.runner || 'macos-15' }} # macos-26 机器常排不上队；macos-15 上也装了 Xcode 26
+    runs-on: ${{ inputs.runner || 'macos-26' }} # 要有 Xcode 26.6
     timeout-minutes: 70
     defaults:
       run:
@@ -55,9 +55,11 @@ jobs:
           python3 tools/check-world.py
           python3 -m unittest discover -s tools -p "test_*.py"
 
-      - name: 选 Xcode 26
+      # 固定用 26.6：26.3 的 Release 会把还在用的闭包提前释放，小人一找路就闪退（KidWalk.swift）。换版本要重新在 iPad 上试
+      - name: 选 Xcode 26.6
         run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          XCODE=$(ls -d /Applications/Xcode_26.6*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$XCODE" ] || { echo "::error::这台机器没有 Xcode 26.6，换 macos-26 再跑"; ls -d /Applications/Xcode*; exit 1; }
           echo "用 $XCODE"
           sudo xcode-select -s "$XCODE"
 

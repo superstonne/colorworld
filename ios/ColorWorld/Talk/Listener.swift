@@ -69,7 +69,8 @@ final class Listener: Ears {
                     self.failures += 1
                 }
             })
-            input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(into: request, level: level))
+            // 不写死格式：刚接上、拔掉耳机时格式会变，对不上系统会直接让 App 退出
+            input.installTap(onBus: 0, bufferSize: 1024, format: nil, block: Self.tap(into: request, level: level))
             engine.prepare()
             try engine.start()
         } catch {
