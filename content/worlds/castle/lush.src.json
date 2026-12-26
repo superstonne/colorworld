@@ -153,31 +153,32 @@
    "#ff3b30"
   ],
   "carriage": [
-   "#ff9f0a",
    "#a259e6",
    "#ffd60a",
+   "#ff9f0a",
+   "#ffb84d",
    "#ffd60a",
    "#ffd60a",
    "#9fd8ff",
-   "#34c759",
    "#ff3b30",
+   "#34c759",
    "#34c759"
   ],
   "castle": [
    "#ffdbe9",
    "#ffc4dc",
    "#ffd0e3",
-   "#b98adf",
    "#a259e6",
+   "#b98adf",
    "#ffd60a",
    "#ff9f0a",
-   "#c9b6f2",
-   "#ffd60a",
    "#6fa8f5",
+   "#ffd60a",
+   "#c9b6f2",
    "#ffc4dc",
-   "#9fd8ff",
    "#ffe2a6",
    "#ffd60a",
+   "#9fd8ff",
    "#ff9ec6",
    "#5ac8fa",
    "#fff3a3",
@@ -189,10 +190,8 @@
    "#ffd60a",
    "#ffd60a",
    "#ff6fae",
-   "#ff9f0a",
-   "#34c759",
-   "#9fd8ff",
-   "#5ac8fa"
+   "#5ac8fa",
+   "#ff9f0a"
   ],
   "cloud1": [
    "#ffffff"
@@ -219,8 +218,7 @@
    "#fff0a8",
    "#34c759",
    "#ffd60a",
-   "#ffd60a",
-   "#2ecfc0"
+   "#ffd60a"
   ],
   "flag1": [
    "#ff3b30",
@@ -271,25 +269,25 @@
    "#9be08a"
   ],
   "grass2": [
-   "#79cf8a"
+   "#93da8a"
   ],
   "grass3": [
    "#aee693"
   ],
   "knight": [
+   "#ffd60a",
    "#ffd2ae",
    "#b9c4dc",
-   "#b9c4dc",
-   "#8d9cc0",
-   "#ffd60a",
    "#ff9f0a",
    "#ff3b30",
-   "#ffd60a",
+   "#8d9cc0",
    "#ff3b30",
+   "#b9c4dc",
    "#0a84ff",
    "#9fd8ff",
    "#9fd8ff",
    "#ff3b30",
+   "#ffd60a",
    "#0a84ff"
   ],
   "moon": [
@@ -325,17 +323,18 @@
    "#5ac8fa"
   ],
   "princess": [
-   "#f2b84a",
-   "#ff6fae",
+   "#b48cf5",
+   "#9a5a34",
    "#ffd2ae",
-   "#ffd0e3",
-   "#ffd60a",
+   "#8fe6c0",
+   "#9a5a34",
    "#ffd2ae",
-   "#ff3b30",
-   "#ff6fae",
-   "#ff8fa3",
    "#ffd60a",
-   "#ff8fa3"
+   "#d9c2ff",
+   "#2ecfc0",
+   "#2ecfc0",
+   "#b48cf5",
+   "#ff6fae"
   ],
   "sky": [
    "#ffb3d1"
