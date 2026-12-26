@@ -56,10 +56,12 @@ class NewWorld(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root)
-        shutil.copytree(REPO / "content" / "worlds", self.root / "content" / "worlds", ignore=shutil.ignore_patterns("blender"))
+        # 只拿头两个世界，第三个在下面造；以后真的世界再多也不影响
+        for name in ("forest", "rainbow"):
+            shutil.copytree(REPO / "content" / "worlds" / name, self.root / "content" / "worlds" / name, ignore=shutil.ignore_patterns("blender"))
+            shutil.copytree(REPO / "ios" / "ColorWorld" / "Resources" / "worlds" / name, self.root / "ios" / "ColorWorld" / "Resources" / "worlds" / name)
         shutil.copy2(REPO / "content" / "types.json", self.root / "content" / "types.json")
-        for part in ("ui", "worlds"):
-            shutil.copytree(REPO / "ios" / "ColorWorld" / "Resources" / part, self.root / "ios" / "ColorWorld" / "Resources" / part)
+        shutil.copytree(REPO / "ios" / "ColorWorld" / "Resources" / "ui", self.root / "ios" / "ColorWorld" / "Resources" / "ui")
         shutil.copy2(REPO / "ios" / "ColorWorld" / "Resources" / "universe.json", self.root / "ios" / "ColorWorld" / "Resources" / "universe.json")
         self.home = self.root / "content" / "worlds" / "third"
         self.pack = self.root / "ios" / "ColorWorld" / "Resources" / "worlds" / "third"
