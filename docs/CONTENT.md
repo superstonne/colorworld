@@ -39,7 +39,7 @@
 - `zh`：词的中文意思，和 `name` 不一样时才写（`name` 是「苹果树」、`word` 是 apple，`zh` 写「苹果」）。改完名字和词运行 `python ios/tools/build-world.py forest --words`。
 - `size`：`big`、`small`、`long`、`short`，和同类比出来的。同一个词里大小都有时，小任务才会问 "Find the big bird."
 - `also`：它同时也是什么。苹果树的 `word` 是 apple、`also` 是 tree，问树时点它也算对；写了 `also` 时 `size` 说的是这个。
-- `motion`：`flow` 水流、`sway` 摇摆、`drift` 飘、`glow` 发光、`twinkle` 闪、`none`。
+- `motion`：`flow` 水流、`sway` 摇摆、`drift` 飘、`glow` 发光、`twinkle` 闪、`spin` 正对着转（风车、摩天轮）、`whirl` 绕竖轴转（旋转木马）、`none`。
 - `z`：叠放次序，越大越靠前。
 
 ### 角色（会走动）
