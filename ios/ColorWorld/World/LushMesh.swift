@@ -47,8 +47,9 @@ struct LushPlan: Decodable {
 
     func isGround(_ id: String) -> Bool { ground.contains(id.trimmingCharacters(in: .decimalDigits)) }
 
-    static func load(_ folder: URL) -> LushPlan? {
-        guard let data = try? Data(contentsOf: folder.appendingPathComponent("lush.json")),
+    /// 给世界的文件夹，或者直接给 lush.json。
+    static func load(_ place: URL) -> LushPlan? {
+        guard let data = try? Data(contentsOf: place.pathExtension == "json" ? place : place.appendingPathComponent("lush.json")),
               let plan = try? JSONDecoder().decode(LushPlan.self, from: data), plan.version == 1 else { return nil }
         return plan
     }
