@@ -55,7 +55,7 @@ struct BearLesson: Equatable {
     }
 }
 
-/// 开口和当老师的记录，存在 Documents/talk.json。只有次数：没有录音，没有听写的字，也没有对错。
+/// 开口和当老师的记录，存在 Documents/talk.json。只有次数和听清的是哪个词：没有录音，没有听写的句子，也没有对错。
 struct TalkRecord: Codable, Equatable {
     /// 每个口令玩过几次；其中几次听到孩子出声。
     var turns: [String: Int] = [:]
@@ -63,4 +63,6 @@ struct TalkRecord: Codable, Equatable {
     /// 每种颜色教过小熊几次；小熊来过几次。
     var lessons: [String: Int] = [:]
     var visits = 0
+    /// 听清她说过哪些词。必须是可选的：旧存档里没有这一项。
+    var said: [String: Said]?
 }

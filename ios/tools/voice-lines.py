@@ -91,6 +91,9 @@ def shared(out: Lines) -> None:
     for c in talk["commands"]:
         out.add("host", talk["ask"]["en"].replace("{say}", c["say"] + "!"), first=True)
         out.zh("host", talk["ask"]["zh"].replace("{zh}", c["zh"]), first=True)
+    # 有理由开口：猜包裹的问话。叫名字、二选一跟着动物和食物变，搭配太多，不预先录
+    out.add("bear", talk["guess"]["en"], first=True)
+    out.zh("host", talk["guess"]["told"], first=True)
     for line in talk["bear"].values():
         if "{" not in line["en"]:
             out.add("bear", line["en"], first=True)

@@ -3,13 +3,14 @@ import UIKit
 
 /// 两个玩法的导演：孩子开口说（对兔子喊 "Jump!" 它就跳）、孩子当老师（教小熊认颜色）。
 /// 不打分、不说错：听清了照做，听不清也照做，一直没开口、点一下它也照做。
-/// 家长没打开麦克风，或者这台 iPad 不能在本机识别时，没有「开口说」；教小熊照样能玩，用点的。
+/// 家长没打开麦克风，或者这台 iPad 不能在本机识别时照样能玩：主播说一遍，留几秒给她说，点一下或者等一会儿它就做。这时不听，也不记「说过」。
 @MainActor
 final class TalkDirector: ObservableObject {
     // MARK: 状态
 
     struct Turn: Equatable {
-        enum Phase { case coming, asking, listening, answering }
+        /// waiting：没开麦克风，留时间给她说。
+        enum Phase { case coming, asking, listening, waiting, answering }
         let who: String
         let command: Command
         let line: String
@@ -32,7 +33,20 @@ final class TalkDirector: ObservableObject {
         var got: BearLesson.Choice?
     }
 
-    enum Stage: Equatable { case none, turn(Turn), teach(Class) }
+    /// 二选一和猜包裹。
+    struct Talk: Equatable {
+        let chat: Chat
+        /// 问话的那只；猜包裹时是小熊。
+        let who: String
+        /// 可以说、可以点了；正听她说；听到她出声了。
+        var isOpen = false
+        var isListening = false
+        var isHeard = false
+        /// 说的、点的是哪个。
+        var got: String?
+    }
+
+    enum Stage: Equatable { case none, turn(Turn), teach(Class), chat(Talk) }
 
     @Published private(set) var stage = Stage.none { didSet { if isActive != model?.talking { model?.talking = isActive } } }
     /// 现在说话多大声，0–1，泡泡跟着动。
@@ -60,13 +74,17 @@ final class TalkDirector: ObservableObject {
     /// 孩子点了泡泡（不想说）、点了喇叭（再听一遍）、点了颜料。
     private var isSkipped = false, isAgain = false
     private var picked: String?
+    private var isHers = false      // 她自己点按钮来的，不是我们请的
+    private var lastChat: Chat.Kind?, talks = 0
+    /// 二选一、猜包裹的图。
+    @Published private(set) var pictures: [String: UIImage] = [:]
     private var lastWho: String?, lastCommand: String?, lastItem: String?
     private var visits = 0
 
     /// 隔多久主动邀请一次；刚进世界先等多久（秒）。孩子自己点按钮的不限。
     static let every: TimeInterval = 360, first: TimeInterval = 150
     /// 等她开口最多几秒；教小熊时先听几秒，再等几秒，然后给提示、小熊自己想出来。
-    static let patience = 7.0, hintAfter = 14.0, solveAfter = 26.0
+    static let patience = 7.0, turnTime = 5.0, hintAfter = 14.0, solveAfter = 26.0
 
     init(model: AppModel, store: TalkStore, content: TalkContent? = .bundled, ears: Ears? = nil) {
         self.model = model
@@ -78,6 +96,8 @@ final class TalkDirector: ObservableObject {
     var isActive: Bool { stage != .none }
     /// 孩子说话能不能用。
     var canListen: Bool { ears is PretendEars || isMicOn && Listener.isSupported && Listener.isAllowed }
+    /// 按钮上画什么：没开麦克风就不画麦克风。
+    var symbol: String { canListen ? "mic.fill" : "mouth.fill" }
 
     // MARK: 家长的开关
 
@@ -85,7 +105,6 @@ final class TalkDirector: ObservableObject {
         trouble = nil
         guard on else {
             isMicOn = false
-            offersTalk = false
             cancel()
             return
         }
@@ -108,11 +127,11 @@ final class TalkDirector: ObservableObject {
     // MARK: 什么时候玩
 
     /// 有没有涂好的、现在有空的动物可以说话。
-    private var canTalk: Bool { canListen && isFree && (!speakers.isEmpty || model?.kids.partner != nil) }
+    private var canTalk: Bool { isFree && (canListen || model?.voiceOn == true) && (!speakers.isEmpty || model?.kids.partner != nil) }
 
     private func refreshOffers() {
         guard isFree else { return }      // 忙着的时候按钮本来就不在
-        let talks = canListen && (model?.kids.partner != nil || model?.world.map { world in world.actors.keys.contains(where: world.awakeIDs.contains) } == true)
+        let talks = content != nil && (canListen || model?.voiceOn == true) && (model?.kids.partner != nil || model?.world.map { world in world.actors.keys.contains(where: world.awakeIDs.contains) } == true)
         let teaches = content != nil && lesson(visit: store.record.visits) != nil
         if talks != offersTalk { offersTalk = talks }
         if teaches != offersTeach { offersTeach = teaches }
@@ -240,6 +259,41 @@ final class TalkDirector: ObservableObject {
         }
     }
 
+    /// 听到了哪一个；有没有出声；她要再听一遍。
+    private struct Reply {
+        var key: String?
+        var spoke = false
+        var isAgain = false
+    }
+
+    /// 留时间给她说。开着麦克风就听，没开就只等一会儿；点了（isSkipped、picked）马上结束。
+    /// opened：开始听了，或者开始等了。heard：听到她出声了。
+    private func reply(among sayings: [(key: String, hears: [String])], wanted: String?, words: [String],
+                       opened: (Bool) -> Void, heard: () -> Void) async throws -> Reply {
+        var now = Reply(), time = 0.0
+        let isListening = try await listen(for: words)
+        opened(isListening)
+        while !isSkipped, picked == nil {
+            try await pause(0.08)
+            time += 0.08
+            if isAgain {
+                now.isAgain = true
+                break
+            }
+            guard isListening else {
+                if time > Self.turnTime { break }
+                continue
+            }
+            if gate.spoke { heard() }
+            now.key = TalkPlan.match(lines, among: sayings, wanted: wanted)
+            // 说完了，或者等够了；正说着就再等一会儿
+            if now.key != nil || gate.isDone || time > Self.patience && (gate.quiet > 0.3 || time > Self.patience + 3) { break }
+        }
+        now.spoke = isListening && (gate.spoke || now.key != nil)
+        if isListening { stopListening() }
+        return now
+    }
+
     private func stopListening() {
         hush(false)
         loudness = 0
@@ -250,7 +304,6 @@ final class TalkDirector: ObservableObject {
     private func noteTrouble() {
         guard let listener = ears as? Listener, listener.failures >= 3 else { return }
         isMicOn = false
-        offersTalk = false
         trouble = "语音识别连着几次没有工作，已经先关掉。请看看系统「设置 → 通用 → 键盘 → 启用听写」有没有打开，再重新打开这里。"
     }
 }
@@ -258,10 +311,16 @@ final class TalkDirector: ObservableObject {
 // MARK: - 孩子开口说
 
 extension TalkDirector {
-    /// 请孩子对一只涂好的动物说一句。only：指定哪一只、哪个口令（演示用）。
+    /// 请孩子对一只涂好的动物说一句。only：指定哪一只、哪个口令、哪种理由（演示用）。isHers：她自己点按钮来的。
     @discardableResult
-    func talk(only one: String? = nil, command wanted: String? = nil) -> Bool {
+    func talk(only one: String? = nil, command wanted: String? = nil, chat kind: Chat.Kind? = nil, isHers: Bool = false) -> Bool {
         guard canTalk, let model, let world = model.world, let content else { return false }
+        self.isHers = isHers
+        // 口令和「有理由开口」的三种轮着来
+        if one == nil, wanted == nil {
+            talks += 1
+            if kind != nil || talks % 2 == 0, startChat(kind, in: world) { return true }
+        }
         let turns = store.record.turns
         // 小人也算一个，大约三次里有一次轮到它；点它头上的麦克风就是专门找它。
         // 请她说的一次只多一个新的，但是它会的她随时说都算：它听她的
@@ -309,32 +368,22 @@ extension TalkDirector {
         one.listen(in: world)
         try await pause(1.3)
 
+        picked = nil
         let words = known.map(\.say) + known.flatMap(\.hears) + [noun].compactMap { $0 }
         var done: Command?, spoke = false
-        asking: while !isSkipped {
+        while !isSkipped {
             isAgain = false
             turn?.phase = .asking
-            let ask = content.ask.filled(["say": line, "zh": command.zh])
+            let ask = (command.word == nil ? content.ask : content.call).filled(["say": line, "word": noun ?? "", "zh": command.zh])
             speak(ask.en, as: .host, key: command.key, chinese: ask.zh, symbols: Turn.symbols)
             model.book.heard(command.key, in: "talk")
             try await untilSaid()
-            guard !isSkipped, try await listen(for: words) else { break }
-            turn?.phase = .listening
-            var time = 0.0
-            while !isSkipped {
-                try await pause(0.08)
-                time += 0.08
-                if isAgain {
-                    stopListening()
-                    continue asking
-                }
-                if gate.spoke, turn?.isHeard == false { turn?.isHeard = true }
-                done = TalkPlan.match(lines, among: known.map { ($0.id, $0.hears) }, wanted: command.id).flatMap { id in known.first { $0.id == id } }
-                // 说完了，或者等够了；正说着就再等一会儿
-                if done != nil || gate.isDone || time > Self.patience && (gate.quiet > 0.3 || time > Self.patience + 3) { break }
-            }
-            spoke = gate.spoke || done != nil
-            stopListening()
+            guard !isSkipped else { break }
+            let now = try await reply(among: known.map { ($0.id, $0.hears) }, wanted: command.id, words: words,
+                                      opened: { turn?.phase = $0 ? .listening : .waiting }, heard: { if turn?.isHeard == false { turn?.isHeard = true } })
+            if now.isAgain { continue }
+            done = now.key.flatMap { id in known.first { $0.id == id } }
+            spoke = now.spoke
             break
         }
 
@@ -347,10 +396,17 @@ extension TalkDirector {
             world.sparkle(at: one.center, size: one.size, colors: [])
         }
         // 它自己把这个词说出来，孩子又听到一遍对的
-        speak(act.to == nil ? "\(act.say)! \(act.say)!" : "\(act.say)!", as: .role(one.id), key: act.key, symbols: ["heart.fill"])
-        model.book.heard(act.key, in: "act")
+        if act.word != nil {
+            let here = content.here.filled(["zh": act.zh])
+            speak(here.en, as: .role(one.id), key: "talk:here", chinese: here.zh, told: here.told, symbols: ["heart.fill"])
+            model.book.heard("talk:here", in: "talk")
+        } else {
+            speak(act.to == nil ? "\(act.say)! \(act.say)!" : "\(act.say)!", as: .role(one.id), key: act.key, symbols: ["heart.fill"])
+            model.book.heard(act.key, in: "act")
+        }
+        if let done { note(done.key, at: done.word == nil ? "say" : Chat.Kind.call.rawValue) }
         // 没出声也没点，多半是走开了，不算玩过
-        if spoke || isSkipped {
+        if act.word == nil, spoke || isSkipped || isHers {
             store.change {
                 $0.turns[act.id, default: 0] += 1
                 if spoke { $0.spoken[act.id, default: 0] += 1 }
@@ -376,7 +432,15 @@ extension TalkDirector {
         finish()
     }
     /// 再听一遍。
-    func again() { if turn?.phase == .listening { isAgain = true } }
+    func again() { if turn?.phase == .listening || turn?.phase == .waiting { isAgain = true } }
+    /// 二选一点了哪样、点了包裹。
+    func choose(_ word: String) { if talkNow?.isOpen == true { picked = word } }
+
+    /// 听清了她说的是哪个词，记下来，过几天换个场合再给她一次机会。
+    private func note(_ word: String, at place: String) {
+        let day = model?.book.today() ?? 0
+        store.change { $0.note(word, at: place, on: day) }
+    }
 
     /// 玩的时候点了世界里的东西。点主角算「不想说」；点别的就收场，照平常那样处理。返回 true 是这里管了。
     func tapped(_ id: String?) -> Bool {
@@ -386,6 +450,13 @@ extension TalkDirector {
             if turn.phase == .answering { return true }
             skip()
             return true
+        case .chat(let now) where now.chat.kind == .guess && now.chat.id == id:
+            // 点世界里那一只，和点包裹一样
+            choose(now.chat.word)
+            return true
+        case .chat(let now) where now.who == id:
+            model?.world?.pop(now.who)
+            return true
         case .teach(let now) where now.lesson.item.id == id:
             model?.world?.pop(now.lesson.item.id)
             return true
@@ -393,6 +464,120 @@ extension TalkDirector {
             cancel()
             return false
         }
+    }
+}
+
+// MARK: - 有理由开口：叫名字、二选一、猜包裹
+
+extension TalkDirector {
+    private var talkNow: Talk? {
+        get { if case .chat(let t) = stage { return t } else { return nil } }
+        set { if let newValue, talkNow != nil { withAnimation(Ease.pop) { stage = .chat(newValue) } } }
+    }
+
+    private func startChat(_ kind: Chat.Kind?, in world: World3D) -> Bool {
+        guard let model, let content else { return false }
+        func knows(_ word: String) -> Bool { model.book.level(word) >= .m2 }
+        var here = ChatPlan.Here()
+        let free = speakers
+        here.animals = free.compactMap { a in a.element.word.flatMap { knows($0) ? (a.element.id, $0) : nil } }
+        if !free.isEmpty { here.foods = Food.all.map(\.word).filter(knows) }
+        here.things = world.pack.elements.compactMap { e in
+            guard let word = e.word, knows(word), !e.isBackdrop, world.awakeIDs.contains(e.id) else { return nil }
+            return (e.id, word)
+        }
+        var rng = SystemRandomNumberGenerator()
+        guard let chat = ChatPlan.next(here, said: store.record.said ?? [:], today: model.book.today(), last: lastChat, only: kind, using: &rng) else { return false }
+        switch chat.kind {
+        case .call:
+            guard let actor = free.first(where: { $0.element.id == chat.id }) else { return false }
+            let command = ChatPlan.call(chat.word, zh: actor.element.chinese)
+            start(command, line: command.say + "!", with: TalkAnimal(actor, in: world), known: [command], noun: chat.word, in: world)
+        case .choose:
+            guard let actor = free.filter({ $0.element.id != lastWho }).randomElement() ?? free.first else { return false }
+            lastWho = actor.element.id
+            pictures = Dictionary(uniqueKeysWithValues: chat.options.compactMap { w in model.foodPicture(w).map { (w, $0) } })
+            begin(.chat(Talk(chat: chat, who: actor.element.id))) { [weak self] in
+                try await self?.play(chat, with: TalkAnimal(actor, in: world), name: actor.element.chinese, content: content, in: world)
+            }
+        case .guess:
+            guard let id = chat.id, let element = world.pack.element(id), let picture = model.picture(of: id) else { return false }
+            pictures = [chat.word: picture]
+            welcomeBear()
+            begin(.chat(Talk(chat: chat, who: Bear.id))) { [weak self] in
+                try await self?.guess(chat, element: element, content: content, in: world)
+            }
+        }
+        lastChat = chat.kind
+        return true
+    }
+
+    /// "Apple or banana?" 说哪个、点哪个，它就吃哪个；都没有就自己挑一个。
+    private func play(_ chat: Chat, with one: TalkPartner, name: String, content: TalkContent, in world: World3D) async throws {
+        guard let model, chat.options.count == 2 else { return }
+        clear()
+        partner = one
+        one.listen(in: world)
+        try await pause(1.3)
+        func zh(_ word: String) -> String { Food.find(word)?.zh ?? word }
+        let a = chat.options[0], b = chat.options[1]
+        let ask = content.choose.filled(["a": a.capitalizedFirst, "b": b, "az": zh(a), "bz": zh(b), "who": name])
+        speak(ask.en, as: .role(one.id), key: chat.word, chinese: ask.zh, told: ask.told, symbols: ["fork.knife", "questionmark"])
+        for word in chat.options { model.book.heard(word, in: "talk") }
+        try await untilSaid()
+        let now = try await answer(among: chat.options)
+        let got = now.key ?? picked ?? chat.word
+        talkNow?.got = got
+        finishTalk(now, at: .choose)
+        world.sparkle(at: one.center, size: one.size, colors: [])
+        one.act(Command(id: "eat", say: "", zh: "", move: .hop, behaviors: nil, hears: []), in: world)
+        let yes = content.chosen.filled(["a": Voice.article(got).capitalizedFirst, "az": zh(got), "who": name])
+        speak(yes.en, as: .role(one.id), key: got, chinese: yes.zh, told: yes.told, symbols: ["heart.fill"])
+        try await untilSaid()
+        try await pause(1)
+    }
+
+    /// 小熊拿着包裹，打开是她画过的东西："What is it?" 说了、点了，小熊就知道了；没人说，小熊自己想起来。
+    private func guess(_ chat: Chat, element: WorldPack.Element, content: TalkContent, in world: World3D) async throws {
+        guard let model else { return }
+        clear()
+        try await pause(0.9)
+        speak(content.guess.en, as: Bear.speaker, key: "talk:guess", chinese: content.guess.zh, told: content.guess.told, symbols: ["shippingbox.fill", "questionmark"])
+        model.book.heard("talk:guess", in: "talk")
+        try await untilSaid()
+        let now = try await answer(among: [chat.word])
+        talkNow?.got = chat.word
+        finishTalk(now, at: .guess)
+        model.sound.right()
+        let yes = content.guessed.filled(["a": Voice.article(chat.word).capitalizedFirst, "az": element.chinese])
+        speak(yes.en, as: Bear.speaker, key: chat.word, chinese: yes.zh, told: yes.told, symbols: ["heart.fill"])
+        model.book.heard(chat.word, in: "talk")
+        try await untilSaid()
+        try await pause(1.2)
+    }
+
+    private func clear() {
+        isSkipped = false
+        isAgain = false
+        picked = nil
+    }
+
+    private func answer(among words: [String]) async throws -> Reply {
+        talkNow?.isOpen = true
+        let now = try await reply(among: words.map { ($0, ChatPlan.hears($0)) }, wanted: nil, words: words,
+                                  opened: { talkNow?.isListening = $0 }, heard: { if talkNow?.isHeard == false { talkNow?.isHeard = true } })
+        talkNow?.isOpen = false
+        talkNow?.isListening = false
+        return now
+    }
+
+    private func finishTalk(_ now: Reply, at kind: Chat.Kind) {
+        if now.spoke { model?.sound.right() }
+        if let word = now.key { note(word, at: kind.rawValue) }
+    }
+
+    private func welcomeBear() {
+        if let picture = Bear.picture { model?.join(Bear.id, picture: picture, look: Cast.bundled.look(of: Bear.speaker) ?? Cast.Role()) }
     }
 }
 
@@ -420,7 +605,7 @@ extension TalkDirector {
         guard isFree, content != nil, let model, let world = model.world, let lesson = lesson(visit: store.record.visits),
               let element = world.pack.element(lesson.item.id) else { return false }
         store.change { $0.visits += 1 }
-        if let picture = Bear.picture { model.join(Bear.id, picture: picture, look: Cast.bundled.look(of: Bear.speaker) ?? Cast.Role()) }
+        welcomeBear()
         lastItem = lesson.item.id
         var now = Class(lesson: lesson)
         if lesson.remembers { now.mood = .proud }

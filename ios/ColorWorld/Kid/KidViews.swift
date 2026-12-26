@@ -40,7 +40,7 @@ struct KidMenu: View {
     }
 
     private var side: CGFloat { max(84 * u, 70) }
-    private var count: Int { Kids.Trick.allCases.count + (talk.canListen ? 2 : 1) }
+    private var count: Int { Kids.Trick.allCases.count + 2 }
     private var width: CGFloat { CGFloat(count) * side + CGFloat(count - 1) * 10 * u }
 
     private var row: some View {
@@ -51,9 +51,7 @@ struct KidMenu: View {
                 }
                 .popIn(order: i)
             }
-            if talk.canListen {
-                button("对它说英语", tint: "#ff8fa3", action: say) { symbol("mic.fill", "#ff5f8f") }.popIn(order: 4)
-            }
+            button("对它说英语", tint: "#ff8fa3", action: say) { symbol(talk.symbol, "#ff5f8f") }.popIn(order: 4)
             button("给它打扮", tint: "#a98bff", action: model.paintKid) { symbol("paintbrush.pointed.fill", "#7b5cf0") }.popIn(order: 5)
         }
         .fixedSize()
@@ -61,7 +59,7 @@ struct KidMenu: View {
 
     private func say() {
         kids.closeMenu()
-        _ = talk.talk(only: Kid.id)
+        _ = talk.talk(only: Kid.id, isHers: true)
     }
 
     private func symbol(_ name: String, _ color: String) -> some View {

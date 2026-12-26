@@ -162,6 +162,7 @@ struct RootView: View {
 /// 森林画面：half 涂了一半（一半东西涂好，兔子和一棵树只画了一点）；repaint 录像用，一棵树涂好、重涂，再关掉、打开新画面。
 /// 小人：kid 在涂好的森林里走、过桥、坐下，kidmenu 头顶亮着动作按钮，kidboard 挑发型衣服，kidtalk 听口令（假耳朵）。
 /// 小任务里玩的：feedwhat 它自己说想吃什么，feedwho 听给谁，feed 两样一起听，whojump 看谁在跳（见 DemoPlay.swift）。
+/// 开口说：talktap 没开麦克风，chatcall 叫名字，chatchoose 二选一，chatguess 猜包裹。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
 enum Demo {
     static let screen = UserDefaults.standard.string(forKey: "demo")
@@ -309,7 +310,7 @@ enum Demo {
                     world.gate.open()
                 }
             }
-        case "talk", "teach":
+        case "talk", "teach", "talktap", "chatcall", "chatchoose", "chatguess":
             // 对小动物说话（假耳朵，8 秒后「听到」Jump）、教小熊：反复演，截图总能拍到
             Demo.talk(model)
         case "feedwhat", "feedwho", "feed", "whojump":
