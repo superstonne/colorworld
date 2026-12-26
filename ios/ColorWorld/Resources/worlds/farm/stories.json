@@ -1,0 +1,11 @@
+{
+ "nap": {
+  "spark": ["tree1"],
+  "spots": {"cow": [-2.75, 2.4], "pig": [-4.5, 0.8], "chicken": [-2.75, 0.4]},
+  "guest": "duck",
+  "crown": {}
+ },
+ "hello": {
+  "cast": ["cow", "pig", "sheep", "horse", "chicken", "duck"]
+ }
+}

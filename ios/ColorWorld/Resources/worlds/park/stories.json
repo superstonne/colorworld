@@ -1,0 +1,11 @@
+{
+ "nap": {
+  "spark": ["tree1"],
+  "spots": {"elephant": [-1.75, 1.4], "bear": [-2.25, 3.9]},
+  "guest": "cat",
+  "crown": {}
+ },
+ "hello": {
+  "cast": ["elephant", "lion", "bear", "cat", "dog"]
+ }
+}
