@@ -22,8 +22,9 @@ struct WorldView: View {
         RealityView { content in
             content.camera = .virtual
             content.add(world.root)
-            updates = content.subscribe(to: SceneEvents.Update.self) { event in
-                MainActor.assumeIsolated { world.update(dt: Float(event.deltaTime)) }
+            // 不抓住世界：去了别的世界以后，这里还抓着的话旧世界放不掉，每去一个就多占几十兆
+            updates = content.subscribe(to: SceneEvents.Update.self) { [weak world] event in
+                MainActor.assumeIsolated { world?.update(dt: Float(event.deltaTime)) }
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { world.viewSize = $0 }
