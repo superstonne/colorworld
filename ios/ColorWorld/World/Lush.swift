@@ -349,10 +349,10 @@ final class Lush {
     /// 至少画这么多秒、这么多帧；画面停着时也不会一直等。
     private static let rehearsal: (least: Double, frames: Int, most: Double) = (1.5, 24, 5)
 
-    /// 把 entity 里的每个模型照样子摆一份到 stand 里，只有网格和材质。
-    private static func double(_ entity: Entity, into stand: Entity) {
+    /// 把 entity 里的每个模型照样子摆一份到 stand 里，只有网格和材质。without 里的不摆。
+    private static func double(_ entity: Entity, into stand: Entity, without: [Entity] = []) {
         models(entity) { model in
-            guard let component = model.components[ModelComponent.self] else { return }
+            guard !without.contains(where: { $0 === model }), let component = model.components[ModelComponent.self] else { return }
             let copy = Entity()
             copy.components.set(component)
             stand.addChild(copy)
@@ -364,9 +364,12 @@ final class Lush {
     private func readyOld() async {
         guard let world, !isOver else { return }
         let stand = Entity()
+        // 软云和水雾挂在元素身上，旧画面里没有它们，close 会先摘掉；软云的材质没设过 faceCulling，一读就闪退
+        var extra = parts.values.compactMap(\.soft)
+        if let mist { extra.append(mist) }
         func add(_ entity: Entity) {
             let one = Entity()
-            Self.double(entity, into: one)
+            Self.double(entity, into: one, without: extra)
             dye(one, look: .plain)
             stand.addChild(one)
         }
