@@ -59,10 +59,7 @@ struct RootView: View {
                 }
                 // 世界还没画出第一帧时盖着加载画面：朝着她点的那座小岛飞过去，飞到了就穿进去
                 if model.loadError == nil, !model.worldVisible, !model.showUniverse {
-                    LoadingView(pack: model.loading) { step in
-                        // 每点一下高一个音，五声音阶，乱点也好听
-                        model.sound.tone(523 * pow(2, Double([0, 2, 4, 7, 9, 12, 9, 7, 4, 2][step % 10]) / 12), 0.3, volume: 0.14)
-                    }
+                    LoadingView(pack: model.loading, onTap: model.playedWhileWaiting)
                         .ignoresSafeArea()
                         .transition(.asymmetric(insertion: .opacity, removal: .dive(at: .center)))
                 }

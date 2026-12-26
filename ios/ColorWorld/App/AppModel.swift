@@ -234,6 +234,16 @@ final class AppModel: ObservableObject {
         showUniverse = !Demo.isOn
         voice.onTurn = { [weak self] line in self?.turned(to: line) }
         startRestTimer()
+        // 内存不够时先放掉提前读的世界；真的进去时再重新读，新画面低一档
+        lowMemory = NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)
+            .sink { [weak self] _ in Task { @MainActor in await self?.dropPrepared() } }
+    }
+    private var lowMemory: AnyCancellable?
+
+    /// 加载画面上点一下：每点一下高一个音，五声音阶，乱点也好听。
+    func playedWhileWaiting(_ step: Int) {
+        let steps: [Double] = [0, 2, 4, 7, 9, 12, 9, 7, 4, 2]
+        sound.tone(523 * pow(2, steps[step % steps.count] / 12), 0.3, volume: 0.14)
     }
 
     /// 说一句英文，头像换成说话的人，气泡里出图。小动物开口都走这里：say("I'm sleepy!", as: .role("rabbit"))。
@@ -512,8 +522,14 @@ final class AppModel: ObservableObject {
             // 第一次打开时显卡还在准备着色器，这时揭开只看得到半成品：小岛多飞一会儿
             try? await Task.sleep(nanoseconds: Self.warm ? 300_000_000 : 2_500_000_000)
             // 实景也准备好了再揭开；太久就先揭开，不让孩子一直等
-            let since = Date(), most = Demo.isOn ? LushWait.mostInDemo : LushWait.most
-            while let lush = world.lush, !lush.isSettled, Date().timeIntervalSince(since) < most { try? await Task.sleep(nanoseconds: 50_000_000) }
+            // 只数真的在等的时间：中途切到别的 App 再回来不算
+            let most = Demo.isOn ? LushWait.mostInDemo : LushWait.most
+            var waited = 0.0, last = Date()
+            while let lush = world.lush, !lush.isSettled, waited < most {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                waited += min(0.25, Date().timeIntervalSince(last))
+                last = Date()
+            }
             guard let self, self.world === world else { return }
             Self.warm = true
             world.lush?.revealed()
@@ -534,7 +550,9 @@ final class AppModel: ObservableObject {
         // 还什么都没涂：引导角色说一句，告诉她可以给东西涂色（D02 左下的气泡）
         if created == 0 {
             Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                // 揭开以后才说，盖着的时候她看不到能涂什么
+                while let self, self.world === world, !self.worldVisible { try? await Task.sleep(nanoseconds: 100_000_000) }
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
                 guard let self, self.world === world, self.created == 0, self.board == nil, self.quest == nil, !self.showUniverse else { return }
                 self.say("Find something to give it color.", symbols: SpeechBubble.findAndColor, chinese: "找一个东西，给它涂上颜色")
             }
@@ -549,7 +567,8 @@ final class AppModel: ObservableObject {
 
     /// 只在还没进过世界时做：进过的那个本来就留着，两个一起留太占内存。
     func prepare(_ pack: WorldPack? = nil) {
-        let wanted = pack ?? packs.first { $0.id == progress.progress.current } ?? packs.first
+        // 和小手指着的是同一座：新开的、还没画过的；都画过了就是最近去过的
+        let wanted = pack ?? packs.last { progress.isUnlocked($0.id) && !hasArt(in: $0.id) } ?? packs.first { $0.id == progress.progress.current } ?? packs.first
         guard world == nil, loading == nil, preparing == nil, let wanted, progress.isUnlocked(wanted.id),
               MTLCreateSystemDefaultDevice() != nil, !World3D.unsupportedSimulator else { return }
         preparing = (wanted.id, load(wanted))
@@ -566,14 +585,35 @@ final class AppModel: ObservableObject {
 
     /// 先读好的那个能用就用，正在读就接着等它，不读两遍；没读成就重新读一次。
     private func ready(_ pack: WorldPack) async throws -> World3D {
-        let early = preparing
-        preparing = nil
-        if let early, early.id == pack.id, let world = try? await early.task.value {
-            world.refreshLush()      // 读好以后家长可能开关过「森林新画面」
-            return world
+        if let early = preparing, early.id == pack.id {
+            let world = try? await early.task.value
+            // 等的时候可能内存不够，已经不要它了
+            if preparing?.task == early.task {
+                preparing = nil
+                if let world {
+                    world.refreshLush()      // 读好以后家长可能开关过「森林新画面」
+                    return world
+                }
+            }
         }
+        await dropPrepared()
         return try await load(pack).value
     }
+
+    /// 提前读的不要了：停下来、收干净，再读别的，不让两个世界同时占着内存。
+    private func dropPrepared() async {
+        if let early = preparing {
+            preparing = nil
+            early.task.cancel()
+            dropping = Task { [before = dropping] in
+                await before?.value
+                if let world = try? await early.task.value { world.lush?.close() }
+            }
+        }
+        await dropping?.value
+        dropping = nil
+    }
+    private var dropping: Task<Void, Never>?
 
     /// 世界打不开：回到主界面，不把孩子留在加载画面里。
     private func failed(_ message: String) {
@@ -1652,7 +1692,7 @@ final class AppModel: ObservableObject {
         worldVisible = false
         worldTouchable = false
         world = nil
-        preparing = nil
+        Task { await dropPrepared() }
         loading = nil
         awakeIDs = []
         created = 0

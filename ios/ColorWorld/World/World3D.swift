@@ -175,6 +175,8 @@ final class World3D {
             // 门保留原来的发光材质，不转卡通着色，门里的光才是亮的
             doorModel = try? await Entity(contentsOf: pack.url("door.usdz"))
         }
+        // 提前读的那个可能中途不要了：早点停下，别去改两个世界共用的光影
+        try Task.checkCancellation()
         LightVolume.use(pack.url("light.png"))
         let island = try await Entity(contentsOf: pack.url(pack.scene))
         Toon.apply(to: island)
@@ -191,6 +193,7 @@ final class World3D {
         }
         var painted: [String: CGImage] = [:]
         for element in pack.elements {
+            try Task.checkCancellation()
             let entity: Entity
             switch element.kind {
             case .scenery:
@@ -238,6 +241,7 @@ final class World3D {
         }
         hushScenery(island)
         measureField()
+        try Task.checkCancellation()
         relay.begin(painted: painted)
         lush = Lush.make(for: self)
     }
