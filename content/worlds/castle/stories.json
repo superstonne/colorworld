@@ -1,0 +1,11 @@
+{
+ "nap": {
+  "spark": ["palm1"],
+  "spots": {"princess": [-3.0, 0.2], "dragon": [-2.25, 2.2]},
+  "guest": "swan",
+  "crown": {}
+ },
+ "hello": {
+  "cast": ["princess", "knight", "dragon", "unicorn", "swan"]
+ }
+}
