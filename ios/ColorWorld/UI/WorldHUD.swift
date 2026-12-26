@@ -416,7 +416,7 @@ struct CreationsView: View {
     }
 
     private func card(_ work: Work) -> some View {
-        PressButton(name: work.element.spoken ?? work.element.name, action: {
+        PressButton(name: work.element.label, action: {
             model.visit(world: work.world.id, element: work.element.id)
         }) {
             VStack(spacing: 6 * u) {
@@ -430,7 +430,7 @@ struct CreationsView: View {
                 .frame(width: 148 * u, height: 111 * u)
                 .background(RoundedRectangle(cornerRadius: 16 * u, style: .continuous).fill(Color.white))
                 .clipShape(RoundedRectangle(cornerRadius: 16 * u, style: .continuous))
-                Text((work.element.spoken ?? work.element.name).capitalizedFirst)
+                Text(work.element.label.capitalizedFirst)
                     .font(.system(size: 16 * u, weight: .bold, design: .rounded))
                     .foregroundStyle(Style.ink)
             }

@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import array
+import importlib.util
 import io
 import json
 import re
@@ -154,6 +155,11 @@ def check_sizes(elements: dict, r: Report) -> None:
             r.bad(f"{eid}：写了 {size}，可是没有同一种东西是 {SIZES[size]} 的，这个大小问不出来")
 
 
+_spec = importlib.util.spec_from_file_location("voice_lines", Path(__file__).with_name("voice-lines.py"))
+voice_lines = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(voice_lines)
+
+
 def counted(elements: dict) -> dict[str, set[int]]:
     """能拿来问数目的词：同一个词至少有两组，数目不同。"""
     groups: dict[str, set[int]] = {}
@@ -164,12 +170,13 @@ def counted(elements: dict) -> dict[str, set[int]]:
 
 
 def placed(elements: dict) -> dict[str, set[str]]:
-    """能拿来问方位的东西：同一件东西至少有两种方位。"""
+    """能拿来问方位的东西：同一件东西至少有两种方位。两棵树都叫 tree，按词合在一起，和 WorldPack.placedThings 一样。"""
     around: dict[str, set[str]] = {}
     for info in elements.values():
         if isinstance(info.get("where"), dict):
             for how, by in info["where"].items():
-                around.setdefault(str(by), set()).add(how)
+                thing = elements.get(by, {}) if isinstance(by, str) else {}
+                around.setdefault(thing.get("word") or thing.get("say") or str(by), set()).add(how)
     return {by: ways for by, ways in around.items() if len(ways) > 1}
 
 
@@ -195,6 +202,10 @@ def check_groups(elements: dict, r: Report) -> None:
                 r.bad(f"{eid}：where 里的 {by} 没有英文，念不出来")
             if not info.get("word"):
                 r.bad(f"{eid}：写了 where，要有 word")
+    nouns = sorted({i["word"] for i in elements.values() if i.get("word") and type(i.get("count")) is int})
+    if nouns:
+        units = voice_lines.measures()
+        r.note("数字会这样念，不对就改 Count.swift：" + "、".join(f"{n} → {voice_lines.plural(n)}（{units.get(n, '个')}）" for n in nouns))
 
 
 def check_heroes(src: dict, elements: dict, r: Report) -> None:
@@ -246,6 +257,10 @@ def check_lesson(src: dict, elements: dict, r: Report) -> None:
     prompts = lesson.get("prompts")
     if not prompts or any(not isinstance(p, str) or p.count("{}") != 1 for p in prompts):
         r.bad('lesson 的 prompts 每句都要有一个 {}，例如 "Find the {}."')
+    elif any(re.search(r"(?<!the )\{\}|\w's the \{\}", p) for p in prompts):
+        same = {i["word"]: [j for j in elements.values() if i["word"] in (j.get("word"), j.get("also"))] for i in elements.values() if i.get("word")}
+        if any(all(type(j.get("count")) is int and j["count"] > 1 for j in group) for group in same.values()):
+            r.bad('有的词全是一组一组的，问法要写成 "… the {}"，也不要用 Where\'s，不然变成复数就不通了')
     door = lesson.get("door") or {}
     if door.get("opens") not in OPENS or door.get("asks") not in ASKS or type(door.get("questions")) is not int or door["questions"] < 1:
         r.bad(f"lesson 的 door 要写 opens（{'、'.join(sorted(OPENS))}）、asks（{'、'.join(sorted(ASKS))}）、questions（最多几题）")
@@ -640,6 +655,7 @@ def check_lush(folder: Path, ids: set[str], r: Report) -> None:
 def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: list[dict], types: dict, r: Report) -> None:
     """内容文件改了，内容包要跟着更新。"""
     words = f"运行 python ios/tools/build-world.py {world_id} --words"
+    moving = {e["id"] for e in elements if e.get("kind") == "actor"}
     old = []
     for e in elements:
         info = src["elements"].get(e["id"])
@@ -655,6 +671,8 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             traits = types[kind]
         if e.get("kind") == "actor" and ("count" in info or "where" in info):
             r.bad(f"{e['id']}：会动的不能写 count、where，它会走开")
+        if isinstance(info.get("where"), dict) and moving & {str(by) for by in info["where"].values()}:
+            r.bad(f"{e['id']}：where 右边的东西会动，它会走开")
         want = {k: info.get(k, traits.get(k)) for k in ("name", "word", "say", "zh", "size", "also", "count", "where", "place", "tone", "isSpread", "earnsColors", "visitSound")}
         if any(e.get(k) != v for k, v in want.items()):
             old.append(e["id"])

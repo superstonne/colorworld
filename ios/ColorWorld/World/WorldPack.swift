@@ -195,8 +195,8 @@ struct WorldPack: Decodable {
         for e in elements {
             if let n = e.count, e.kind == .actor || !(1...10).contains(n) { try fail("\(e.id) 的 count 要是 1 到 10，会动的不能写") }
             if let spot = e.where {
-                guard e.kind == .scenery, spot.count == 1, let (how, by) = spot.first, Count.places.contains(how), by != e.id, element(by)?.spoken != nil
-                else { try fail("\(e.id) 的 where 要写成 {\"under\": \"table\"}，会动的不能写") }
+                guard e.kind == .scenery, spot.count == 1, let (how, by) = spot.first, Count.places.contains(how), by != e.id, let thing = element(by), thing.kind == .scenery, thing.spoken != nil
+                else { try fail("\(e.id) 的 where 要写成 {\"under\": \"table\"}，两样都要是不会动的") }
             }
             if let tone = e.tone, tone.count != 3 { try fail("\(e.id) 的 tone 要三个数") }
             for file in ["labels.bin", "lines.png"] where !exists("\(e.sheet)/\(file)") { try fail("\(e.id) 缺少 \(file)") }

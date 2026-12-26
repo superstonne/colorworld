@@ -13,8 +13,8 @@ final class NumberTests: XCTestCase {
         book.today = { [unowned self] in self.day }
     }
 
-    private func park(_ change: [String: [String: Any]], rungs: [String] = ["word", "number", "place"]) throws -> WorldPack {
-        let forest = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" })
+    private func park(_ change: [String: [String: Any]], rungs: [String] = ["word", "number", "place"], from id: String = "forest") throws -> WorldPack {
+        let forest = try XCTUnwrap(WorldPack.bundled().first { $0.id == id })
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: forest.folder.appendingPathComponent("world.json"))) as? [String: Any])
         let elements = try XCTUnwrap(json["elements"] as? [[String: Any]])
         json["elements"] = elements.map { e in e.merging(change[e["id"] as? String ?? ""] ?? [:]) { $1 } }
@@ -58,13 +58,56 @@ final class NumberTests: XCTestCase {
         XCTAssertTrue(Ladder.questions(.number, in: single, book: book, painted: [:]).isEmpty, "只有一组，听到 apple 就猜得对，不算听懂数字")
     }
 
-    func testASingleOneIsAlsoOne() throws {
+    /// 三个里面也有一个，问 one 时点哪组都说得通，所以只念不问。
+    func testOneIsOnlyHeard() throws {
         learn(["flower"])
         let world = try park(["flower1": ["count": 3], "flower2": ["count": 1]])
-        let one = try XCTUnwrap(Ladder.questions(.number, in: world, book: book, painted: [:]).first)
-        XCTAssertEqual(one.prompt, "Find one flower.")
-        XCTAssertTrue(one.targets.contains("flower2") && one.targets.contains("flower3"), "没写数目的那朵也是一朵")
-        XCTAssertFalse(one.targets.contains("flower1"))
+        XCTAssertEqual(Ladder.questions(.number, in: world, book: book, painted: [:]).map(\.prompt), ["Find three flowers."])
+        XCTAssertEqual(Ladder.spotted(try XCTUnwrap(world.element("flower2")), color: nil, waking: false, in: world, book: book)?.en, "One flower!")
+    }
+
+    /// 两棵树都叫 tree，听不出是哪棵，放在哪棵上都算对。
+    func testSameNameCountsAsOnePlace() throws {
+        for c in ["tap", "paint", "wake"] { book.heard("tree", in: c) }
+        let world = try park(["flower1": ["where": ["on": "tree1"]], "flower2": ["where": ["under": "tree1"]], "flower3": ["where": ["on": "tree2"]]])
+        XCTAssertEqual(Ladder.questions(.place, in: world, book: book, painted: [:]).map(\.targets), [["flower1", "flower3"], ["flower2"]])
+    }
+
+    /// 老是答错也不能把宝石挡在后面。
+    func testMissedNumbersDoNotHoldBackGems() throws {
+        let rainbow = try XCTUnwrap(WorldPack.bundled().first { $0.id == "rainbow" })
+        let world = try park(["garden1": ["count": 3, "where": ["on": "gate"]], "garden2": ["count": 2, "where": ["under": "gate"]]],
+                             rungs: rainbow.lesson.rungs.map { "\($0)" } + ["number", "place"], from: "rainbow")
+        for w in world.coreWords + ["gate"] { for c in ["tap", "paint", "wake"] { book.heard(w, in: c) } }
+        var days = 0, variant = 0, missed = 0
+        while !Ladder.isReadyForChallenge(world, book: book), days < 60 {
+            for _ in 0..<9 {
+                guard let quest = Quest.task(world: world, book: book, variant: variant), let now = quest.current else { break }
+                variant += 1
+                if [.number, .place].contains(now.rung) {
+                    missed += 1
+                    _ = quest.answer(element: "x", word: "x")
+                }
+                _ = quest.answer(element: try XCTUnwrap(now.targets.first), word: nil)
+            }
+            day += 1
+            days += 1
+        }
+        XCTAssertGreaterThan(missed, 0)
+        XCTAssertLessThan(days, 20)
+    }
+
+    func testSizeAndColorAreStillHeard() throws {
+        learn(["tree"])
+        let world = try park(["tree1": ["size": "big", "where": ["on": "bridge"]]]), tree = try XCTUnwrap(world.element("tree1"))
+        book.heard("bridge", in: "tap")
+        var said = Set<String>()
+        for _ in 0..<4 {
+            let line = try XCTUnwrap(Ladder.spotted(tree, color: nil, waking: false, in: world, book: book))
+            said.insert(line.en)
+            for one in line.heard { book.heard(one, in: "tap") }
+        }
+        XCTAssertEqual(said, ["The tree is on the bridge!", "A big tree!"])
     }
 
     func testPlacesNeedTwoWaysAroundOneThing() throws {

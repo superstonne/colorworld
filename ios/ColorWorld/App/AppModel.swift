@@ -326,7 +326,7 @@ final class AppModel: ObservableObject {
     private func name(_ element: WorldPack.Element, color: String? = nil, again: Bool = false, waits: Bool = true) {
         guard let word = element.spoken else { return }
         if let pack, let line = Ladder.spotted(element, color: color, waking: !waits, in: pack, book: book) {
-            say(line.en, picture: picture(of: element.id), word: word, chinese: line.zh, again: again, waits: waits)
+            say(line.en, picture: picture(of: element.id), word: line.fresh ?? word, chinese: line.zh, again: again, waits: waits)
             for one in line.heard { book.heard(one, in: waits ? "tap" : "wake") }
             return
         }
@@ -1806,7 +1806,8 @@ final class AppModel: ObservableObject {
     /// 演示录像用：出一个指定的小任务（平常按掌握度挑词）。
     func demoTask(word: String) {
         guard quest == nil, let pack else { return }
-        let q = Quest.Question(word: word, prompt: Quest.prompt(for: word, variant: 1, from: pack.lesson.prompts), targets: pack.elements(for: word),
+        let said = pack.asking(word, variant: 1)
+        let q = Quest.Question(word: word, prompt: said.prompt, targets: pack.elements(for: word), phrase: said.phrase,
                                chinese: pack.elements.first { $0.word == word }?.chinese)
         start(Quest(kind: .task, world: pack.id, questions: [q], book: book))
     }

@@ -57,6 +57,12 @@ def counting() -> tuple[list[str], dict[str, str]]:
     return words, dict(re.findall(r'"(\w+)": "(\w+)"', re.search(r"irregular = \[(.*?)\n    \]", text, re.S).group(1)))
 
 
+def measures() -> dict[str, str]:
+    """中文的量词。从 Count.swift 读。"""
+    text = (APP / "Language" / "Count.swift").read_text(encoding="utf-8")
+    return dict(re.findall(r'"(\w+)": "([^"]+)"', re.search(r"units = \[(.*?)\n    \]", text, re.S).group(1)))
+
+
 def plural(noun: str) -> str:
     """和 Count.plural 一样。"""
     head, _, last = noun.rpartition(" ")
@@ -216,6 +222,7 @@ def groups(pack: dict, rungs: set[str], askers: list[str], colors: list[str], ou
             out.add("host", f"That's {phrase}!")
             if "number" in rungs:
                 out.add("host", capital(phrase) + "!")
+            if "number" in rungs and n > 1:
                 ask(f"Find {phrase}.", phrase)
         if n > 1:
             for text in [many] + [f"{c} {many}" for c in colors]:
@@ -285,6 +292,10 @@ def world(world_id: str, out: Lines) -> None:
             out.add("host", f"Color the {spoken}!", first=True)
             out.zh("host", f"给{zh}涂颜色", first=True)
     for noun, zh in nouns.items():
+        # 全是一组一组的，问的是复数，见 groups
+        if all((e.get("count") or 1) > 1 for e in pack["elements"] if noun in (e.get("word"), e.get("also"))):
+            out.zh("host", zh)
+            continue
         ask(noun, zh, first=True)
         if "size" in rungs:
             for s in sorted(sizes.get(noun, ())):
@@ -309,7 +320,7 @@ def world(world_id: str, out: Lines) -> None:
 
     # 小熊拿来的包裹，打开是她画过的东西
     for e in pack["elements"]:
-        if e.get("word") and not e.get("backdrop"):
+        if e.get("word") and not e.get("backdrop") and (e.get("count") or 1) == 1:
             zh = e.get("zh") or e["name"]
             out.add("bear", load_talk()["guessed"]["en"].replace("{a}", capital(e["word"])))
             out.zh("host", load_talk()["guessed"]["told"].replace("{az}", zh))
@@ -396,7 +407,7 @@ def world(world_id: str, out: Lines) -> None:
 
     # 记得她在别的世界里画过、这里没有的（DayMemory.faraway）
     for other in sorted((APP / "Resources" / "worlds").glob("*/world.json")):
-        far = {e["word"]: e.get("zh") or e["name"] for e in json.loads(other.read_text(encoding="utf-8"))["elements"] if e.get("word") and e["word"] not in nouns}
+        far = {e["word"]: e.get("zh") or e["name"] for e in json.loads(other.read_text(encoding="utf-8"))["elements"] if e.get("word") and (e.get("count") or 1) == 1 and e["word"] not in nouns}
         for word, zh in far.items():
             for e in pack["elements"]:
                 if e["kind"] == "actor":

@@ -8,10 +8,12 @@ enum Count {
     private static let units = [
         "flower": "朵", "cloud": "朵", "tree": "棵", "star": "颗", "leaf": "片", "flag": "面", "kite": "只", "fish": "条", "boat": "条",
         "bird": "只", "duck": "只", "rabbit": "只", "cat": "只", "dog": "只", "frog": "只", "butterfly": "只", "shell": "只", "book": "本",
-        "car": "辆", "train": "列", "bus": "辆", "banana": "根", "carrot": "根", "cake": "块", "chair": "把", "gift": "份",
+        "table": "张", "ball": "个", "hat": "顶", "umbrella": "把", "horse": "匹", "cow": "头", "pig": "头", "sheep": "只", "plane": "架", "car": "辆", "train": "列", "bus": "辆", "banana": "根", "carrot": "根", "cake": "块", "chair": "把", "gift": "份",
     ]
     private static let irregular = [
-        "fish": "fish", "sheep": "sheep", "leaf": "leaves", "mouse": "mice", "goose": "geese", "child": "children", "foot": "feet", "snowman": "snowmen",
+        "fish": "fish", "sheep": "sheep", "leaf": "leaves", "mouse": "mice", "goose": "geese", "child": "children", "foot": "feet", "tooth": "teeth", "man": "men", "woman": "women", "snowman": "snowmen",
+        "goldfish": "goldfish", "starfish": "starfish", "jellyfish": "jellyfish", "deer": "deer", "wolf": "wolves", "scarf": "scarves", "knife": "knives",
+        "shelf": "shelves", "tomato": "tomatoes", "potato": "potatoes",
     ]
 
     /// 3 → "three"。只教 1 到 10。
@@ -36,6 +38,7 @@ enum Count {
     static func phraseChinese(_ n: Int, _ noun: String, name: String) -> String { chinese(n) + (units[noun] ?? "个") + name }
 
     /// 点了别的时说它是什么："That's a duck!"；一组东西是 "That's three balloons!"。
+    @MainActor
     static func thats(_ phrase: String) -> String {
         let isCounted = phrase.split(separator: " ").first.map { number(String($0)) != nil } ?? false
         return "That's \(isCounted ? phrase : Voice.article(phrase))!"
@@ -54,17 +57,22 @@ struct Spotted: Equatable {
     let zh: String
     /// 除了名字，还让她听到了哪些词（掌握度里的名字）。
     var heard: [String] = []
+    /// 新的是哪个词，中文帮不帮看它熟不熟；nil 就看名字。
+    var fresh: String?
 }
 
 extension WorldPack.Element {
     /// 好几个合成一个元素的：三个气球。
     var isMany: Bool { (count ?? 1) > 1 }
+    /// 名牌上写的：一组东西用复数。
+    var label: String { spoken.map { isMany ? Count.plural($0) : $0 } ?? name }
     /// 放在哪件东西的哪里：("under", "table")。
     var spot: (how: String, by: String)? { `where`?.first.map { ($0.key, $0.value) } }
 }
 
 extension WorldPack {
     /// 问名字时怎么说：全是一组一组的就用复数，"Find the balloons."、"Where are the balloons?"
+    @MainActor
     func asking(_ word: String, variant: Int) -> (prompt: String, phrase: String) {
         let same = elements.filter { $0.isA(word) }
         guard !same.isEmpty, same.allSatisfy(\.isMany) else { return (Quest.prompt(for: word, variant: variant, from: lesson.prompts), word) }
@@ -72,23 +80,25 @@ extension WorldPack {
         return (Quest.prompt(for: many, variant: variant, from: prompts), many)
     }
 
-    /// 能拿来问数目的：同一个词至少有两组，数目不同。
+    /// 能拿来问数目的：同一个词至少有两组，数目不同。one 只在点到时念，不拿来问：三个气球里也有一个气球，点哪组都说得通。
     @MainActor
     var countedGroups: [(noun: String, count: Int, targets: Set<String>)] {
         coreWords.flatMap { noun -> [(noun: String, count: Int, targets: Set<String>)] in
-            let same = elements.filter { $0.word == noun }, counts = Set(same.compactMap(\.count))
+            let same = elements.filter { $0.isA(noun) }, counts = Set(same.compactMap(\.count))
             guard counts.count >= 2 else { return [] }
-            // 没写数目的单个东西也是 one，点它不算错
-            return counts.sorted().map { n in (noun, n, Set(same.filter { ($0.count ?? 1) == n }.map(\.id))) }
+            return counts.sorted().filter { $0 > 1 }.map { n in (noun, n, Set(same.filter { $0.count == n }.map(\.id))) }
         }
     }
 
-    /// 能拿来问方位的：同一件东西至少有两种方位放着东西。
+    /// 能拿来问方位的：同一件东西至少有两种方位放着东西。两棵树都叫 tree，听起来是同一个，所以按词合在一起。
     var placedThings: [(how: String, by: Element, targets: Set<String>)] {
-        let placed = elements.compactMap { e in e.spot.map { (id: e.id, how: $0.how, by: $0.by) } }
+        let placed = elements.compactMap { e -> (id: String, how: String, by: String)? in
+            guard let spot = e.spot, let word = element(spot.by)?.spoken else { return nil }
+            return (e.id, spot.how, word)
+        }
         return Set(placed.map(\.by)).sorted().flatMap { by -> [(how: String, by: Element, targets: Set<String>)] in
             let near = placed.filter { $0.by == by }, ways = Set(near.map(\.how))
-            guard ways.count >= 2, let thing = element(by) else { return [] }
+            guard ways.count >= 2, let thing = elements.first(where: { $0.spoken == by }) else { return [] }
             return ways.sorted().map { how in (how, thing, Set(near.filter { $0.how == how }.map(\.id))) }
         }
     }

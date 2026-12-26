@@ -187,7 +187,10 @@ enum Ladder {
         // 她自己涂的颜色先问一次：不然宝石的「红色爱心」先把颜色教完了，就轮不到问她涂的那只。
         // 问过没答对的不再抢先，交给复习，不然颜色老答错的孩子一直等不到宝石题
         let firstColors = open.joined().filter { $0.rung == .color && book.words[$0.word]?.trials.isEmpty ?? true }
-        let steps: [[Quest.Question]] = [firstColors] + open.reversed()
+        // 数字和方位也一样，先问一次；没答对的交给复习，不挡着宝石和别的
+        let steps: [[Quest.Question]] = [firstColors] + open.reversed().map { list in
+            list.filter { ![.number, .place].contains($0.rung) || book.words[$0.word]?.trials.isEmpty ?? true }
+        }
         let fresh = steps.lazy.compactMap { list in pick(list.filter { !book.didAlone($0.word) }, book) }.first
         switch variant % 3 {
         case 0: return fresh ?? review ?? words
@@ -380,30 +383,43 @@ enum Ladder {
     static func spotted(_ element: WorldPack.Element, color hex: String?, waking: Bool, in world: WorldPack, book: LanguageBook) -> Spotted? {
         guard let word = element.word, element.count != nil || element.spot != nil else { return nil }
         let many = element.isMany, name = element.chinese
+        /// "Red balloons!"
+        func plain(_ color: String?) -> Spotted {
+            Spotted(en: [color, Count.plural(word)].compactMap { $0 }.joined(separator: " ").capitalizedFirst + "!",
+                    zh: Voice.describeChinese(name: name, color: hex), heard: color.map { [Self.color($0)] } ?? [])
+        }
         if !waking, book.level(word) >= .m2 {
             var lines: [Spotted] = []
             if let n = element.count, world.lesson.rungs.contains(.number) {
-                lines.append(Spotted(en: Count.phrase(n, word).capitalizedFirst + "!", zh: Count.phraseChinese(n, word, name: name), heard: [number(n)]))
+                lines.append(Spotted(en: Count.phrase(n, word).capitalizedFirst + "!", zh: Count.phraseChinese(n, word, name: name), heard: [number(n)], fresh: number(n)))
             }
             if let spot = element.spot, world.lesson.rungs.contains(.place), let by = world.element(spot.by), let thing = by.spoken, book.level(thing) >= .m1 {
                 lines.append(Spotted(en: "The \(many ? Count.plural(word) + " are" : word + " is") \(spot.how) the \(thing)!",
-                                     zh: name + "在" + Count.placeChinese(spot.how, by.chinese), heard: [place(spot.how), thing]))
+                                     zh: name + "在" + Count.placeChinese(spot.how, by.chinese), heard: [place(spot.how), thing], fresh: place(spot.how)))
+            }
+            // 大小和她涂的颜色照样轮得到
+            if !many {
+                let said = naming(element, color: hex, waking: false, book: book)
+                let heard = [said.size.map(size), Voice.english(said.color).map { Self.color($0) }].compactMap { $0 }
+                if !heard.isEmpty, !lines.isEmpty {
+                    lines.append(Spotted(en: Voice.describe(word: word, color: said.color, size: said.size),
+                                         zh: Voice.describeChinese(name: name, color: said.color, size: said.size), heard: heard))
+                }
+            } else if let en = Voice.english(hex), !lines.isEmpty {
+                lines.append(plain(en))
             }
             func times(_ line: Spotted) -> Int { book.words[line.heard[0]]?.heard ?? 0 }
             if let line = lines.min(by: { times($0) < times($1) }) { return line }
         }
-        guard many else { return nil }
-        let color = Voice.english(hex)
-        return Spotted(en: [color, Count.plural(word)].compactMap { $0 }.joined(separator: " ").capitalizedFirst + "!",
-                       zh: Voice.describeChinese(name: name, color: hex), heard: color.map { [Self.color($0)] } ?? [])
+        return many ? plain(Voice.english(hex)) : nil
     }
 
     /// 答题时点了别的东西，说出它是什么；问的是大小就说大小，问的是颜色就说颜色。
     static func tapped(_ element: WorldPack.Element, for question: Quest.Question?, painted: Painted?) -> String? {
         guard let word = element.word else { return element.spoken }
+        if element.isMany || question?.rung == .number, let n = element.count { return Count.phrase(n, word) }
         if question?.rung == .size, element.also == nil, let s = element.size { return "\(s) \(word)" }
         if question?.rung == .color, let c = painted?.main { return "\(c) \(word)" }
-        if element.isMany || question?.rung == .number, let n = element.count { return Count.phrase(n, word) }
         return word
     }
 }
