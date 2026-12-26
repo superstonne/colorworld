@@ -22,7 +22,8 @@ final class World3D {
     /// 每颗宝石原来的大小和朝向，和现在弹到哪了（GemMotion.swift）。
     private var gemRests: [Transform] = []
     private var gemMotions: [GemMotion] = []
-    private var motions: [(Entity, String, Transform)] = []
+    /// 最后一个是转的轴，只有 spin、whirl 用。
+    private var motions: [(Entity, String, Transform, SIMD3<Float>)] = []
     /// 会转的东西转到几度了；正在画板上的是哪个。
     private var spins: [ObjectIdentifier: Float] = [:]
     private var boardID: String?
@@ -204,7 +205,7 @@ final class World3D {
             case .scenery:
                 guard let name = element.entity, let found = island.findEntity(named: name) else { continue }
                 entity = found
-                if let motion = element.motion, motion != "none" { motions.append((found, motion, found.transform)) }
+                if let motion = element.motion, motion != "none" { motions.append((found, motion, found.transform, Turning.axis(motion, of: element, entity: found, in: root))) }
             case .actor:
                 guard let file = element.file else { continue }
                 let model = try await Entity(contentsOf: pack.url(file))
@@ -1423,7 +1424,7 @@ final class World3D {
         if smoothFrames >= 15 || time > 6 { hasRendered = true }
         updateCamera(dt: dt)
         updateHints()
-        for (entity, motion, rest) in motions {
+        for (entity, motion, rest, axis) in motions {
             var t = rest
             t.scale *= hintScale(entity) * popScale(entity)
             switch motion {
@@ -1439,10 +1440,8 @@ final class World3D {
                 t.scale = rest.scale * (1 + max(0, sin(time * 3 + rest.translation.x)) * 0.08)
             case "flow":
                 t.translation = rest.translation + SIMD3(0, Waves.river(time), 0)
-            case "spin":
-                t.rotation = rest.rotation * simd_quatf(angle: turn(entity, dt: dt), axis: [0, 0, 1])
-            case "whirl":
-                t.rotation = simd_quatf(angle: turn(entity, dt: dt), axis: [0, 1, 0]) * rest.rotation
+            case "spin", "whirl":
+                t.rotation = simd_quatf(angle: turn(entity, dt: dt), axis: axis) * rest.rotation
             default:
                 break
             }

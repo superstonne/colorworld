@@ -34,8 +34,9 @@ final class NumberTests: XCTestCase {
         for w in words { book.answered(w, correct: true, firstTry: true, hinted: false, picked: nil, inChallenge: false) }
     }
 
+    /// 没登记数量和位置的老世界，不多问也不多一道门。
     func testOldWorldsAreNotTouched() throws {
-        for pack in WorldPack.bundled() {
+        for pack in WorldPack.bundled() where ["forest", "rainbow"].contains(pack.id) {
             XCTAssertTrue(pack.elements.allSatisfy { $0.count == nil && $0.where == nil })
             for rung in [Ladder.Rung.number, .place] {
                 XCTAssertTrue(Ladder.keys(rung, in: pack).isEmpty)

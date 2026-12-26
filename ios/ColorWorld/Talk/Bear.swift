@@ -3,7 +3,8 @@ import SwiftUI
 /// 来请教的小熊。用一块块椭圆拼的，和世界里的黏土动物一样圆；画布 200×220，脚在画面下面。
 struct Bear: View {
     /// 小熊在每个世界都是同一只，所以脸、嘴、声音登记在 Resources/host.json 的 roles 里，不放在某个世界的 cast.json。
-    static let id = "bear", speaker = Speaker.role(id)
+    /// 游乐园里也有一只涂色的 bear，名字要分开，不然头像和声音会认错。
+    static let id = "pupil-bear", speaker = Speaker.role(id)
     /// 头像用的画：就是它自己，不另外存一张图。
     @MainActor static let picture: UIImage? = {
         let renderer = ImageRenderer(content: Bear(mood: .thinking, isStill: true, mouth: { 0 }))

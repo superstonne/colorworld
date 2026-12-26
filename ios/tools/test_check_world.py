@@ -252,7 +252,7 @@ class SameRules(unittest.TestCase):
         kinds = re.search(r"enum Kind: String, CaseIterable \{ case (.*?) \}", app("World/StoryPlan.swift")).group(1)
         self.assertEqual(checker.STORIES, set(kinds.split(", ")))
         moves = re.search(r"switch motion \{(.*?)default:", app("World/World3D.swift"), re.S).group(1)
-        self.assertEqual(checker.MOTIONS, set(re.findall(r'case "(\w+)"', moves)) | {"none"})
+        self.assertEqual(checker.MOTIONS, set(re.findall(r'"(\w+)"', " ".join(re.findall(r'case (".*"):', moves)))) | {"none"})
 
 
 if __name__ == "__main__":

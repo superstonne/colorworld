@@ -125,15 +125,15 @@ def shared(out: Lines) -> None:
         out.add("host", talk["ask"]["en"].replace("{say}", c["say"] + "!"), first=True)
         out.zh("host", talk["ask"]["zh"].replace("{zh}", c["zh"]), first=True)
     # 有理由开口：猜包裹的问话，别的跟着东西走（在下面）
-    out.add("bear", talk["guess"]["en"], first=True)
+    out.add("pupil-bear", talk["guess"]["en"], first=True)
     out.zh("host", talk["guess"]["told"], first=True)
     for line in talk["bear"].values():
         if "{" not in line["en"]:
-            out.add("bear", line["en"], first=True)
+            out.add("pupil-bear", line["en"], first=True)
         if "{" not in line["told"]:
             out.zh("host", line["told"], first=True)
     for en in sorted({en for _, en in palette() if en}):
-        out.add("bear", talk["bear"]["hmm"]["en"].replace("{color}", capital(en)), first=True)
+        out.add("pupil-bear", talk["bear"]["hmm"]["en"].replace("{color}", capital(en)), first=True)
 
 
     # 每天的惊喜：主播的几句，花的名字，新朋友打招呼（声音文件夹是它的种类，见 Cast.visitor）
@@ -322,7 +322,7 @@ def world(world_id: str, out: Lines) -> None:
     for e in pack["elements"]:
         if e.get("word") and not e.get("backdrop") and (e.get("count") or 1) == 1:
             zh = e.get("zh") or e["name"]
-            out.add("bear", load_talk()["guessed"]["en"].replace("{a}", capital(e["word"])))
+            out.add("pupil-bear", load_talk()["guessed"]["en"].replace("{a}", capital(e["word"])))
             out.zh("host", load_talk()["guessed"]["told"].replace("{az}", zh))
     # 小熊问的、孩子教会它的；动物照口令做时跟着喊
     talk = load_talk()
@@ -332,9 +332,9 @@ def world(world_id: str, out: Lines) -> None:
             continue
         for c in colors:
             phrase = article(f"{c} {e['word']}")
-            out.add("bear", bear["ask"]["en"].replace("{phrase}", phrase))
+            out.add("pupil-bear", bear["ask"]["en"].replace("{phrase}", phrase))
             for key in ("oh", "remember"):
-                out.add("bear", bear[key]["en"].replace("{color}", capital(c)).replace("{phrase}", capital(phrase)))
+                out.add("pupil-bear", bear[key]["en"].replace("{color}", capital(c)).replace("{phrase}", capital(phrase)))
         # 叫它的名字，它跑过来。二选一是哪只动物问哪两样，搭配太多，不预先录
         out.add("host", talk["call"]["en"].replace("{word}", e["word"]).replace("{say}", capital(e["word"]) + "!"))
         out.add(e["id"], talk["here"]["en"], first=True)

@@ -1,3 +1,4 @@
+import RealityKit
 import SwiftUI
 import XCTest
 @testable import ColorWorld
@@ -109,6 +110,32 @@ final class MotionTests: XCTestCase {
         XCTAssertEqual(UnitPoint(CGPoint(x: 250, y: 400), in: size), UnitPoint(x: 0.25, y: 0.5))
         XCTAssertEqual(UnitPoint(CGPoint(x: -50, y: 900), in: size), UnitPoint(x: 0.06, y: 0.94))
         XCTAssertEqual(UnitPoint(CGPoint(x: 5, y: 5), in: .zero), UnitPoint(x: 0.94, y: 0.94))
+    }
+
+    /// 风车、摩天轮在自己的平面里转，旋转木马立着转：真的把模型读进来转四分之一圈，厚度、高度都不变。
+    func testTurningThingsStayUpright() async throws {
+        var count = 0
+        for pack in WorldPack.bundled() {
+            let turning = pack.elements.filter { $0.motion == "spin" || $0.motion == "whirl" }
+            guard !turning.isEmpty else { continue }
+            let root = Entity(), island = try await Entity(contentsOf: pack.url(pack.scene))
+            root.addChild(island)
+            for element in turning {
+                let motion = try XCTUnwrap(element.motion), entity = try XCTUnwrap(island.findEntity(named: XCTUnwrap(element.entity)))
+                let before = entity.visualBounds(relativeTo: root), axis = Turning.axis(motion, of: element, entity: entity, in: root)
+                entity.transform.rotation = simd_quatf(angle: .pi / 2, axis: axis) * entity.transform.rotation
+                let after = entity.visualBounds(relativeTo: root)
+                if motion == "whirl" {
+                    XCTAssertEqual(after.extents.y, before.extents.y, accuracy: 0.05, element.id)
+                    XCTAssertEqual(after.min.y, before.min.y, accuracy: 0.05, element.id)
+                } else {
+                    XCTAssertEqual(after.extents.z, before.extents.z, accuracy: 0.05, element.id)
+                    XCTAssertEqual(after.extents.y, before.extents.x, accuracy: 0.05, element.id)
+                }
+                count += 1
+            }
+        }
+        XCTAssertGreaterThan(count, 0)
     }
 
     func testSmoothStartsAndStopsGently() {

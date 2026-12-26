@@ -158,7 +158,7 @@ final class TalkTests: XCTestCase {
         XCTAssertEqual(bear.face?.count, 3)
         XCTAssertEqual(bear.mouth?.count, 4)
         for pack in WorldPack.bundled() {
-            XCTAssertNil(pack.element(Bear.id), "世界里的东西不能也叫 bear，不然头像会认错")
+            XCTAssertNil(pack.element(Bear.id), "世界里的东西不能和小熊同名，不然头像会认错")
             let cast = Cast.bundled.adding(Cast.load(pack.url("cast.json")))
             XCTAssertEqual(cast.sound(of: Bear.speaker), bear.voice)
             for role in cast.roles.keys where role != Bear.id { XCTAssertNotEqual(cast.sound(of: .role(role)), bear.voice, "小熊的声音和 \(role) 一样") }
