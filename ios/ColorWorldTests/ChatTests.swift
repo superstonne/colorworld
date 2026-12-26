@@ -60,6 +60,19 @@ final class ChatTests: XCTestCase {
         XCTAssertTrue(ChatPlan.isDue(record.said?["rabbit"], today: 24))
     }
 
+    func testWordWithOnePlayStillComesBack() {
+        var record = TalkRecord()
+        for _ in 0..<2 { record.note("cake", at: Chat.Kind.choose.rawValue, on: 20) }
+        for seed in 0..<50 as Range<UInt64> {
+            XCTAssertEqual(next(here, said: record.said ?? [:], today: 21, seed: seed)?.word, "cake", "只能二选一的词，隔一天也先来；一天说两次只算一天")
+        }
+    }
+
+    func testOnlyTheWordItselfCountsAsSaid() {
+        XCTAssertTrue(TalkPlan.isClear(["Two apples!"], hears: ChatPlan.hears("apple")))
+        XCTAssertFalse(TalkPlan.isClear(["one"], hears: ["run", "one"]), "听着像的照做，但不记说过")
+    }
+
     func testOldRecordsStillOpen() throws {
         let old = #"{"turns":{"jump":2},"spoken":{"jump":1},"lessons":{},"visits":3}"#
         let record = try JSONDecoder().decode(TalkRecord.self, from: Data(old.utf8))

@@ -311,7 +311,7 @@ enum Demo {
                 }
             }
         case "talk", "teach", "talktap", "chatcall", "chatchoose", "chatguess":
-            // 对小动物说话（假耳朵，8 秒后「听到」Jump）、教小熊：反复演，截图总能拍到
+            // 对小动物说话（假耳朵，3 秒后「听到」Jump）、教小熊：反复演，截图总能拍到
             Demo.talk(model)
         case "feedwhat", "feedwho", "feed", "whojump":
             // 喂食三步、看谁在做动作：反复出题，40 秒一次，截图总能拍到

@@ -116,7 +116,7 @@ private struct EarBubble: View {
         // 一直都在，只是变大变小、变色：出现、在听、听到了、收起，中间都接得上
         // 没开麦克风时不亮耳朵：画一张嘴，轮到她说，点一下也行
         let isWaiting = turn.phase == .waiting
-        let isShown = turn.phase == .asking || isListening || isWaiting, isGreen = isListening || turn.phase == .answering
+        let isShown = turn.phase == .asking || isListening || isWaiting, isGreen = isListening || turn.phase == .answering && turn.isHeard
         let light = Color.hex(turn.isHeard ? "#ff6fae" : "#34c759")
         TimelineView(.animation) { context in
             if let circle = world.circle(around: turn.who) {
@@ -209,9 +209,10 @@ private struct ChatView: View {
             .overlay(RoundedRectangle(cornerRadius: 32 * u, style: .continuous).stroke(rim, lineWidth: 6 * u))
             .shadow(color: .black.opacity(0.18), radius: 10 * u, y: 4 * u)
         }
-        .scaleEffect(isGot ? 1.12 : 1)
-        .opacity(now.got == nil || isGot ? 1 : 0.35)
+        .scaleEffect(isGot ? (now.isEaten ? 0.1 : 1.12) : 1)
+        .opacity(isGot ? (now.isEaten ? 0 : 1) : now.got == nil ? 1 : 0.35)
         .animation(Ease.pop, value: now.got)
+        .animation(Ease.pop, value: now.isEaten)
         .animation(Ease.pop, value: isBox)
         .padding(.bottom, 26 * u)
         .demoFrame("chat-" + word)
@@ -315,7 +316,7 @@ extension Demo {
         let isTeaching = screen == "teach", kind = Chat.Kind.allCases.first { "chat" + $0.rawValue == screen }
         for w in ["rabbit", "apple", "banana"] { for c in ["paint", "wake", "tap"] { model.book.heard(w, in: c) } }
         // talktap 是没开麦克风的样子
-        if screen != "talktap" { model.talk.use(PretendEars(isTeaching ? [] : kind == nil ? ["Jump"] : ["Rabbit apple"], after: 8)) }
+        if screen != "talktap" { model.talk.use(PretendEars(isTeaching ? [] : kind == nil ? ["Jump"] : ["Rabbit apple"], after: 3)) }
         Task { @MainActor in
             while !model.worldVisible { try? await Task.sleep(nanoseconds: 200_000_000) }
             paintAll(model)

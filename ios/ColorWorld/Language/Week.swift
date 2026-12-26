@@ -18,11 +18,12 @@ struct Week {
     let understood: [Item]
     /// 这周听清她说过的，一个词一条，日子是最近那次。
     let said: [Item]
-    /// 隔了 7 天以上再问的；其中不给提示、第一下就点对的。
-    let asked: [Item]
+    /// 隔了 7 天以上，不给提示、第一下就点对的。没点对的不列：句子里带到的词只在点对时才有记录，算不出「几个里记得几个」。
     let remembered: [Item]
 
-    init(words: [String: WordRecord], said: [String: Said], today: Int) {
+    init(words: [String: WordRecord], said: [String: Said], known: Set<String>, today: Int) {
+        // 题型自己的记录（give:、phrase: 开头的）不是词，不算
+        let words = words.filter { known.contains($0.key) }, said = said.filter { known.contains($0.key) }
         func isThisWeek(_ day: Int) -> Bool { today - day < Self.length && day <= today }
         func sorted(_ items: [Item]) -> [Item] { items.sorted { ($1.day, $0.key) < ($0.day, $1.key) } }
 
@@ -34,17 +35,14 @@ struct Week {
             guard let day = one.days.last, isThisWeek(day) else { return nil }
             return Item(key: key, day: day, detail: Self.place(one.place))
         })
-        var asked: [Item] = [], remembered: [Item] = []
+        var remembered: [Item] = []
         for (key, record) in words {
             // 一个词一周里最多隔 7 天一次，所以一个词最多一条
-            for (before, now) in zip(record.trials, record.trials.dropFirst()) where now.day - before.day >= Self.rest && isThisWeek(now.day) {
-                let isRight = now.correct && !now.hinted
-                let item = Item(key: key, day: now.day, detail: "隔了 \(now.day - before.day) 天，" + (isRight ? "不用提示就点对" : now.correct ? "提示后点对" : "没点对"))
-                asked.append(item)
-                if isRight { remembered.append(item) }
+            for (before, now) in zip(record.trials, record.trials.dropFirst())
+            where now.day - before.day >= Self.rest && isThisWeek(now.day) && now.correct && !now.hinted {
+                remembered.append(Item(key: key, day: now.day, detail: "隔了 \(now.day - before.day) 天，不用提示就点对"))
             }
         }
-        self.asked = sorted(asked)
         self.remembered = sorted(remembered)
     }
 

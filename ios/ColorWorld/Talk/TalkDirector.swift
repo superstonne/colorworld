@@ -44,6 +44,8 @@ final class TalkDirector: ObservableObject {
         var isHeard = false
         /// 说的、点的是哪个。
         var got: String?
+        /// 二选一：吃掉了。
+        var isEaten = false
     }
 
     enum Stage: Equatable { case none, turn(Turn), teach(Class), chat(Talk) }
@@ -127,11 +129,11 @@ final class TalkDirector: ObservableObject {
     // MARK: 什么时候玩
 
     /// 有没有涂好的、现在有空的动物可以说话。
-    private var canTalk: Bool { isFree && (canListen || model?.voiceOn == true) && (!speakers.isEmpty || model?.kids.partner != nil) }
+    private var canTalk: Bool { isFree && model?.voiceOn == true && (!speakers.isEmpty || model?.kids.partner != nil) }
 
     private func refreshOffers() {
         guard isFree else { return }      // 忙着的时候按钮本来就不在
-        let talks = content != nil && (canListen || model?.voiceOn == true) && (model?.kids.partner != nil || model?.world.map { world in world.actors.keys.contains(where: world.awakeIDs.contains) } == true)
+        let talks = content != nil && model?.voiceOn == true && (model?.kids.partner != nil || model?.world.map { world in world.actors.keys.contains(where: world.awakeIDs.contains) } == true)
         let teaches = content != nil && lesson(visit: store.record.visits) != nil
         if talks != offersTalk { offersTalk = talks }
         if teaches != offersTeach { offersTeach = teaches }
@@ -213,10 +215,11 @@ final class TalkDirector: ObservableObject {
     private func pause(_ seconds: Double) async throws { try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
 
     /// 等这句话说完。麦克风不能和朗读同时开，不然会听到我们自己的声音。
-    private func untilSaid() async throws {
+    /// orPicked：她已经点了就不等了。
+    private func untilSaid(orPicked: Bool = false) async throws {
         try await pause(0.5)
         var left = 14.0      // 小熊说完，主播还要转述一遍
-        while left > 0, model?.voice.isBusy == true {
+        while left > 0, !(orPicked && picked != nil), model?.voice.isBusy == true {
             try await pause(0.1)
             left -= 0.1
         }
@@ -262,6 +265,8 @@ final class TalkDirector: ObservableObject {
     /// 听到了哪一个；有没有出声；她要再听一遍。
     private struct Reply {
         var key: String?
+        /// 听到的是这个词本身，不只是差不多。只有这样才记「说过」。
+        var isClear = false
         var spoke = false
         var isAgain = false
     }
@@ -289,6 +294,7 @@ final class TalkDirector: ObservableObject {
             // 说完了，或者等够了；正说着就再等一会儿
             if now.key != nil || gate.isDone || time > Self.patience && (gate.quiet > 0.3 || time > Self.patience + 3) { break }
         }
+        if let key = now.key, let hears = sayings.first(where: { $0.key == key })?.hears { now.isClear = TalkPlan.isClear(lines, hears: hears) }
         now.spoke = isListening && (gate.spoke || now.key != nil)
         if isListening { stopListening() }
         return now
@@ -370,13 +376,14 @@ extension TalkDirector {
 
         picked = nil
         let words = known.map(\.say) + known.flatMap(\.hears) + [noun].compactMap { $0 }
-        var done: Command?, spoke = false
+        var done: Command?, spoke = false, isClear = false
         while !isSkipped {
             isAgain = false
             turn?.phase = .asking
             let ask = (command.word == nil ? content.ask : content.call).filled(["say": line, "word": noun ?? "", "zh": command.zh])
-            speak(ask.en, as: .host, key: command.key, chinese: ask.zh, symbols: Turn.symbols)
-            model.book.heard(command.key, in: "talk")
+            let key = command.word == nil ? command.key : "talk:call"       // 名字早就会了，要帮的是这句话
+            speak(ask.en, as: .host, key: key, chinese: ask.zh, symbols: Turn.symbols)
+            for key in Set([key, command.key]) { model.book.heard(key, in: "talk") }
             try await untilSaid()
             guard !isSkipped else { break }
             let now = try await reply(among: known.map { ($0.id, $0.hears) }, wanted: command.id, words: words,
@@ -384,6 +391,7 @@ extension TalkDirector {
             if now.isAgain { continue }
             done = now.key.flatMap { id in known.first { $0.id == id } }
             spoke = now.spoke
+            isClear = now.isClear
             break
         }
 
@@ -404,7 +412,7 @@ extension TalkDirector {
             speak(act.to == nil ? "\(act.say)! \(act.say)!" : "\(act.say)!", as: .role(one.id), key: act.key, symbols: ["heart.fill"])
             model.book.heard(act.key, in: "act")
         }
-        if let done { note(done.key, at: done.word == nil ? "say" : Chat.Kind.call.rawValue) }
+        if let done, isClear { note(done.key, at: done.word == nil ? "say" : Chat.Kind.call.rawValue) }
         // 没出声也没点，多半是走开了，不算玩过
         if act.word == nil, spoke || isSkipped || isHers {
             store.change {
@@ -434,7 +442,7 @@ extension TalkDirector {
     /// 再听一遍。
     func again() { if turn?.phase == .listening || turn?.phase == .waiting { isAgain = true } }
     /// 二选一点了哪样、点了包裹。
-    func choose(_ word: String) { if talkNow?.isOpen == true { picked = word } }
+    func choose(_ word: String) { if talkNow?.got == nil { picked = word } }
 
     /// 听清了她说的是哪个词，记下来，过几天换个场合再给她一次机会。
     private func note(_ word: String, at place: String) {
@@ -522,17 +530,20 @@ extension TalkDirector {
         func zh(_ word: String) -> String { Food.find(word)?.zh ?? word }
         let a = chat.options[0], b = chat.options[1]
         let ask = content.choose.filled(["a": a.capitalizedFirst, "b": b, "az": zh(a), "bz": zh(b), "who": name])
-        speak(ask.en, as: .role(one.id), key: chat.word, chinese: ask.zh, told: ask.told, symbols: ["fork.knife", "questionmark"])
-        for word in chat.options { model.book.heard(word, in: "talk") }
-        try await untilSaid()
+        speak(ask.en, as: .role(one.id), key: "talk:choose", chinese: ask.zh, told: ask.told, symbols: ["fork.knife", "questionmark"])
+        for word in ["talk:choose"] + chat.options { model.book.heard(word, in: "talk") }
+        try await untilSaid(orPicked: true)
         let now = try await answer(among: chat.options)
         let got = now.key ?? picked ?? chat.word
         talkNow?.got = got
         finishTalk(now, at: .choose)
         world.sparkle(at: one.center, size: one.size, colors: [])
         one.act(Command(id: "eat", say: "", zh: "", move: .hop, behaviors: nil, hears: []), in: world)
-        let yes = content.chosen.filled(["a": Voice.article(got).capitalizedFirst, "az": zh(got), "who": name])
-        speak(yes.en, as: .role(one.id), key: got, chinese: yes.zh, told: yes.told, symbols: ["heart.fill"])
+        let yes = content.chosen.filled(["a": got.capitalizedFirst, "az": zh(got), "who": name])
+        speak(yes.en, as: .role(one.id), key: "talk:chosen", chinese: yes.zh, told: yes.told, symbols: ["heart.fill"])
+        for word in ["talk:chosen", got] { model.book.heard(word, in: "talk") }
+        try await pause(0.6)
+        talkNow?.isEaten = true
         try await untilSaid()
         try await pause(1)
     }
@@ -544,14 +555,13 @@ extension TalkDirector {
         try await pause(0.9)
         speak(content.guess.en, as: Bear.speaker, key: "talk:guess", chinese: content.guess.zh, told: content.guess.told, symbols: ["shippingbox.fill", "questionmark"])
         model.book.heard("talk:guess", in: "talk")
-        try await untilSaid()
+        try await untilSaid(orPicked: true)
         let now = try await answer(among: [chat.word])
         talkNow?.got = chat.word
         finishTalk(now, at: .guess)
-        model.sound.right()
-        let yes = content.guessed.filled(["a": Voice.article(chat.word).capitalizedFirst, "az": element.chinese])
-        speak(yes.en, as: Bear.speaker, key: chat.word, chinese: yes.zh, told: yes.told, symbols: ["heart.fill"])
-        model.book.heard(chat.word, in: "talk")
+        let yes = content.guessed.filled(["a": chat.word.capitalizedFirst, "az": element.chinese])
+        speak(yes.en, as: Bear.speaker, key: "talk:guessed", chinese: yes.zh, told: yes.told, symbols: ["heart.fill"])
+        for word in ["talk:guessed", chat.word] { model.book.heard(word, in: "talk") }
         try await untilSaid()
         try await pause(1.2)
     }
@@ -563,6 +573,8 @@ extension TalkDirector {
     }
 
     private func answer(among words: [String]) async throws -> Reply {
+        // 话没说完她就点好了
+        guard picked == nil else { return Reply() }
         talkNow?.isOpen = true
         let now = try await reply(among: words.map { ($0, ChatPlan.hears($0)) }, wanted: nil, words: words,
                                   opened: { talkNow?.isListening = $0 }, heard: { if talkNow?.isHeard == false { talkNow?.isHeard = true } })
@@ -572,8 +584,8 @@ extension TalkDirector {
     }
 
     private func finishTalk(_ now: Reply, at kind: Chat.Kind) {
-        if now.spoke { model?.sound.right() }
-        if let word = now.key { note(word, at: kind.rawValue) }
+        if now.spoke || picked != nil { model?.sound.right() }
+        if let word = now.key, now.isClear { note(word, at: kind.rawValue) }
     }
 
     private func welcomeBear() {

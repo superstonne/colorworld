@@ -19,7 +19,7 @@ struct ParentView: View {
                     row("这周新认识的词", "\(newThisWeek.count) 个")
                     if !nextFocus.isEmpty { row("接下来多练", nextFocus.map(\.en).joined(separator: "、")) }
                 }
-                WeekSection(week: Week(words: book.words, said: model.talk.store.record.said ?? [:], today: book.today()), words: allWords)
+                WeekSection(week: Week(words: book.words, said: model.talk.store.record.said ?? [:], known: Set(allWords.map(\.key)), today: book.today()), words: allWords)
                 Section {
                     NavigationLink("每个词的情况") { WordList(book: book, groups: groups) }
                 } footer: {
@@ -136,8 +136,8 @@ private struct WeekSection: View {
     var body: some View {
         Section {
             link("新听懂的", "\(week.understood.count) 个", week.understood, note: "没有提示、第一下就点对，而且不是第一次听到的那天。")
-            link("说过的", "\(week.said.count) 个", week.said, note: "开着麦克风时听清的词。只说明说过，不说明发音准不准；没开麦克风时不听，也不记。")
-            link("隔了一周还记得", "\(week.remembered.count) / \(week.asked.count) 个", week.asked, note: "两次小任务隔了 7 天以上，再问时不给提示就点对，才算还记得。")
+            link("说过的", "\(week.said.count) 个", week.said, note: "开着麦克风时听清的词，听着像、拿不准的不算。只说明说过，不说明发音准不准；没开麦克风时不听，也不记。")
+            link("隔了一周还记得", "\(week.remembered.count) 个", week.remembered, note: "两次小任务隔了 7 天以上，再碰到时不给提示就点对的词。")
         } header: {
             Text("这一周")
         } footer: {
