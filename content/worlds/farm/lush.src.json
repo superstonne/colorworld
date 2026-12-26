@@ -1,0 +1,110 @@
+{
+  "about": "实景（草、小花、树叶、水、云）种在哪些东西上。改完跑 playground/tools/bake-lush.mjs farm farm-v1。每一项是什么意思见 docs/NEW-WORLD.md。",
+  "seed": 53,
+  "grass": {
+    "on": ["grass1", "grass2", "grass3"],
+    "each": 420,
+    "edge": 0.6,
+    "tall": [0.07, 0.21]
+  },
+  "limit": 604000,
+  "patches": 28,
+  "round": ["sun"],
+  "soft": ["cloud"],
+  "bloom": {
+    "like": ["flower1", "flower2", "flower3", "flower4"],
+    "each": 80
+  },
+  "leaf": {
+    "on": ["tree1", "apple"],
+    "each": 240,
+    "size": [0.08, 0.17]
+  },
+  "made": {
+    "fence": "wood",
+    "mud": "soil",
+    "carrots": "none",
+    "corn": "leaf"
+  },
+  "water": ["pond"],
+  "ground": ["grass", "path", "pond", "mud"],
+  "snug": true,
+  "clear": ["path", "pond", "mud", "carrots", "barn", "windmill", "tractor", "hay", "milk", "eggs"],
+  "sky": "sky",
+  "sea": "cloudsea",
+  "shore": 0.16,
+  "grain": {
+    "usual": 0.3,
+    "grass": 0.6,
+    "tree": 0.6,
+    "apple": 0.6,
+    "fence": 0.4,
+    "path": 0.4,
+    "sun": 0.12,
+    "cloud": 0.12,
+    "cloud_base": 0.12,
+    "tractor": 0.12,
+    "milk": 0.12,
+    "eggs": 0.12,
+    "actors": 0.12
+  },
+  "walk": {
+    "target": [-1.0, 0.65, 1.6],
+    "distance": 4.8,
+    "pitch": -0.13,
+    "yaw": -0.1
+  },
+  "demoViews": {
+    "water": {
+      "target": [3.5, 0.3, 1.95],
+      "distance": 5,
+      "pitch": -0.42,
+      "yaw": 0
+    }
+  },
+  "demoColors": {
+    "cloud_base": ["#ffffff"],
+    "grass": ["#8fd14f"],
+    "path": ["#fff3a3", "#ff9f0a", "#ff8fa3", "#ffd60a", "#5ac8fa", "#ff9f0a", "#c9b6f2", "#ffd60a", "#ff8fa3", "#5ac8fa"],
+    "pond": ["#5ac8fa"],
+    "mud": ["#a2845e"],
+    "barn": ["#ff3b30", "#ffffff", "#fff3a3", "#fff3a3", "#ffffff", "#ff9f0a", "#ff9f0a", "#8fd14f", "#5ac8fa", "#5ac8fa", "#ffd60a"],
+    "windmill": ["#fff3a3", "#ff8fa3", "#ff6fae", "#5ac8fa", "#ff9f0a", "#ff9f0a", "#ffffff", "#5ac8fa"],
+    "sails": ["#ffd60a", "#ff9f0a", "#ff9f0a", "#ffd60a", "#a2845e", "#ffd60a"],
+    "tree": ["#34c759", "#a2845e", "#34c759"],
+    "apple": ["#34c759", "#a2845e", "#8fd14f", "#8fd14f", "#ff3b30", "#ff3b30", "#ffd60a", "#ff3b30"],
+    "tractor": ["#0a84ff", "#ff3b30", "#ff3b30", "#5ac8fa", "#0a84ff", "#ffd60a", "#ffd60a", "#ff9f0a", "#ffffff", "#ffd60a", "#5ac8fa"],
+    "hay": ["#ffd60a", "#ffd60a", "#ff9f0a", "#ff9f0a"],
+    "corn": ["#8fd14f", "#8fd14f", "#8fd14f", "#fff3a3", "#ff9f0a", "#ffd60a"],
+    "carrots": ["#fff3a3", "#8fd14f", "#a2845e", "#ff9f0a", "#ff3b30"],
+    "milk": ["#5ac8fa", "#ffffff", "#0a84ff", "#5ac8fa", "#5ac8fa", "#5ac8fa", "#ff3b30"],
+    "eggs": ["#ffd60a", "#fff3a3", "#fff3a3", "#5ac8fa", "#ff8fa3", "#ff9f0a"],
+    "fence": ["#a2845e", "#ffcba4"],
+    "cloud": ["#ffffff"],
+    "sun": ["#ffd60a", "#ff9f0a", "#ff9f0a", "#ff9f0a"],
+    "flower": ["#ff8fa3", "#ffd60a", "#ff6fae", "#34c759"],
+    "tuft": ["#34c759", "#8fd14f"],
+    "cow": ["#ffffff", "#ffffff", "#a2845e", "#ffffff", "#ff8fa3", "#a2845e", "#a2845e", "#fff3a3", "#a2845e", "#a2845e", "#ff8fa3", "#ff3b30", "#ff8fa3", "#ffd60a"],
+    "pig": ["#ff8fa3", "#ff8fa3", "#ff8fa3", "#ff6fae", "#ff8fa3", "#ff6fae", "#ff6fae", "#ff6fae"],
+    "sheep": ["#ffffff", "#ffd9b8", "#ffd9b8", "#a2845e", "#ffffff", "#ffd9b8", "#ff8fa3", "#ffffff"],
+    "horse": ["#a2845e", "#a2845e", "#a2845e", "#a2845e", "#a2845e", "#a2845e", "#a2845e", "#a2845e", "#fff3a3", "#ff8fa3"],
+    "chicken": ["#ffffff", "#ffd9b8", "#ff3b30", "#fff3a3", "#ff9f0a", "#ff9f0a", "#5ac8fa", "#5ac8fa", "#ff9f0a", "#ff3b30"],
+    "duck": ["#ffd60a", "#ff9f0a"],
+    "grass1": ["#8fd14f"],
+    "grass3": ["#8fd14f"],
+    "grass2": ["#8fd14f"],
+    "tree1": ["#8fd14f", "#a2845e", "#5ac8fa"],
+    "fence1": ["#a2845e", "#ff9f0a", "#ff9f0a"],
+    "fence2": ["#a2845e", "#ff9f0a", "#ff9f0a"],
+    "flower1": ["#a259e6", "#8fd14f", "#ff8fa3", "#8fd14f", "#ffd60a", "#ff9f0a"],
+    "flower2": ["#8fd14f", "#ff3b30", "#8fd14f", "#ffd60a", "#ffd60a", "#ff9f0a"],
+    "flower3": ["#8fd14f", "#5ac8fa", "#ffffff", "#8fd14f", "#ffd60a", "#ffd60a"],
+    "flower4": ["#8fd14f", "#ff9f0a", "#8fd14f", "#ff6fae", "#ffd60a", "#ffd60a"],
+    "tuft1": ["#5ac8fa", "#8fd14f"],
+    "tuft2": ["#8fd14f", "#5ac8fa"],
+    "tuft3": ["#8fd14f", "#8fd14f"],
+    "cloud1": ["#ffffff"],
+    "cloud2": ["#ffffff"],
+    "cloud3": ["#ff8fa3"]
+  }
+}

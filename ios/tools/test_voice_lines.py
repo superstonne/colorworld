@@ -20,6 +20,7 @@ class VoiceLines(unittest.TestCase):
         self.assertEqual(tool.describe("bird", "orange", "big"), "A big orange bird!")
         self.assertEqual(tool.article("apple"), "an apple")
         self.assertEqual(tool.article("unicorn"), "a unicorn")
+        self.assertEqual(tool.article("blue milk"), "some blue milk")
 
     def test_palette_is_read_from_the_app(self):
         colors = tool.palette()

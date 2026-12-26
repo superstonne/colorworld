@@ -148,8 +148,12 @@ final class Voice {
         return PaintColor.find(hex)?.en
     }
 
-    /// "a big bird"、"an apple"、"a unicorn"。
+    /// 不能一个一个数的东西，说 some。
+    static let uncounted: Set<String> = ["milk", "corn", "hay", "mud"]
+
+    /// "a big bird"、"an apple"、"a unicorn"、"some milk"。
     static func article(_ phrase: String) -> String {
+        if let last = phrase.split(separator: " ").last, uncounted.contains(String(last)) { return "some " + phrase }
         let vowel = "aeiou".contains(phrase.first ?? "x") && !phrase.hasPrefix("uni")
         return (vowel ? "an " : "a ") + phrase
     }

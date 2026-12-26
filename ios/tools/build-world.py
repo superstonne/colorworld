@@ -276,10 +276,15 @@ def add_mouths(world_id: str) -> None:
     out = ROOT / "ios" / "ColorWorld" / "Resources" / "worlds" / world_id
     file = out / "world.json"
     world = json.loads(file.read_text(encoding="utf-8"))
-    for item in world["elements"]:
-        role = roles.get(item["id"], {})
-        if item["kind"] == "actor" and role.get("jaw"):
-            item["anims"].update(mouths.add(out / item["file"], item, role["mouth"]))
+    speakers = [item for item in world["elements"] if item["kind"] == "actor" and roles.get(item["id"], {}).get("jaw")]
+    if importlib.util.find_spec("pxr"):
+        for item in speakers:
+            item["anims"].update(mouths.add(out / item["file"], item, roles[item["id"]]["mouth"]))
+    elif speakers:
+        import jaws
+
+        for item, added in zip(speakers, jaws.add([(out / i["file"], i, roles[i["id"]]["mouth"]) for i in speakers])):
+            item["anims"].update(added)
     file.write_text(json.dumps(world, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
