@@ -22,6 +22,9 @@ final class Kids: ObservableObject {
     @Published private(set) var isMenuOpen = false
     /// 已经在世界里了。
     @Published private(set) var isHere = false
+    /// 正在换上新的样子：镜头、说话都归它，别的先等等。
+    private(set) var isBusy = false { didSet { if isBusy != oldValue { model.objectWillChange.send() } } }
+    private var shows = 0
     /// 画板上正在挑的样子。
     @Published private(set) var look: KidLook?
 
@@ -63,8 +66,7 @@ final class Kids: ObservableObject {
             while !isOld, calm < Self.settling {
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 guard !Task.isCancelled, let self, self.model.world === world else { return }
-                let isCalm = self.model.created > 0 && self.model.isFree && !self.model.days.isWaiting && !self.isAside && self.model.pen == nil
-                    && !world.isAwakening && !world.isHeld && !world.relay.isBusy
+                let isCalm = self.model.created > 0 && self.model.may(.kid)
                 calm = isCalm || Demo.isOn ? calm + 0.5 : 0
             }
             guard let picture = store.open()?.textureImage(), let look = try? await Kid.load(store.look.name, content: content, picture: picture),
@@ -102,6 +104,7 @@ final class Kids: ObservableObject {
         arriving?.cancel()
         dressing?.cancel()
         showing?.cancel()
+        isBusy = false
         closeMenu()
         world?.kid = nil
         world = nil
@@ -225,6 +228,7 @@ final class Kids: ObservableObject {
     func paper() -> PaperEngine? {
         guard let store, kid != nil else { return nil }
         showing?.cancel()
+        isBusy = false
         closeMenu()
         look = store.look
         return store.open().map(ready)
@@ -295,7 +299,11 @@ final class Kids: ObservableObject {
         look = nil
         guard let world, let picture = engine.textureImage() else { return }
         let name = store.look.name
+        shows += 1
+        let show = shows
+        isBusy = isReady
         showing = Task { [weak self] in
+            defer { if let self, self.shows == show { self.isBusy = false } }
             guard let new = try? await Kid.load(name, content: content, picture: picture), !Task.isCancelled,
                   let self, let kid = self.kid, self.model.world === world else { return }
             self.introduce(picture)
@@ -314,11 +322,11 @@ final class Kids: ObservableObject {
                 if let self, !self.model.sound.has("awaken") { self.model.sound.fanfare() } else { self?.model.sound.play("awaken", volume: 0.6) }
             }
             try? await Task.sleep(nanoseconds: 900_000_000)
-            guard !Task.isCancelled, self.model.board == nil else { return }
+            guard !Task.isCancelled, !self.model.mustStop(.kid) else { return }
             kid.perform([.happy, .wave], looking: SIMD2(world.eye.x, world.eye.z))
             if self.isClear { self.say(content.lines.ready, symbols: ["figure.play", "heart.fill"]) }
             try? await Task.sleep(nanoseconds: 3_400_000_000)
-            guard !Task.isCancelled, self.model.board == nil else { return }
+            guard !Task.isCancelled, !self.model.mustStop(.kid) else { return }
             // 她没自己动过镜头，就慢慢退回全景
             if isFlying, !world.relay.hands, !world.isHeld { world.overview(around: nil, duration: 1.4) }
         }

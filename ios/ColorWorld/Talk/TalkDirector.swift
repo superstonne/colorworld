@@ -158,7 +158,7 @@ final class TalkDirector: ObservableObject {
                 guard !Task.isCancelled, let self, let world, self.model?.world === world else { return }
                 self.refreshOffers()
                 // 有人正在说话就等说完，不抢话
-                guard Date() > next, self.isFree, self.model?.cue == nil, world.relay.isQuiet, !world.stories.isPlaying, !world.isHeld else { continue }
+                guard Date() > next, self.isFree, self.model?.may(.invitation) == true, world.relay.isQuiet else { continue }
                 self.visits += 1
                 let isStarted = self.visits % 2 == 1 ? self.talk() || self.teach() : self.teach() || self.talk()
                 next = Date().addingTimeInterval(isStarted ? Self.every : 20)
@@ -191,14 +191,14 @@ final class TalkDirector: ObservableObject {
     /// 开始一段。被别的事打断（进画板、出任务、回宇宙、家长中心、切出 App）就马上收场。
     private func begin(_ stage: Stage, _ body: @escaping @MainActor () async throws -> Void) {
         guard let world = model?.world else { return }
-        world.relay.pause()
+        model?.makeWay()
         world.relay.hands = false
         withAnimation(Ease.pop) { self.stage = stage }
         let guardTask = Task { [weak self, weak world] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 100_000_000)
                 guard !Task.isCancelled, let self else { return }
-                guard let world, self.model?.world === world, self.model?.isInterruptingTalk == false,
+                guard let world, self.model?.world === world, self.model?.mustStop(.talk) == false,
                       UIApplication.shared.applicationState == .active || Demo.isOn else { return self.cancel() }
             }
         }
@@ -236,8 +236,7 @@ final class TalkDirector: ObservableObject {
     private func hush(_ on: Bool) {
         guard let model else { return }
         if !on { ears.stop() }
-        model.sound.enabled = on ? false : model.soundOn
-        model.voice.enabled = on ? false : model.voiceOn
+        model.isListening = on
     }
 
     /// 开始听；麦克风打不开就返回 false，当作不能说话接着玩。等音乐淡完时被取消就抛出去，后面的都不做了（cancel 已经收过场）。
