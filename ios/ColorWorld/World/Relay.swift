@@ -363,7 +363,7 @@ final class Relay {
         guard let material = Mood.light(tint) else { return }
         let ball = ModelEntity(mesh: .generatePlane(width: 0.42, height: 0.42), materials: [material])
         ball.name = "shadow_orb"      // 点不到它
-        ball.components.set(BillboardComponent())
+        world.keepFacing(ball)
         let holder = Entity()
         holder.addChild(ball)
         var trail = ParticleEmitterComponent()

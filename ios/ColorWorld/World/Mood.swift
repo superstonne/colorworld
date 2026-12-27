@@ -43,7 +43,6 @@ final class Mood {
         leaving.remove(id)
         guard glows[id] == nil, let material = Self.material else { return }
         let glow = ModelEntity(mesh: isAir ? .generatePlane(width: 1, height: 1) : .generatePlane(width: 1, depth: 1), materials: [material])
-        if isAir { glow.components.set(BillboardComponent()) }
         glow.name = "shadow_glow"
         glow.components.set(OpacityComponent(opacity: 0))
         root.addChild(glow)
@@ -73,6 +72,7 @@ final class Mood {
             let size = max(at.size * Self.scale, Self.least / max(viewHeight, 1) * 2 * far * tan(halfView))
             glow.position = at.isAir ? at.center + away / far * at.size * 0.5 : at.foot + SIMD3(0, Self.lift, 0)
             glow.scale = SIMD3(repeating: size)
+            if at.isAir { glow.orientation = Facing.turn(from: glow.position, to: eye) }
             let wave = UIAccessibility.isReduceMotionEnabled ? 1 : 0.72 + 0.28 * sin(time / Self.pulse * 2 * .pi + Float(k + 1) * 1.7)
             glow.components.set(OpacityComponent(opacity: Self.alpha * wave * level * share))
         }
