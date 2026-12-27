@@ -1,4 +1,4 @@
-// 看长毛的动物：node tools/fur-look.mjs <世界> <存到哪> <id,id,…> [kind=fur|now] [frames=idle,move:0.3,…] [yaw=0,90] [paint=none|half] [night=1] [far=1.5]
+// 看长毛的动物：node tools/fur-look.mjs <世界> <存到哪> <id,id,…> [kind=fur|now] [frames=idle,move:0.3,…] [yaw=0,90] [paint=none|half] [night=1] [far=1.5] [use=试做的 usdc 在哪个文件夹]
 // 直接读 App 用的 usdz（fur-dump.py 按那几帧摆好），所以这里看到的骨头、毛、眼睛就是 App 里的。涂的颜色是内容包 lush-demo.json 里协调的那套。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -11,12 +11,12 @@ const FILES = { ripple: path.join(W3, 'RippleMath.h'), daily: path.join(APP, '..
 const from = 'http://lush.local/', ids = list.split(','), shots = (opt.frames ?? 'idle').split(','), yaws = (opt.yaw ?? '0').split(',').map(Number), pack = JSON.parse(fs.readFileSync(at('world.json'), 'utf8'))
 fs.mkdirSync(out, { recursive: true })
 for (const id of ids) {
-  const e = pack.elements.find(e => e.id === id), file = [kind === 'fur' ? `fur/${e.file}` : null, `fine/${e.file}`, e.file].filter(Boolean).map(at).find(f => fs.existsSync(f))
+  const e = pack.elements.find(e => e.id === id), file = opt.use ? path.join(opt.use, `${id}.usdc`) : [kind === 'fur' ? `fur/${e.file}` : null, `fine/${e.file}`, e.file].filter(Boolean).map(at).find(f => fs.existsSync(f))
   const frames = shots.map(s => { const [name, t = 0] = s.split(':'), [a, b] = e.anims[name]; return Math.round(a + (b - a) * +t) })
   FILES[id] = path.join(out, `${id}.bin`)
   execFileSync(PY, [path.join(APP, 'tools/fur-dump.py'), file, FILES[id], ...frames.map(String)], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } })
   FILES[id + '@frames'] = frames
-  if (kind === 'fur' && file.includes('fur')) FILES['lines_' + id] = at(`fur/${id}.png`)
+  if (kind === 'fur' && (opt.use || file.includes('fur'))) FILES['lines_' + id] = at(`fur/${id}.png`)
 }
 const dir = fs.readdirSync(path.join(APP, 'public/worlds')).find(d => d.startsWith(world + '-v'))
 await withPage(`world=${dir}&seed=1&painted=1&test=1&play=1&baked=1`, async (page, errors) => {
