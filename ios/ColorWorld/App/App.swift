@@ -331,6 +331,9 @@ enum Demo {
         case "animals":
             // 涂色时陪聊、「它会不会」：先慢慢涂兔子，再一只只问
             Demo.animals(model)
+        case "rabbitoff":
+            // 会聊天的兔子连不上时：关着时照旧，打开后它睡一会儿，涂色照常
+            Demo.rabbitOff(model)
         case "wishsay":
             // 许愿说整句 "I want an apple!"：先让她会这几个词，停在泡泡亮着的时候（40 秒后它自己走开）
             for word in Food.all.map(\.word) {

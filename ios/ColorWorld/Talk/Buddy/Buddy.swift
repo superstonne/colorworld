@@ -308,6 +308,16 @@ final class Buddy: ObservableObject {
         return Array(Set(pack.elements.flatMap { [$0.word, $0.chinese].compactMap { $0 } } + PaintColor.all.compactMap(\.en))).sorted()
     }
 
+    /// 演示用：当成家长打开了、配过对，她说什么都「听到」同一句，但连不上中转。
+    func pretendOffline() {
+        guard Demo.isOn else { return }
+        ears = PretendBuddyEars()
+        link.pretendPaired()
+        isPaired = link.pass != nil
+        isOn = true
+        UserDefaults.standard.removeObject(forKey: "buddyOn")      // 不留给下一次演示
+    }
+
     // MARK: 家长中心
 
     func setOn(_ on: Bool) {
@@ -378,4 +388,12 @@ final class Buddy: ObservableObject {
         case .server: return "中转或 DeepSeek 没有正常回答，过一会儿再试。"
         }
     }
+}
+
+/// 演示用的耳朵：不碰麦克风。
+@MainActor
+private final class PretendBuddyEars: BuddyHearing {
+    func start(words: [String], level: @escaping @MainActor (Float) -> Void) throws { level(0.08) }
+    func finish() async -> String { "我们来玩吧" }
+    func stop() {}
 }

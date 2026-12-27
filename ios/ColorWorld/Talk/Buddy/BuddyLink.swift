@@ -56,6 +56,12 @@ final class BuddyLink {
         pass = new
     }
 
+    /// 演示用：当成配过对，但那头没有人。真的钥匙串在用时不许这样。
+    func pretendPaired() {
+        guard !keychain, let nobody = URL(string: "https://127.0.0.1:9") else { return }
+        pass = Pass(address: nobody, token: "")
+    }
+
     func forget() {
         pass = nil
         if keychain { Self.erase() }

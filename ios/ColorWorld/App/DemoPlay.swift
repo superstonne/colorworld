@@ -38,6 +38,52 @@ extension Demo {
         }
     }
 
+    /// 录像用：会聊天的兔子。先在关着时点它，和平常一样；再当成打开了但连不上，它睡一会儿就收场；
+    /// 接着点小猫、重新涂小猫，都要照常。反复演。
+    @MainActor
+    static func rabbitOff(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            paintAll(model)
+            await wait(6)
+            guard let world = model.world, let pack = model.pack, let place = BuddyPlace.bundled,
+                  let rabbit = world.entities[place.element], let cat = pack.element("cat"), let catBody = world.entities[cat.id] else { return }
+            model.tapped(rabbit)
+            await wait(12)
+            model.buddy.pretendOffline()
+            while !Task.isCancelled {
+                // 兔子正忙、别的事占着台时点不开，隔一会儿再点
+                for _ in 0..<15 {
+                    if !model.buddy.isActive, !model.buddy.isComing { model.tapped(rabbit) }
+                    await wait(2)
+                    if model.buddy.isActive { break }
+                }
+                await wait(3)
+                model.buddy.press()
+                await wait(2.5)
+                model.buddy.release()
+                await wait(14)
+                model.tapped(catBody)
+                await wait(8)
+                model.open(cat)
+                await wait(4)
+                if let engine = model.board?.engine {
+                    let points = engine.sheet.points()
+                    engine.tool = .fill
+                    engine.color = "#ff9500"
+                    for region in engine.sheet.inside.sorted() {
+                        if let p = points[region] { engine.fill(at: p) }
+                        await wait(0.8)
+                    }
+                }
+                await wait(2)
+                model.finishBoard()
+                await wait(14)
+            }
+        }
+    }
+
     /// 截图用：feedwhat 它自己说想吃什么，feedwho 听给谁，feed 两样一起听，whojump 看谁在跳。
     /// 每次先停 12 秒，再替孩子答：先喂错一次，再喂对。
     @MainActor
