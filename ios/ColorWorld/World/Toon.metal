@@ -17,8 +17,18 @@ void toonSurface(realitykit::surface_parameters params)
 void furGeometry(realitykit::geometry_parameters params)
 {
     float2 uv = params.geometry().uv0(), whole = floor(uv);
-    params.geometry().set_custom_attribute(float4(whole * float2(0.25, 1.0), 0.0, 0.0));
+    float ear = step(8.0, whole.x), row = whole.x - ear * 8.0;
+    float4 tip = float4(fmod(row, 2.0), floor(row * 0.5) * 0.5, whole.y, ear);
+    if (whole.y > 127.5) { tip = float4(whole.x / 15.0, (whole.y - 128.0) / 31.0, 128.0, 0.0); }
+    params.geometry().set_custom_attribute(tip);
     params.geometry().set_uv0(uv - whole);
+}
+
+/// 毛底下的皮肤：颜色和毛根一样。
+[[visible]]
+void peltGeometry(realitykit::geometry_parameters params)
+{
+    params.geometry().set_custom_attribute(float4(0.5, 0.35, 16.0, 0.0));
 }
 
 [[visible]]
@@ -29,14 +39,26 @@ void eyeGeometry(realitykit::geometry_parameters params)
     params.geometry().set_uv0(uv - whole);
 }
 
-/// 旧画面里的毛和眼珠。动物的画不会一圈圈晕开，不用管那三个 scale。
-[[visible]]
-void toonFurSurface(realitykit::surface_parameters params)
+static void toonCoat(realitykit::surface_parameters params, float4 tip, float strand)
 {
-    float3 seen = toonLight(params, furSeen(params, toonPaper(params, toonMelt(params, float3(0.0)))), 0.0), at = params.geometry().world_position();
+    float3 own = furSeen(params, toonPaper(params, toonMelt(params, float3(0.0))), tip, strand), at = params.geometry().world_position();
+    float3 seen = furLit(params, toonLight(params, own, 0.0), own, tip);
     if (at.y > -100.0) { seen = toonHour(params.textures().emissive_color(), seen, at, 0.0); }
     toonOutput(params, seen);
 }
+
+/// 旧画面里的毛、皮肤和眼珠。动物的画不会一圈圈晕开，不用管那三个 scale。
+[[visible]]
+void toonFurSurface(realitykit::surface_parameters params)
+{
+    float4 tip = params.geometry().custom_attribute();
+    float2 strand = furThread(tip);
+    if (furGap(params, strand)) { return; }
+    toonCoat(params, tip, strand.y);
+}
+
+[[visible]]
+void toonPeltSurface(realitykit::surface_parameters params) { toonCoat(params, params.geometry().custom_attribute(), -0.1); }
 
 [[visible]]
 void toonEyeSurface(realitykit::surface_parameters params)

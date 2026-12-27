@@ -14,6 +14,7 @@
 贴图坐标的整数部分带着画法要的数（Fur.metal 的 furGeometry 拆开），小数部分才是画上的位置：
     fur 那种材质    u 的整数：左边 0、右边 1，加 2 × 第几排（0 毛根、1 中间、2 毛梢），耳朵再加 8；
                     v 的整数：0–31 这一片的随机数，加 32 是胡须，加 64 是闭着的眼睛那条线，加 96 是鼓起来的鼻头
+                    v 到了 128 是嘴：u 是离嘴边多远（0–15），v 减 128 是在嘴里多高（0 最下面，31 最上面）
     eye 那种材质    u 的整数：眼珠上的 x + 64 × 半宽；v 同理是 y 和半高。x、y 是 0–62（31 在正中），半宽半高是画的 1/512
 
 看的那一步用这边的 numpy 和 scipy，读写模型借 Blender 自带的 Python（只有它有 pxr），见 jaws.py。
@@ -344,7 +345,7 @@ class Coat:
         w = np.c_[1 - b - c, b, c][ok]
         at = (s.tri[ok] * w[..., None]).sum(1)
         k = (at @ self.eye).argmax()
-        return at[k], unit((s.N[ok[k]] * w[k][:, None]).sum(0)), ok[k]
+        return at[k], unit((s.N[ok[k]] * w[k][:, None]).sum(0)), ok[k], w[k]
 
     def find_features(self):
         sheet, skin = self.sheet, self.skin
@@ -431,8 +432,13 @@ class Coat:
         edge = clear[iy, ix] / 2
         keep &= edge > 1
         room = np.minimum(room, np.maximum(edge, 0.5) * px * 1.6 + tall * 0.003)
-        hit, _ = shoot(s, p + n * tall * 0.004, n)
-        keep &= ~((hit >= 0) & ((s.flat[hit] * n).sum(1) > 0))      # 先碰到别的部件的背面：在里面，不长
+        # 先碰到别的部件的背面：在里面，不长。一根根算太慢，按面算：一个面看中间和靠近三个角的地方
+        mid = np.concatenate([s.tri.mean(1)] + [s.tri[:, k] * 0.8 + s.tri.mean(1) * 0.2 for k in range(3)])
+        way = np.tile(s.flat, (4, 1))
+        hit, _ = shoot(s, mid + way * tall * 0.004, way)
+        inside = ((hit >= 0) & ((s.flat[hit] * way).sum(1) > 0)).reshape(4, -1)
+        spot = np.where(w.max(1) > 0.6, w.argmax(1) + 1, 0)
+        keep &= ~inside[spot, tri]
         size = by_bone(st.get("long", {}), st["length"])[bone] * length[iy, ix] * self.ruff(p, n, bone)
         keep &= size > 0
         long = np.maximum(np.minimum(size * (0.25 + 0.75 * near), room / tall), 0.007)
@@ -505,7 +511,7 @@ class Coat:
                 UV.append(spot + np.c_[one + 2 * row + 8 * thin, seed])
         m = len(p)
         P, UV = np.concatenate(P), np.concatenate(UV)
-        strip = np.array([(0, 1, 2), (1, 3, 2), (2, 3, 4), (3, 5, 4)])
+        strip = np.array([(0, 2, 1), (1, 2, 3), (2, 4, 3), (3, 4, 5)])      # 正面朝外
         tris = (strip[None] * m + np.arange(m)[:, None, None]).reshape(-1, 3)
         shine = np.tile(lit, (6, 1))
         self.add(P, tris, shine[tris], UV[tris], np.tile(corner, 6), 1)
@@ -648,6 +654,73 @@ class Coat:
             uv = np.tile(self.on_paper(np.array(self.eye_at[k][:2])), (len(p), 1)) + [4, 64]
             self.add(p, tris, np.broadcast_to(z, (len(tris), 3, 3)), uv[tris], None, 1, lid)
 
+    def nose_ink(self, m):
+        """鼻子那块墨。狗的鼻子、人中、嘴连在一起：只要上面宽的那一段。"""
+        from scipy import ndimage
+
+        solid = ndimage.binary_fill_holes(self.sheet.blobs == m["id"])
+        rows, most = solid.sum(1), 0
+        for y in range(int(m["cy"] - m["h"] / 2), int(m["cy"] + m["h"] / 2) + 1):
+            most = max(most, rows[y])
+            if most > 20 and rows[y] < most * 0.35:
+                solid[y:] = False
+                break
+        return solid
+
+    def mouth(self):
+        """嘴：盖在脸上的一层薄片，嘴边鼓一圈，舌头鼓起来，中间凹着（深浅是画出来的）。骨头照抄脸上的，下巴一动它就跟着张合。"""
+        from scipy import ndimage
+
+        s, tall = self.skin, self.skin.tall
+        red = (self.sheet.lines[..., 0].astype(int) - self.sheet.lines[..., 1] > 60) & (self.sheet.lines[..., 3] > 200)
+        found = [m for m in self.kept if (red & (self.sheet.blobs == m["id"])).sum() > 30]
+        if not found:      # 只有一条线的嘴（鸭子、天鹅）不用做
+            return
+        m = max(found, key=lambda m: m["n"])
+        hole = ndimage.binary_fill_holes(self.sheet.blobs == m["id"])
+        if m is min(self.kept, key=lambda m: m["cy"]):      # 和鼻子连着的，去掉鼻子
+            hole &= ~ndimage.binary_dilation(self.nose_ink(m), iterations=3)
+        tongue = red & hole
+        inside, outside = ndimage.distance_transform_edt(hole), ndimage.distance_transform_edt(~hole)
+        bump = ndimage.gaussian_filter(np.sqrt(ndimage.distance_transform_edt(tongue)), 2)
+        bump /= bump.max()
+        ys, xs = np.nonzero(hole)
+        step, edge = 5, 13
+        gx, gy = np.arange(xs.min() - edge, xs.max() + edge + step, step), np.arange(ys.min() - edge, ys.max() + edge + step, step)
+        nx = len(gx)
+        X, Y = (v.ravel() for v in np.meshgrid(gx, gy))
+        iy, ix = np.clip(Y, 0, H - 1), np.clip(X, 0, W - 1)
+        near = outside[iy, ix] <= edge + step
+        spots = [self.locate(x + 0.5, y + 0.5) if ok else None for x, y, ok in zip(X, Y, near)]
+        good = np.array([v is not None for v in spots])
+        size = s.J.shape[1]
+        P, N, joints, weights = np.zeros((len(X), 3)), np.zeros((len(X), 3)), np.zeros((len(X), size), int), np.zeros((len(X), size))
+        for i in np.flatnonzero(good):
+            P[i], N[i], tri, w = spots[i]
+            share = {}
+            for c, k in zip(s.C[tri], w):
+                for j, v in zip(s.J[c], s.JW[c]):
+                    share[j] = share.get(j, 0) + v * k
+            top = sorted(share.items(), key=lambda v: -v[1])[:size]
+            total = sum(v for _, v in top)
+            for q, (j, v) in enumerate(top):
+                joints[i, q], weights[i, q] = j, v / total
+        off, deep, up = outside[iy, ix], inside[iy, ix], bump[iy, ix]
+        lip = np.where(deep > 0, np.clip(1 - deep / 5, 0, 1), np.sqrt(np.clip(1 - (off / edge) ** 2, 0, 1)))
+        P = P + N * (tall * (0.0014 + 0.0022 * lip + 0.010 * up - 0.004 * (off > edge)))[:, None]
+        cell = np.array([(j * nx + i, j * nx + i + 1, j * nx + nx + i, j * nx + nx + i + 1) for j in range(len(gy) - 1) for i in range(nx - 1)])
+        cell = cell[good[cell].all(1) & (off[cell] < edge).any(1)]
+        tris = np.concatenate([cell[:, [0, 1, 2]], cell[:, [1, 3, 2]]])
+        flat = np.cross(P[tris[:, 1]] - P[tris[:, 0]], P[tris[:, 2]] - P[tris[:, 0]])
+        turn = (flat * N[tris[:, 0]]).sum(1) < 0
+        tris[turn], flat[turn] = tris[turn][:, ::-1], -flat[turn]
+        smooth = np.zeros_like(P)
+        for k in range(3):
+            np.add.at(smooth, tris[:, k], flat)
+        height = np.clip((ys.max() - Y) / max(ys.max() - ys.min(), 1), 0, 1)
+        uv = self.on_paper(np.c_[(X + 0.5) / W, (Y + 0.5) / H]) + np.c_[np.round(np.clip(deep / 14, 0, 1) * 15), 128 + np.round(height * 31)]
+        self.add(P, tris, unit(smooth)[tris], uv[tris], (joints, weights), 1)
+
     def nose_tip(self):
         """鼻头鼓起来：照着印的那块墨，中间高、边上贴着脸。墨还是那块墨，颜色从画上取。"""
         from scipy import ndimage
@@ -655,15 +728,7 @@ class Coat:
         st, s = self.style, self.skin
         if not st.get("nose") or not self.kept:
             return
-        m = min(self.kept, key=lambda m: m["cy"])
-        solid = ndimage.binary_fill_holes(self.sheet.blobs == m["id"])
-        # 狗的鼻子和人中连在一起：只要上面宽的那一段
-        rows, most = solid.sum(1), 0
-        for y in range(int(m["cy"] - m["h"] / 2), int(m["cy"] + m["h"] / 2) + 1):
-            most = max(most, rows[y])
-            if most > 20 and rows[y] < most * 0.35:
-                solid[y:] = False
-                break
+        solid = self.nose_ink(min(self.kept, key=lambda m: m["cy"]))
         deep = ndimage.gaussian_filter(ndimage.distance_transform_edt(ndimage.binary_dilation(solid, iterations=5)), 3)
         ys, xs = np.nonzero(deep > 0.5)
         nx, ny = 17, 13
@@ -713,6 +778,7 @@ class Coat:
         hairs = self.grow()
         self.eyeballs()
         self.nose_tip()
+        self.mouth()
         self.whiskers()
         used, corners = np.unique(d["corners"], return_inverse=True)
         points, faces, normals, uvs, kinds = [d["points"][used]], [corners.reshape(-1, 3)], [d["normals"]], [d["uv"]], [np.zeros(len(d["corners"]), int)]
@@ -721,7 +787,9 @@ class Coat:
         for p, tris, n, uv, bones, kind, joint in self.parts:
             points.append(s.back(p)); faces.append(tris + total); total += len(p)
             normals.append(n @ s.turn.T); uvs.append(uv); kinds.append(np.full(len(tris), kind))
-            if joint is None:
+            if isinstance(bones, tuple):
+                joints.append(bones[0]); weights.append(bones[1])
+            elif joint is None:
                 joints.append(d["joints"][bones]); weights.append(d["weights"][bones])
             else:
                 joints.append(np.tile([joint] + [0] * (size - 1), (len(p), 1))); weights.append(np.tile([1.0] + [0.0] * (size - 1), (len(p), 1)))

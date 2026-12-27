@@ -50,6 +50,14 @@ vec3 furTone(vec3 c, vec2 tip, float strand, float seed) {
   c *= mix(vec3(1.0), mix(vec3(0.86, 0.84, 0.87), c, 0.3), deep * 0.5);
   return c * (1.0 + 0.13 * strand + 0.05 * (seed / 31.0 - 0.5)) * mix(0.98, 1.04, tip.y);
 }
+/** 嘴里：上面被上嘴唇挡着，最深；越往下越透出肉色。舌头是圆的，前面亮。deep 是离嘴边多远，high 是在嘴里多高。 */
+vec3 furMouth(vec3 c, float deep, float high, vec3 n, vec3 v, vec3 l) {
+  float ink = smoothstep(0.55, 0.3, dot(c, vec3(0.299, 0.587, 0.114))) * smoothstep(0.0, 0.05, deep), red = smoothstep(0.25, 0.42, c.r - max(c.g, c.b)) * smoothstep(0.1, 0.4, deep);
+  vec3 hollow = mix(vec3(0.50, 0.15, 0.17), vec3(0.09, 0.03, 0.055), smoothstep(0.08, 0.62, high)) * mix(0.55, 1.0, smoothstep(0.0, 0.35, deep));
+  vec3 tongue = vec3(0.95, 0.45, 0.46) * mix(0.72, 1.08, clamp(dot(n, normalize(v + vec3(0.0, 0.7, 0.0))), 0.0, 1.0)) * mix(1.05, 0.62, smoothstep(0.25, 0.62, high));
+  tongue += vec3(0.35) * pow(max(dot(n, normalize(l + v * 1.6)), 0.0), 40.0);
+  return mix(mix(c, hollow, ink), tongue, red);
+}
 /** 鼻头：湿的，朝着光有一小块亮，上面映一点天。 */
 vec3 furNose(vec3 c, vec3 n, vec3 v, vec3 l) {
   float ink = smoothstep(0.55, 0.25, dot(c, vec3(0.299, 0.587, 0.114)));
@@ -69,16 +77,16 @@ function furry(paint, skin = false) {
   const m = paint.clone()
   m.uniforms = { ...paint.uniforms }; m.side = skin ? THREE.FrontSide : THREE.DoubleSide
   m.vertexShader = skin ? m.vertexShader.replace('void main() {', 'varying vec4 vTip;\nvoid main() { vTip = vec4(0.5, 0.35, 16.0, 0.0);') : m.vertexShader.replace('void main() {', 'varying vec4 vTip;\nvoid main() {').replace('vUv2 = uv;', `vec2 whole = floor(uv); float ear = step(8.0, whole.x), row = whole.x - ear * 8.0;
-  vTip = vec4(mod(row, 2.0), floor(row * 0.5) * 0.5, whole.y, ear); vUv2 = fract(uv); vUv2.y = 1.0 - vUv2.y;`)
+  vTip = vec4(mod(row, 2.0), floor(row * 0.5) * 0.5, whole.y, ear); if (whole.y > 127.5) vTip = vec4(whole.x / 15.0, (whole.y - 128.0) / 31.0, 128.0, 0.0); vUv2 = fract(uv); vUv2.y = 1.0 - vUv2.y;`)
   // 夜色那一层把原来的主函数改名叫 day，外面再套一层
   const main = m.fragmentShader.includes('void day() {') ? 'void day() {' : 'void main() {'
   m.fragmentShader = FUR + m.fragmentShader.replace(main, `${main}
   vec2 strand = ${skin ? 'vec2(1.0, -0.1)' : 'vTip.z < 31.5 ? furStrand(vTip.xy, floor(vTip.z + 0.5)) : vec2(1.0, 0.0)'}; if (strand.x < 0.5) discard;`)
-    .replace(/(#ifdef SHADE\s*\n\s*vec3 n = )/, `if (vTip.z < 31.5) c.rgb = furTone(c.rgb, vTip.xy, strand.y, vTip.z); else if (vTip.z < 95.5) c.rgb = vTip.z > 63.5 ? vec3(0.16, 0.12, 0.13) : vec3(1.0, 0.98, 0.95);
+    .replace(/(#ifdef SHADE\s*\n\s*vec3 n = )/, `if (vTip.z < 31.5) c.rgb = furTone(c.rgb, vTip.xy, strand.y, vTip.z); else if (vTip.z > 127.5) c.rgb = furMouth(c.rgb, vTip.x, vTip.y, normalize(vN), normalize(cameraPosition - vP), normalize(vec3(-0.62, 0.8, 0.42))); else if (vTip.z < 95.5) c.rgb = vTip.z > 63.5 ? vec3(0.16, 0.12, 0.13) : vec3(1.0, 0.98, 0.95);
   vec3 furOwn = c.rgb;\n$1`)
   const before = m.fragmentShader
   const anchor = /(c\.rgb \*= [^\n]*light\.y\)\);)/
-  m.fragmentShader = before.replace(anchor, '$1\n  if (vTip.z < 31.5) c.rgb = furGlow(c.rgb, furOwn, n, v, normalize(vec3(-0.62, 0.8, 0.42)), vTip.w, vTip.y);\n  if (vTip.z > 95.5) c.rgb = furNose(c.rgb, n, v, normalize(vec3(-0.62, 0.8, 0.42)));')
+  m.fragmentShader = before.replace(anchor, '$1\n  if (vTip.z < 31.5) c.rgb = furGlow(c.rgb, furOwn, n, v, normalize(vec3(-0.62, 0.8, 0.42)), vTip.w, vTip.y);\n  if (vTip.z > 95.5 && vTip.z < 127.5) c.rgb = furNose(c.rgb, n, v, normalize(vec3(-0.62, 0.8, 0.42)));')
   if (m.fragmentShader === before) throw new Error('毛边透光没接上')
   m.needsUpdate = true
   return m

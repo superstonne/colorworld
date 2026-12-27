@@ -859,9 +859,9 @@ final class PackTests: XCTestCase {
                     guard let kind = kinds[part.materialIndex], let spots = part.textureCoordinates?.elements else { continue }
                     if kind == .fur {
                         hairs += spots.count / 3
-                        XCTAssertTrue(spots.allSatisfy { (0...4).contains(floor($0.x)) && (0...9).contains(floor($0.y)) }, name)
+                        XCTAssertTrue(spots.allSatisfy { (0...15).contains(floor($0.x)) && (0...159).contains(floor($0.y)) }, name)
                         XCTAssertGreaterThan(Set(spots.map { floor($0.x) }).count, 1, "\(name) 的毛没有根和尖")
-                    } else {
+                    } else if kind == .eye {
                         balls += spots.count
                         for s in spots {
                             let whole = floor(s), big = floor(whole / 64), ball = (whole - big * 64 - 31) / 31

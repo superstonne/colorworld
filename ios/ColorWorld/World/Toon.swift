@@ -26,17 +26,31 @@ enum Toon {
 
     // MARK: 动物的毛和眼珠
 
-    /// 长毛的模型里多出来的两种材质。数字记在 clearcoatRoughness 的 scale 里（着色器不用它），换画法、换贴图时靠它认。
+    /// 长毛的模型里的三种材质：毛、毛底下的皮肤、眼珠。数字记在 clearcoatRoughness 的 scale 里（着色器不用它），换画法、换贴图时靠它认。
     enum Coat: Float, CaseIterable {
-        case fur = 0.5, eye = 0.75
+        case pelt = 0.25, fur = 0.5, eye = 0.75
 
-        var surface: String { self == .fur ? "toonFurSurface" : "toonEyeSurface" }
-        var geometry: String { self == .fur ? "furGeometry" : "eyeGeometry" }
+        var surface: String {
+            switch self {
+            case .pelt: return "toonPeltSurface"
+            case .fur: return "toonFurSurface"
+            case .eye: return "toonEyeSurface"
+            }
+        }
+        var geometry: String {
+            switch self {
+            case .pelt: return "peltGeometry"
+            case .fur: return "furGeometry"
+            case .eye: return "eyeGeometry"
+            }
+        }
+        /// 一片毛上画着好几根，中间要镂空：着色器写 0 的地方不画。别的整块都画。
+        var cutout: Float? { self == .fur ? 0.5 : nil }
     }
 
     static func coat(of m: CustomMaterial) -> Coat? { isInk(m) ? nil : Coat(rawValue: m.clearcoatRoughness.scale) }
 
-    /// fur.py 给这两种材质写的记号：没有贴图的纯红色，毛是一半红，眼珠是全红。
+    /// fur.py 给毛和眼珠写的记号：没有贴图的纯红色，毛是一半红，眼珠是全红。
     private static func coat(marked old: any Material) -> Coat? {
         guard let pbr = old as? PhysicallyBasedMaterial, pbr.baseColor.texture == nil else { return nil }
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
@@ -54,14 +68,15 @@ enum Toon {
         return all
     }()
 
-    private static func material(_ coat: Coat) -> (any Material)? {
+    private static func material(_ coat: Coat, texture: TextureResource? = nil) -> (any Material)? {
         guard var m = coats[coat] else { return nil }
-        m.baseColor = CustomMaterial.BaseColor(tint: .white, texture: nil)
+        m.baseColor = CustomMaterial.BaseColor(tint: .white, texture: texture.map { CustomMaterial.Texture($0) })
         m.emissiveColor = CustomMaterial.EmissiveColor(color: .white, texture: LightVolume.current.map { CustomMaterial.Texture($0) })
         if let wash = Wash.resource { m.custom.texture = CustomMaterial.Texture(wash) }
         m.specular = CustomMaterial.Specular(scale: 0, texture: nil)
         m.clearcoatRoughness = CustomMaterial.ClearcoatRoughness(scale: coat.rawValue, texture: nil)
-        m.faceCulling = .none      // 一根毛就是一片三角形，两面都要看得见
+        m.faceCulling = coat == .pelt ? .back : .none      // 毛是一片一片的，两面都要看得见
+        if let cutout = coat.cutout { m.opacityThreshold = cutout }
         return m
     }
 
@@ -127,6 +142,7 @@ enum Toon {
         if hasFur, let kind = Self.coat(marked: old) { return material(kind) ?? old }
         if isInk(old) { return inkMaterial() }
         if let pbr = old as? PhysicallyBasedMaterial {
+            if hasFur, let pelt = material(.pelt, texture: pbr.baseColor.texture?.resource) { return pelt }
             return make(texture: pbr.baseColor.texture?.resource, tint: pbr.baseColor.tint) ?? old
         }
         if let simple = old as? SimpleMaterial {

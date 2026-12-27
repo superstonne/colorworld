@@ -101,12 +101,24 @@ void lushSurface(realitykit::surface_parameters params)
     lushOutput(params, thingLight(params, seen, alive));
 }
 
-/// 动物的毛。毛自己就有深浅，不再加纹路；毛很多，光只查一点。
+/// 动物的毛和底下的皮肤。毛自己就有深浅，不再加纹路；毛很多，光只查一点。
+static void lushCoat(realitykit::surface_parameters params, float4 tip, float strand)
+{
+    float3 own = furSeen(params, lushOwn(lushPaper(params)), tip, strand);
+    lushOutput(params, furLit(params, toonLight(params, own, 0.0), own, tip));
+}
+
 [[visible]]
 void lushFurSurface(realitykit::surface_parameters params)
 {
-    lushOutput(params, toonLight(params, furSeen(params, lushOwn(lushPaper(params))), 0.0));
+    float4 tip = params.geometry().custom_attribute();
+    float2 strand = furThread(tip);
+    if (furGap(params, strand)) { return; }
+    lushCoat(params, tip, strand.y);
 }
+
+[[visible]]
+void lushPeltSurface(realitykit::surface_parameters params) { lushCoat(params, params.geometry().custom_attribute(), -0.1); }
 
 /// 动物的眼珠。
 [[visible]]
