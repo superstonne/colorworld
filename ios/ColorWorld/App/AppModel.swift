@@ -598,7 +598,9 @@ final class AppModel: ObservableObject {
         days.enter(world)
         kids.enter(world)
         Task { [weak self] in
-            while !world.hasRendered { try? await Task.sleep(nanoseconds: 50_000_000) }
+            // 还没画出来就不要它了：别一直等，等着就放不掉
+            while !world.hasRendered, self?.world === world { try? await Task.sleep(nanoseconds: 50_000_000) }
+            guard self?.world === world else { return }
             // 第一次打开时显卡还在准备着色器，这时揭开只看得到半成品：小岛多飞一会儿
             try? await Task.sleep(nanoseconds: Self.warm ? 300_000_000 : 2_500_000_000)
             // 实景也准备好了再揭开；太久就先揭开，不让孩子一直等
@@ -1941,6 +1943,8 @@ final class AppModel: ObservableObject {
         guard progress.isUnlocked(pack.id), loading == nil else { return }
         // 还没画过的世界是新的，跟着说一次中文名
         newWorld = nil
+        // 正说着话的小动物先放走：旧世界马上就没了，晚一步它找不到自己的世界
+        if pack.id != self.pack?.id { talk.cancel() }
         say(pack.en + "!", chinese: chineseHelp == .always || !hasArt(in: pack.id) ? pack.name : nil)
         if pack.id != self.pack?.id {
             quest = nil

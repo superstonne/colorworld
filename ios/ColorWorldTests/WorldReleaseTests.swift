@@ -30,6 +30,31 @@ final class WorldReleaseTests: XCTestCase {
         XCTAssertNil(root)
     }
 
+    /// 和孩子玩时一样，由 AppModel 打开、接上各种回调，再去另一个世界。
+    func testTravelingFreesTheWorldBehind() async throws {
+        try XCTSkipIf(World3D.unsupportedSimulator)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let model = Demo.makeModel()
+        model.unlockAll()
+        await model.enter(try XCTUnwrap(model.packs.first))
+        do {
+            let shown = try XCTUnwrap(model.world, model.loadError ?? "没有打开")
+            world = shown
+            root = shown.root
+            window.rootViewController = UIHostingController(rootView: WorldView(world: shown, onTap: { _, _ in }))
+            window.isHidden = false
+        }
+        for _ in 0..<80 where !model.worldVisible { try await Task.sleep(nanoseconds: 250_000_000) }
+        XCTAssertTrue(model.worldVisible, "世界没有揭开")
+        model.travel(to: model.packs[1])
+        window.rootViewController = UIViewController()
+        try await waitUntilGone()
+        XCTAssertNil(world, "去了别的世界，旧的还在：AppModel 接上的回调里有的抓着它")
+        XCTAssertNil(root)
+        window.isHidden = true
+    }
+
     /// 在画面上摆过、再撤下来，也要放掉。
     func testAWorldTakenOffScreenIsFreed() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)

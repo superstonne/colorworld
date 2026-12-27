@@ -42,7 +42,8 @@ static float toonOwn(realitykit::surface_parameters params)
 /// 孩子那张纸上这一点的颜色，还没换算。
 static half3 toonSheet(realitykit::surface_parameters params, texture2d<half> sheet)
 {
-    constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);
+    // 斜着看的草地、小路、屋顶不糊成一片，和试玩版 paper.js 的 anisotropy 一样
+    constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(4));
     float2 uv = params.geometry().uv0();
     uv.y = 1.0 - uv.y;
     return sheet.sample(s, uv).rgb;

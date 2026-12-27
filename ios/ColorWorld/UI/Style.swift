@@ -31,6 +31,23 @@ enum Art {
         cache[name] = found
         return found
     }
+
+    /// 大图：画面正中间那座岛、飞过去时的那座岛用。一张解开有 4 MB，只留最近的一张。没有大图就用平常的。
+    static func big(_ name: String) -> UIImage? {
+        if let kept = large, kept.name == name { return kept.image }
+        let file = name + "-big"
+        guard let path = Bundle.main.path(forResource: file, ofType: "png") ?? Bundle.main.path(forResource: file, ofType: "png", inDirectory: "ui"),
+              let found = UIImage(contentsOfFile: path) else { return image(name) }
+        large = (name, found)
+        return found
+    }
+    private static var large: (name: String, image: UIImage)?
+
+    /// 离开宇宙以后，背景（16 MB）和大岛都放掉，不和 3D 世界抢内存；再要时重新读。
+    static func leaveUniverse() {
+        large = nil
+        cache["universe-bg"] = nil
+    }
 }
 
 /// 说话人的气泡：小尖指着头像，喇叭 + 做什么（图标）+ 说的是谁（小图）。孩子还不识字，气泡里不放字；text 只给读屏用。
