@@ -21,6 +21,12 @@ struct WorldView: View {
     var body: some View {
         RealityView { content in
             content.camera = .virtual
+            // 转镜头时系统默认会加拖影，整个画面跟着糊：关掉，显卡也省一点。景深和噪点用不上
+            content.renderingEffects.motionBlur = .disabled
+            content.renderingEffects.depthOfField = .disabled
+            content.renderingEffects.cameraGrain = .disabled
+            // 边缘每个像素取 4 个点。这一项的默认值苹果没写明，机器够快就写死
+            if LushGate.shared.level >= .high { content.renderingEffects.antialiasing = .multisample4X }
             content.add(world.root)
             updates = content.subscribe(to: SceneEvents.Update.self) { event in
                 MainActor.assumeIsolated { world.update(dt: Float(event.deltaTime)) }
