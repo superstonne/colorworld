@@ -33,7 +33,7 @@ struct RootView: View {
                         // 上面盖着别的画面时，手指碰不到世界
                         .allowsHitTesting(model.worldTouchable && model.board == nil && !model.showUniverse && !model.showCreations)
                         .ignoresSafeArea()
-                    // 和 3D 画面用同一套坐标，所以也铺满屏幕
+                    if !Probe.skips("a") {
                     ZStack {
                         if let hero = model.hintHero, !Demo.isShot { HeroHint(world: world, element: hero).transition(.opacity) }
                         if let target = model.questHint, !Demo.isShot { HeroHint(world: world, element: target).id(target).transition(.opacity) }
@@ -44,8 +44,8 @@ struct RootView: View {
                         if let who = model.cue?.speaker.role, model.board == nil, !(model.wishShown && model.wish?.who == who) {
                             TalkMark(world: world, who: who, mouth: { model.voice.mouth }).id(who).transition(.opacity)
                         }
-                        DayOverlay(days: model.days, world: world, isClear: model.board == nil && !model.showUniverse && !model.showCreations && model.worldVisible)
-                        KidMenu(kids: model.kids, talk: model.talk, world: world)
+                        if !Probe.skips("h") { DayOverlay(days: model.days, world: world, isClear: model.board == nil && !model.showUniverse && !model.showCreations && model.worldVisible) }
+                        if !Probe.skips("i") { KidMenu(kids: model.kids, talk: model.talk, world: world) }
                         if let lit = model.lit, model.board == nil { TapRing(world: world, lit: lit).id(lit.id) }
                         if let pen = model.pen, model.board == nil, !Demo.isShot { PenPrompt(pen: pen, action: model.usePen).id(pen.id).transition(.asymmetric(insertion: .identity, removal: .opacity)) }
                         if let ripple = model.ripple, model.board == nil { TouchRipple(ripple: ripple).id(ripple.id) }
@@ -56,6 +56,7 @@ struct RootView: View {
                     .animation(Ease.fade, value: model.cue)
                     .animation(Ease.fade, value: model.board?.id)
                     .ignoresSafeArea()
+                    }
                 }
                 // 世界还没画出第一帧时盖着加载画面：朝着她点的那座小岛飞过去，飞到了就穿进去
                 if model.loadError == nil, !model.worldVisible, !model.showUniverse {
@@ -63,10 +64,10 @@ struct RootView: View {
                         .ignoresSafeArea()
                         .transition(.asymmetric(insertion: .opacity, removal: .dive(at: .center)))
                 }
-                if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !model.talking, !Demo.isShot {
+                if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !model.talking, !Demo.isShot, !Probe.skips("b") {
                     WorldControls().allowsHitTesting(model.worldTouchable).transition(.opacity)
                 }
-                if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !Demo.isShot, let world = model.world {
+                if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !Demo.isShot, !Probe.skips("c"), let world = model.world {
                     TalkLayer(talk: model.talk, world: world).allowsHitTesting(model.worldTouchable).ignoresSafeArea()
                 }
                 if let quest = model.quest {
@@ -148,6 +149,7 @@ struct RootView: View {
                 if Demo.screen == "motions" { await Demo.motions(model) }
                 if Demo.screen?.hasPrefix("visit-") == true { await Demo.visit(model) }
                 if Demo.screen?.hasPrefix("stories-") == true { await Demo.stories(model) }
+                if Demo.screen == "release" { await Probe.run(model) }
                 if Demo.screen == "everyworld" { await Demo.everyWorld(model) }
                 if Demo.screen == "alive" { await Demo.alive(model) }
                 if Demo.screen == "stories" { await Demo.stories(model) }

@@ -188,6 +188,15 @@ jobs:
           mkdir -p shots
           APP=com.colorworld.app
           xcrun simctl install "$UDID" build-sim/Build/Products/Release-iphonesimulator/ColorWorld.app
+          # 查旧世界：一样一样地不要，看少了谁就放得掉
+          for skip in - a b c abc d e f def h i abcdef LUSH abcdefLUSH; do
+            MORE=""; case "$skip" in *LUSH) MORE="-lushOn NO" ;; esac
+            perl -e 'alarm 90; exec @ARGV' xcrun simctl launch --terminate-running-process "$UDID" $APP -demo release -probeSkip "x${skip%LUSH}" $MORE || continue
+            F="$(xcrun simctl get_app_container "$UDID" $APP data)/Documents/probe.txt"
+            for i in $(seq 1 36); do sleep 5; tail -1 "$F" 2>/dev/null | grep -q "完" && break; done
+            echo "== $skip" >> shots/probe-all.txt; cat "$F" >> shots/probe-all.txt || true; rm -f "$F"
+          done
+          cat shots/probe-all.txt
           # 可以一次录几段，例如 demo="tour alive"
           for want in $DEMO; do
             # 名字后面加 @night 录晚上九点，加 @old 用原来的模型，例如 motions@old

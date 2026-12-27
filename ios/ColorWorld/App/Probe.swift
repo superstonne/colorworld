@@ -15,6 +15,31 @@ final class Probe {
     private struct Weak { weak var entity: Entity? }
     private let name: String
 
+    /// 启动参数 -probeSkip abc：这几样这次不要，看少了谁旧世界就放得掉。
+    static func skips(_ one: String) -> Bool { (UserDefaults.standard.string(forKey: "probeSkip") ?? "").contains(one) }
+
+    static func run(_ model: AppModel) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        let skip = UserDefaults.standard.string(forKey: "probeSkip") ?? "-"
+        model.unlockAll()
+        for (k, next) in ["rainbow", "farm"].enumerated() {
+            while !model.worldVisible { await wait(0.3) }
+            await wait(3)
+            if k == 1 {
+                Demo.paintAll(model)
+                await wait(8)
+            }
+            let probe = model.world.map { Probe($0) }
+            guard let pack = model.packs.first(where: { $0.id == next }) else { return }
+            model.travel(to: pack)
+            await wait(1)
+            while model.world?.pack.id != next || !model.worldVisible { await wait(0.3) }
+            await wait(6)
+            if let probe { log("【不要 \(skip)】\(probe.name)\(k == 1 ? "（涂过）" : "")：世界 \(probe.world.map { "\(CFGetRetainCount($0))" } ?? "放掉了") 根 \(probe.root != nil) 实景 \(probe.lush != nil)") }
+        }
+        log("【不要 \(skip)】完")
+    }
+
     init(_ world: World3D) {
         name = world.pack.id
         self.world = world

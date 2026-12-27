@@ -567,8 +567,8 @@ final class AppModel: ObservableObject {
         world.talk.mouth = { [weak self] in self?.voice.mouth ?? 0 }
         self.world = world
         updateCreated()
-        days.enter(world)
-        kids.enter(world)
+        if !Probe.skips("d") { days.enter(world) }
+        if !Probe.skips("e") { kids.enter(world) }
         Task { [weak self] in
             while !world.hasRendered { try? await Task.sleep(nanoseconds: 50_000_000) }
             // 第一次打开时显卡还在准备着色器，这时揭开只看得到半成品：小岛多飞一会儿
@@ -611,7 +611,7 @@ final class AppModel: ObservableObject {
         }
         refreshDoor()
         scheduleTask()
-        talk.live(in: world)
+        if !Probe.skips("f") { talk.live(in: world) }
     }
 
     /// 选小岛时先在后面把最可能去的那个世界读好，点了就少等一会。
