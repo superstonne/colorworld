@@ -73,13 +73,19 @@ extension Demo {
             await wait(12)
             model.buddy.pretendOffline()
             while !Task.isCancelled {
+                // 正问着小猫「它会不会」时点兔子：问的收场，改成聊天；聊着的时候不来问
+                let isAsked = model.askCan(cat, in: world)
+                DemoLog.step("问小猫：\(isAsked)")
+                await wait(4)
                 // 兔子正忙、别的事占着台时点不开，隔一会儿再点
                 for _ in 0..<15 {
                     if !model.buddy.isActive, !model.buddy.isComing { model.tapped(rabbit) }
                     await wait(2)
                     if model.buddy.isActive { break }
                 }
+                DemoLog.step("在聊天：\(model.buddy.isActive)，还在问：\(model.isAskingCan)")
                 await wait(3)
+                DemoLog.step("聊着时问小猫：\(model.askCan(cat, in: world))，还在聊：\(model.buddy.isActive)")
                 model.buddy.press()
                 await wait(2.5)
                 model.buddy.release()
