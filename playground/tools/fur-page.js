@@ -19,7 +19,7 @@ export async function wear(world, id, raw, lines) {
     const kind = p.name.startsWith('fur') ? 'fur' : p.name.startsWith('eye') ? 'eye' : p.name.startsWith('ink') ? 'ink' : 'paint'
     // glb 的贴图坐标从上往下数，usdz 从下往上
     if (kind === 'paint') for (let i = 1; i < uv.length; i += 2) uv[i] = 1 - uv[i]
-    const m = new THREE.Mesh(g, kind === 'ink' ? ink.material : kind === 'fur' ? furry(paint) : kind === 'eye' ? eyeball(paint) : paint)
+    const m = new THREE.Mesh(g, kind === 'ink' ? ink.material : kind === 'fur' ? furry(paint) : kind === 'eye' ? eyeball(paint) : lines ? furry(paint, true) : paint)
     m.frustumCulled = false; m.userData = { material: kind === 'paint' ? skin.userData.material : kind, frame: p.frame }; holder.add(m)
   }
   actor.model.add(holder)
@@ -32,12 +32,54 @@ export async function wear(world, id, raw, lines) {
 }
 
 // 贴图坐标的整数部分带着画法要的数，见 ios/tools/fur.py 开头
-function furry(paint) {
+// uv 的 x：左右 + 2 × 第几排 + 8 × 耳朵；y：随机数 + 32 胡须 + 64 闭眼的线
+const FUR = `varying vec4 vTip;
+float furHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+/** 一片毛上的这一点：x 是露不露出来，y 是这根毛的深浅（-0.5 到 0.5）。 */
+vec2 furStrand(vec2 tip, float seed) {
+  float x = tip.x * 14.0, id = floor(clamp(x, 0.0, 13.99)), f = x - id - 0.5, wide = fwidth(x), fine = 1.0 - smoothstep(0.45, 1.3, wide);
+  float a = furHash(vec2(id, seed)), b = furHash(vec2(seed, id + 9.0)), edge = tip.x * 2.0 - 1.0, bow = edge * edge;
+  // 每根从哪里露出来、到哪里为止都不一样，两边的短：看不出一片一片的方块
+  float from = 0.30 * b + 0.22 * bow, to = (0.60 + 0.40 * a) * (1.0 - 0.35 * bow), t = clamp((tip.y - from) / (to - from), -1.0, 2.0);
+  float half_ = 0.62 * min(1.0, 0.25 + t * 5.0) * (1.0 - t * t * t) + wide * 0.10;
+  return vec2(step(abs(f), half_) * step(0.0, t) * step(t, 1.0), ((b - 0.5) * 0.9 + (0.10 - f * f) * 0.8) * fine);
+}
+/** 毛的颜色：根部深一点、更浓一点，梢上亮；颜色还是她涂的。皮肤按毛根算，露出来的地方不会成一个个斑点。 */
+vec3 furTone(vec3 c, vec2 tip, float strand, float seed) {
+  float deep = smoothstep(0.85, 0.1, tip.y);
+  c *= mix(vec3(1.0), mix(vec3(0.86, 0.84, 0.87), c, 0.3), deep * 0.5);
+  return c * (1.0 + 0.13 * strand + 0.05 * (seed / 31.0 - 0.5)) * mix(0.98, 1.04, tip.y);
+}
+/** 鼻头：湿的，朝着光有一小块亮，上面映一点天。 */
+vec3 furNose(vec3 c, vec3 n, vec3 v, vec3 l) {
+  float ink = smoothstep(0.55, 0.25, dot(c, vec3(0.299, 0.587, 0.114)));
+  vec3 r = reflect(-v, n);
+  return c + ink * (vec3(0.10, 0.11, 0.14) * smoothstep(0.1, 0.9, r.y) + vec3(0.62) * pow(max(dot(n, normalize(l + v * 1.6 + vec3(0.0, 0.5, 0.0))), 0.0), 60.0) + vec3(0.06, 0.03, 0.03));
+}
+/** 毛边透光：背着眼睛的边上一圈，朝着太阳的那边更亮更暖。thin 是耳朵，薄，光能透过来。 */
+vec3 furGlow(vec3 lit, vec3 c, vec3 n, vec3 v, vec3 l, float thin, float along) {
+  float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.6), sun = clamp(dot(n, l) * 0.6 + 0.45, 0.0, 1.0);
+  lit += (c * 0.8 + 0.2) * vec3(1.0, 0.93, 0.80) * rim * (0.14 + 0.44 * sun) * (0.6 + 0.4 * along);
+  float through = thin * clamp(dot(-v, l) * 0.5 + 0.5, 0.0, 1.0) * (1.0 - 0.6 * sun);
+  return lit + c * vec3(0.22, 0.07, 0.04) * through;
+}
+`
+// skin 是皮肤自己：没有一根根的毛，颜色和毛根一样
+function furry(paint, skin = false) {
   const m = paint.clone()
-  m.uniforms = { ...paint.uniforms }; m.side = THREE.DoubleSide
-  m.vertexShader = m.vertexShader.replace('void main() {', 'varying vec2 vTip;\nvoid main() {').replace('vUv2 = uv;', 'vTip = floor(uv) * vec2(0.25, 1.0); vUv2 = fract(uv); vUv2.y = 1.0 - vUv2.y;')
-  m.fragmentShader = `varying vec2 vTip;\n${m.fragmentShader.replace(/(#ifdef SHADE\s*\n\s*vec3 n = )/, `c.rgb *= mix(0.80, 1.05, vTip.x) * (0.95 + 0.1 * vTip.y / 7.0); c.rgb = mix(c.rgb, vec3(1.0), 0.05 * vTip.x);
-  if (vTip.y > 7.5) c.rgb = vTip.y > 8.5 ? vec3(0.16, 0.12, 0.13) : vec3(1.0, 0.98, 0.95);\n$1`)}`
+  m.uniforms = { ...paint.uniforms }; m.side = skin ? THREE.FrontSide : THREE.DoubleSide
+  m.vertexShader = skin ? m.vertexShader.replace('void main() {', 'varying vec4 vTip;\nvoid main() { vTip = vec4(0.5, 0.35, 16.0, 0.0);') : m.vertexShader.replace('void main() {', 'varying vec4 vTip;\nvoid main() {').replace('vUv2 = uv;', `vec2 whole = floor(uv); float ear = step(8.0, whole.x), row = whole.x - ear * 8.0;
+  vTip = vec4(mod(row, 2.0), floor(row * 0.5) * 0.5, whole.y, ear); vUv2 = fract(uv); vUv2.y = 1.0 - vUv2.y;`)
+  // 夜色那一层把原来的主函数改名叫 day，外面再套一层
+  const main = m.fragmentShader.includes('void day() {') ? 'void day() {' : 'void main() {'
+  m.fragmentShader = FUR + m.fragmentShader.replace(main, `${main}
+  vec2 strand = ${skin ? 'vec2(1.0, -0.1)' : 'vTip.z < 31.5 ? furStrand(vTip.xy, floor(vTip.z + 0.5)) : vec2(1.0, 0.0)'}; if (strand.x < 0.5) discard;`)
+    .replace(/(#ifdef SHADE\s*\n\s*vec3 n = )/, `if (vTip.z < 31.5) c.rgb = furTone(c.rgb, vTip.xy, strand.y, vTip.z); else if (vTip.z < 95.5) c.rgb = vTip.z > 63.5 ? vec3(0.16, 0.12, 0.13) : vec3(1.0, 0.98, 0.95);
+  vec3 furOwn = c.rgb;\n$1`)
+  const before = m.fragmentShader
+  const anchor = /(c\.rgb \*= [^\n]*light\.y\)\);)/
+  m.fragmentShader = before.replace(anchor, '$1\n  if (vTip.z < 31.5) c.rgb = furGlow(c.rgb, furOwn, n, v, normalize(vec3(-0.62, 0.8, 0.42)), vTip.w, vTip.y);\n  if (vTip.z > 95.5) c.rgb = furNose(c.rgb, n, v, normalize(vec3(-0.62, 0.8, 0.42)));')
+  if (m.fragmentShader === before) throw new Error('毛边透光没接上')
   m.needsUpdate = true
   return m
 }
@@ -59,9 +101,14 @@ void main() {
   vec3 own = texture2D(map, vPaper).rgb; float hue = max(own.r, max(own.g, own.b)) - min(own.r, min(own.g, own.b)), other = 0.0;
   for (int i = 0; i < 6; i++) { float t = float(i) * 1.0472; other += step(0.12, distance(own, texture2D(map, mid + vec2(cos(t), sin(t)) * vBall.zw * 1.35).rgb)); }
   c = mix(c, own * mix(0.45, 1.0, open), 0.9 * smoothstep(0.12, 0.3, hue) * step(3.5, other));
-  c += vec3(0.55, 0.75, 1.0) * smoothstep(0.1, 0.95, r.y) * 0.16 + vec3(0.5) * pow(1.0 - max(dot(n, v), 0.0), 4.0) * 0.35;
-  c = mix(c, vec3(1.0), smoothstep(0.27, 0.2, length((b - vec2(0.3, 0.42)) / vec2(1.0, 1.1))));
-  c = mix(c, vec3(1.0), 0.75 * smoothstep(0.13, 0.08, length(b - vec2(-0.34, -0.42))));
+  // 上半边映着天，下半边透着光，最外面一圈深，下眼睑上有一线水光
+  float sky = smoothstep(-0.02, 0.22, b.y - 0.10 + 0.22 * b.x * b.x) * smoothstep(1.0, 0.72, d);
+  c = mix(c, vec3(0.42, 0.62, 0.90) * (0.45 + 0.55 * b.y), 0.62 * sky);
+  c += iris * vec3(1.9, 1.5, 1.1) * smoothstep(0.42, 0.0, length((b - vec2(-0.05, -0.58)) / vec2(1.3, 0.62))) * 0.8;
+  c *= mix(1.0, 0.25, smoothstep(0.84, 0.99, d));
+  c += vec3(0.85, 0.9, 1.0) * smoothstep(0.05, 0.0, abs(d - 0.90)) * smoothstep(-0.55, -0.95, b.y / max(d, 0.01)) * 0.35;
+  c = mix(c, vec3(1.0), smoothstep(0.23, 0.17, length((b - vec2(0.27, 0.40)) / vec2(1.0, 1.15))));
+  c = mix(c, vec3(1.0), 0.6 * smoothstep(0.12, 0.05, length(b - vec2(-0.34, -0.42))));
   gl_FragColor = vec4(c * mix(vec3(1.0), vec3(0.62, 0.66, 0.85), night), 1.0);
 }` })
 }

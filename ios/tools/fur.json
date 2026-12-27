@@ -2,17 +2,18 @@
   "说明": "哪些动物长毛、长什么样的毛，给 fur.py 用。kinds 是毛的样子，like 是在哪一种上改；长短宽窄都是身高的几倍。bald 是不长毛的色块，regions 是这几块的毛有几倍长（编号就是涂色纸 labels.bin 里的）；lines 是这几块上印的线也留着（鸭子的嘴）。down 是往哪边倒（往前、往上、往左）。",
   "kinds": {
     "plush": {
-      "count": 6300, "tuft": 3, "spread": 0.0075, "wide": 0.0051, "length": 0.04, "lift": 0.45, "mess": 0.7, "sheen": 0.12, "bare": 2, "fade": 22,
-      "down": { "all": [0, -0.5, 0], "head": [-0.7, -0.4, 0] },
+      "layers": 5.5, "most": 7000, "wide": 0.034, "length": 0.062, "lift": 0.13, "mess": 0.3, "clump": 0.45, "bare": 2, "fade": 26, "nose": 0.22, "cheek": 0.8, "chest": 0.9,
+      "down": { "all": [0, -0.9, 0], "head": [-0.7, -0.4, 0] },
       "ball": 1.04, "deep": 0.42, "sink": 0.12
     },
     "rabbit": {
-      "like": "plush", "count": 8100, "length": 0.024, "spread": 0.0055, "wide": 0.0034,
-      "long": { "earL": 0.017, "earR": 0.017 },
+      "like": "plush", "length": 0.045, "wide": 0.026, "whisker": 0.13,
+      "long": { "earL": 0.034, "earR": 0.034, "arm": 0.034, "leg": 0.034, "foot": 0.026 },
+      "dense": { "ear": 2 },
       "down": { "ear": [0, 1, 0] }
     },
-    "cat": { "like": "plush", "whisker": 0.26 },
-    "dog": { "like": "plush", "bald": [3, 6] },
+    "cat": { "like": "plush", "whisker": 0.26, "long": { "ear": 0.045, "arm": 0.045, "leg": 0.048, "tail": 0.075 }, "dense": { "ear": 2, "tail": 1.7 } },
+    "dog": { "like": "plush", "bald": [3, 6], "long": { "arm": 0.045, "leg": 0.045, "tail": 0.07, "ear": 0.08 } },
     "beast": {
       "like": "plush", "length": 0.02, "count": 7000,
       "down": { "body": [-1.4, -0.4, 0], "neck": [-0.8, -0.8, 0], "arm": [0, -1.6, 0], "leg": [0, -1.6, 0], "tail": [0, -0.8, 0], "mane": [-0.3, -1.6, 0], "ear": [0, 0.6, 0] }

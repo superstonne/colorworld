@@ -7,11 +7,13 @@
     <只>.png           贴在长毛动物身上的线：只留鼻子和嘴。画板上的涂色纸不变
 
 毛为什么写在文件里：iPadOS 17 不能在 App 里现做带骨头的网格。
-- 一根毛是一个三角形，根长在原来的皮肤上，骨头和权重抄那里的，所以原来的动作直接能用；
+- 一片毛是四个三角形，上面画着九根左右的细毛（App 里用算式画，见 CoatShared.h），根连成一片，只有梢是分开的；
+- 根长在原来的皮肤上，骨头和权重抄那里的，所以原来的动作直接能用；
 - 贴图坐标也抄那里的，孩子把那里涂成什么颜色，毛就是什么颜色。
 
 贴图坐标的整数部分带着画法要的数（Fur.metal 的 furGeometry 拆开），小数部分才是画上的位置：
-    fur 那种材质    u 的整数：0–4 有多亮，毛梢是 4，毛根是 0（短的毛根亮一点）；v 的整数：0–7 这根毛的随机数，8 胡须，9 闭着的眼睛那条线
+    fur 那种材质    u 的整数：左边 0、右边 1，加 2 × 第几排（0 毛根、1 中间、2 毛梢），耳朵再加 8；
+                    v 的整数：0–31 这一片的随机数，加 32 是胡须，加 64 是闭着的眼睛那条线，加 96 是鼓起来的鼻头
     eye 那种材质    u 的整数：眼珠上的 x + 64 × 半宽；v 同理是 y 和半高。x、y 是 0–62（31 在正中），半宽半高是画的 1/512
 
 看的那一步用这边的 numpy 和 scipy，读写模型借 Blender 自带的 Python（只有它有 pxr），见 jaws.py。
@@ -392,14 +394,14 @@ class Coat:
             length[sheet.labels == int(region)] = k
 
         def by_bone(table, default):
-            return np.array([table.get(n, table.get(n.rstrip("2"), default)) for n in names], float)
+            return np.array([table.get(n, table.get(n.rstrip("2"), table.get(n.rstrip("2LR"), default))) for n in names], float)
 
         dense = by_bone(st.get("dense", {}), 1.0) * [0 if n.startswith("lid") else 1 for n in names]
-        area = s.area * dense[s.bone]
-        count = st["count"]
-        want = area / area.sum() * count
+        # 先多撒几倍的根，算出每根能长多长，再挑：短的地方毛片小，要多留几片才盖得住
+        want = s.area * dense[s.bone]
+        want *= st["most"] * 10 / want.sum()
         many = np.floor(np.cumsum(want) + rng.random()).astype(int)
-        tri = np.repeat(np.arange(len(area)), np.diff(np.r_[0, many]))
+        tri = np.repeat(np.arange(len(want)), np.diff(np.r_[0, many]))
         b, c = rng.random(len(tri)), rng.random(len(tri))
         flip = b + c > 1
         b, c = np.where(flip, 1 - b, b), np.where(flip, 1 - c, c)
@@ -415,7 +417,7 @@ class Coat:
         t = s.uv[tri] * [W / 2, H / 2]
         flat = np.abs((t[:, 1, 0] - t[:, 0, 0]) * (t[:, 2, 1] - t[:, 0, 1]) - (t[:, 2, 0] - t[:, 0, 0]) * (t[:, 1, 1] - t[:, 0, 1])) / 2
         px = np.minimum(np.sqrt(s.area[tri] / np.maximum(flat, 1e-9)), tall * 0.012)      # 纸上一个像素在这里有多长
-        room = np.where(front, np.maximum(gap - 0.5, 0.5) * px * 1.15 + tall * 0.002, 1e9)
+        room = np.where(front, np.maximum(gap - 1, 0.5) * px * 0.8 + tall * 0.001, 1e9)
         keep = gap >= st["bare"]
         near = np.clip((gap - st["bare"]) / st["fade"], 0, 1)
         for mid, x, y, z, rx, ry in self.domes:
@@ -431,8 +433,22 @@ class Coat:
         room = np.minimum(room, np.maximum(edge, 0.5) * px * 1.6 + tall * 0.003)
         hit, _ = shoot(s, p + n * tall * 0.004, n)
         keep &= ~((hit >= 0) & ((s.flat[hit] * n).sum(1) > 0))      # 先碰到别的部件的背面：在里面，不长
-        size = by_bone(st.get("long", {}), st["length"])[bone] * length[iy, ix]
+        size = by_bone(st.get("long", {}), st["length"])[bone] * length[iy, ix] * self.ruff(p, n, bone)
         keep &= size > 0
+        long = np.maximum(np.minimum(size * (0.25 + 0.75 * near), room / tall), 0.007)
+        # 撒匀：留下一片，就把它周围一圈里的都去掉。圈多大看毛片多大、要叠几层
+        from scipy.spatial import cKDTree
+
+        patch = long * self.breadth(long) * tall ** 2
+        ring = np.sqrt(0.7 * patch / st["layers"] / np.maximum(dense[bone], 0.01))
+        ring *= max(1, np.sqrt(s.area.sum() / len(p) * (0.7 / ring[keep] ** 2).sum() / st["most"]))      # 太多就把圈一起放大
+        near_by, open_ = cKDTree(p), keep.copy()
+        keep = np.zeros(len(p), bool)
+        for i in rng.permutation(np.flatnonzero(open_)):
+            if open_[i]:
+                around = np.array(near_by.query_ball_point(p[i], ring[i]))
+                open_[around[n[around] @ n[i] > 0]] = False
+                keep[i] = True
         p, n, uv, corner, bone, near, room, size, ix, iy, front = (v[keep] for v in (p, n, uv, corner, bone, near, room, size, ix, iy, front))
 
         # 毛往哪边倒：头上从鼻子往外，别处从骨头根往梢，再加上往下垂的
@@ -445,39 +461,74 @@ class Coat:
         ahead = np.where(on_head[:, None], self.face, [1.0, 0, 0])
         flow = flow + ahead * fall[bone, :1] + [0, 1, 0] * fall[bone, 1:2]
         flow = unit(flow - (flow * n).sum(1)[:, None] * n)
-        flow = unit(flow + np.cross(n, flow) * ((rng.random(len(p)) - 0.5) * st["mess"])[:, None])
+        # 一绺一绺的：附近的毛一起往左或往右偏，不是每根各偏各的
+        wave = sum(np.sin(p @ (rng.normal(size=3) * k / tall) + rng.random() * 7) for k in (18, 31, 47)) / 3
+        flow = unit(flow + np.cross(n, flow) * (wave * st["clump"] + (rng.random(len(p)) - 0.5) * st["mess"])[:, None])
         crest = s.crest[tri[keep]]
         flow = np.where(crest[:, None], unit([0, 1.0, 0] - n[:, 1:2] * n + 1e-6), flow)
-        lit = np.where(crest[:, None], unit(n * 0.35 + [0, 1.0, 0]), n)      # 受光照头顶的算，不然一撮灰
+        lit = np.where(crest[:, None], unit(n + [0, 0.7, 0]), n)      # 受光照头顶的算，不然一撮灰
         side = unit(np.cross(n, flow))
         ny, nx = sheet.near[0][iy, ix], sheet.near[1][iy, ix]
         moved = (ny != iy) | (nx != ix)
         uv = np.where(moved[:, None], np.c_[(nx + 0.5) / W, (ny + 0.5) / H], uv)
-        full = tall * size * (0.2 + 0.8 * near)
-        long_enough = np.minimum(full, room) / tall
-        pale = np.round(4 * np.clip(1 - long_enough / 0.032, 0, 0.8))      # 毛越短，根越亮：短毛的根一暗就像撒了黑点
-        P, N, UV, bones = [], [], [], []
-        for h in range(st["tuft"]):
-            r = lambda: rng.random(len(p))
-            guard = h == 0
-            long = np.minimum(full * ((0.95 + 0.45 * r()) if guard else (0.55 + 0.4 * r())), room)
-            wide = tall * st["wide"] * (0.8 if guard else 1.15) * (0.6 + 0.4 * near)
-            lift = st["lift"] * (0.7 + 0.6 * r()) * (0.45 + 0.55 * near)
-            way = unit(unit(flow + side * ((r() - 0.5) * st["mess"])[:, None]) * (1 - lift)[:, None] + n * lift[:, None])
-            spread = st["spread"] * tall * np.minimum(1, room / (tall * st["spread"] * 2))
-            root = p + side * ((r() - 0.5) * 2 * spread)[:, None] + flow * ((r() - 0.5) * 2 * spread)[:, None] - n * tall * 0.0015
-            seed = np.floor(r() * 8)
-            P.append(np.stack([root - side * wide[:, None], root + side * wide[:, None], root + way * long[:, None]], 1))
-            N.append(np.repeat(unit(lit + flow * (st["sheen"] * (seed / 7 - 0.3))[:, None])[:, None], 3, 1))
-            at = np.repeat(self.on_paper(uv)[:, None], 3, 1)
-            at[:, :, 1] += seed[:, None]
-            at[:, :2, 0] += pale[:, None]
-            at[:, 2, 0] += 4
-            UV.append(at)
-            bones.append(np.repeat(corner[:, None], 3, 1))
-        P, N, UV, bones = (np.concatenate(v) for v in (P, N, UV, bones))
-        self.add(P.reshape(-1, 3), np.arange(len(P) * 3).reshape(-1, 3), N, UV, bones.ravel(), 1)
-        return len(P)
+        # 身体表面撒满点：毛梢离皮肤多高，照最近的一点算，毛才会贴着身体弯
+        pick = rng.choice(len(s.area), 60000, p=s.area / s.area.sum())
+        w = rng.dirichlet([1, 1, 1], len(pick))[..., None]
+        ground, up = (s.tri[pick] * w).sum(1), unit((s.N[pick] * w).sum(1))
+        tree = cKDTree(ground)
+        r = lambda: rng.random(len(p))
+        long = np.minimum(tall * size * (0.25 + 0.75 * near), room) * (0.8 + 0.4 * r()) * np.where(crest, 0.8, 1)
+        # 梢会伸到身体外面一大截的（耳朵根、腿缝里）剪短
+        off, _ = tree.query(p + flow * long[:, None])
+        long *= np.where(off > long * 0.5, 0.5, 1)
+        wide = np.minimum(self.breadth(long / tall) * tall, room * 0.9)
+        lift = st["lift"] * (0.6 + 0.8 * r())
+        root = p - n * tall * 0.001
+        rows = [root]
+        for share in (0.5, 1.0):
+            at = root + flow * (long * share)[:, None]
+            far, k = tree.query(at, 4)
+            q, m = ground[k].mean(1), unit(up[k].mean(1))
+            high = long * lift * share ** 0.6 + np.minimum(tall * 0.0035, long * 0.12)
+            # 飞出边缘的（耳朵边、脚尖）不拉回来，轮廓上才有绒毛
+            on = np.clip(1 - (far[:, 0] - long * 0.25) / (long * 0.3 + 1e-9), 0, 1)[:, None]
+            hug = at + m * (high - ((at - q) * m).sum(1))[:, None]
+            rows.append(on * hug + (1 - on) * (at + n * high[:, None]))
+        thin = np.isin(bone, [i for i, m in enumerate(names) if m.startswith("ear")])
+        seed = np.floor(r() * 32)
+        P, UV = [], []
+        for row, (at, share) in enumerate(zip(rows, (1.0, 1.0, 0.8))):
+            for one in (0, 1):
+                corner_at = at + side * (wide * share * (one - 0.5))[:, None]
+                P.append(corner_at)
+                spot = self.on_paper(uv)
+                UV.append(spot + np.c_[one + 2 * row + 8 * thin, seed])
+        m = len(p)
+        P, UV = np.concatenate(P), np.concatenate(UV)
+        strip = np.array([(0, 1, 2), (1, 3, 2), (2, 3, 4), (3, 5, 4)])
+        tris = (strip[None] * m + np.arange(m)[:, None, None]).reshape(-1, 3)
+        shine = np.tile(lit, (6, 1))
+        self.add(P, tris, shine[tris], UV[tris], np.tile(corner, 6), 1)
+        return m
+
+    def breadth(self, long):
+        """毛片多宽（身高的几倍），短的跟着窄。"""
+        return np.minimum(self.style["wide"], long * 0.8)
+
+    def ruff(self, p, n, bone):
+        """脸颊和胸口的毛长一点：别处是 1。"""
+        s, st = self.skin, self.style
+        soft = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+        out, name = np.ones(len(p)), np.array(s.names)[bone]
+        head = np.isin(name, ("head", "jaw"))
+        eyes = np.mean([d[0] for d in self.domes], 0)
+        half = np.abs((s.P[np.isin(s.top, [s.names.index("head")])] - eyes) @ self.across).max()
+        out += head * st.get("cheek", 0) * soft(0.5, 0.95, np.abs((p - eyes) @ self.across) / half) * soft(0.05, -0.12, (p - eyes)[:, 1] / s.tall)
+        body = name == "body"
+        if body.any():
+            y = s.P[s.top == s.names.index("body")][:, 1]
+            out += body * st.get("chest", 0) * soft(-0.1, 0.6, n @ [1.0, 0, 0]) * soft(0.3, 0.7, (p[:, 1] - y.min()) / np.ptp(y))
+        return out
 
     @staticmethod
     def on_paper(uv):
@@ -594,8 +645,43 @@ class Coat:
             p = np.concatenate([points + y * half[:, None], points - y * half[:, None]])
             m = len(points)
             tris = np.array([t for i in range(m - 1) for t in ((i, m + i, i + 1), (i + 1, m + i, m + i + 1))])
-            uv = np.tile(self.on_paper(np.array(self.eye_at[k][:2])), (len(p), 1)) + [4, 9]
+            uv = np.tile(self.on_paper(np.array(self.eye_at[k][:2])), (len(p), 1)) + [4, 64]
             self.add(p, tris, np.broadcast_to(z, (len(tris), 3, 3)), uv[tris], None, 1, lid)
+
+    def nose_tip(self):
+        """鼻头鼓起来：照着印的那块墨，中间高、边上贴着脸。墨还是那块墨，颜色从画上取。"""
+        from scipy import ndimage
+
+        st, s = self.style, self.skin
+        if not st.get("nose") or not self.kept:
+            return
+        m = min(self.kept, key=lambda m: m["cy"])
+        solid = ndimage.binary_fill_holes(self.sheet.blobs == m["id"])
+        # 狗的鼻子和人中连在一起：只要上面宽的那一段
+        rows, most = solid.sum(1), 0
+        for y in range(int(m["cy"] - m["h"] / 2), int(m["cy"] + m["h"] / 2) + 1):
+            most = max(most, rows[y])
+            if most > 20 and rows[y] < most * 0.35:
+                solid[y:] = False
+                break
+        deep = ndimage.gaussian_filter(ndimage.distance_transform_edt(ndimage.binary_dilation(solid, iterations=5)), 3)
+        ys, xs = np.nonzero(deep > 0.5)
+        nx, ny = 17, 13
+        gx, gy = np.meshgrid(np.linspace(xs.min() - 3, xs.max() + 3, nx), np.linspace(ys.min() - 3, ys.max() + 3, ny))
+        spots = [self.locate(x, y) for x, y in zip(gx.ravel(), gy.ravel())]
+        if any(v is None for v in spots):
+            return
+        base, out = np.array([v[0] for v in spots]), unit(np.mean([v[1] for v in spots], 0))
+        across = np.linalg.norm(base[nx * (ny // 2)] - base[nx * (ny // 2) + nx - 1])
+        rise = np.sqrt(np.clip(deep[np.clip(gy.astype(int), 0, H - 1), np.clip(gx.astype(int), 0, W - 1)] / deep.max(), 0, 1)).ravel()
+        p = base + out * (rise * across * st["nose"] - s.tall * 0.002)[:, None]
+        grid = p.reshape(ny, nx, 3)
+        n = unit(np.cross(np.gradient(grid, axis=1), np.gradient(grid, axis=0))).reshape(-1, 3)
+        n = np.where((n @ out < 0)[:, None], -n, n)
+        tris = np.array([t for j in range(ny - 1) for i in range(nx - 1) for t in ((j * nx + i, j * nx + i + 1, j * nx + nx + i), (j * nx + i + 1, j * nx + nx + i + 1, j * nx + nx + i))])
+        tris = tris[(rise[tris] > 0.02).any(1)]
+        uv = self.on_paper(np.c_[gx.ravel() / W, gy.ravel() / H]) + [4, 96]
+        self.add(p, tris, n[tris], uv[tris], None, 1, s.names.index("head"))
 
     def whiskers(self):
         st, s, rng = self.style, self.skin, self.rng
@@ -605,18 +691,18 @@ class Coat:
         head = s.names.index("head")
         for one in (-1, 1):
             for k in range(4):
-                at = self.locate(nose["cx"] + one * gap * (0.36 + 0.05 * (k % 2)), nose["cy"] + gap * (-0.02 + k * 0.055))
+                at = self.locate(nose["cx"] + one * gap * (0.36 + 0.05 * (k % 2)), nose["cy"] + gap * (0.05 + k * 0.05))
                 if at is None:
                     continue
                 out = unit(self.face * 0.1 + [0, 0.2 - k * 0.14, 0] + self.across * (np.sign((at[0] - self.nose) @ self.across) or one))
-                long, thin = s.tall * st["whisker"] * (0.85 + 0.3 * rng.random()), s.tall * 0.0016
+                long, thin = s.tall * st["whisker"] * (0.85 + 0.3 * rng.random()), s.tall * 0.0011
                 u = np.linspace(0, 1, 9)
                 line = at[0] + out * (long * u)[:, None] - self.face * (0.25 * long * u ** 2)[:, None] - np.array([0, 1, 0]) * (0.22 * long * u ** 2)[:, None]
                 ring = np.linspace(0, 2 * np.pi, 3, endpoint=False)
                 a, b = unit(np.cross(out, [0, 1.0, 0])), [0, 1.0, 0]
                 p = np.concatenate([line[i] + (np.cos(ring)[:, None] * a + np.sin(ring)[:, None] * b) * thin * (1 - u[i] * 0.85) for i in range(9)])
                 tris = np.array([t for i in range(8) for q in range(3) for t in ((i * 3 + q, i * 3 + (q + 1) % 3, i * 3 + 3 + q), (i * 3 + 3 + q, i * 3 + (q + 1) % 3, i * 3 + 3 + (q + 1) % 3))])
-                uv = np.tile([0.5, 8.5], (len(p), 1)) + [4, 0]
+                uv = np.tile([0.5, 0.5], (len(p), 1)) + [4, 32]
                 self.add(p, tris, np.broadcast_to([0, 1.0, 0], (len(tris), 3, 3)), uv[tris], None, 1, head)
 
     # MARK: 合起来
@@ -626,6 +712,7 @@ class Coat:
         self.place_eyes()
         hairs = self.grow()
         self.eyeballs()
+        self.nose_tip()
         self.whiskers()
         used, corners = np.unique(d["corners"], return_inverse=True)
         points, faces, normals, uvs, kinds = [d["points"][used]], [corners.reshape(-1, 3)], [d["normals"]], [d["uv"]], [np.zeros(len(d["corners"]), int)]
@@ -698,7 +785,7 @@ def make(world_id: str, only: list[str]) -> None:
             out = folder / "fur" / e["file"]
             lend("write", model, after, out)
         coat.picture(folder / "fur" / f"{eid}.png")
-        print(f"  {world_id}/{eid:8s} {hairs} 根毛，一共 {len(made['corners'])} 个三角形（原来 {len(data['corners'])} 加描边），{out.stat().st_size / 1e6:.1f} MB（原来 {model.stat().st_size / 1e6:.1f}）；脸上留 {len(coat.kept)} 笔")
+        print(f"  {world_id}/{eid:8s} {hairs} 片毛，一共 {len(made['corners'])} 个三角形（原来 {len(data['corners'])} 加描边），{out.stat().st_size / 1e6:.1f} MB（原来 {model.stat().st_size / 1e6:.1f}）；脸上留 {len(coat.kept)} 笔")
 
 
 if __name__ == "__main__":
