@@ -18,7 +18,7 @@ final class Buddy: ObservableObject {
     @Published private(set) var loudness: Float = 0
     /// 家长的开关，默认关。
     @Published private(set) var isOn: Bool { didSet { UserDefaults.standard.set(isOn, forKey: "buddyOn") } }
-    @Published var style = UserDefaults.standard.string(forKey: "buddyStyle") ?? "now" { didSet { UserDefaults.standard.set(style, forKey: "buddyStyle") } }
+    @Published var style = UserDefaults.standard.string(forKey: "buddyStyle") ?? "lively" { didSet { UserDefaults.standard.set(style, forKey: "buddyStyle") } }
     @Published private(set) var isPaired: Bool
     /// 给家长看的话：为什么打不开、为什么连不上。
     @Published private(set) var trouble: String?
