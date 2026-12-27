@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import simd
 
 /// 一个世界的内容包，由 tools/build-world.py 从 Blender 交付物生成，放在 Resources/worlds/<id>/。
@@ -238,6 +239,26 @@ struct WorldPack: Decodable {
     func model(_ path: String, isFine: Bool) -> URL {
         let fine = url("fine/" + path)
         return isFine && FileManager.default.fileExists(atPath: fine.path) ? fine : url(path)
+    }
+}
+
+extension WorldPack {
+    /// 这只动物长毛的那一份（ios/tools/fur.py 做的）；没有就是不长毛的。
+    func furry(_ element: Element) -> URL? {
+        guard let file = element.file, FileManager.default.fileExists(atPath: url("fur/" + file).path) else { return nil }
+        return url("fur/" + file)
+    }
+
+    /// 长毛的身上只印鼻子和嘴的线。涂色纸不变，她画的一笔也不少。
+    func furLines(_ element: Element) -> CGImage? { UIImage(contentsOfFile: url("fur/\(element.id).png").path)?.cgImage }
+}
+
+/// 动物长毛还是原来光滑的样子。家长能改；下次进世界时换。
+enum FurryAnimals {
+    static let key = "furryAnimals"
+    /// 家长没动过时：毛让一只动物的面数多两三倍，内存不到 3.5 GB 的旧 iPad 默认用光滑的。
+    static func isWanted(_ defaults: UserDefaults = .standard, memory: UInt64 = ProcessInfo.processInfo.physicalMemory) -> Bool {
+        defaults.object(forKey: key) == nil ? FineModels.fits(memory: memory) : defaults.bool(forKey: key)      // 启动参数 -furryAnimals NO 也认
     }
 }
 

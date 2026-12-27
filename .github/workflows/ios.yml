@@ -190,9 +190,9 @@ jobs:
           xcrun simctl install "$UDID" build-sim/Build/Products/Release-iphonesimulator/ColorWorld.app
           # 可以一次录几段，例如 demo="tour alive"
           for want in $DEMO; do
-            # 名字后面加 @night 录晚上九点，加 @old 用原来的模型，例如 motions@old
+            # 名字后面加 @night 录晚上九点，加 @old 用原来的模型，加 @bald 动物不长毛，例如 pets-forest@bald
             demo="${want%@*}"; one="${want/@/-}"; HOUR=""
-            case "$want" in *@night) HOUR="-dayHour 21" ;; *@old) HOUR="-fineModels NO" ;; esac
+            case "$want" in *@night) HOUR="-dayHour 21" ;; *@old) HOUR="-fineModels NO -furryAnimals NO" ;; *@bald) HOUR="-furryAnimals NO" ;; esac
             # 录屏开始的时间：孩子试玩的事件记录按它对齐配音和字幕
             python3 -c 'import time; print(time.time())' > "shots/$one-rec-start.txt"
             xcrun simctl io "$UDID" recordVideo --codec=h264 --force "shots/$one.mp4" &

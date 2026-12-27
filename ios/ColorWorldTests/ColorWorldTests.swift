@@ -811,6 +811,90 @@ final class PackTests: XCTestCase {
         }
     }
 
+    // MARK: 长毛的动物
+
+    private func furryOnes() -> [(pack: WorldPack, element: WorldPack.Element, file: URL)] {
+        var all: [(pack: WorldPack, element: WorldPack.Element, file: URL)] = []
+        for pack in WorldPack.bundled() {
+            for element in pack.elements { if let file = pack.furry(element) { all.append((pack, element, file)) } }
+        }
+        return all
+    }
+
+    /// 旧 iPad 默认用光滑的，家长能改；没做毛的照旧。
+    func testFurSwitch() throws {
+        let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" })
+        XCTAssertEqual(try XCTUnwrap(pack.furry(XCTUnwrap(pack.element("rabbit")))).path, pack.url("fur/actors/rabbit.usdz").path)
+        XCTAssertNil(pack.furry(try XCTUnwrap(pack.element("tree1"))))
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "furry-test"))
+        defaults.removePersistentDomain(forName: "furry-test")
+        let giga: UInt64 = 1_073_741_824
+        XCTAssertTrue(FurryAnimals.isWanted(defaults, memory: 8 * giga))
+        XCTAssertFalse(FurryAnimals.isWanted(defaults, memory: 2 * giga), "iPad 6 默认不长毛")
+        defaults.set(false, forKey: FurryAnimals.key)
+        XCTAssertFalse(FurryAnimals.isWanted(defaults, memory: 8 * giga))
+    }
+
+    /// 长毛的要能替光滑的：骨头、动作都在，个头差不多，贴图坐标里带的数读进来没有变。
+    @MainActor
+    func testFurryAnimalsStandInForTheSmooth() async throws {
+        func meshes(_ e: Entity) -> [ModelEntity] { ((e as? ModelEntity).map { [$0] } ?? []) + e.children.flatMap(meshes) }
+        func bones(_ e: Entity) -> Set<String> { Set(meshes(e).flatMap(\.jointNames)) }
+        XCTAssertGreaterThan(furryOnes().count, 20)
+        for (pack, element, file) in furryOnes() {
+            let name = "\(pack.id)/\(element.id)"
+            let old = try await Entity(contentsOf: pack.model(try XCTUnwrap(element.file), isFine: true)), new = try await Entity(contentsOf: file)
+            let more = bones(new).subtracting(bones(old))
+            XCTAssertTrue(bones(old).isSubset(of: bones(new)), name)
+            XCTAssertEqual(more.map { $0.split(separator: "/").last.map(String.init) ?? "" }.sorted(), ["eye1", "eye2"], name)
+            XCTAssertFalse(new.availableAnimations.isEmpty, name)
+            let a = old.visualBounds(relativeTo: nil).extents, b = new.visualBounds(relativeTo: nil).extents
+            XCTAssertLessThan(simd_distance(a, b), simd_length(a) * 0.3, name)
+
+            Toon.apply(to: new, hasFur: true)
+            var hairs = 0, balls = 0
+            for model in meshes(new).compactMap({ $0.components[ModelComponent.self] }) {
+                let kinds = model.materials.map { ($0 as? CustomMaterial).flatMap(Toon.coat(of:)) }
+                for part in model.mesh.contents.models.flatMap({ Array($0.parts) }) where kinds.indices.contains(part.materialIndex) {
+                    guard let kind = kinds[part.materialIndex], let spots = part.textureCoordinates?.elements else { continue }
+                    if kind == .fur {
+                        hairs += spots.count / 3
+                        XCTAssertTrue(spots.allSatisfy { (0...4).contains(floor($0.x)) && (0...9).contains(floor($0.y)) }, name)
+                        XCTAssertGreaterThan(Set(spots.map { floor($0.x) }).count, 1, "\(name) 的毛没有根和尖")
+                    } else {
+                        balls += spots.count
+                        for s in spots {
+                            let whole = floor(s), big = floor(whole / 64), ball = (whole - big * 64 - 31) / 31
+                            XCTAssertLessThan(simd_length(ball), 1.5, name)
+                            XCTAssertGreaterThan(big.min(), 0, "\(name) 的眼睛没有大小")
+                        }
+                    }
+                }
+            }
+            XCTAssertGreaterThan(hairs, 3000, name)
+            XCTAssertGreaterThan(balls, 20, name)
+            XCTAssertTrue(meshes(new).allSatisfy { ($0.model?.materials ?? []).allSatisfy { !(($0 as? CustomMaterial).map(Toon.isInk) ?? false) } }, "\(name) 长了毛还有描边")
+        }
+    }
+
+    /// 身上只印鼻子和嘴的线，她画的一笔不少：除了印的线，和原来那张一模一样。
+    func testFurKeepsEveryStroke() throws {
+        for (pack, element, _) in furryOnes() where pack.id == "forest" {
+            let sheet = try XCTUnwrap(pack.sheet(for: element)), lines = try XCTUnwrap(pack.furLines(element)), engine = PaperEngine(artID: element.id, sheet: sheet)
+            XCTAssertEqual([lines.width, lines.height], [sheet.art.lines.width, sheet.art.lines.height], element.id)
+            Demo.paint(engine, scribble: true)
+            let full = try XCTUnwrap(RGBA(try XCTUnwrap(engine.textureImage()))), few = try XCTUnwrap(RGBA(try XCTUnwrap(engine.textureImage(coat: lines))))
+            let bare = try XCTUnwrap(RGBA(try XCTUnwrap(PaperEngine(artID: element.id, sheet: sheet).textureImage())))
+            var wrong = 0, seen = 0
+            for i in stride(from: 0, to: full.data.count, by: 4) where bare.data[i] == 255 && bare.data[i + 1] == 255 && bare.data[i + 2] == 255 {
+                seen += 1
+                if (0..<3).contains(where: { full.data[i + $0] != few.data[i + $0] }) { wrong += 1 }
+            }
+            XCTAssertGreaterThan(seen, 100_000, element.id)
+            XCTAssertEqual(wrong, 0, element.id)
+        }
+    }
+
     /// 草木的纹路按点的位置对回模型：精致的场景要配自己那一套，不然木纹石纹对不上。
     func testFineLushFitsItsPlan() throws {
         let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" })

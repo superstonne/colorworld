@@ -44,6 +44,22 @@ struct FineToggle: View {
     }
 }
 
+/// 家长设置里的开关：动物长毛，还是原来光滑的样子。孩子的画两边都一样。
+struct FurToggle: View {
+    @AppStorage(FurryAnimals.key) private var isOn = FineModels.fits()
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("毛茸茸的动物")
+                Text("关掉就变回原来光滑的样子，画好的颜色都在；下次进世界时换")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
 /// 家长设置里的开关，下面一行小字是这台 iPad 跑得怎么样。
 struct LushToggle: View {
     @AppStorage(LushSwitch.key) private var isOn = true

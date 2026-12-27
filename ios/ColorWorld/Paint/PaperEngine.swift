@@ -99,7 +99,8 @@ final class PaperEngine {
     /// 模型贴图：白纸 + 填色 + 笔迹 + 线条，不透明。孩子的画按涂色视角直接贴在 3D 模型上。
     /// 天空这种有底图的，化成柔和的颜色，不贴原始笔迹（见 SoftPaint）。
     /// ink：印好的线换成这个颜色（孩子自己画的不动）；不写就是原来的墨色。
-    func textureImage(scale: CGFloat = PaperEngine.scale, ink: UIColor? = nil) -> CGImage? {
+    /// coat：印好的线整张换成这一张（长毛的动物只留鼻子和嘴），孩子自己画的不动。
+    func textureImage(scale: CGFloat = PaperEngine.scale, ink: UIColor? = nil, coat: CGImage? = nil) -> CGImage? {
         if let base = sheet.base { return softImage(on: base, scale: scale) }
         guard let context = Paper.makeContext(scale: scale) else { return nil }
         context.interpolationQuality = .high
@@ -108,8 +109,8 @@ final class PaperEngine {
         context.fill(all)
         // 一块都没填时底色本来就是白的，不用再盖一层
         let fill = fills.isEmpty ? nil : fillImage()
-        for image in [fill, brushImage(), ink == nil ? lineImage() : nil].compactMap({ $0 }) { context.draw(image, in: all) }
-        if let ink, let image = lineImage(in: ink, scale: scale) { context.draw(image, in: all) }
+        for image in [fill, brushImage(), coat ?? (ink == nil ? lineImage() : nil)].compactMap({ $0 }) { context.draw(image, in: all) }
+        if coat == nil, let ink, let image = lineImage(in: ink, scale: scale) { context.draw(image, in: all) }
         return context.makeImage()
     }
 

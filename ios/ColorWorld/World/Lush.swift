@@ -14,6 +14,8 @@ final class Lush {
         case plain = "toonSurface", alive = "lushSurface", ground = "lushGroundSurface", water = "lushWaterSurface", sky = "lushSkySurface", sea = "lushSeaSurface", mist = "lushMistSurface", plant = "lushPlantSurface"
         /// 带纹路的、带纹路的沙地、软云、带纹路坐标的模型的描边（网格都换过，见 LushForm.swift）。
         case skin = "lushSkinSurface", soil = "lushSoilSurface", soft = "lushSoftSurface", ink = "inkSurface"
+        /// 动物的毛和眼珠（CoatShared.h），新画面、旧画面各一种。
+        case fur = "lushFurSurface", eye = "lushEyeSurface", plainFur = "toonFurSurface", plainEye = "toonEyeSurface"
 
         /// 平常配哪种顶点着色。
         var geometry: String? {
@@ -23,10 +25,15 @@ final class Lush {
             case .skin, .soil: return "lushSkinGeometry"
             case .soft: return "lushSoftGeometry"
             case .ink: return "lushSkinInkGeometry"
+            case .fur, .plainFur: return Toon.Coat.fur.geometry
+            case .eye, .plainEye: return Toon.Coat.eye.geometry
             default: return nil
             }
         }
         var isSeeThrough: Bool { self == .mist || self == .soft }
+
+        /// 同一只动物身上，毛和眼珠用自己的画法。
+        func on(_ coat: Toon.Coat) -> Look { coat == .fur ? (self == .plain ? .plainFur : .fur) : (self == .plain ? .plainEye : .eye) }
     }
 
     /// 一个能活过来的元素，t 是活过来几成（按时间走）；line 是描边变细变暖几成，画了一半的也变。
@@ -668,7 +675,7 @@ final class Lush {
 
     private static func compile() async {
         guard let library else { return }
-        let usual: [Look] = [.plain, .alive, .ground, .water, .sky, .sea, .mist, .skin, .soil, .soft, .ink]
+        let usual: [Look] = [.plain, .alive, .ground, .water, .sky, .sea, .mist, .skin, .soil, .soft, .ink, .fur, .eye, .plainFur, .plainEye]
         var all: [(Look, String?)] = usual.map { ($0, $0.geometry) }
         all.append((.sea, "lushSeaSinkGeometry"))
         for name in shaders.values { all.append((.plant, name)) }
@@ -738,7 +745,9 @@ final class Lush {
         var any = false
         Self.change(entity) { m in
             guard !Toon.isInk(m) else { return }
-            var n = fresh
+            let coat = Toon.coat(of: m)
+            guard var n = coat.map({ Self.template(look.on($0), geometry: look.on($0).geometry) }) ?? fresh else { return }
+            n.clearcoatRoughness = CustomMaterial.ClearcoatRoughness(scale: coat?.rawValue ?? 0, texture: nil)
             n.baseColor = m.baseColor
             n.emissiveColor = m.emissiveColor
             n.custom = m.custom

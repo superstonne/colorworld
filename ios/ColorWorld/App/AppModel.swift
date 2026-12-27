@@ -928,7 +928,7 @@ final class AppModel: ObservableObject {
             self.store.save(world: pack.id, element: element.id, engine: engine)
         }
         if let word = element.word { book.heard(word, in: "paint") }
-        if let entity = world.model(of: element.id) { world.preview.show(entity, engine: engine) }
+        if let entity = world.model(of: element.id) { world.preview.show(entity, engine: engine, coat: world.furLines(of: element.id)) }
         withAnimation(Ease.page) { board = Board(element: element, engine: engine, wish: wish) }
     }
 

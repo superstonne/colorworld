@@ -9,6 +9,9 @@ final class World3D {
     let pack: WorldPack
     /// 进来时定好，在里面一直不变：模型和草木的纹路要是同一套。
     let isFine = FineModels.isWanted()
+    private let wantsFur = FurryAnimals.isWanted()
+    /// 长毛的动物：它的涂色纸，和身上印的线。贴图要按这一套重新合成，见 picture。
+    private var coats: [String: (sheet: Sheet, lines: CGImage)] = [:]
     let root = Entity()
     let camera = PerspectiveCamera()
     private let store: ArtStore
@@ -210,8 +213,12 @@ final class World3D {
                 if let motion = element.motion, motion != "none" { motions.append((found, motion, found.transform, Turning.axis(motion, of: element, entity: found, in: root))) }
             case .actor:
                 guard let file = element.file else { continue }
-                let model = try await Entity(contentsOf: pack.model(file, isFine: isFine))
-                Toon.apply(to: model)
+                var fur = wantsFur ? pack.furry(element) : nil
+                if fur != nil {
+                    if let sheet = pack.sheet(for: element), let lines = pack.furLines(element) { coats[element.id] = (sheet, lines) } else { fur = nil }
+                }
+                let model = try await Entity(contentsOf: fur ?? pack.model(file, isFine: isFine))
+                Toon.apply(to: model, hasFur: fur != nil)
                 let holder = Entity()
                 holder.name = element.id
                 // 中间这一层只管说话时的动作（Talk.swift）
@@ -389,11 +396,20 @@ final class World3D {
             held[id] = (image, over)
             return
         }
-        guard entities[id] != nil, let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return }
+        guard entities[id] != nil, let texture = try? TextureResource.generate(from: picture(id, image), options: .init(semantic: .color)) else { return }
         let old = lush?.paper(id)
         put(texture, on: id, from: image)
         lush?.repaint(id, from: old, over: over)
     }
+
+    /// 真正贴到身上的那张。存下的画带着整张线稿；长毛的动物身上只留鼻子和嘴的线，用存着的填色和笔迹重新合成，画一笔不少。
+    private func picture(_ id: String, _ image: CGImage) -> CGImage {
+        guard let coat = coats[id] else { return image }
+        return store.open(world: pack.id, element: id, sheet: coat.sheet).textureImage(coat: coat.lines) ?? image
+    }
+
+    /// 画板的小预览也只印这几条线。不长毛的是 nil。
+    func furLines(of id: String) -> CGImage? { coats[id]?.lines }
 
     /// 贴上去，别的都不管。
     private func put(_ texture: TextureResource, on id: String, from image: CGImage) {
@@ -801,11 +817,13 @@ final class World3D {
         var list: [(model: Entity, shape: TapShape)] = []
         visitModels(entity) { model in
             guard !Toon.isShadow(model), let mesh = model.components[ModelComponent.self]?.mesh else { return }
-            let contents = mesh.contents
+            let contents = mesh.contents, materials = model.components[ModelComponent.self]?.materials ?? []
+            // 毛不用算：点到身子就是点到它，几万根毛算起来太慢
+            let fur = Set(materials.indices.filter { (materials[$0] as? CustomMaterial).flatMap(Toon.coat(of:)) == .fur })
             var shape = TapShape()
             for instance in contents.instances {
                 guard let one = contents.models[instance.model] else { continue }
-                for part in one.parts {
+                for part in one.parts where !fur.contains(part.materialIndex) {
                     let points = part.positions.elements.map { p -> SIMD3<Float> in
                         let q = instance.transform * SIMD4<Float>(p.x, p.y, p.z, 1)
                         return SIMD3<Float>(q.x, q.y, q.z)

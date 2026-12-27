@@ -13,6 +13,8 @@ final class PreviewStage {
     private weak var current: PaperEngine?
     /// 印好的线换成什么颜色（吃的用），见 PaperEngine.textureImage。
     private var ink: UIColor?
+    /// 长毛的动物身上印的线，见 World3D.furLines。
+    private var coat: CGImage?
     /// 刚换上新的一笔：旧的还剩几秒化完。
     private var fading: Float = 0
     private static let fade: Float = 0.25
@@ -24,9 +26,10 @@ final class PreviewStage {
         current = nil
     }
 
-    func show(_ model: Entity, engine: PaperEngine, ink: UIColor? = nil) {
+    func show(_ model: Entity, engine: PaperEngine, ink: UIColor? = nil, coat: CGImage? = nil) {
         clear()
         self.ink = ink
+        self.coat = coat
         fading = 0
         angle = 0
         current = engine
@@ -80,7 +83,7 @@ final class PreviewStage {
 
     /// 贴图在后台准备好再换上，不挡住主线程。预览很小，半张大小就够清楚。
     private func wear(_ engine: PaperEngine) async {
-        guard engine === current, let copy, let image = engine.textureImage(scale: 1, ink: ink),
+        guard engine === current, let copy, let image = engine.textureImage(scale: 1, ink: ink, coat: coat),
               let texture = try? await TextureResource(image: image, options: .init(semantic: .color)),
               engine === current, copy === self.copy, !Task.isCancelled else { return }
         // 旧的慢慢化成新的，不闪一下（只有新画面的材质会）

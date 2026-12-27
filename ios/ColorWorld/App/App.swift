@@ -147,6 +147,7 @@ struct RootView: View {
                 if Demo.screen == "reenter" { await Demo.reenter(model) }
                 if Demo.screen == "motions" { await Demo.motions(model) }
                 if Demo.screen?.hasPrefix("visit-") == true { await Demo.visit(model) }
+                if Demo.screen?.hasPrefix("pets-") == true { await Demo.pets(model) }
                 if Demo.screen?.hasPrefix("stories-") == true { await Demo.stories(model) }
                 if Demo.screen == "everyworld" { await Demo.everyWorld(model) }
                 if Demo.screen == "alive" { await Demo.alive(model) }
@@ -191,9 +192,9 @@ enum Demo {
         return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(), progressFile: nil)
     }
 
-    /// visit-farm 录 farm 这个世界（DemoPlay.swift），stories-farm 录它的小故事；everyworld 把所有世界走一遍。
+    /// visit-farm 录 farm 这个世界（DemoPlay.swift），stories-farm 录它的小故事，pets-farm 凑近看每只动物；everyworld 把所有世界走一遍。
     static var visited: String? {
-        for kind in ["visit-", "stories-"] { if let screen, screen.hasPrefix(kind) { return String(screen.dropFirst(kind.count)) } }
+        for kind in ["visit-", "stories-", "pets-"] { if let screen, screen.hasPrefix(kind) { return String(screen.dropFirst(kind.count)) } }
         return nil
     }
 

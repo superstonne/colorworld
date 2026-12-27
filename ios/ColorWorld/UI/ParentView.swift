@@ -48,6 +48,7 @@ struct ParentView: View {
                     Toggle("动物小故事", isOn: $model.storiesOn)
                     LushToggle(world: model.world)
                     FineToggle()
+                    FurToggle()
                     Picker("休息提醒", selection: $model.restMinutes) {
                         Text("关").tag(0)
                         Text("10 分钟").tag(10)

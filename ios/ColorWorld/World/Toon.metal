@@ -1,4 +1,4 @@
-#include "ToonShared.h"
+#include "CoatShared.h"
 
 // 奶白黏土（第 3 版）：孩子的画（贴图）× 暖色的太阳、偏蓝紫的背光面、树荫和缝隙里的暗，远处化进空气里。
 // 颜色全程按 sRGB 数值算，和试玩版一致，最后才换成线性。描边由模型里的反向外壳（ink 材质）负责。
@@ -9,6 +9,40 @@ void toonSurface(realitykit::surface_parameters params)
     float3 ripple = float3(params.material_constants().roughness_scale(), params.material_constants().metallic_scale(), params.material_constants().clearcoat_scale() * 10.0);
     float3 seen = toonLight(params, toonPaper(params, toonMelt(params, ripple)), 0.0), at = params.geometry().world_position();
     if (at.y > -100.0) { seen = toonHour(params.textures().emissive_color(), seen, at, toonOwn(params)); }
+    toonOutput(params, seen);
+}
+
+/// 毛和眼珠：贴图坐标的整数部分是画法要的数，小数部分才是在纸上哪里，见 CoatShared.h。
+[[visible]]
+void furGeometry(realitykit::geometry_parameters params)
+{
+    float2 uv = params.geometry().uv0(), whole = floor(uv);
+    params.geometry().set_custom_attribute(float4(whole * float2(0.25, 1.0), 0.0, 0.0));
+    params.geometry().set_uv0(uv - whole);
+}
+
+[[visible]]
+void eyeGeometry(realitykit::geometry_parameters params)
+{
+    float2 uv = params.geometry().uv0(), whole = floor(uv), big = floor(whole / 64.0);
+    params.geometry().set_custom_attribute(float4((whole - big * 64.0 - 31.0) / 31.0, big / 512.0));
+    params.geometry().set_uv0(uv - whole);
+}
+
+/// 旧画面里的毛和眼珠。动物的画不会一圈圈晕开，不用管那三个 scale。
+[[visible]]
+void toonFurSurface(realitykit::surface_parameters params)
+{
+    float3 seen = toonLight(params, furSeen(params, toonPaper(params, toonMelt(params, float3(0.0)))), 0.0), at = params.geometry().world_position();
+    if (at.y > -100.0) { seen = toonHour(params.textures().emissive_color(), seen, at, 0.0); }
+    toonOutput(params, seen);
+}
+
+[[visible]]
+void toonEyeSurface(realitykit::surface_parameters params)
+{
+    float3 seen = eyeSeen(params, pow(max(float3(toonMelt(params, float3(0.0))), 0.0), 1.0 / 2.2)), at = params.geometry().world_position();
+    if (at.y > -100.0) { seen = toonHour(params.textures().emissive_color(), seen, at, 0.0); }
     toonOutput(params, seen);
 }
 

@@ -516,6 +516,7 @@ def check_pack(root: Path, world_id: str, src: dict | None, types: dict, r: Repo
             r.note(f"没有 {name}：{why}")
     check_lush(folder, {e["id"] for e in elements}, r)
     check_fine(folder, elements, r)
+    check_fur(folder, elements, r)
     stories = folder / "stories.json"
     if stories.exists():
         plan = read_json(stories, r, "内容包的 stories.json")
@@ -683,6 +684,31 @@ def check_fine(folder: Path, elements: list[dict], r: Report) -> None:
         for name, size in (("lush.bin", plan.get("shorePixels", 0) ** 2 + plan.get("records", 0) * 16), ("lush-form.bin", max(ends, default=0))):
             if (fine / name).exists() and (fine / name).stat().st_size != size:
                 r.bad(f"fine/{name} 和 fine/lush.json 对不上，重跑 bake-lush.mjs")
+
+
+def check_fur(folder: Path, elements: list[dict], r: Report) -> None:
+    """长毛的动物（fur 文件夹）：只有会动的能有，模型和身上印的线要成对，里面要有毛和眼珠。"""
+    fur = folder / "fur"
+    if not fur.exists():
+        return
+    files = {e["file"]: e["id"] for e in elements if e.get("kind") == "actor" and e.get("file")}
+    found = {p.relative_to(fur).as_posix(): p for p in fur.rglob("*") if p.is_file()}
+    for name, path in sorted(found.items()):
+        if name.endswith(".png"):
+            if not any(f"{i}.png" == name and f in found for f, i in files.items()):
+                r.bad(f"fur/{name} 没有对应的模型")
+        elif name not in files:
+            r.bad(f"fur/{name} 不该在这里，它不是会动的元素")
+        else:
+            if f"{files[name]}.png" not in found:
+                r.bad(f"fur/{name} 缺少 {files[name]}.png，重跑 python ios/tools/fur.py")
+            try:
+                lost = {"fur", "eye"} - names_in(path.read_bytes())
+            except ValueError as error:
+                r.bad(f"fur/{name} 读不懂：{error}")
+                continue
+            if lost:
+                r.bad(f"fur/{name} 里没有{'、'.join(sorted(lost))}，重跑 python ios/tools/fur.py")
 
 
 def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: list[dict], types: dict, r: Report) -> None:

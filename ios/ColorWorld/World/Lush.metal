@@ -1,4 +1,4 @@
-#include "ToonShared.h"
+#include "CoatShared.h"
 #include "LushMath.h"
 
 // 实景：把 LushMath.h 的算法接到 RealityKit 上。由 Lush.swift 安上去，关掉「新画面」时这个文件一行都不会跑。
@@ -99,6 +99,21 @@ void lushSurface(realitykit::surface_parameters params)
     float3 seen = lushOwn(lushPaper(params));
     if (alive > 0.0) { seen = lushGrain(seen, at, params.material_constants().metallic_scale() * alive, richIn(params)); }
     lushOutput(params, thingLight(params, seen, alive));
+}
+
+/// 动物的毛。毛自己就有深浅，不再加纹路；毛很多，光只查一点。
+[[visible]]
+void lushFurSurface(realitykit::surface_parameters params)
+{
+    lushOutput(params, toonLight(params, furSeen(params, lushOwn(lushPaper(params))), 0.0));
+}
+
+/// 动物的眼珠。
+[[visible]]
+void lushEyeSurface(realitykit::surface_parameters params)
+{
+    half3 own = toonMelt(params, newsAt(params.textures().specular(), 19).xyz);
+    lushOutput(params, eyeSeen(params, pow(max(float3(own), 0.0), 1.0 / 2.2)));
 }
 
 /// 草地、沙地、小路。

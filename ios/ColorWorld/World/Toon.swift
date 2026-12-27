@@ -20,6 +20,48 @@ enum Toon {
         m.emissiveColor = CustomMaterial.EmissiveColor(color: .white, texture: LightVolume.current.map { CustomMaterial.Texture($0) })
         if let wash = Wash.resource { m.custom.texture = CustomMaterial.Texture(wash) }      // 地上晕开的颜色
         m.specular = CustomMaterial.Specular(scale: 0, texture: nil)      // 没有在换画，见 ToonShared.h 的 toonMelt
+        m.clearcoatRoughness = CustomMaterial.ClearcoatRoughness(scale: 0, texture: nil)      // 不是毛，也不是眼珠，见 Coat
+        return m
+    }
+
+    // MARK: 动物的毛和眼珠
+
+    /// 长毛的模型里多出来的两种材质。数字记在 clearcoatRoughness 的 scale 里（着色器不用它），换画法、换贴图时靠它认。
+    enum Coat: Float, CaseIterable {
+        case fur = 0.5, eye = 0.75
+
+        var surface: String { self == .fur ? "toonFurSurface" : "toonEyeSurface" }
+        var geometry: String { self == .fur ? "furGeometry" : "eyeGeometry" }
+    }
+
+    static func coat(of m: CustomMaterial) -> Coat? { isInk(m) ? nil : Coat(rawValue: m.clearcoatRoughness.scale) }
+
+    /// fur.py 给这两种材质写的记号：没有贴图的纯红色，毛是一半红，眼珠是全红。
+    private static func coat(marked old: any Material) -> Coat? {
+        guard let pbr = old as? PhysicallyBasedMaterial, pbr.baseColor.texture == nil else { return nil }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        pbr.baseColor.tint.getRed(&r, green: &g, blue: &b, alpha: &a)
+        guard r > 0.35, max(g, b) < 0.15 else { return nil }
+        return r > 0.9 ? .eye : .fur
+    }
+
+    private static let coats: [Coat: CustomMaterial] = {
+        guard let device = MTLCreateSystemDefaultDevice(), let library = device.makeDefaultLibrary() else { return [:] }
+        var all: [Coat: CustomMaterial] = [:]
+        for coat in Coat.allCases {
+            all[coat] = try? CustomMaterial(surfaceShader: .init(named: coat.surface, in: library), geometryModifier: .init(named: coat.geometry, in: library), lightingModel: .unlit)
+        }
+        return all
+    }()
+
+    private static func material(_ coat: Coat) -> (any Material)? {
+        guard var m = coats[coat] else { return nil }
+        m.baseColor = CustomMaterial.BaseColor(tint: .white, texture: nil)
+        m.emissiveColor = CustomMaterial.EmissiveColor(color: .white, texture: LightVolume.current.map { CustomMaterial.Texture($0) })
+        if let wash = Wash.resource { m.custom.texture = CustomMaterial.Texture(wash) }
+        m.specular = CustomMaterial.Specular(scale: 0, texture: nil)
+        m.clearcoatRoughness = CustomMaterial.ClearcoatRoughness(scale: coat.rawValue, texture: nil)
+        m.faceCulling = .none      // 一根毛就是一片三角形，两面都要看得见
         return m
     }
 
@@ -79,8 +121,10 @@ enum Toon {
     }
 
     /// 保留原来的颜色和贴图，只换成卡通着色。不可涂的布景也用它，整个世界看起来才统一。
-    static func convert(_ old: any Material) -> any Material {
+    /// hasFur：这是长毛的模型，里面有毛和眼珠的记号。别的模型里红色就是红色。
+    static func convert(_ old: any Material, hasFur: Bool = false) -> any Material {
         if old is CustomMaterial || old is UnlitMaterial { return old }
+        if hasFur, let kind = Self.coat(marked: old) { return material(kind) ?? old }
         if isInk(old) { return inkMaterial() }
         if let pbr = old as? PhysicallyBasedMaterial {
             return make(texture: pbr.baseColor.texture?.resource, tint: pbr.baseColor.tint) ?? old
@@ -122,16 +166,16 @@ enum Toon {
     }
 
     /// 把一个实体和它的所有子实体都换成卡通着色（影子只去掉反光）。
-    static func apply(to entity: Entity) {
+    static func apply(to entity: Entity, hasFur: Bool = false) {
         if entity.name.hasPrefix("shadow_") {
             dull(entity)
             return
         }
         if var component = entity.components[ModelComponent.self] {
-            component.materials = component.materials.map { convert($0) }
+            component.materials = component.materials.map { convert($0, hasFur: hasFur) }
             entity.components.set(component)
         }
-        for child in entity.children { apply(to: child) }
+        for child in entity.children { apply(to: child, hasFur: hasFur) }
     }
 
     /// 天空、太阳、月亮、星星、云本来就在远处，不再加空气感。

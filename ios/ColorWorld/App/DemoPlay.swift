@@ -69,6 +69,32 @@ extension Demo {
         }
     }
 
+    /// 录像用，例如 pets-farm：没涂的先凑近看一眼，全涂好后每只动物看两个角度，最后开一次画板看小预览。
+    @MainActor
+    static func pets(_ model: AppModel) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        while !model.worldVisible { await wait(0.3) }
+        guard let world = model.world, let pack = model.pack else { return }
+        let animals = pack.elements.filter { $0.kind == .actor && pack.furry($0) != nil }
+        await wait(6)
+        for one in animals.prefix(2) {
+            world.ceremonyView(one.id)
+            await wait(4)
+        }
+        paintAll(model)
+        await wait(12)
+        for one in animals {
+            world.ceremonyView(one.id)
+            await wait(5)
+            world.setCamera(yaw: world.yaw + 1.1, pitch: world.pitch, distance: world.distance)
+            await wait(3)
+        }
+        guard let first = animals.first else { return }
+        model.open(first)
+        await wait(8)
+        model.finishBoard()
+    }
+
     /// 录像用，例如 visit-farm：没涂的样子，一下子全涂好，绕岛看一圈；会转的点开画板、重涂、回来接着转；
     /// 动物重涂一次；有数字和方位的各问一题；最后去下一个世界。
     @MainActor
