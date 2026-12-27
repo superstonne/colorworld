@@ -41,10 +41,12 @@ struct RootView: View {
                             WishBubble(world: world, wish: wish, picture: model.wishPicture, action: model.acceptWish).id(wish.id).transition(.opacity)
                         }
                         // 许愿的泡泡已经在它头上了，就不再冒声波
-                        if let who = model.cue?.speaker.role, model.board == nil, !(model.wishShown && model.wish?.who == who) {
+                        if let who = model.cue?.speaker.role, model.board == nil, !(model.wishShown && model.wish?.who == who),
+                           // 想起来的那张画、小人的动作按钮也在头上，同样不叠
+                           model.days.thought?.who != who, !(who == Kid.id && model.kids.isMenuOpen) {
                             TalkMark(world: world, who: who, mouth: { model.voice.mouth }).id(who).transition(.opacity)
                         }
-                        DayOverlay(days: model.days, world: world, isClear: model.board == nil && !model.showUniverse && !model.showCreations && model.worldVisible)
+                        DayOverlay(days: model.days, world: world, isClear: !model.mustStop(.day))
                         KidMenu(kids: model.kids, talk: model.talk, world: world)
                         if let lit = model.lit, model.board == nil { TapRing(world: world, lit: lit).id(lit.id) }
                         if let pen = model.pen, model.board == nil, !Demo.isShot { PenPrompt(pen: pen, action: model.usePen).id(pen.id).transition(.asymmetric(insertion: .identity, removal: .opacity)) }

@@ -174,6 +174,11 @@ struct Step {
     /// 在能走的地方自己找路过去，和平时出门一样会让路、绕路。去不了就退出这个故事。
     static func go(_ spot: SIMD2<Float>) -> Step {
         Step { role, dt, _ in
+            if role.stories.isHolding, role.actor.medium == .land {
+                role.memo.time -= dt      // 站着的时候不算它走不到
+                role.actor.stand(dt: dt)
+                return false
+            }
             if role.memo.time > Role.tries, Geo.distance(role.actor.spot, spot) > 0.06 {
                 role.actor.stop()
                 role.giveUp()

@@ -44,6 +44,8 @@ final class Relay {
     var hands = false
     /// 请出了下一个（刚打开世界时那次不算）。
     var onInvite: ((String) -> Void)?
+    /// 台上有别的事：先不催她涂下一个。
+    var isStageTaken: (() -> Bool)?
     /// 放一个声音：名字、音量、几秒后。
     var play: ((String, Float, Double) -> Void)?
 
@@ -331,8 +333,8 @@ final class Relay {
             world.showHint(nil)
             return
         }
-        // 有小动物在许愿：先听它说，不催着涂下一个
-        if world.wishes.isActive {
+        // 有小动物在许愿，或者正答题、说话、看惊喜：先做完那件，不催着涂下一个
+        if world.wishes.isActive || isStageTaken?() == true {
             idle = 0
             nudge = Self.nudgeEvery
             world.showHint(nil)

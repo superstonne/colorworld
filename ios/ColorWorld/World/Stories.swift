@@ -33,6 +33,9 @@ final class Stories {
     var mayStart: (() -> Bool)?
     /// 有小动物等着许愿、界面那边也方便：正在演的早点散场。
     var isWishWaiting: (() -> Bool)?
+    /// 有没有别的正事在等：等一会儿就散，还是马上散。
+    enum Hurry { case no, soon, now }
+    var isSomeoneWaiting: (() -> Hurry)?
     /// 有要演的小任务在等：演了一会儿就早点散场，动物才腾得出来。
     var isTaskWaiting = false
     private static let enough: Float = 20
@@ -55,6 +58,8 @@ final class Stories {
     }
 
     var isPlaying: Bool { now != nil }
+    /// 有东西正在活过来：演着的也先站住，不走到镜头前面。
+    var isHolding: Bool { world.isMakingRoom }
     var kinds: [Kind] { plan?.kinds ?? [] }
     /// 镂空的栏杆是哪个元素。
     var rail: String? { plan?.bridge?.rail }
@@ -110,7 +115,8 @@ final class Stories {
     /// 演到哪了。
     private func follow(_ dt: Float) {
         age += dt
-        if !isClosing, age > Self.limit || (isWished || isTaskWaiting && age > Self.enough) && world.relay.isQuiet {
+        let hurry = isSomeoneWaiting?() ?? .no
+        if !isClosing, age > Self.limit || hurry == .now || (isWished || (isTaskWaiting || hurry == .soon) && age > Self.enough) && world.relay.isQuiet {
             isClosing = true
             turnBack()
         }

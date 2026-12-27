@@ -498,6 +498,7 @@ final class World3D {
     func settleAwakening() {
         guard let current = ceremony else { return }
         ceremony = nil
+        keepsClear = false      // 马上要跑去带路了，不能再拦着
         paint(current.id, with: current.image)      // 已经贴着这张就不再传
         if worn?.id == current.id { worn = nil }
         hush(current.id, slowly: true)
@@ -515,6 +516,10 @@ final class World3D {
     }
 
     var isAwakening: Bool { ceremony != nil }
+    /// 画板刚收起、仪式马上开始：镜头正转过去。
+    var keepsClear = false
+    /// 有东西正在活过来：别的动物原地等着，不走到镜头前面挡住它。
+    var isMakingRoom: Bool { isAwakening || keepsClear }
 
     /// 不放仪式，直接活过来（演示录像一次唤醒全部时用）。
     func wakeNow(_ id: String, image: CGImage) {
@@ -1458,6 +1463,9 @@ final class World3D {
             var t = hint.rest
             t.scale *= hintScale(entity)
             entity.transform = t
+        }
+        if isMakingRoom {
+            for actor in actors.values { actor.giveWay() }
         }
         for actor in actors.values where !Demo.isShot {      // 云端截图时站在家里不动，每次拍的才好比
             let others = actors.values.filter { $0 !== actor }.map(\.presence) + extras + (kid.map { [$0.presence] } ?? [])
