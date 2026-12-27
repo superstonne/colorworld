@@ -156,6 +156,8 @@ final class World3D {
         #endif
     }
 
+    private let facing = Facing()
+
     init(pack: WorldPack, store: ArtStore) {
         self.pack = pack
         self.store = store
@@ -694,6 +696,9 @@ final class World3D {
         nextGlitter = time + 0.4      // 连着点时不一层层叠上去
         sparkle(at: middle(of: id), size: min(length(of: id), 1), colors: relay.inks(of: id))
     }
+
+    /// 让一片光一直朝着镜头，见 Facing。拿走了的下一帧自己清掉。
+    func keepFacing(_ entity: Entity) { facing.add(entity) }
 
     /// 缩小消失，不是突然没了。
     func shrinkAway(_ entity: Entity) {
@@ -1506,6 +1511,7 @@ final class World3D {
         if let glow = door?.findEntity(named: "glow") {
             glow.scale = SIMD3(repeating: (1 + sin(time * 2.4) * 0.04) * gate.swell)
         }
+        facing.update(eye: camera.position(relativeTo: nil))
     }
 
     /// 风车、摩天轮（spin）正对着她转，旋转木马（whirl）绕着柱子转，都是涂活以后才慢慢转。进画板时转回原来的样子，画才对得上。

@@ -34,7 +34,7 @@ final class DayNight {
         if let at, let material = Mood.light(UIColor(hex: "#ffefb8")) {
             let size = own.map { world.box(of: $0).extents.max() * 2.6 } ?? 5
             let e = ModelEntity(mesh: .generatePlane(width: size, height: size), materials: [material])
-            e.components.set(BillboardComponent())
+            world.keepFacing(e)
             // 退到月亮后面一点，光从它身后透出来
             e.position = at + simd_normalize(at) * (own == nil ? 0 : 1)
             halo = e
@@ -47,7 +47,7 @@ final class DayNight {
         if !UIAccessibility.isReduceMotionEnabled, let material = Mood.light(UIColor(hex: "#f6ff9a")) {
             for k in 0..<Self.most {
                 let e = ModelEntity(mesh: .generatePlane(width: 0.13, height: 0.13), materials: [material])
-                e.components.set(BillboardComponent())
+                world.keepFacing(e)
                 let a = Float(k) * 2.39996, r = 1.2 + 3.6 * (Float(k) + 0.5) / Float(Self.most)
                 flies.append(Firefly(entity: e, home: [cos(a) * r, 0.45 + Float(k % 4) * 0.22, sin(a) * r], turn: Float(k) * 1.7))
             }

@@ -72,4 +72,48 @@ final class WorldReleaseTests: XCTestCase {
         XCTAssertNil(root)
         window.isHidden = true
     }
+
+    /// 朝着镜头的光片：正面对着镜头，头朝上；从正上方看也算得出来。
+    func testSheetsFaceTheCamera() {
+        for eye in [SIMD3<Float>(3, 4, 5), [-6, 1, -2], [0, 9, 0], [0, -9, 0]] {
+            let spot = SIMD3<Float>(0, 0, 0), turn = Facing.turn(from: spot, to: eye)
+            XCTAssertLessThan(simd_distance(turn.act([0, 0, 1]), simd_normalize(eye - spot)), 0.001)
+            if abs(eye.x) > 0 { XCTAssertGreaterThan(turn.act([0, 1, 0]).y, 0) }
+        }
+    }
+
+    /// 旧世界放掉时，系统的 BillboardComponent 会让 App 退出，所以一片都不许用。
+    func testNoSystemBillboards() async throws {
+        let made = try await make()
+        for _ in 0..<5 { made.update(dt: 0.05) }
+        var todo: [Entity] = [made.root]
+        while let e = todo.popLast() {
+            XCTAssertNil(e.components[BillboardComponent.self], e.name)
+            todo += Array(e.children)
+        }
+    }
+
+    /// 一口气把每个世界都逛一遍，中途不能退出。
+    func testTravelingThroughEveryWorld() async throws {
+        try XCTSkipIf(World3D.unsupportedSimulator)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let model = Demo.makeModel()
+        model.unlockAll()
+        await model.enter(try XCTUnwrap(model.packs.first))
+        window.isHidden = false
+        for (k, pack) in model.packs.enumerated() {
+            if k > 0 { model.travel(to: pack) }
+            for _ in 0..<80 where model.world?.pack.id != pack.id { try await Task.sleep(nanoseconds: 250_000_000) }
+            do {
+                let shown = try XCTUnwrap(model.world, model.loadError ?? "没有打开")
+                XCTAssertEqual(shown.pack.id, pack.id)
+                window.rootViewController = UIHostingController(rootView: WorldView(world: shown, onTap: { _, _ in }))
+            }
+            for _ in 0..<80 where !model.worldVisible { try await Task.sleep(nanoseconds: 250_000_000) }
+            XCTAssertTrue(model.worldVisible, "\(pack.id) 没有揭开")
+        }
+        window.rootViewController = UIViewController()
+        window.isHidden = true
+    }
 }

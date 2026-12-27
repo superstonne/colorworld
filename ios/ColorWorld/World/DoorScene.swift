@@ -99,6 +99,7 @@ final class DoorScene {
             star.components.set(OpacityComponent(opacity: 0.6))
             arch.addChild(star)
             let glow = Self.light("#ffe27a", width: 1)
+            if let glow { world.keepFacing(glow) }
             glow?.position = spot - SIMD3<Float>(0, 0, 0.05)
             glow?.scale = Self.hidden
             if let glow { arch.addChild(glow) }
@@ -150,13 +151,14 @@ final class DoorScene {
         }
         flyers = []
         // 大光团在门框后面，门框和上面的花才看得清；门洞里另有一小团
-        if let halo = Self.light("#fff3c4", width: 1, faces: false) {
+        if let halo = Self.light("#fff3c4", width: 1) {
             halo.position = [0, 1.15, -0.3]
             halo.scale = Self.hidden
             arch.addChild(halo)
             self.halo = halo
         }
         if let core = Self.light("#fffbe8", width: 1) {
+            world.keepFacing(core)
             core.position = Self.corePlace
             core.scale = Self.hidden
             arch.addChild(core)
@@ -245,12 +247,11 @@ final class DoorScene {
         return material
     }
 
-    /// 一团柔光，faces 是一直朝着镜头。
-    private static func light(_ hex: String, width: Float, faces: Bool = true) -> Entity? {
+    /// 一团柔光。要一直朝着镜头的，交给 world.keepFacing。
+    private static func light(_ hex: String, width: Float) -> Entity? {
         guard let material = Mood.light(UIColor(hex: hex)) else { return nil }
         let glow = ModelEntity(mesh: .generatePlane(width: width, height: width), materials: [material])
         glow.name = "shadow_doorlight"
-        if faces { glow.components.set(BillboardComponent()) }
         return glow
     }
 
