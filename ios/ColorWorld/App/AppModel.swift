@@ -808,6 +808,8 @@ final class AppModel: ObservableObject {
         sound.tone(880, 0.1, volume: 0.1)
         if !isAsked, !(awake && showsAct(element, in: world)) { world.greet(element.id) }
         // 涂好的留在原地招呼她，镜头不动；旁边冒出小画笔，想换颜色就点它
+        // 正问着「它会不会」时镜头要凑过去，小画笔不冒，小人也不过来挡着
+        if isAsked { return }
         if awake {
             showPen(for: element, at: beside(element, point), says: false)
             kids.visit(element, at: point)
@@ -849,6 +851,8 @@ final class AppModel: ObservableObject {
         let go: TalkCue
         /// 她又点了它一下：不等了，马上做。
         var isHurried = false
+        /// 镜头凑过来之前在哪，问完回到那里。没动过镜头就是 nil。
+        var back: CameraPose?
         var task: Task<Void, Never>?
         init(id: String, role: Role, go: TalkCue) {
             self.id = id
@@ -858,6 +862,9 @@ final class AppModel: ObservableObject {
     }
 
     private var canAsk: CanAsk?
+    var isAskingCan: Bool { canAsk != nil }
+    /// 问完等着把镜头放回去：去哪、谁在等。
+    private var comingBack: (to: CameraPose, task: Task<Void, Never>)?
     private var canRound = 0
     private var lastCan: String?
 
@@ -866,12 +873,20 @@ final class AppModel: ObservableObject {
         guard voiceOn, may(.ask), let noun = element.word, let can = element.can,
               let plan = CanPlan.next(can: can, cannot: element.cannot ?? [], behavior: element.behavior, commands: Command.all, round: canRound, last: lastCan,
                                       heard: { book.words[$0.key]?.heard ?? 0 }),
-              let (role, go) = PlayScene.poise(plan.shown, by: element.id, in: world) else { return false }
+              let (role, go) = PlayScene.poise(element.id, in: world) else { return false }
         stopCanAsk()
         canRound += 1
         lastCan = plan.command.id
         let now = CanAsk(id: element.id, role: role, go: go), face = picture(of: element.id)
         canAsk = now
+        // 凑近看它。她正按着屏幕、小人正听她的走着，镜头就不动
+        if !world.isHeld, world.kid?.isFree ?? true {
+            now.back = comingBack?.to ?? world.destination
+            world.relay.hands = false
+            world.lookAtWisher(element.id)
+        }
+        comingBack?.task.cancel()
+        comingBack = nil
         now.task = Task { [weak self, weak world] in
             guard let self else { return }
             if !plan.usesName {
@@ -886,15 +901,55 @@ final class AppModel: ObservableObject {
             guard await self.pause(now, CanPlan.pause, in: world) else { return }
             self.say(plan.answer, symbols: ["heart.fill"], picture: face, word: plan.shown.key, chinese: plan.answerChinese, waits: false, interrupts: false)
             if plan.shown.id != plan.command.id { self.book.heard(plan.shown.key, in: "ask") }
-            now.go.isGiven = true
+            guard self.act(plan.shown, now, in: world) else { return self.stopCanAsk() }
             // 做完、说完才算问完，中间别的先不来
-            for _ in 0..<60 where !now.role.isGone {
+            for _ in 0..<100 where !now.role.isGone {
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 guard !Task.isCancelled else { return }
             }
-            if self.canAsk === now { self.canAsk = nil }
+            guard self.canAsk === now else { return }
+            self.canAsk = nil
+            self.comeBack(from: now)
         }
         return true
+    }
+
+    /// 做给她看，镜头跟到看得见整段路。
+    private func act(_ command: Command, _ now: CanAsk, in world: World3D?) -> Bool {
+        guard let world, let actor = world.actors[now.id] else { return false }
+        // 先算好去哪，镜头再过去：镜头一转，左右就变了
+        let places = command.move.places(for: actor, in: world)
+        now.role.then(command.move.steps(for: actor, in: world))
+        if isLookingOn(now, in: world) { world.watch(now.id, over: places) }
+        if DemoLog.on { DemoLog.step("\(now.id) 做 \(command.id)，镜头离它 \(String(format: "%.1f", world.destination.distance)) 米") }
+        now.go.isGiven = true
+        return true
+    }
+
+    /// 镜头是我们拿过来的，她后来也没自己动过。
+    private func isLookingOn(_ now: CanAsk, in world: World3D) -> Bool { now.back != nil && !world.relay.hands && !world.isHeld }
+
+    /// 镜头回到问之前的地方。isNow：马上回（要进画板了，画完才回得到原来的画面）；
+    /// 不然等她手上的事完了再回：小画笔亮着、画板开着时不动。她自己动过镜头就不回了。
+    private func comeBack(from now: CanAsk, isNow: Bool = false) {
+        guard let back = now.back, let world, isLookingOn(now, in: world) else { return }
+        let wait = Turns.Busy.stage.union(.hands).union([.relay, .asking])
+        if isNow, Turns.Busy.stage.isDisjoint(with: busy) { return world.goBack(to: back) }
+        comingBack?.task.cancel()
+        comingBack = (back, Task { [weak self, weak world] in
+            repeat {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                guard !Task.isCancelled, let self, let world, self.world === world, !world.relay.hands else {
+                    if !Task.isCancelled { self?.comingBack = nil }
+                    return
+                }
+                if wait.isDisjoint(with: self.busy) {
+                    self.comingBack = nil
+                    world.goBack(to: back)
+                    return
+                }
+            } while true
+        })
     }
 
     /// 等话说完，再停几秒。她去做别的了、它被叫走了就收场，返回 false。
@@ -913,11 +968,12 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func stopCanAsk() {
+    private func stopCanAsk(isLeaving: Bool = false) {
         guard let now = canAsk else { return }
         canAsk = nil
         now.task?.cancel()
         now.role.dismiss()
+        comeBack(from: now, isNow: isLeaving)
     }
 
     // MARK: 涂色时陪聊（PaintChat.swift）
@@ -1499,7 +1555,7 @@ final class AppModel: ObservableObject {
         hidePen()
         dropBrush()
         talk.cancel()
-        stopCanAsk()
+        stopCanAsk(isLeaving: true)
         if quest?.kind == .task { leaveQuest() }
         hushRole()
         if wish == nil { dropWish() }

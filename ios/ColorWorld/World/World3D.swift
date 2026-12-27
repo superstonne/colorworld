@@ -1151,6 +1151,26 @@ final class World3D {
         fly(to: free ?? CameraPose(target: target, distance: d, pitch: -0.32, yaw: yaw), duration: 1.1, slack: actor.size * 0.6)
     }
 
+    /// 它要跑一段、飞一圈：把会到的几处都收进画面，离得尽量近，方向尽量不变。原地做的（places 是空的）就看着它自己。
+    func watch(_ id: String, over places: [SIMD3<Float>]) {
+        guard let actor = actors[id], !isHeld else { return }
+        guard let first = places.first else { return lookAtWisher(id) }
+        let up = actor.center - actor.entity.position, seen = places.map { $0 + up }
+        var low = seen[0], high = seen[0]
+        for p in seen {
+            low = simd_min(low, p)
+            high = simd_max(high, p)
+        }
+        let wide = places.map { simd_distance($0, first) }.max() ?? 0
+        let target = (low + high) / 2, d = 1.1 + actor.size * 2.4 + wide * 0.9, small = smallBoxes, pitches: [Float] = [-0.32, -0.5, -0.7]
+        let free = clearView(seen, target: target, distance: d, pitches: pitches, where: { !Self.isHidden(seen, from: $0.eye, by: small) })
+            ?? clearView(seen, target: target, distance: d, pitches: pitches)
+        fly(to: free ?? CameraPose(target: target, distance: d, pitch: -0.5, yaw: yaw), duration: 0.8, slack: 0.8)
+    }
+
+    /// 看完了，镜头回到原来的地方。
+    func goBack(to pose: CameraPose) { fly(to: pose, duration: 1.2, slack: 100) }
+
     /// 东西掉在 spots 里的哪一处：挑一处能找到角度，把小动物（现在和吃的时候）、落点和上面的乌云都看清楚的，镜头飞过去。
     /// 都不行就用第一处。返回落点和镜头最后的水平角。
     func watchDelivery(to actor: Actor, spots: [SIMD3<Float>]) -> (spot: SIMD3<Float>, yaw: Float) {
@@ -1238,11 +1258,17 @@ final class World3D {
     }
 
     /// 花草、石头这些小布景的外框。它们矮，镜头地图里又放过了离得近的，凑近看小动物时要另外查。
+    /// 小人站在前面也算挡着。
     private var smallBoxes: [BoundingBox] {
-        pack.elements.filter(isSmall).map { e in
+        var all: [BoundingBox] = pack.elements.filter(isSmall).map { e in
             let b = box(e.id)
             return BoundingBox(min: b.center - b.extents / 2, max: b.center + b.extents / 2)
         }
+        if let me = kid?.presence {
+            let low = SIMD3<Float>(me.at.x - me.reach, me.low, me.at.y - me.reach), high = SIMD3<Float>(me.at.x + me.reach, me.high, me.at.y + me.reach)
+            all.append(BoundingBox(min: low, max: high))
+        }
+        return all
     }
 
     /// 从 eye 看 spots，有没有哪一处被这些外框挡住。

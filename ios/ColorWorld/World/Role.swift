@@ -40,6 +40,8 @@ final class Role {
     unowned let stories: Stories
     /// 走路快几倍。
     var haste: Float
+    /// 正在跑：身子一蹿一蹿的，和走路一眼分得开（Actor.bound）。
+    var isRunning = false
     var memo = Memo()
     /// 站在桥上、跳在半空、飞在外面：不能随便放它走。
     var isAway = false

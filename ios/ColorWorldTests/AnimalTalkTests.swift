@@ -1,3 +1,4 @@
+import RealityKit
 import XCTest
 @testable import ColorWorld
 
@@ -46,6 +47,30 @@ final class AnimalTalkTests: XCTestCase {
         let walk = try XCTUnwrap(Command.all.first { $0.id == "walk" })
         XCTAssertTrue(walk.fits("walk"))
         for other in ["fly", "swim", "kid"] { XCTAssertFalse(walk.fits(other)) }
+    }
+
+    /// 每只会的动物都凑得近、不被挤开；跑比走快得多。
+    func testCameraComesClose() async throws {
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil || World3D.unsupportedSimulator, "没有 GPU")
+        XCTAssertGreaterThan(Command.Move.dash, Command.Move.stroll * 2.5)
+        let pack = try forest(), root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let world = World3D(pack: pack, store: ArtStore(root: root))
+        try await world.load()
+        for _ in 0..<200 where !world.isMeasured { try await Task.sleep(nanoseconds: 100_000_000) }
+        let home = world.destination
+        for animal in pack.elements {
+            guard let can = animal.can, let actor = world.actors[animal.id] else { continue }
+            world.lookAtWisher(animal.id)
+            print("凑近 \(animal.id)：\(world.destination.distance) 米，个子 \(actor.size) 米")
+            XCTAssertLessThan(world.destination.distance, (1.1 + actor.size * 2.4) * 1.31, animal.id)
+            for command in Command.all where can.contains(command.id) {
+                world.watch(animal.id, over: command.move.places(for: actor, in: world))
+                print("  看它 \(command.id)：\(world.destination.distance) 米")
+                XCTAssertLessThan(world.destination.distance, home.distance * 0.6, "\(animal.id) \(command.id)")
+            }
+            world.goBack(to: home)
+            XCTAssertEqual(world.destination.distance, home.distance, accuracy: 0.05)
+        }
     }
 
     // MARK: "It can fly. What is it?"

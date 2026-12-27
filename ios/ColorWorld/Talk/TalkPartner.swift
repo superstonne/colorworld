@@ -41,7 +41,10 @@ final class TalkAnimal: TalkPartner {
     func act(_ command: Command, in world: World3D) {
         // 跑过来要看得见：镜头先退开
         if command.move == .come { world.overview(around: nil, duration: 1.2) }
+        let places = command.move.places(for: actor, in: world)
         role.then(command.move.steps(for: actor, in: world))
+        // 要跑一段、飞一圈：退到整段路都看得见
+        if !places.isEmpty { world.watch(actor.element.id, over: places) }
         cue.isGiven = true
     }
 

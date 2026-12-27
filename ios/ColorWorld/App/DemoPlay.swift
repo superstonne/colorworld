@@ -13,7 +13,7 @@ extension Demo {
             if let engine = model.board?.engine {
                 let points = engine.sheet.points()
                 engine.tool = .fill
-                for region in engine.sheet.inside.sorted() {
+                for region in engine.sheet.inside.sorted().prefix(6) {
                     guard let p = points[region] else { continue }
                     engine.color = "#007aff"
                     engine.fill(at: p)
@@ -25,14 +25,30 @@ extension Demo {
             paintAll(model)
             await wait(6)
             let animals = pack.elements.filter { $0.can != nil }
+            // 同一只先跑再走，比一比分不分得出
+            if let one = animals.first(where: { $0.can?.contains("walk") == true && $0.can?.contains("run") == true }), let actor = world.actors[one.id] {
+                for id in ["run", "walk"] {
+                    guard let command = Command.all.first(where: { $0.id == id }) else { continue }
+                    for _ in 0..<10 where !actor.canPlay() { await wait(1) }
+                    let places = command.move.places(for: actor, in: world)
+                    guard PlayScene.show(command, by: one.id, in: world) else { continue }
+                    world.watch(one.id, over: places)
+                    DemoLog.step("比一比：\(one.id) \(id)")
+                    await wait(9)
+                }
+            }
             while !Task.isCancelled {
                 for one in animals {
                     // 正忙着就等一等，等不到换下一只
                     for _ in 0..<10 {
-                        if model.askCan(one, in: world) { break }
+                        if model.askCan(one, in: world) {
+                            DemoLog.step("问 \(one.id)")
+                            break
+                        }
                         await wait(1)
                     }
-                    await wait(14)
+                    for _ in 0..<60 where model.isAskingCan { await wait(0.5) }
+                    await wait(2)
                 }
             }
         }

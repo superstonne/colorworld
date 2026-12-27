@@ -54,13 +54,12 @@ final class PlayScene {
         return true
     }
 
-    /// 先站好看着孩子，等 go 给了信号再做。问「它会不会」时用，免得问到一半它走开了。正忙着就是 nil。
-    static func poise(_ command: Command, by id: String, in world: World3D) -> (role: Role, go: TalkCue)? {
+    /// 先站好看着孩子，要做什么等会儿再加，go 给了信号才动。问「它会不会」时用，免得问到一半它走开了。正忙着就是 nil。
+    static func poise(_ id: String, in world: World3D) -> (role: Role, go: TalkCue)? {
         guard let actor = world.actors[id], actor.canPlay() else { return nil }
         let role = Role(actor: actor, stories: world.stories, haste: 1.6), go = TalkCue()
         actor.enterStage(role)
         role.then(.face(nil), .cue(go))
-        role.then(command.move.steps(for: actor, in: world))
         return (role, go)
     }
 }
