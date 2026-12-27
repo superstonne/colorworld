@@ -539,9 +539,9 @@ final class AppModel: ObservableObject {
         guard loading?.id == pack.id else { return }
         world.onGrab = { [weak self] in self?.worldTouched() }
         world.relay.play = { [weak self] name, volume, delay in self?.sound.play(name, volume: volume, after: delay) }
-        world.relay.onInvite = { [weak self] id in
+        world.relay.onInvite = { [weak self, weak world] id in
             // 头几个说出来，后面只发光，不一直催
-            guard let self, self.board == nil, self.quest == nil, self.wish == nil, !self.talking, !self.days.isBusy, !self.showUniverse, !self.showCreations, world.relay.count <= 3, let element = pack.element(id), let word = element.spoken else { return }
+            guard let self, let world, self.board == nil, self.quest == nil, self.wish == nil, !self.talking, !self.days.isBusy, !self.showUniverse, !self.showCreations, world.relay.count <= 3, let element = pack.element(id), let word = element.spoken else { return }
             self.say("Color the \(element.isMany ? Count.plural(word) : word)!", symbols: ["paintbrush.pointed.fill"], picture: self.picture(of: id), word: word,
                      chinese: "给\(element.chinese)涂颜色")
         }
