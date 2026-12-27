@@ -76,12 +76,13 @@ struct ParentView: View {
                 }
                 KidSettings(kids: model.kids)
                 TalkSettings(talk: model.talk)
+                BuddySettings(buddy: model.buddy, store: model.buddy.store)
                 Section("测试和重置") {
                     Button("解锁所有世界") { model.unlockAll() }
                     Button("清空全部作品和学习记录", role: .destructive) { confirmReset = true }
                 }
                 Section {
-                    Text("作品和学习记录只存在这台 iPad 里，不上传。语音朗读用的是系统声音。")
+                    Text("作品和学习记录只存在这台 iPad 里。只有打开「和兔子聊天」，说的话才会变成文字发出去，别的都不上传。语音朗读用的是系统声音。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }

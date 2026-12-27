@@ -16,7 +16,10 @@ final class AppModel: ObservableObject {
     /// 孩子开口说、教小熊（Talk/）。
     private(set) lazy var talk = TalkDirector(model: self, store: TalkStore(file: talkFile))
     private let talkFile: URL?
-    /// 正在对小动物说话，或者正在教小熊。
+    /// 会聊天的兔子（Talk/Buddy/）。家长打开、配过对才有。
+    private(set) lazy var buddy = Buddy(model: self, store: BuddyStore(file: buddyFile), link: BuddyLink(keychain: !Demo.isOn))
+    private let buddyFile: URL?
+    /// 正在对小动物说话、教小熊，或者和兔子聊天。
     @Published var talking = false
     /// 每天的惊喜、小动物记得她、白天黑夜。
     private(set) lazy var days = Days(model: self)
@@ -284,12 +287,13 @@ final class AppModel: ObservableObject {
     /// 孩子真正用的：作品、词汇和进度都存在 Documents 里。
     convenience init() {
         self.init(store: ArtStore(), book: LanguageBook(file: LanguageBook.defaultFile),
-                  packs: WorldPack.bundled(), progressFile: ProgressStore.defaultFile, talkFile: TalkStore.defaultFile)
+                  packs: WorldPack.bundled(), progressFile: ProgressStore.defaultFile, talkFile: TalkStore.defaultFile, buddyFile: BuddyStore.defaultFile)
     }
 
-    init(store: ArtStore, book: LanguageBook, packs: [WorldPack], progressFile: URL?, talkFile: URL? = nil) {
+    init(store: ArtStore, book: LanguageBook, packs: [WorldPack], progressFile: URL?, talkFile: URL? = nil, buddyFile: URL? = nil) {
         self.store = store
         self.talkFile = talkFile
+        self.buddyFile = buddyFile
         self.book = book
         self.packs = packs
         wishes = WishStore(works: store)
@@ -465,6 +469,7 @@ final class AppModel: ObservableObject {
     /// 所以小画笔离手指远一点，在原地连着点几下也不会进画板。
     func tappedSky(at point: CGPoint) {
         talk.cancel()
+        buddy.cancel()
         if days.tapped(at: point) { return }
         hidePen()
         if board == nil { ripple(at: point) }
@@ -585,8 +590,8 @@ final class AppModel: ObservableObject {
         }
         world.stories.isSomeoneWaiting = { [weak self] in
             guard let self else { return .no }
-            // 挑战要用所有动物，马上散；惊喜等着来，演一会儿再散
-            return self.quest?.kind == .challenge ? .now : self.days.isNext ? .soon : .no
+            // 挑战要用所有动物、她点了兔子要聊天，马上散；惊喜等着来，演一会儿再散
+            return self.quest?.kind == .challenge || self.buddy.isComing ? .now : self.days.isNext ? .soon : .no
         }
         world.gate.onLit = { [weak self] k in
             // 一颗比一颗高
@@ -716,6 +721,7 @@ final class AppModel: ObservableObject {
         guard board == nil, let world else { return }
         if isBrushHeld, canRepaint(entity) {
             talk.cancel()
+            buddy.cancel()
             if kids.canPaint(entity) {
                 dropBrush()
                 return paintKid()
@@ -727,6 +733,7 @@ final class AppModel: ObservableObject {
             }
         }
         if talk.tapped(kids.isKid(entity) ? Kid.id : world.element(for: entity)?.id) { return }
+        if buddy.tapped(world.element(for: entity)?.id) { return }
         if days.tapped(at: point, over: entity) { return }
         // 正问着「它会不会」：再点它一下，马上做给她看；点别的就不问了
         if let now = canAsk {
@@ -774,6 +781,8 @@ final class AppModel: ObservableObject {
         cancelOpening()
         let saved = store.art(world: world.pack.id, element: element.id)
         let awake = saved?.isAwake == true
+        // 涂好的兔子会聊天：点它就开始。拿着画笔、长按照样能重新涂
+        if awake, buddy.start(element, in: world) { return }
         // 正在请她涂的那个也直接进画板
         let hero = world.pack.isHero(element.id) || world.invited == element.id
         // 涂好的草地、沙地：小人走过去，不冒小画笔，也不一直念名字。想换颜色还是长按
@@ -1184,6 +1193,7 @@ final class AppModel: ObservableObject {
             try? await Task.sleep(nanoseconds: 1_100_000_000)
             guard let self else { return }
             self.name(element, color: engine.mainColor(), waits: false)
+            self.buddy.happened("她刚把\(element.chinese)涂成\(BuddyWire.colorName(engine.mainColor()))")
             if let word = element.word { self.book.heard(word, in: "wake") }
             await ritual.value
             self.endAwakening()
@@ -1499,6 +1509,7 @@ final class AppModel: ObservableObject {
         hidePen()
         dropBrush()
         talk.cancel()
+        buddy.cancel()
         stopCanAsk()
         if quest?.kind == .task { leaveQuest() }
         hushRole()
@@ -2065,6 +2076,7 @@ final class AppModel: ObservableObject {
     /// 盖上之前先都停下：正听着的关掉麦克风，正说着的不说了。题目留着，回来接着答。
     func beginRest() {
         talk.cancel()
+        buddy.cancel()
         cancelOpening()
         voice.stop()
         withAnimation(Ease.dusk) { resting = true }
@@ -2106,7 +2118,10 @@ final class AppModel: ObservableObject {
         // 还没画过的世界是新的，跟着说一次中文名
         newWorld = nil
         // 正说着话的小动物先放走：旧世界马上就没了，晚一步它找不到自己的世界
-        if pack.id != self.pack?.id { talk.cancel() }
+        if pack.id != self.pack?.id {
+            talk.cancel()
+            buddy.cancel()
+        }
         say(pack.en + "!", chinese: chineseHelp == .always || !hasArt(in: pack.id) ? pack.name : nil)
         if pack.id != self.pack?.id {
             quest = nil
@@ -2144,6 +2159,7 @@ final class AppModel: ObservableObject {
     func resetEverything() {
         talk.cancel()
         talk.store.reset()
+        buddy.forget()
         hushRole()
         clearWish()
         wishes.forget()

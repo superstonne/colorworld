@@ -70,6 +70,7 @@ struct RootView: View {
                 }
                 if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !Demo.isShot, let world = model.world {
                     TalkLayer(talk: model.talk, world: world).allowsHitTesting(model.worldTouchable).ignoresSafeArea()
+                    BuddyLayer(buddy: model.buddy).ignoresSafeArea()
                 }
                 if let quest = model.quest {
                     if let give = quest.current?.give { FeedTray(quest: quest, give: give).ignoresSafeArea().transition(.opacity) }

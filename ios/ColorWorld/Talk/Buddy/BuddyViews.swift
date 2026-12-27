@@ -1,0 +1,218 @@
+import SwiftUI
+
+/// 聊天时盖在世界上面的东西：按住说话的大圆钮、「没听懂」、返回。没有字。
+struct BuddyLayer: View {
+    @Environment(\.unit) private var u
+    @ObservedObject var buddy: Buddy
+    @GestureState private var isDown = false
+
+    var body: some View {
+        ZStack {
+            if buddy.isActive {
+                HStack(spacing: 34 * u) {
+                    PressButton(name: "没听懂", action: buddy.puzzled) { circle("questionmark", size: 84 * u, tint: Style.violet, fill: .white) }
+                        .opacity(canAsk ? 1 : 0.35)
+                        .allowsHitTesting(canAsk)
+                    mic
+                    // 和左边一样宽，大圆钮就在正中间
+                    Color.clear.frame(width: 84 * u, height: 84 * u)
+                }
+                .padding(.bottom, Style.margin * u)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .transition(.pop)
+                RoundButton(name: "回到世界", symbol: "chevron.backward", tint: Style.violet, action: buddy.leave)
+                    .padding(Style.margin * u)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .transition(.opacity)
+            }
+        }
+        .animation(Ease.pop, value: buddy.stage)
+    }
+
+    private var canAsk: Bool { buddy.stage == .ready || buddy.stage == .speaking }
+
+    private var symbol: String {
+        switch buddy.stage {
+        case .none, .ready: return "mic.fill"
+        case .hearing: return "ear.fill"
+        case .thinking: return "ellipsis"
+        case .speaking: return "speaker.wave.2.fill"
+        case .asleep: return "moon.zzz.fill"
+        }
+    }
+
+    private var tint: Color {
+        switch buddy.stage {
+        case .hearing: return Color.hex("#34c759")
+        case .asleep: return Color.hex("#7d86c9")
+        default: return Color.hex("#ff6f91")
+        }
+    }
+
+    private var mic: some View {
+        let size = max(132 * u, 110), isHearing = buddy.stage == .hearing
+        return circle(symbol, size: size, tint: .white, fill: tint)
+            .background { Circle().fill(tint.opacity(0.3)).scaleEffect(1.08 + CGFloat(buddy.loudness) * 0.6).animation(Ease.quick, value: buddy.loudness) }
+            .scaleEffect(isHearing ? 1.1 : 1)
+            .contentShape(Circle())
+            // 用 GestureState：手势被系统打断（例如来电话）时也会自己回到「没按」
+            .gesture(DragGesture(minimumDistance: 0).updating($isDown) { _, state, _ in state = true })
+            .onChange(of: isDown) { _, down in if down { buddy.press() } else { buddy.release() } }
+            .accessibilityLabel("按住说话")
+            .accessibilityAddTraits(.isButton)
+    }
+
+    private func circle(_ symbol: String, size: CGFloat, tint: Color, fill: Color) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.42, weight: .bold))
+            .foregroundStyle(tint)
+            .contentTransition(.symbolEffect(.replace))
+            .frame(width: size, height: size)
+            .background(Circle().fill(fill))
+            .overlay(Circle().stroke(Color.white, lineWidth: 5 * u))
+            .shadow(color: .black.opacity(0.18), radius: 12 * u, y: 5 * u)
+    }
+}
+
+/// 家长中心里的开关、配对和记录。
+struct BuddySettings: View {
+    @ObservedObject var buddy: Buddy
+    @ObservedObject var store: BuddyStore
+    @State private var address = ""
+    @State private var code = ""
+    @State private var status = ""
+    @State private var isBusy = false
+
+    private static let kinds = ["urgent": "可能有危险", "hurt": "可能受了伤，或者有人欺负她", "stranger": "提到陌生人", "alone": "说自己一个人"]
+
+    var body: some View {
+        Section {
+            Toggle("和兔子聊天（要联网）", isOn: Binding(get: { buddy.isOn }, set: { buddy.setOn($0) }))
+            if let trouble = buddy.trouble { Text(trouble).font(.footnote).foregroundStyle(.orange) }
+            if buddy.isOn {
+                if buddy.isPaired {
+                    Picker("兔子的声音", selection: $buddy.style) {
+                        Text("原来的").tag("now")
+                        Text("活泼一点").tag("warm")
+                        Text("很有激情").tag("lively")
+                        Text("很有激情，美国口音").tag("cindy")
+                    }
+                    Button("试一下连不连得上") { run { status = await buddy.check() } }.disabled(isBusy)
+                    if !status.isEmpty { Text(status).font(.footnote).foregroundStyle(.secondary) }
+                    Button("取消配对", role: .destructive) {
+                        buddy.unpair()
+                        status = ""
+                    }
+                } else {
+                    TextField("中转地址", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("8 位配对码", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    Button("配对") {
+                        run {
+                            await buddy.pair(address: address, code: code)
+                            code = ""
+                        }
+                    }
+                    .disabled(isBusy || address.isEmpty || code.isEmpty)
+                }
+                NavigationLink("试一试离线听写") { BuddyEarTest() }
+            }
+            ForEach(Array(store.record.cares.enumerated().reversed()), id: \.offset) { _, care in
+                LabeledContent {
+                    Text(LanguageBook.date(of: care.day), format: .dateTime.month().day())
+                } label: {
+                    Text("请留意：" + (Self.kinds[care.kind] ?? "说到了要紧的事")).foregroundStyle(.orange)
+                }
+            }
+            if !store.record.cares.isEmpty { Button("提醒都看过了") { store.change { $0.cares = [] } } }
+            NavigationLink("兔子记得她的事（\(store.record.notes.count)）") { BuddyNotes(store: store) }
+            NavigationLink("最近聊的话（\(store.record.rounds.count)）") { BuddyRounds(store: store) }
+        } header: {
+            Text("和兔子聊天")
+        } footer: {
+            Text("默认关着。打开以后，点森林里涂好的兔子，就能按住说话和它聊天。\n录音只在这台 iPad 上变成文字，用完就丢，不上传。变成的文字、兔子记得她的事、世界里涂了什么，会经过中转发到阿里云，由 DeepSeek 想怎么回答；中转不保存。中转如果放在 Cloudflare，文字也会经过 Cloudflare。名字、电话、住址、学校会尽量遮掉，但不能保证每次都遮得到。\n聊过的话和小笔记只存在这台 iPad 里，可以在上面删掉。连不上时兔子会睡着，涂色和别的玩法照常。")
+        }
+    }
+
+    private func run(_ body: @escaping () async -> Void) {
+        isBusy = true
+        Task {
+            await body()
+            isBusy = false
+        }
+    }
+}
+
+private struct BuddyNotes: View {
+    @ObservedObject var store: BuddyStore
+
+    var body: some View {
+        List {
+            if store.record.notes.isEmpty { Text("还没有").foregroundStyle(.secondary) }
+            ForEach(store.record.notes, id: \.self) { Text($0) }
+                .onDelete { at in store.change { $0.notes.remove(atOffsets: at) } }
+            if !store.record.notes.isEmpty { Button("全部清空", role: .destructive) { store.change { $0.notes = [] } } }
+        }
+        .navigationTitle("兔子记得她的事")
+        .toolbar { EditButton() }
+    }
+}
+
+private struct BuddyRounds: View {
+    @ObservedObject var store: BuddyStore
+
+    var body: some View {
+        List {
+            if store.record.rounds.isEmpty { Text("还没有").foregroundStyle(.secondary) }
+            ForEach(Array(store.record.rounds.enumerated().reversed()), id: \.offset) { _, round in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("她：" + round.she)
+                    Text("兔子：" + round.rabbit.map(\.text).joined(separator: " ")).foregroundStyle(.secondary)
+                }
+            }
+            if !store.record.rounds.isEmpty { Button("全部清空", role: .destructive) { store.change { $0.rounds = [] } } }
+        }
+        .navigationTitle("最近聊的话")
+    }
+}
+
+/// 家长先试离线听写准不准：不联网，不花钱，也不记下来。
+private struct BuddyEarTest: View {
+    @State private var ears = BuddyEars()
+    @State private var isOpen = false
+    @State private var isBusy = false
+    @State private var lines: [String] = []
+
+    var body: some View {
+        List {
+            Section {
+                Button(isOpen ? "说完了" : isBusy ? "正在听写……" : "开始说") { toggle() }.disabled(isBusy)
+                ForEach(lines, id: \.self) { Text($0) }
+            } footer: {
+                Text("全程不联网，可以先打开飞行模式再试。让孩子各说几句：只说中文、只说英语、中英文混着说。「用的是」那一行就是兔子会收到的话。")
+            }
+        }
+        .navigationTitle("试一试离线听写")
+        .onDisappear { ears.stop() }
+    }
+
+    private func toggle() {
+        if isOpen {
+            isOpen = false
+            isBusy = true
+            Task {
+                let text = await ears.finish()
+                if let last = ears.last {
+                    lines = ["用的是：" + (text.isEmpty ? "（没听到）" : text), "按中文听：\(last.zh.text)（把握 \(Int(last.zh.sure * 100))%）",
+                             "按英语听：\(last.en.text)（把握 \(Int(last.en.sure * 100))%）", String(format: "松手后用了 %.1f 秒", last.seconds)]
+                }
+                isBusy = false
+            }
+        } else {
+            do {
+                try ears.start(words: []) { _ in }
+                isOpen = true
+                lines = []
+            } catch { lines = ["没能打开：这台 iPad 现在不能离线听写，或者麦克风被占用。"] }
+        }
+    }
+}
