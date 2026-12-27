@@ -26,17 +26,39 @@ extension Command.Move {
             guard let near = spots.min(by: { Geo.distance($0, child) < Geo.distance($1, child) }), Geo.distance(near, child) < away - 0.2 else { return Command.Move.jump.steps(for: actor, in: world) }
             return [.go(near), .face(nil), .hop(aloud: true)]
         case .run:
+            // 跑过去再跑回来，一蹿一蹿的
             let here = actor.entity.position, back = SIMD2(here.x, here.z)
             guard let far = actor.landings(right: world.right).first else { return Command.Move.jump.steps(for: actor, in: world) }
-            return [.go(SIMD2(far.x, far.z)), .go(back), .face(nil), .hop(aloud: true)]
+            return [.run { $0.haste = Self.dash; $0.isRunning = true }, .go(SIMD2(far.x, far.z)), .go(back), .run { $0.isRunning = false }, .face(nil), .hop(aloud: true)]
         case .walk:
-            // 和跑同一条路，不赶
-            return [.run { $0.haste = 1 }] + Command.Move.run.steps(for: actor, in: world)
+            // 慢慢走过去就停下，脚一直在地上
+            guard let far = actor.landings(right: world.right).first else { return Command.Move.jump.steps(for: actor, in: world) }
+            return [.run { $0.haste = Self.stroll }, .go(SIMD2(far.x, far.z)), .face(nil), .hop(aloud: true)]
         case .fly:
             // 从落脚的地方起飞，在旁边绕一个小圈，回到原处
-            let from = actor.entity.position, side = world.right * 0.7
-            let up = from + side + SIMD3<Float>(0, 0.6, 0), over = from - side + SIMD3<Float>(0, 0.8, 0)
+            let (from, up, over) = Self.loop(actor, right: world.right)
             return [.fly { _ in up }, .fly { _ in over }, .fly { _ in from }, .run { $0.isAway = false }, .face(nil), .hop(aloud: true)]
+        }
+    }
+
+    /// 跑和走各快几倍。课上就是要分清 run 和 walk，差得少了看不出来。
+    static let dash: Float = 2.8, stroll: Float = 1
+
+    @MainActor
+    private static func loop(_ actor: Actor, right: SIMD3<Float>) -> (from: SIMD3<Float>, up: SIMD3<Float>, over: SIMD3<Float>) {
+        let from = actor.entity.position, side = right * 0.7
+        return (from, from + side + SIMD3<Float>(0, 0.6, 0), from - side + SIMD3<Float>(0, 0.8, 0))
+    }
+
+    /// 做的时候会到哪几处，镜头要都收进画面。原地做的是空的。和 steps 在同一刻问，答案才一样。
+    @MainActor
+    func places(for actor: Actor, in world: World3D) -> [SIMD3<Float>] {
+        switch self {
+        case .run, .walk: return actor.landings(right: world.right).first.map { [actor.entity.position, $0] } ?? []
+        case .fly:
+            let (from, up, over) = Self.loop(actor, right: world.right)
+            return [from, up, over]
+        default: return []
         }
     }
 }

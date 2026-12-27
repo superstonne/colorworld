@@ -1136,20 +1136,54 @@ final class World3D {
     var right: SIMD3<Float> { [cos(driver.destination.yaw), 0, -sin(driver.destination.yaw)] }
 
     /// 去看许愿的那只，挑没有东西挡着它的角度：头和身体两边都要看得见。
-    func lookAtWisher(_ id: String) {
+    /// spot：它正往那里去，镜头先对准那里等它。
+    func lookAtWisher(_ id: String, at spot: SIMD3<Float>? = nil) {
         guard let actor = actors[id], !isHeld else { return }
-        let c = actor.center, d = 1.1 + actor.size * 2.4, side = right * actor.wide * 0.4
+        let c = actor.center + (spot.map { $0 - actor.entity.position } ?? .zero), d = 1.1 + actor.size * 2.4, side = right * actor.wide * 0.4
         let seen = [c, c + SIMD3<Float>(0, actor.height * 0.35, 0), c + side, c - side]
         let target = c + SIMD3<Float>(0, actor.height * 0.3, 0)
         // 最好画面里只有它是主角：大个子伙伴不进画面，花草也不挡着；做不到再放宽
         let small = smallBoxes
-        func isAlone(_ pose: CameraPose) -> Bool { isStar(actor, in: pose) && !Self.isHidden(seen, from: pose.eye, by: small) }
+        func isAlone(_ pose: CameraPose) -> Bool { (spot != nil || isStar(actor, in: pose)) && !Self.isHidden(seen, from: pose.eye, by: small) }
         let free = clearView(seen, target: target, distance: d, pitches: [-0.32, -0.5, -0.7], where: isAlone)
             ?? clearView(seen, target: target, distance: d * 0.8, pitches: [-0.32, -0.5, -0.7], where: isAlone)
             ?? clearView(seen, target: target, distance: d, pitches: [-0.32, -0.5, -0.7], where: { !Self.isHidden(seen, from: $0.eye, by: small) })
             ?? clearView(seen, target: target, distance: d, pitches: [-0.32, -0.5, -0.7])
         fly(to: free ?? CameraPose(target: target, distance: d, pitch: -0.32, yaw: yaw), duration: 1.1, slack: actor.size * 0.6)
     }
+
+    /// 镜头停着的时候，有没有别的动物走到了它前面。
+    func isCovered(_ id: String) -> Bool {
+        guard let actor = actors[id], !driver.isFlying else { return false }
+        let from = eye, to = actor.center
+        return actors.values.contains { $0 !== actor && Self.covers($0.center, size: $0.size, from: from, to: to) }
+    }
+
+    /// 从 eye 看 spot，中间有没有被 center 那一只（个子 size）挡住。
+    static func covers(_ center: SIMD3<Float>, size: Float, from eye: SIMD3<Float>, to spot: SIMD3<Float>) -> Bool {
+        let way = spot - eye, k = simd_dot(center - eye, way) / max(simd_length_squared(way), 0.0001)
+        return k > 0.03 && k < 0.95 && simd_distance(eye + way * k, center) < size * 0.4
+    }
+
+    /// 它要跑一段、飞一圈：把会到的几处都收进画面，离得尽量近，方向尽量不变。原地做的（places 是空的）就看着它自己。
+    func watch(_ id: String, over places: [SIMD3<Float>]) {
+        guard let actor = actors[id], !isHeld else { return }
+        guard let first = places.first else { return lookAtWisher(id) }
+        let up = actor.center - actor.entity.position, seen = places.map { $0 + up }
+        var low = seen[0], high = seen[0]
+        for p in seen {
+            low = simd_min(low, p)
+            high = simd_max(high, p)
+        }
+        let wide = places.map { simd_distance($0, first) }.max() ?? 0
+        let target = (low + high) / 2, d = 1.1 + actor.size * 2.4 + wide * 0.9, small = smallBoxes, pitches: [Float] = [-0.32, -0.5, -0.7]
+        let free = clearView(seen, target: target, distance: d, pitches: pitches, where: { !Self.isHidden(seen, from: $0.eye, by: small) })
+            ?? clearView(seen, target: target, distance: d, pitches: pitches)
+        fly(to: free ?? CameraPose(target: target, distance: d, pitch: -0.5, yaw: yaw), duration: 0.8, slack: 0.8)
+    }
+
+    /// 看完了，镜头回到原来的地方。
+    func goBack(to pose: CameraPose) { fly(to: pose, duration: 1.2, slack: 100) }
 
     /// 东西掉在 spots 里的哪一处：挑一处能找到角度，把小动物（现在和吃的时候）、落点和上面的乌云都看清楚的，镜头飞过去。
     /// 都不行就用第一处。返回落点和镜头最后的水平角。
@@ -1238,11 +1272,17 @@ final class World3D {
     }
 
     /// 花草、石头这些小布景的外框。它们矮，镜头地图里又放过了离得近的，凑近看小动物时要另外查。
+    /// 小人站在前面也算挡着。
     private var smallBoxes: [BoundingBox] {
-        pack.elements.filter(isSmall).map { e in
+        var all: [BoundingBox] = pack.elements.filter(isSmall).map { e in
             let b = box(e.id)
             return BoundingBox(min: b.center - b.extents / 2, max: b.center + b.extents / 2)
         }
+        if let me = kid?.presence {
+            let low = SIMD3<Float>(me.at.x - me.reach, me.low, me.at.y - me.reach), high = SIMD3<Float>(me.at.x + me.reach, me.high, me.at.y + me.reach)
+            all.append(BoundingBox(min: low, max: high))
+        }
+        return all
     }
 
     /// 从 eye 看 spots，有没有哪一处被这些外框挡住。

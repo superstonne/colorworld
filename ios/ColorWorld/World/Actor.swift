@@ -166,6 +166,10 @@ final class Actor {
     private(set) var script: Role?
     /// 演的时候身子前后倒了多少（弧度）。
     private var tilt: Float = 0
+    /// 跑起来的那一蹿：跑了几秒；这一帧抬高了多少；抬完在多高。
+    private var bounding: Float = 0
+    private var lift: (by: Float, at: Float)?
+    private var isRunning: Bool { script?.isRunning == true && medium == .land && !isGentle }
     /// 镜头在哪，World3D 每帧告诉它；没告诉时当成在岛的正前方。
     var eye: SIMD3<Float>?
 
@@ -278,7 +282,7 @@ final class Actor {
     /// 身体中心的世界坐标。
     var center: SIMD3<Float> { entity.position + SIMD3<Float>(0, middle, 0) }
     /// 会飞的是不是站在落脚点上。
-    private var isPerched: Bool { simd_distance(entity.position, home) < 0.03 }
+    var isPerched: Bool { simd_distance(entity.position, home) < 0.03 }
     /// 给别的动物看的样子。
     var presence: Presence {
         let y = entity.position.y
@@ -320,7 +324,8 @@ final class Actor {
     /// 走路的动物，脚步快慢跟着身体实际走的速度，脚才不打滑。share：现在是全速的几成。
     private func keepStep(_ share: Float) {
         guard strides, playing == "move" else { return }
-        mover?.speed = (element.moveRate ?? 1) * vigor * share
+        // 跑的时候有一半时间在半空，脚不用倒腾那么快
+        mover?.speed = (element.moveRate ?? 1) * vigor * share * (isRunning ? 0.7 : 1)
     }
 
     private var strides: Bool { element.behavior == "walk" }
@@ -1118,6 +1123,7 @@ final class Actor {
     func update(dt: Float, among others: [Presence]) {
         near = others
         striding = false
+        land()
         age += dt
         quiet += dt
         social -= dt
@@ -1126,6 +1132,32 @@ final class Actor {
         let crowd = squeeze > 0 ? [] : presence.crowd(others, body: body)
         if script?.run(dt: dt, among: crowd) != true { live(dt: dt, among: crowd) }
         strode = striding
+        bound(dt: dt)
+    }
+
+    /// 跑一步蹿一下的时间（秒）、蹿多高（占身高几成）、身子前后倒多少（弧度）。
+    static let bound: (seconds: Float, high: Float, tilt: Float) = (0.36, 0.22, 0.2)
+
+    /// 跑：一蹿一蹿的，上去时抬头，下来时低头。只动这一帧看到的高度，找路、站哪都按地面算。
+    private func bound(dt: Float) {
+        guard isRunning, striding else {
+            if bounding > 0 { lean(toward: 0, limit: .infinity) }
+            bounding = 0
+            return
+        }
+        bounding += dt
+        let way = bounding / Self.bound.seconds, share = way - way.rounded(.down)
+        lean(toward: Self.bound.tilt * sin(share * 2 * .pi), limit: .infinity)
+        let by = 4 * Self.bound.high * height * share * (1 - share)
+        entity.position.y += by
+        lift = (by, entity.position.y)
+    }
+
+    /// 先放回地面再算这一帧。这中间别处挪过它的高度，就听那边的。
+    private func land() {
+        guard let lift else { return }
+        self.lift = nil
+        if entity.position.y == lift.at { entity.position.y -= lift.by }
     }
 
     private func live(dt: Float, among others: [Crowd]) {
@@ -1234,11 +1266,11 @@ final class Actor {
 
 /// 演小故事时借出身体：怎么站、怎么走、怎么睡。演什么、什么时候演不归这里管。
 extension Actor {
-    /// 手上没有要紧事，可以来演。flying：会飞的正飞着也行。
+    /// 手上没有要紧事，可以来演。flying：会飞的正飞着、正停在半空也行。
     func canPlay(flying: Bool = false) -> Bool {
         guard awake, script == nil, !inCeremony, !opening, !isAnswering else { return false }
         guard leap == nil, hail == nil, guide == nil, happyAtHome == nil else { return false }
-        return squeeze <= 0 && hover <= 0 && (medium != .air || isPerched || flying)
+        return squeeze <= 0 && (medium == .air && flying || hover <= 0 && (medium != .air || isPerched))
     }
 
     /// 正在回应孩子，或者正在开心。
@@ -1252,6 +1284,7 @@ extension Actor {
         // 还在演别的：先正式退出那边，不然那个故事会一直等它，永远散不了场
         if let old = script, old !== role { old.leave() }
         stop()
+        hover = 0
         blocked = 0
         yields = 0
         trapped = 0
