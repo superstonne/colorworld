@@ -105,12 +105,12 @@ jobs:
           xcrun simctl boot "$UDID"
 
       - name: 编译并测试
-        if: false
+        if: ${{ !inputs.pack_only }}
         run: |
           set -o pipefail
           # 和安装包一样用 Release 编译：有的错只有整体优化以后才出现（小人找路那次，Debug 全过，装到 iPad 就闪退）
           xcodebuild test -project ColorWorld.xcodeproj -scheme ColorWorld -configuration Release ENABLE_TESTABILITY=YES \
-            -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
+            -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO -only-testing:ColorWorldTests/WorldReleaseTests \
             2>&1 | tee build.log | grep -E "error:|warning: .*swift|Test Case|\*\* |Executed" || { tail -80 build.log; exit 1; }
 
       - name: 编译截图录像用的 App
