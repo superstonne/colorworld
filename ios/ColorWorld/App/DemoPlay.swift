@@ -1,6 +1,43 @@
 import SwiftUI
 
 extension Demo {
+    /// 录像用：打开兔子的画板一块块慢慢填，看陪聊隔多久说一句；画好后全涂上，挨个问「它会不会」。
+    @MainActor
+    static func animals(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            guard let world = model.world, let pack = model.pack, let first = pack.elements.first(where: { $0.body != nil }) else { return }
+            model.open(first)
+            if let engine = model.board?.engine {
+                let points = engine.sheet.points()
+                engine.tool = .fill
+                for region in engine.sheet.inside.sorted() {
+                    guard let p = points[region] else { continue }
+                    engine.color = "#007aff"
+                    engine.fill(at: p)
+                    await wait(7)
+                }
+            }
+            model.finishBoard()
+            await wait(6)
+            paintAll(model)
+            await wait(6)
+            let animals = pack.elements.filter { $0.can != nil }
+            while !Task.isCancelled {
+                for one in animals {
+                    // 正忙着就等一等，等不到换下一只
+                    for _ in 0..<10 {
+                        if model.askCan(one, in: world) { break }
+                        await wait(1)
+                    }
+                    await wait(14)
+                }
+            }
+        }
+    }
+
     /// 截图用：feedwhat 它自己说想吃什么，feedwho 听给谁，feed 两样一起听，whojump 看谁在跳。
     /// 每次先停 12 秒，再替孩子答：先喂错一次，再喂对。
     @MainActor

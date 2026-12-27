@@ -94,6 +94,10 @@ final class AppModel: ObservableObject {
     @Published var chineseHelp = ChineseHelp(rawValue: UserDefaults.standard.string(forKey: "chineseHelpMode") ?? "") ?? .needed {
         didSet { UserDefaults.standard.set(chineseHelp.rawValue, forKey: "chineseHelpMode") }
     }
+    /// 涂色时旁边的人偶尔说一句她正在涂的，见 PaintChat。
+    @Published var paintTalk = UserDefaults.standard.object(forKey: "paintTalk") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(paintTalk, forKey: "paintTalk") }
+    }
     /// 涂好的动物自己演小故事。演示和截图时默认不演，加启动参数 -storiesOn YES 才演。
     @Published var storiesOn = UserDefaults.standard.object(forKey: "storiesOn") == nil ? !Demo.isOn : UserDefaults.standard.bool(forKey: "storiesOn") {
         didSet { UserDefaults.standard.set(storiesOn, forKey: "storiesOn"); world?.stories.isOn = storiesOn }
@@ -560,13 +564,13 @@ final class AppModel: ObservableObject {
         world.relay.onInvite = { [weak self, weak world] id in
             // 头几个说出来，后面只发光，不一直催
             guard let self, let world, self.may(.invite), world.relay.count <= 3, let element = pack.element(id), let word = element.spoken else { return }
-            self.say("Color the \(element.isMany ? Count.plural(word) : word)!", symbols: ["paintbrush.pointed.fill"], picture: self.picture(of: id), word: word,
+            self.say("Let's color the \(element.isMany ? Count.plural(word) : word)!", symbols: ["paintbrush.pointed.fill"], picture: self.picture(of: id), word: word,
                      chinese: "给\(element.chinese)涂颜色", interrupts: !self.voice.isBusy)      // 正念着她涂的颜色，等念完
         }
         // 台上有别的事：没涂的那个先不招手，免得两边一起叫她
         world.relay.isStageTaken = { [weak self] in
             guard let self else { return false }
-            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage])
+            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking])
         }
         world.wishes.onEvent = { [weak self, weak world] event in
             guard let self, let world, self.world === world else { return }
@@ -724,6 +728,15 @@ final class AppModel: ObservableObject {
         }
         if talk.tapped(kids.isKid(entity) ? Kid.id : world.element(for: entity)?.id) { return }
         if days.tapped(at: point, over: entity) { return }
+        // 正问着「它会不会」：再点它一下，马上做给她看；点别的就不问了
+        if let now = canAsk {
+            if let element = world.element(for: entity), element.id == now.id, !now.go.isGiven {
+                touched(element, at: point, in: world)
+                now.isHurried = true
+                return
+            }
+            stopCanAsk()
+        }
         hidePen()
         if kids.isKid(entity) {
             cancelOpening()
@@ -788,10 +801,12 @@ final class AppModel: ObservableObject {
             return
         }
         focused = (element.id, Date())
-        name(element, color: awake ? saved?.mainColor : nil, again: again)
+        if awake, element.kind == .actor { actorTaps += 1 }
+        let isAsked = awake && actorTaps % 6 == 2 && askCan(element, in: world)
+        if !isAsked { name(element, color: awake ? saved?.mainColor : nil, again: again) }
         if let word = element.word { book.heard(word, in: "tap") }
         sound.tone(880, 0.1, volume: 0.1)
-        if !(awake && showsAct(element, in: world)) { world.greet(element.id) }
+        if !isAsked, !(awake && showsAct(element, in: world)) { world.greet(element.id) }
         // 涂好的留在原地招呼她，镜头不动；旁边冒出小画笔，想换颜色就点它
         if awake {
             showPen(for: element, at: beside(element, point), says: false)
@@ -809,9 +824,7 @@ final class AppModel: ObservableObject {
     /// 每点三次涂好的小动物，有一次它做个动作，自己说在做什么："Jump!" 听熟了就说 "I'm jumping!"。
     /// 不开麦克风的孩子也能在玩里把动作词听熟，之后才拿来问（Ladder.acts）。一次只带一个新的。
     private func showsAct(_ element: WorldPack.Element, in world: World3D) -> Bool {
-        guard element.kind == .actor, voiceOn else { return false }
-        actorTaps += 1
-        guard actorTaps % 3 == 2, let command = nextAct(for: element, in: world), PlayScene.show(command, by: element.id, in: world) else { return false }
+        guard element.kind == .actor, voiceOn, actorTaps % 3 == 2, let command = nextAct(for: element, in: world), PlayScene.show(command, by: element.id, in: world) else { return false }
         lastAct = command.id
         let line = command.telling(heard: book.words[command.key]?.heard ?? 0)
         say(line.en, symbols: ["heart.fill"], word: command.key, chinese: line.zh, told: line.told(by: element.chinese), waits: false,
@@ -825,6 +838,151 @@ final class AppModel: ObservableObject {
         let all = (TalkContent.bundled?.commands ?? []).filter { c in c.doing != nil && ways.contains { c.fits($0) } }
         let heard = Dictionary(uniqueKeysWithValues: all.map { ($0.id, book.words[$0.key]?.heard ?? 0) })
         return TalkPlan.next(for: element.behavior, open: TalkPlan.open(all, turns: heard, enough: Ladder.familiar), turns: heard, last: lastAct)
+    }
+
+    // MARK: 它会不会（CanPlan.swift）
+
+    /// 正在问的那一次。
+    private final class CanAsk {
+        let id: String
+        let role: Role
+        let go: TalkCue
+        /// 她又点了它一下：不等了，马上做。
+        var isHurried = false
+        var task: Task<Void, Never>?
+        init(id: String, role: Role, go: TalkCue) {
+            self.id = id
+            self.role = role
+            self.go = go
+        }
+    }
+
+    private var canAsk: CanAsk?
+    private var canRound = 0
+    private var lastCan: String?
+
+    /// 问一句 "Can it fly?"，停两三秒，再做给她看。她说、点、不理都一样。没有可问的、它正忙着就返回 false，照平常念名字。
+    func askCan(_ element: WorldPack.Element, in world: World3D) -> Bool {
+        guard voiceOn, may(.ask), let noun = element.word, let can = element.can,
+              let plan = CanPlan.next(can: can, cannot: element.cannot ?? [], behavior: element.behavior, commands: Command.all, round: canRound, last: lastCan,
+                                      heard: { book.words[$0.key]?.heard ?? 0 }),
+              let (role, go) = PlayScene.poise(plan.shown, by: element.id, in: world) else { return false }
+        stopCanAsk()
+        canRound += 1
+        lastCan = plan.command.id
+        let now = CanAsk(id: element.id, role: role, go: go), face = picture(of: element.id)
+        canAsk = now
+        now.task = Task { [weak self, weak world] in
+            guard let self else { return }
+            if !plan.usesName {
+                self.say("What is it?", symbols: ["questionmark"], picture: face)
+                guard await self.pause(now, 1.2, in: world) else { return }
+                self.say("It's \(Voice.article(noun))!", picture: face, word: noun, chinese: element.chinese, waits: false, interrupts: false)
+                guard await self.pause(now, 0.3, in: world) else { return }
+            }
+            self.say(plan.question(noun), symbols: ["questionmark"], picture: face, word: plan.command.key, chinese: plan.questionChinese(element.chinese), waits: false,
+                     interrupts: plan.usesName)
+            self.book.heard(plan.command.key, in: "ask")
+            guard await self.pause(now, CanPlan.pause, in: world) else { return }
+            self.say(plan.answer, symbols: ["heart.fill"], picture: face, word: plan.shown.key, chinese: plan.answerChinese, waits: false, interrupts: false)
+            if plan.shown.id != plan.command.id { self.book.heard(plan.shown.key, in: "ask") }
+            now.go.isGiven = true
+            // 做完、说完才算问完，中间别的先不来
+            for _ in 0..<60 where !now.role.isGone {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                guard !Task.isCancelled else { return }
+            }
+            if self.canAsk === now { self.canAsk = nil }
+        }
+        return true
+    }
+
+    /// 等话说完，再停几秒。她去做别的了、它被叫走了就收场，返回 false。
+    private func pause(_ now: CanAsk, _ seconds: Double, in world: World3D?) async -> Bool {
+        var calm = 0.0
+        while true {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard !Task.isCancelled, canAsk === now else { return false }
+            guard let world, self.world === world, !now.role.isGone, !mustStop(.asking) else {
+                stopCanAsk()
+                return false
+            }
+            if voice.isBusy { continue }
+            calm += 0.1
+            if calm >= seconds || now.isHurried { return true }
+        }
+    }
+
+    private func stopCanAsk() {
+        guard let now = canAsk else { return }
+        canAsk = nil
+        now.task?.cancel()
+        now.role.dismiss()
+    }
+
+    // MARK: 涂色时陪聊（PaintChat.swift）
+
+    private var chat: PaintChat?
+    private var chatTimer: Task<Void, Never>?
+    /// 记到第几步了；撤销以后步数会变少。
+    private var chatSteps = 0
+    /// 正说着陪聊的那句。
+    private var isChatting = false
+    /// 两句隔多久，换一张画也接着用。
+    private var chatWait = PaintChat.gap
+
+    private func startChat(_ element: WorldPack.Element, _ engine: PaperEngine) {
+        chatTimer?.cancel()
+        chat = nil
+        isChatting = false
+        guard paintTalk, voiceOn, !Demo.isOn || Demo.screen == "animals", let parts = element.body else { return }
+        chat = PaintChat(parts: parts, now: ProcessInfo.processInfo.systemUptime, wait: chatWait)
+        chatSteps = engine.log.count
+        chatTimer = Task { [weak self, weak engine] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                guard !Task.isCancelled, let self, let engine, self.board?.engine === engine else { return }
+                self.chatOn(engine)
+            }
+        }
+    }
+
+    /// 她涂完了一下。
+    private func chatPainted(_ engine: PaperEngine) {
+        guard chat != nil else { return }
+        if isChatting { chatEnded(isSkipped: true) }
+        let isNew = engine.log.count > chatSteps
+        chatSteps = engine.log.count
+        guard isNew, let step = engine.log.last, step.tool != Tool.eraser.rawValue, step.color != Paper.white || step.tool == Tool.magic.rawValue,
+              let point = step.points.first?.at, let region = engine.sheet.region(at: point) else {
+            chat?.forget()
+            return
+        }
+        chat?.painted(region, tint: step.tool == Tool.magic.rawValue ? nil : tint(step.color), at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    private func chatOn(_ engine: PaperEngine) {
+        if isChatting {
+            if engine.isDrawing { chatEnded(isSkipped: true) } else if !voice.isBusy { chatEnded(isSkipped: false) }
+        }
+        guard paintTalk, !resting, !showParent else { return }
+        let fills = Dictionary(uniqueKeysWithValues: engine.fills.compactMap { key, hex in Int(key).flatMap { n in tint(hex).map { (n, $0) } } })
+        guard let line = chat?.next(now: ProcessInfo.processInfo.systemUptime, isDrawing: engine.isDrawing, isTalking: voice.isBusy, fills: fills,
+                                    times: { book.words[$0]?.heard ?? 0 }) else { return }
+        say(line.en, symbols: ["paintbrush.pointed.fill"], word: line.heard.first, chinese: line.zh, waits: false, interrupts: false)
+        for one in line.heard { book.heard(one, in: "chat") }
+        isChatting = true
+    }
+
+    private func chatEnded(isSkipped: Bool) {
+        isChatting = false
+        if isSkipped { chat?.skipped() } else { chat?.listened() }
+        chatWait = chat?.wait ?? chatWait
+    }
+
+    private func tint(_ hex: String) -> PaintChat.Tint? {
+        guard let en = Voice.english(hex), let zh = PaintColor.find(hex)?.spokenName else { return nil }
+        return PaintChat.Tint(en: en, zh: zh)
     }
 
     /// 点到东西了：小的亮一圈、弹一下；草地、河水这些大块的，在手指那里荡开一圈光。
@@ -954,10 +1112,12 @@ final class AppModel: ObservableObject {
                 self.wishes.keep(for: wish)
             }
             self.store.save(world: pack.id, element: element.id, engine: engine)
+            self.chatPainted(engine)
         }
         if let word = element.word { book.heard(word, in: "paint") }
         if let entity = world.model(of: element.id) { world.preview.show(entity, engine: engine) }
         withAnimation(Ease.page) { board = Board(element: element, engine: engine, wish: wish) }
+        startChat(element, engine)
     }
 
     private func aimBoard(at id: String, or point: CGPoint? = nil) {
@@ -1321,6 +1481,7 @@ final class AppModel: ObservableObject {
         add(.relay, world?.relay.isBusy == true)
         add(.speech, voice.isBusy || cue != nil)
         add(.story, world?.stories.isPlaying == true)
+        add(.asking, canAsk != nil)
         return now
     }
 
@@ -1338,6 +1499,7 @@ final class AppModel: ObservableObject {
         hidePen()
         dropBrush()
         talk.cancel()
+        stopCanAsk()
         if quest?.kind == .task { leaveQuest() }
         hushRole()
         if wish == nil { dropWish() }

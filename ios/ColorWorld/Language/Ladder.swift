@@ -192,11 +192,24 @@ enum Ladder {
             list.filter { ![.number, .place].contains($0.rung) || book.words[$0.word]?.trials.isEmpty ?? true }
         }
         let fresh = steps.lazy.compactMap { list in pick(list.filter { !book.didAlone($0.word) }, book) }.first
+        let next: Quest.Question?
         switch variant % 3 {
-        case 0: return fresh ?? review ?? words
+        case 0: next = fresh ?? review ?? words
         // 复习的位置三次里让一次给往上走的
-        case 1: return (variant / 3 % 3 == 0 ? fresh : nil) ?? review ?? words
-        default: return words ?? review
+        case 1: next = (variant / 3 % 3 == 0 ? fresh : nil) ?? review ?? words
+        default: next = words ?? review
+        }
+        // 问名字的隔一次换成 "It can fly. What is it?"，题目总数不变
+        guard next?.rung == .word, variant % 2 == 0 else { return next }
+        return pick(riddles(in: world, book: book), book) ?? next
+    }
+
+    /// "It can fly. What is it?" 动作听熟了才问，点到哪只会的都算对。
+    static func riddles(in world: WorldPack, book: LanguageBook) -> [Quest.Question] {
+        CanPlan.riddles(in: world, commands: Command.all).filter { (book.words[$0.command.key]?.heard ?? 0) >= familiar }.map { c, targets in
+            let verb = c.say.lowercased()
+            return Quest.Question(word: c.key, prompt: "It can \(verb). What is it?", targets: targets, phrase: verb,
+                                  chinese: "它会\(c.zh)。它是谁呀？", cheer: "It can \(verb)!")
         }
     }
 

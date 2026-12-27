@@ -45,7 +45,7 @@ struct TalkContent: Decodable {
 /// 一个口令：孩子说 "Jump!"，小动物就跳。
 struct Command: Decodable, Equatable {
     /// 会做的动作，怎么动在 TalkMoves.swift。
-    enum Move: String, Decodable { case hop, jump, run, fly, swim, sleep, dance, spin, sit, go, come }
+    enum Move: String, Decodable { case hop, jump, run, walk, fly, swim, sleep, dance, spin, sit, go, come }
 
     let id: String
     let say: String
@@ -74,6 +74,7 @@ struct Command: Decodable, Equatable {
         Wish.Line(en: heard < Ladder.familiar || doing == nil ? say + "!" : "I'm \(doing ?? "")!", zh: "我在\(during)！", retold: "{}在\(during)！", key: key)
     }
 
+    static var all: [Command] { TalkContent.bundled?.commands ?? [] }
     /// 可以拿来问的动作。
     static var shown: [Command] { (TalkContent.bundled?.commands ?? []).filter { $0.isShown == true && $0.doing != nil } }
 

@@ -44,6 +44,7 @@ struct ParentView: View {
                         Text("需要时说").tag(ChineseHelp.needed)
                         Text("每次都说").tag(ChineseHelp.always)
                     }
+                    Toggle("涂色时陪她说英语", isOn: $model.paintTalk)
                     Toggle("涂色不出线", isOn: $model.stayInside)
                     Toggle("动物小故事", isOn: $model.storiesOn)
                     LushToggle(world: model.world)
@@ -62,7 +63,7 @@ struct ParentView: View {
                 } header: {
                     Text("设置")
                 } footer: {
-                    Text("中文帮助：英文总是先说。「需要时说」是新词头两次跟着说中文，之后孩子没反应、点错或再点一下时才说。守护者挑战的题目里不说中文。\n动物小故事：涂好的动物会自己排队过桥、玩水、打盹、互相问好。")
+                    Text("中文帮助：英文总是先说。「需要时说」是新词头两次跟着说中文，之后孩子没反应、点错或再点一下时才说。守护者挑战的题目里不说中文。\n涂色时陪她说英语：涂有些小动物时，隔十几秒说一句她正在涂的，例如 “Two blue ears!”。她动笔时不说，不等说完就接着涂的话会越说越少。\n动物小故事：涂好的动物会自己排队过桥、玩水、打盹、互相问好。")
                 }
                 DaySection(days: model.days, light: model.days.light) { model.showParent = false }
                 Section {

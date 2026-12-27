@@ -42,7 +42,7 @@ FINE_FILES = {"scene.usdz", "lush.json", "lush.bin", "lush-form.bin", "lush-demo
 ROOT = Path(__file__).resolve().parents[2]
 W, H = 1600, 1200
 MIN_REGION = 80
-EXTRA_WORDS = ("zh", "size", "also", "count", "where")  # world.src.json 里不一定写的词，见 docs/CONTENT.md
+EXTRA_WORDS = ("zh", "size", "also", "count", "where", "can", "cannot", "body")  # world.src.json 里不一定写的词，见 docs/CONTENT.md
 TRAITS = ("place", "backdrop", "tone", "isSpread", "earnsColors", "visitSound")  # 从 content/types.json 来，world.src.json 里写了的优先
 
 

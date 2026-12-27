@@ -132,6 +132,14 @@ class NewWorld(unittest.TestCase):
         self.source(change)
         self.finds("unicorn：word 写的 'A Unicorn!'", "rabbit：没有英文", "bird_big：写了 big", "sun：缺少 name", "heroes 里的 dragon 不在 elements 里")
 
+    def test_animals(self):
+        def change(d):
+            d["elements"]["unicorn"].update(can=["run", "sing"], cannot=["run"])
+            d["elements"]["bird_big"].update(cannot=["swim"], body=[{"word": "wing", "name": "翅膀", "zh": "两只", "count": 2, "regions": [99]}])
+        self.source(change)
+        self.element("bird_big", body=[{"word": "wing", "name": "翅膀", "zh": "两只", "count": 2, "regions": [99]}])
+        self.finds("unicorn：can 里的 'sing'", "又写 can 又写 cannot", "bird_big：写了 cannot 也要写 can", "zh 要包含 '翅膀'", "bird_big：body 里的第 99 块不在涂色纸上")
+
     def test_lesson(self):
         def change(d):
             d["lesson"].update(rungs=["word", "size", "trio", "verb"], prompts=["Find it."], door={"opens": "always", "asks": "gems", "questions": 10})

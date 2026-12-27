@@ -227,7 +227,7 @@ def groups(pack: dict, rungs: set[str], askers: list[str], colors: list[str], ou
         if n > 1:
             for text in [many] + [f"{c} {many}" for c in colors]:
                 out.add("host", capital(text) + "!", first=True)
-            out.add("host", f"Color the {many}!", first=True)
+            out.add("host", f"Let's color the {many}!", first=True)
         for how, by in (e.get("where") or {}).items():
             thing = elements[by].get("word") or elements[by].get("say")
             if "place" in rungs:
@@ -243,6 +243,61 @@ def groups(pack: dict, rungs: set[str], askers: list[str], colors: list[str], ou
                     out.add(who, p.replace("is the {}", "are the {}").replace("{}", many))
             out.add("host", f"Yes! The {many}!")
             out.add("host", many, slow=True)
+
+
+def animals(pack: dict, askers: list[str], out: Lines) -> None:
+    """它会不会（CanPlan），涂色时陪聊（PaintChat）。"""
+    commands = {c["id"]: c for c in load_talk()["commands"]}
+    actors = [e for e in pack["elements"] if e["kind"] == "actor" and e.get("word")]
+    for e in actors:
+        zh = e.get("zh") or e["name"]
+        shown = [c for c in e.get("can") or [] if not commands[c].get("for") or e.get("behavior") in commands[c]["for"]]
+        if not shown:
+            continue
+        out.add("host", "What is it?", first=True)
+        out.add("host", f"It's {article(e['word'])}!", first=True)
+        out.add("host", "Yes! Look!", first=True)
+        out.zh("host", "会！你看！", first=True)
+        for c in shown + (e.get("cannot") or []):
+            verb = commands[c]["say"].lower()
+            for noun, name in (("it", "它"), ("the " + e["word"], zh)):
+                out.add("host", f"Can {noun} {verb}?", first=True)
+                out.zh("host", f"{name}会{commands[c]['zh']}吗？", first=True)
+        for c in shown if e.get("cannot") else []:
+            out.add("host", f"No! It can {commands[c]['say'].lower()}!", first=True)
+            out.zh("host", f"不会！它会{commands[c]['zh']}！", first=True)
+    for c in commands.values():
+        yes, no = [e for e in actors if c["id"] in (e.get("can") or [])], [e for e in actors if c["id"] in (e.get("cannot") or [])]
+        if yes and no and len(yes) + len(no) == len(actors):
+            verb = c["say"].lower()
+            for who in ["host"] + askers:
+                out.add(who, f"It can {verb}. What is it?")
+            out.add("host", f"Yes! It can {verb}!")
+            out.add("host", verb, slow=True)
+            out.zh("host", f"它会{c['zh']}。它是谁呀？")
+    numbers = counting()[0]
+    for e in actors:
+        for part in e.get("body") or []:
+            n = part.get("count") or 1
+            if n > 1:
+                out.add("host", f"It has {numbers[n - 1]} {plural(part['word'])}.", first=True)
+                out.zh("host", f"它有{part['zh']}。", first=True)
+            for zh, en in palette():
+                if not en or en == "white":
+                    continue
+                tone = part["zh"].replace(part["name"], f"{zh}的{part['name']}")
+                out.zh("host", tone + "！")
+                if n > 1:
+                    out.add("host", capital(f"{numbers[n - 1]} {en} {plural(part['word'])}!"))
+                else:
+                    out.add("host", f"It has {article(en + ' ' + part['word'])}.")
+                    out.add("host", capital(article(en + " " + part["word"])) + "!")
+                    out.zh("host", f"它有{tone}。")
+    if any(e.get("body") for e in actors):
+        for zh, en in palette():
+            if en and en != "white":
+                out.add("host", f"Ooh, what colour is it? It's {en}!", first=True)
+                out.zh("host", f"是什么颜色呀？是{zh}！")
 
 
 def world(world_id: str, out: Lines) -> None:
@@ -289,7 +344,7 @@ def world(world_id: str, out: Lines) -> None:
         if e.get("word"):
             nouns.setdefault(e["word"], zh)
         if e["id"] in ({pack.get("first")} | set((pack.get("leads") or {}).values())):
-            out.add("host", f"Color the {spoken}!", first=True)
+            out.add("host", f"Let's color the {spoken}!", first=True)
             out.zh("host", f"给{zh}涂颜色", first=True)
     for noun, zh in nouns.items():
         # 全是一组一组的，问的是复数，见 groups
@@ -308,6 +363,7 @@ def world(world_id: str, out: Lines) -> None:
                     ask(f"{c} {noun}", None)
                 out.add("host", f"That's {article(f'{c} {noun}')}!")
     groups(pack, rungs, askers, colors, out)
+    animals(pack, askers, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:

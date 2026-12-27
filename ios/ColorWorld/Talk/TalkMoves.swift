@@ -29,6 +29,9 @@ extension Command.Move {
             let here = actor.entity.position, back = SIMD2(here.x, here.z)
             guard let far = actor.landings(right: world.right).first else { return Command.Move.jump.steps(for: actor, in: world) }
             return [.go(SIMD2(far.x, far.z)), .go(back), .face(nil), .hop(aloud: true)]
+        case .walk:
+            // 和跑同一条路，不赶
+            return [.run { $0.haste = 1 }] + Command.Move.run.steps(for: actor, in: world)
         case .fly:
             // 从落脚的地方起飞，在旁边绕一个小圈，回到原处
             let from = actor.entity.position, side = world.right * 0.7

@@ -68,6 +68,20 @@ struct WorldPack: Decodable {
         let radius: Float
     }
 
+    /// 身体的一个部位，涂色时会说到："It has two ears."
+    struct BodyPart: Decodable, Equatable {
+        /// 单数：ear。
+        let word: String
+        /// 「耳朵」。
+        let name: String
+        /// 有几个，没写就是一个。
+        let count: Int?
+        /// 连数目一起说：「两只耳朵」。
+        let zh: String
+        /// 涂色纸上的哪几块。
+        let regions: [Int]
+    }
+
     struct Element: Decodable, Identifiable {
         enum Kind: String, Decodable { case actor, scenery }
         /// sky 天空罩；aloft 天上的（太阳、云）；far 远山；ground 地面；water 水面；land 岛上的东西。
@@ -90,6 +104,11 @@ struct WorldPack: Decodable {
         let count: Int?
         /// 放在哪件东西的哪里：{"under": "table"}，左边是 in、on、under，右边是那件东西的 id。
         let `where`: [String: String]?
+        /// 这只动物会什么、不会什么（talk.json 里口令的 id）。两边都没写的是说不清，不拿来问。见 CanPlan。
+        let can: [String]?
+        let cannot: [String]?
+        /// 身体的部位，见 PaintChat。
+        let body: [BodyPart]?
         /// 涂色纸文件夹：labels.bin、lines.png、sheet.json。
         let sheet: String
         let paintCamera: PaintCamera

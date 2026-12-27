@@ -327,6 +327,9 @@ enum Demo {
         case "feedwhat", "feedwho", "feed", "whojump":
             // 喂食三步、看谁在做动作：反复出题，40 秒一次，截图总能拍到
             Demo.play(model)
+        case "animals":
+            // 涂色时陪聊、「它会不会」：先慢慢涂兔子，再一只只问
+            Demo.animals(model)
         case "wishsay":
             // 许愿说整句 "I want an apple!"：先让她会这几个词，停在泡泡亮着的时候（40 秒后它自己走开）
             for word in Food.all.map(\.word) {

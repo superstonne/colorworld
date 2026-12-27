@@ -41,6 +41,8 @@ enum Turns {
         static let relay = Busy(rawValue: 1 << 16)
         static let speech = Busy(rawValue: 1 << 17)
         static let story = Busy(rawValue: 1 << 18)
+        /// 她点了一只，正问着「它会不会」。她自己点别的，它马上让开，所以不算台上的。
+        static let asking = Busy(rawValue: 1 << 19)
 
         /// 台上的：一次只能有一件。
         static let stage: Busy = [.covered, .passage, .board, .awakening, .quest, .talk, .wish, .day, .kid]
@@ -57,11 +59,13 @@ enum Turns {
         case talk
         /// 动物自己演的小故事；晚上一只只睡着；接力请她涂下一个时说的那句。
         case story, sleep, invite
+        /// 她点涂好的小动物，问「它会不会」。
+        case ask
     }
 
     /// 有这些事的时候，它先不来。
     static func blocks(_ play: Play) -> Busy {
-        let calm = Busy.stage.union(.hands).union([.relay, .speech])
+        let calm = Busy.stage.union(.hands).union([.relay, .speech, .asking])
         switch play {
         case .day: return calm.union([.story, .pointing])
         case .door, .kid: return calm.union([.dayNext, .bedtime, .pointing])
@@ -69,9 +73,10 @@ enum Turns {
         case .task: return calm.union([.dayNext, .bedtime, .pointing])
         case .wish, .invitation: return calm.union([.dayNext, .bedtime, .pointing, .story])
         case .talk: return Busy.stage.union([.dayNext, .bedtime, .brush, .pen])
-        case .story: return Busy.stage.union([.dayNext, .bedtime])
-        case .sleep: return Busy.stage.union(.speech)
-        case .invite: return .stage
+        case .story: return Busy.stage.union([.dayNext, .bedtime, .asking])
+        case .sleep: return Busy.stage.union([.speech, .asking])
+        case .invite: return Busy.stage.union(.asking)
+        case .ask: return Busy.stage.union([.dayNext, .bedtime, .brush, .relay])
         }
     }
 

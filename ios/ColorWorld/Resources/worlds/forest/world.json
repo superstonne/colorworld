@@ -1456,7 +1456,53 @@
      -0.0
     ],
     "orthoHeight": 1.69625
-   }
+   },
+   "can": [
+    "jump",
+    "run"
+   ],
+   "cannot": [
+    "fly"
+   ],
+   "body": [
+    {
+     "word": "ear",
+     "name": "耳朵",
+     "count": 2,
+     "zh": "两只耳朵",
+     "regions": [
+      5,
+      8
+     ]
+    },
+    {
+     "word": "head",
+     "name": "头",
+     "zh": "一个头",
+     "regions": [
+      4
+     ]
+    },
+    {
+     "word": "arm",
+     "name": "手臂",
+     "count": 2,
+     "zh": "两只手臂",
+     "regions": [
+      3,
+      6
+     ]
+    },
+    {
+     "word": "foot",
+     "name": "脚",
+     "count": 2,
+     "zh": "两只脚",
+     "regions": [
+      2
+     ]
+    }
+   ]
   },
   {
    "id": "cat",
@@ -1535,7 +1581,53 @@
      -0.0
     ],
     "orthoHeight": 0.47733
-   }
+   },
+   "can": [
+    "run",
+    "jump",
+    "walk"
+   ],
+   "cannot": [
+    "fly"
+   ],
+   "body": [
+    {
+     "word": "ear",
+     "name": "耳朵",
+     "count": 2,
+     "zh": "两只耳朵",
+     "regions": [
+      2,
+      7
+     ]
+    },
+    {
+     "word": "head",
+     "name": "头",
+     "zh": "一个头",
+     "regions": [
+      4
+     ]
+    },
+    {
+     "word": "leg",
+     "name": "腿",
+     "count": 4,
+     "zh": "四条腿",
+     "regions": [
+      3,
+      8
+     ]
+    },
+    {
+     "word": "tail",
+     "name": "尾巴",
+     "zh": "一条尾巴",
+     "regions": [
+      6
+     ]
+    }
+   ]
   },
   {
    "id": "dog",
@@ -1614,7 +1706,52 @@
      0.06023
     ],
     "orthoHeight": 0.56294
-   }
+   },
+   "can": [
+    "run",
+    "jump",
+    "walk"
+   ],
+   "cannot": [
+    "fly"
+   ],
+   "body": [
+    {
+     "word": "ear",
+     "name": "耳朵",
+     "count": 2,
+     "zh": "两只耳朵",
+     "regions": [
+      2,
+      7
+     ]
+    },
+    {
+     "word": "head",
+     "name": "头",
+     "zh": "一个头",
+     "regions": [
+      4
+     ]
+    },
+    {
+     "word": "leg",
+     "name": "腿",
+     "count": 4,
+     "zh": "四条腿",
+     "regions": [
+      8
+     ]
+    },
+    {
+     "word": "tail",
+     "name": "尾巴",
+     "zh": "一条尾巴",
+     "regions": [
+      9
+     ]
+    }
+   ]
   },
   {
    "id": "bird",
@@ -1685,7 +1822,33 @@
      0.0
     ],
     "orthoHeight": 0.28263
-   }
+   },
+   "can": [
+    "fly"
+   ],
+   "cannot": [
+    "swim"
+   ],
+   "body": [
+    {
+     "word": "wing",
+     "name": "翅膀",
+     "count": 2,
+     "zh": "两只翅膀",
+     "regions": [
+      5
+     ]
+    },
+    {
+     "word": "foot",
+     "name": "脚",
+     "count": 2,
+     "zh": "两只脚",
+     "regions": [
+      7
+     ]
+    }
+   ]
   },
   {
    "id": "fish",
@@ -1756,7 +1919,33 @@
      0.0
     ],
     "orthoHeight": 0.29653
-   }
+   },
+   "can": [
+    "swim"
+   ],
+   "cannot": [
+    "fly",
+    "run",
+    "walk"
+   ],
+   "body": [
+    {
+     "word": "tail",
+     "name": "尾巴",
+     "zh": "一条尾巴",
+     "regions": [
+      2
+     ]
+    },
+    {
+     "word": "mouth",
+     "name": "嘴巴",
+     "zh": "一张嘴巴",
+     "regions": [
+      3
+     ]
+    }
+   ]
   },
   {
    "id": "duck",
@@ -1827,7 +2016,11 @@
      0.0
     ],
     "orthoHeight": 0.43014
-   }
+   },
+   "can": [
+    "swim",
+    "fly"
+   ]
   },
   {
    "id": "frog",
@@ -1910,7 +2103,14 @@
      -0.0
     ],
     "orthoHeight": 0.22542
-   }
+   },
+   "can": [
+    "jump",
+    "swim"
+   ],
+   "cannot": [
+    "fly"
+   ]
   },
   {
    "id": "butterfly",
@@ -1982,6 +2182,12 @@
     ],
     "orthoHeight": 0.24614
    },
+   "can": [
+    "fly"
+   ],
+   "cannot": [
+    "swim"
+   ],
    "visitSound": true
   },
   {

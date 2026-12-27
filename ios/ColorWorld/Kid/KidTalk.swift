@@ -33,7 +33,7 @@ final class KidPartner: TalkPartner {
         case .spin: kid.perform([.spin, .spin], looking: child)
         case .dance: kid.perform([.happy, .spin, .happy], looking: child)
         case .sit, .sleep: kid.perform([.sit], looking: child)
-        case .run:
+        case .run, .walk:
             // 跑出去一小段，再高高兴兴地停下来
             world.overview(around: nil, duration: 1.2)
             let side = SIMD2(world.right.x, world.right.z) * 2.4

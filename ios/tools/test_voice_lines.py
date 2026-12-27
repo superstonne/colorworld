@@ -37,6 +37,18 @@ class VoiceLines(unittest.TestCase):
             self.assertIn(want, texts)
         self.assertNotIn(("fish", "Surprise me!"), texts)
 
+    def test_animal_lines(self):
+        out = tool.Lines()
+        tool.world("forest", out)
+        texts = {(x["who"], x["text"]) for x in out.all.values()}
+        for want in [("host", "It's a bird!"), ("host", "Can it fly?"), ("host", "Can the fish fly?"), ("host", "No! It can swim!"), ("host", "Can the dog walk?"),
+                     ("host", "It can fly. What is it?"), ("cat", "It can fly. What is it?"), ("host", "It has two ears."), ("host", "Two blue ears!"),
+                     ("host", "两只蓝色的耳朵！"), ("host", "It has two feet."), ("host", "An orange tail!"), ("host", "Ooh, what colour is it? It's blue!"),
+                     ("host", "Let's color the rabbit!")]:
+            self.assertIn(want, texts)
+        for never in ("Can the fish jump?", "It can swim. What is it?", "It has one tail."):
+            self.assertNotIn(("host", never), texts)
+
     def test_daily_lines(self):
         self.assertEqual(set(tool.day_lines()), {"arrives", "grows", "thanks", "planted", "sleepy", "night"})
         both = tool.Lines()

@@ -113,6 +113,7 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
         if info.get("also") and info["also"] not in {i.get(k) for i in elements.values() for k in ("word", "say", "also")} - {None}:
             r.bad(f"{eid}：also 写的 {info['also']!r} 不是词")
     check_sizes(elements, r)
+    check_animals(elements, r)
     check_groups(elements, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
@@ -139,6 +140,35 @@ def check_words(eid: str, info: dict, r: Report) -> None:
             r.bad(f"{eid}：{key} 写的 {text!r} 不要带冠词，App 自己会加")
     if "size" in info and info["size"] not in SIZES:
         r.bad(f"{eid}：size 写的 {info['size']!r} 不认识，只能是 {'、'.join(SIZES)}")
+
+
+def check_animals(elements: dict, r: Report) -> None:
+    """会什么、不会什么（can、cannot）和身体的部位（body）。见 CanPlan.swift、PaintChat.swift。"""
+    known = {c["id"] for c in voice_lines.load_talk()["commands"] if c.get("for") != ["kid"]}
+    for eid, info in elements.items():
+        can, cannot = info.get("can", []), info.get("cannot", [])
+        for key, list_ in (("can", can), ("cannot", cannot)):
+            for one in list_ if isinstance(list_, list) else [list_]:
+                if one not in known:
+                    r.bad(f"{eid}：{key} 里的 {one!r} 不是 talk.json 里的口令")
+        if isinstance(can, list) and isinstance(cannot, list) and set(map(str, can)) & set(map(str, cannot)):
+            r.bad(f"{eid}：同一个动作不能又写 can 又写 cannot")
+        if ("can" in info or "cannot" in info) and not info.get("word"):
+            r.bad(f"{eid}：写了 can、cannot，要有 word")
+        if cannot and not can:
+            r.bad(f"{eid}：写了 cannot 也要写 can，说完「不会」要说它会什么")
+        seen: set[int] = set()
+        for part in info.get("body", []):
+            if not isinstance(part, dict) or not all(part.get(k) for k in ("word", "name", "zh", "regions")):
+                r.bad(f"{eid}：body 里每一样都要有 word、name、zh、regions")
+                continue
+            if part["name"] not in part["zh"]:
+                r.bad(f"{eid}：body 里 {part['word']} 的 zh 要包含 {part['name']!r}，App 在它前面加颜色")
+            if type(part.get("count", 1)) is not int or not 1 <= part.get("count", 1) <= 10:
+                r.bad(f"{eid}：body 里 {part['word']} 的 count 要是 1 到 10 的整数")
+            if seen & set(part["regions"]):
+                r.bad(f"{eid}：body 里同一块写在了两个部位里")
+            seen |= set(part["regions"])
 
 
 def check_sizes(elements: dict, r: Report) -> None:
@@ -467,6 +497,8 @@ def check_sheet(folder: Path, e: dict, r: Report) -> None:
             r.bad(f"{eid}：第 {region} 块只有 {counts[region]} 像素，孩子点不中（至少 {MIN_REGION}）")
     if e.get("earnsColors") and len(info.get("bands", [])) != 7:
         r.note(f"{eid}：写了 earnsColors，sheet.json 里最好有 7 条 bands，现在 {len(info.get('bands', []))} 条")
+    for region in sorted({n for part in e.get("body") or [] for n in part.get("regions") or []} - set(inside)):
+        r.bad(f"{eid}：body 里的第 {region} 块不在涂色纸上")
     if e.get("blank") == "model" and not (sheet / "base.png").exists():
         r.bad(f"{eid}：没涂时用模型自己的样子，要有 base.png（运行 build-world.py {folder.name} --bases）")
 
@@ -706,7 +738,7 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             r.bad(f"{e['id']}：会动的不能写 count、where，它会走开")
         if isinstance(info.get("where"), dict) and moving & {str(by) for by in info["where"].values()}:
             r.bad(f"{e['id']}：where 右边的东西会动，它会走开")
-        want = {k: info.get(k, traits.get(k)) for k in ("name", "word", "say", "zh", "size", "also", "count", "where", "place", "tone", "isSpread", "earnsColors", "visitSound")}
+        want = {k: info.get(k, traits.get(k)) for k in ("name", "word", "say", "zh", "size", "also", "count", "where", "can", "cannot", "body", "place", "tone", "isSpread", "earnsColors", "visitSound")}
         if any(e.get(k) != v for k, v in want.items()):
             old.append(e["id"])
     if old:
