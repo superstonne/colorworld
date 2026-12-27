@@ -73,6 +73,35 @@ final class AnimalTalkTests: XCTestCase {
         }
     }
 
+    /// 谁走到镜头前面算挡着。
+    func testWhoIsInTheWay() {
+        let eye = SIMD3<Float>(0, 1, 3), bird = SIMD3<Float>(0, 0.4, 0)
+        XCTAssertTrue(World3D.covers([0, 0.7, 1.5], size: 0.5, from: eye, to: bird))
+        XCTAssertFalse(World3D.covers([1, 0.7, 1.5], size: 0.5, from: eye, to: bird), "在旁边")
+        XCTAssertFalse(World3D.covers([0, 0.2, -1], size: 0.5, from: eye, to: bird), "在后面")
+        XCTAssertFalse(World3D.covers([0, 1.4, 4], size: 0.5, from: eye, to: bird), "在镜头后面")
+    }
+
+    /// 正飞着的小鸟也能问：先回到落脚的地方停好，再等着。
+    func testFlyingBirdCanBeAsked() async throws {
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil || World3D.unsupportedSimulator, "没有 GPU")
+        let pack = try forest(), root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let world = World3D(pack: pack, store: ArtStore(root: root))
+        try await world.load()
+        let bird = try XCTUnwrap(world.actors["bird"])
+        bird.wake(true)
+        // 等它自己飞出去
+        for _ in 0..<12000 where bird.isPerched || !bird.canPlay(flying: true) { bird.update(dt: 1 / 60, among: []) }
+        try XCTSkipIf(bird.isPerched, "减弱动态效果时它不飞")
+        XCTAssertFalse(bird.canPlay(), "飞着的不来演别的")
+        let (role, go) = try XCTUnwrap(PlayScene.poise("bird", in: world))
+        for _ in 0..<600 { bird.update(dt: 1 / 60, among: []) }
+        XCTAssertTrue(bird.isPerched)
+        XCTAssertFalse(role.isGone, "停好了等着问")
+        XCTAssertFalse(go.isGiven)
+        role.dismiss()
+    }
+
     // MARK: "It can fly. What is it?"
 
     func testRiddleAcceptsEveryAnimalThatCan() throws {

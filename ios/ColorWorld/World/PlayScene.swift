@@ -54,11 +54,13 @@ final class PlayScene {
         return true
     }
 
-    /// 先站好看着孩子，要做什么等会儿再加，go 给了信号才动。问「它会不会」时用，免得问到一半它走开了。正忙着就是 nil。
+    /// 先站好看着孩子，要做什么等会儿再加，go 给了信号才动。问「它会不会」时用，免得问到一半它走开了。
+    /// 正飞着的先飞回落脚的地方停好。正忙着就是 nil。
     static func poise(_ id: String, in world: World3D) -> (role: Role, go: TalkCue)? {
-        guard let actor = world.actors[id], actor.canPlay() else { return nil }
+        guard let actor = world.actors[id], actor.canPlay(flying: true) else { return nil }
         let role = Role(actor: actor, stories: world.stories, haste: 1.6), go = TalkCue()
         actor.enterStage(role)
+        if actor.medium == .air, !actor.isPerched { role.then(.fly { $0.actor.home }, .run { $0.isAway = false }) }
         role.then(.face(nil), .cue(go))
         return (role, go)
     }

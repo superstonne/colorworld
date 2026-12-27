@@ -282,7 +282,7 @@ final class Actor {
     /// 身体中心的世界坐标。
     var center: SIMD3<Float> { entity.position + SIMD3<Float>(0, middle, 0) }
     /// 会飞的是不是站在落脚点上。
-    private var isPerched: Bool { simd_distance(entity.position, home) < 0.03 }
+    var isPerched: Bool { simd_distance(entity.position, home) < 0.03 }
     /// 给别的动物看的样子。
     var presence: Presence {
         let y = entity.position.y
@@ -1266,11 +1266,11 @@ final class Actor {
 
 /// 演小故事时借出身体：怎么站、怎么走、怎么睡。演什么、什么时候演不归这里管。
 extension Actor {
-    /// 手上没有要紧事，可以来演。flying：会飞的正飞着也行。
+    /// 手上没有要紧事，可以来演。flying：会飞的正飞着、正停在半空也行。
     func canPlay(flying: Bool = false) -> Bool {
         guard awake, script == nil, !inCeremony, !opening, !isAnswering else { return false }
         guard leap == nil, hail == nil, guide == nil, happyAtHome == nil else { return false }
-        return squeeze <= 0 && hover <= 0 && (medium != .air || isPerched || flying)
+        return squeeze <= 0 && (medium == .air && flying || hover <= 0 && (medium != .air || isPerched))
     }
 
     /// 正在回应孩子，或者正在开心。
@@ -1284,6 +1284,7 @@ extension Actor {
         // 还在演别的：先正式退出那边，不然那个故事会一直等它，永远散不了场
         if let old = script, old !== role { old.leave() }
         stop()
+        hover = 0
         blocked = 0
         yields = 0
         trapped = 0

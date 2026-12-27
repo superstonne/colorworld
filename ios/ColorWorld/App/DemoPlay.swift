@@ -24,7 +24,9 @@ extension Demo {
             await wait(6)
             paintAll(model)
             await wait(6)
-            let animals = pack.elements.filter { $0.can != nil }
+            // 会飞的先问，它们最不容易正好闲着
+            let all = pack.elements.filter { $0.can != nil }
+            let animals = all.filter { $0.behavior == "fly" } + all.filter { $0.behavior != "fly" }
             // 同一只先跑再走，比一比分不分得出
             if let one = animals.first(where: { $0.can?.contains("walk") == true && $0.can?.contains("run") == true }), let actor = world.actors[one.id] {
                 for id in ["run", "walk"] {
@@ -32,15 +34,17 @@ extension Demo {
                     for _ in 0..<10 where !actor.canPlay() { await wait(1) }
                     let places = command.move.places(for: actor, in: world)
                     guard PlayScene.show(command, by: one.id, in: world) else { continue }
+                    world.isHushed = true
                     world.watch(one.id, over: places)
                     DemoLog.step("比一比：\(one.id) \(id)")
                     await wait(9)
+                    world.isHushed = false
                 }
             }
             while !Task.isCancelled {
                 for one in animals {
                     // 正忙着就等一等，等不到换下一只
-                    for _ in 0..<10 {
+                    for _ in 0..<15 {
                         if model.askCan(one, in: world) {
                             DemoLog.step("问 \(one.id)")
                             break

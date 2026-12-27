@@ -853,8 +853,13 @@ final class AppModel: ObservableObject {
         var isHurried = false
         /// 镜头凑过来之前在哪，问完回到那里。没动过镜头就是 nil。
         var back: CameraPose?
+        /// 被走过来的挡住了多久（秒）；为这个换过几次角度。
+        var covered = 0.0
+        var turns = 0
+        weak var world: World3D?
         var task: Task<Void, Never>?
-        init(id: String, role: Role, go: TalkCue) {
+        init(id: String, role: Role, go: TalkCue, world: World3D) {
+            self.world = world
             self.id = id
             self.role = role
             self.go = go
@@ -873,17 +878,21 @@ final class AppModel: ObservableObject {
         guard voiceOn, may(.ask), let noun = element.word, let can = element.can,
               let plan = CanPlan.next(can: can, cannot: element.cannot ?? [], behavior: element.behavior, commands: Command.all, round: canRound, last: lastCan,
                                       heard: { book.words[$0.key]?.heard ?? 0 }),
-              let (role, go) = PlayScene.poise(element.id, in: world) else { return false }
+              let actor = world.actors[element.id], let (role, go) = PlayScene.poise(element.id, in: world) else { return false }
         stopCanAsk()
         canRound += 1
         lastCan = plan.command.id
-        let now = CanAsk(id: element.id, role: role, go: go), face = picture(of: element.id)
+        let now = CanAsk(id: element.id, role: role, go: go, world: world), face = picture(of: element.id)
         canAsk = now
+        // 点的是正飞着的小鸟：先飞下来停好再问
+        let isFlying = actor.medium == .air && !actor.isPerched
+        // 别的都站住，不从镜头前走过
+        world.isHushed = true
         // 凑近看它。她正按着屏幕、小人正听她的走着，镜头就不动
         if !world.isHeld, world.kid?.isFree ?? true {
             now.back = comingBack?.to ?? world.destination
             world.relay.hands = false
-            world.lookAtWisher(element.id)
+            world.lookAtWisher(element.id, at: isFlying ? actor.home : nil)
         }
         comingBack?.task.cancel()
         comingBack = nil
@@ -894,7 +903,10 @@ final class AppModel: ObservableObject {
                 guard await self.pause(now, 1.2, in: world) else { return }
                 self.say("It's \(Voice.article(noun))!", picture: face, word: noun, chinese: element.chinese, waits: false, interrupts: false)
                 guard await self.pause(now, 0.3, in: world) else { return }
+            } else if isFlying {
+                self.say("It's \(Voice.article(noun))!", picture: face, word: noun, chinese: element.chinese, waits: false)
             }
+            if isFlying { guard await self.landed(now, in: world) else { return } }
             self.say(plan.question(noun), symbols: ["questionmark"], picture: face, word: plan.command.key, chinese: plan.questionChinese(element.chinese), waits: false,
                      interrupts: plan.usesName)
             self.book.heard(plan.command.key, in: "ask")
@@ -909,6 +921,7 @@ final class AppModel: ObservableObject {
             }
             guard self.canAsk === now else { return }
             self.canAsk = nil
+            now.world?.isHushed = false
             self.comeBack(from: now)
         }
         return true
@@ -952,16 +965,42 @@ final class AppModel: ObservableObject {
         })
     }
 
+    /// 等它飞下来停好，最多等八秒。
+    private func landed(_ now: CanAsk, in world: World3D?) async -> Bool {
+        for _ in 0..<80 {
+            if now.role.actor.isPerched { break }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard isGoingOn(now, in: world) else { return false }
+        }
+        return await pause(now, 0.2, in: world)
+    }
+
+    /// 还在问着。她去做别的了、它被叫走了就收场，返回 false。
+    private func isGoingOn(_ now: CanAsk, in world: World3D?) -> Bool {
+        guard !Task.isCancelled, canAsk === now else { return false }
+        guard let world, self.world === world, !now.role.isGone, !mustStop(.asking) else {
+            stopCanAsk()
+            return false
+        }
+        return true
+    }
+
+    /// 演着小故事的不能叫它站住，它走到前面挡着了，就换个角度看；一次问话最多换两回，镜头不乱晃。
+    private func keepInSight(_ now: CanAsk, in world: World3D) {
+        now.covered = world.isCovered(now.id) ? now.covered + 0.1 : 0
+        guard now.covered > 0.35, now.turns < 2, now.role.actor.medium != .air || now.role.actor.isPerched, isLookingOn(now, in: world) else { return }
+        now.covered = 0
+        now.turns += 1
+        world.lookAtWisher(now.id)
+    }
+
     /// 等话说完，再停几秒。她去做别的了、它被叫走了就收场，返回 false。
     private func pause(_ now: CanAsk, _ seconds: Double, in world: World3D?) async -> Bool {
         var calm = 0.0
         while true {
             try? await Task.sleep(nanoseconds: 100_000_000)
-            guard !Task.isCancelled, canAsk === now else { return false }
-            guard let world, self.world === world, !now.role.isGone, !mustStop(.asking) else {
-                stopCanAsk()
-                return false
-            }
+            guard isGoingOn(now, in: world) else { return false }
+            if let world { keepInSight(now, in: world) }
             if voice.isBusy { continue }
             calm += 0.1
             if calm >= seconds || now.isHurried { return true }
@@ -973,6 +1012,7 @@ final class AppModel: ObservableObject {
         canAsk = nil
         now.task?.cancel()
         now.role.dismiss()
+        now.world?.isHushed = false
         comeBack(from: now, isNow: isLeaving)
     }
 
