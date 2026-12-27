@@ -1,0 +1,47 @@
+{
+  "说明": "哪些动物长毛、长什么样的毛，给 fur.py 用。kinds 是毛的样子，like 是在哪一种上改；长短宽窄都是身高的几倍。bald 是不长毛的色块，regions 是这几块的毛有几倍长（编号就是涂色纸 labels.bin 里的）；lines 是这几块上印的线也留着（鸭子的嘴）。down 是往哪边倒（往前、往上、往左）。",
+  "kinds": {
+    "plush": {
+      "count": 6300, "tuft": 3, "spread": 0.0075, "wide": 0.0051, "length": 0.04, "lift": 0.45, "mess": 0.7, "sheen": 0.12, "bare": 2, "fade": 22,
+      "down": { "all": [0, -0.5, 0], "head": [-0.7, -0.4, 0] },
+      "ball": 1.04, "deep": 0.42, "sink": 0.12
+    },
+    "rabbit": {
+      "like": "plush", "count": 8100, "length": 0.024, "spread": 0.0055, "wide": 0.0034,
+      "long": { "earL": 0.017, "earR": 0.017 },
+      "down": { "ear": [0, 1, 0] }
+    },
+    "cat": { "like": "plush", "whisker": 0.26 },
+    "dog": { "like": "plush", "bald": [3, 6] },
+    "beast": {
+      "like": "plush", "length": 0.02, "count": 7000,
+      "down": { "body": [-1.4, -0.4, 0], "neck": [-0.8, -0.8, 0], "arm": [0, -1.6, 0], "leg": [0, -1.6, 0], "tail": [0, -0.8, 0], "mane": [-0.3, -1.6, 0], "ear": [0, 0.6, 0] }
+    },
+    "bird": {
+      "like": "plush", "count": 5200, "tuft": 2, "length": 0.055, "wide": 0.013, "spread": 0.006, "lift": 0.16, "mess": 0.35, "fade": 14,
+      "down": { "all": [-1.6, -0.5, 0], "head": [-0.9, -0.5, 0] }
+    },
+    "pony": { "like": "beast", "length": 0.012, "wide": 0.0038, "lift": 0.3, "dense": { "mane": 1.6, "tail": 1.6 } }
+  },
+  "worlds": {
+    "forest": { "rabbit": "rabbit", "cat": "cat", "dog": "dog", "bird": { "like": "bird", "bald": [2, 7] }, "duck": { "like": "bird", "bald": [2], "lines": [2] } },
+    "farm": {
+      "cow": { "like": "beast", "length": 0.018, "bald": [3, 4, 5, 10, 11, 13, 14], "regions": { "9": 2.2, "15": 2.4 } },
+      "horse": { "like": "pony", "bald": [7, 10], "regions": { "11": 4.5, "4": 5, "8": 5 } },
+      "pig": { "like": "beast", "length": 0.012, "wide": 0.0034, "bald": [6, 7, 8] },
+      "duck": { "like": "bird", "bald": [2], "lines": [2] },
+      "chicken": { "like": "bird", "bald": [2, 6, 7, 10], "regions": { "4": 1.6, "8": 1.6, "11": 1.6 } },
+      "sheep": { "like": "beast", "length": 0.03, "mess": 2.6, "lift": 0.6, "bald": [3, 5], "regions": { "2": 0.45, "4": 0.45, "8": 0.5, "6": 1.2 } }
+    },
+    "park": {
+      "bear": { "like": "beast", "length": 0.034, "bald": [10], "regions": { "7": 0.5, "8": 0.5, "9": 0.7 } },
+      "lion": { "like": "beast", "length": 0.02, "regions": { "10": 3, "4": 2.6, "8": 0.6, "7": 0.7 } },
+      "cat": "cat",
+      "dog": "dog"
+    },
+    "rainbow": { "rabbit": "rabbit", "bird_big": { "like": "bird", "bald": [2, 7] }, "bird_small": { "like": "bird", "bald": [2, 7] }, "unicorn": { "like": "pony", "bald": [2, 3, 7], "regions": { "11": 4.5, "4": 5, "8": 5, "12": 5 } } },
+    "castle": { "swan": { "like": "bird", "length": 0.045, "bald": [2, 6], "lines": [2] }, "unicorn": { "like": "pony", "bald": [2, 3, 7], "regions": { "11": 4.5, "4": 5, "8": 5, "12": 5 } } },
+    "seaside": { "cat": "cat", "duck": { "like": "bird", "bald": [2], "lines": [2] } },
+    "stars": { "rabbit": "rabbit", "owl": { "like": "bird", "bald": [5, 6, 9], "regions": { "2": 0.6 } } }
+  }
+}
