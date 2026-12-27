@@ -1045,6 +1045,15 @@ final class PackTests: XCTestCase {
         for pack in packs { XCTAssertNotNil(UniverseView.art(level: pack.level), pack.id) }
     }
 
+    /// 首页铺满 2 倍屏不用再放大：背景至少 2360 宽；正中间那座岛和飞过去的那座有 1000 多宽的大图（tools/sharp-ui.py 出的）。
+    func testUniverseArtIsSharp() throws {
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(Art.image("universe-bg")?.cgImage).width, 2360)
+        for p in UniverseMap.bundled {
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(Art.big(p.art)?.cgImage, p.art).width, 1000, p.art)
+        }
+        Art.leaveUniverse()
+    }
+
     /// 有地图的包：走的、游的家门口要有地方可去（青蛙待在荷叶上，不算）。
     func testAnimalsCanLeaveHome() throws {
         for pack in WorldPack.bundled() {

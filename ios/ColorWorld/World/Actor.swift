@@ -692,7 +692,7 @@ final class Actor {
 
     /// 别人在许愿：地上的先原地待着，不走到镜头前面，也不踩到掉下来的东西。
     func giveWay() {
-        guard medium == .land, leap == nil, !inCeremony, spots.isEmpty else { return }
+        guard medium == .land, script == nil, leap == nil, !inCeremony, spots.isEmpty else { return }
         if !path.isEmpty { halt() }
         rest = max(rest, 1 + lot * 3)
         social = max(social, 3)
@@ -1249,6 +1249,8 @@ extension Actor {
     var upright: simd_quatf { simd_quatf(angle: yaw, axis: [0, 1, 0]) }
 
     func enterStage(_ role: Role) {
+        // 还在演别的：先正式退出那边，不然那个故事会一直等它，永远散不了场
+        if let old = script, old !== role { old.leave() }
         stop()
         blocked = 0
         yields = 0

@@ -5,7 +5,8 @@ import UIKit
 /// 把 3D 世界放进 SwiftUI。手势只有四种：点一下、按住 1 秒、单指拖、双指放大缩小。
 /// 上面盖一层透明的 UIView 收触摸，由 Fingers 一处判断是哪一种，几个手势识别器不会互相抢。
 struct WorldView: View {
-    let world: World3D
+    /// 不抓住世界：RealityView 撤下来以后，系统还会留着搭它的那个闭包，这里抓着的话每去一个世界就多占七十多兆。
+    weak var world: World3D?
     /// 点到的东西，和手指在画面上的位置。
     var onTap: (Entity, CGPoint) -> Void
     /// 点在天空的空白处，什么也没点到。
@@ -21,12 +22,19 @@ struct WorldView: View {
     var body: some View {
         RealityView { content in
             content.camera = .virtual
+            // 转镜头时系统默认会加拖影，整个画面跟着糊：关掉，显卡也省一点。景深和噪点用不上
+            content.renderingEffects.motionBlur = .disabled
+            content.renderingEffects.depthOfField = .disabled
+            content.renderingEffects.cameraGrain = .disabled
+            // 边缘每个像素取 4 个点。这一项的默认值苹果没写明，机器够快就写死
+            if LushGate.shared.level >= .high { content.renderingEffects.antialiasing = .multisample4X }
+            guard let world else { return }
             content.add(world.root)
-            updates = content.subscribe(to: SceneEvents.Update.self) { event in
-                MainActor.assumeIsolated { world.update(dt: Float(event.deltaTime)) }
+            updates = content.subscribe(to: SceneEvents.Update.self) { [weak world] event in
+                MainActor.assumeIsolated { world?.update(dt: Float(event.deltaTime)) }
             }
         }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { world.viewSize = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { world?.viewSize = $0 }
         .overlay {
             ZStack { if let held { HoldRing(point: held).transition(.scale(scale: 1.2).combined(with: .opacity)) } }
                 .animation(.easeOut(duration: 0.18), value: held)
@@ -35,6 +43,7 @@ struct WorldView: View {
     }
 
     private func act(_ action: Fingers.Action) {
+        guard let world else { return }
         switch action {
         case .grab:
             world.grab()
@@ -54,7 +63,7 @@ struct WorldView: View {
 
     /// 按住了一小会儿：at 是手指的位置；nil 是松开了、挪开了，或者已经满了。
     private func hold(_ at: CGPoint?) {
-        guard let at else { return held = nil }
+        guard let at, let world else { return held = nil }
         if let entity = world.pick(at: at), canHold(entity) { held = at }
     }
 

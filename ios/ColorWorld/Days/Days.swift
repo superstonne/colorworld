@@ -63,8 +63,8 @@ final class Days: ObservableObject {
         store = DayStore(works: model.store)
     }
 
-    /// 有事要说、正在说，或者大家要睡了：别的玩法先不开始。
-    var isWaiting: Bool { isBusy || next != nil || isWindingDown }
+    /// 有惊喜等着来：别的玩法先不开始（Turns.swift）。
+    var isNext: Bool { next != nil }
     var isWindingDown: Bool { bedtime?.isOn ?? false }
 
     // MARK: 进出世界
@@ -121,7 +121,7 @@ final class Days: ObservableObject {
     private func frame(_ dt: Float) {
         light.update(dt: Double(dt))
         held?.hold()
-        bedtime?.update(dt: dt, isDue: light.isBedtime, isFree: model.isFree && !isBusy, now: light.preview == .night)
+        bedtime?.update(dt: dt, isDue: light.isBedtime, isFree: model.may(.sleep), now: light.preview == .night)
         if !light.isBedtime { scene?.isNight = false }
         scene?.update(dt: dt, night: light.night, created: Float(model.created))
     }
@@ -135,9 +135,7 @@ final class Days: ObservableObject {
             guard !Task.isCancelled, model.world === world else { return }
             next = news(in: world)
             // 手上没事、画面安静了几秒才开始，不打断她
-            let isCalm = model.isFree && model.pen == nil && !isBusy && !world.isAwakening && !world.isHeld && !world.relay.isBusy
-                && !world.wishes.isActive && !world.stories.isPlaying
-            ready = isCalm ? ready + 1 : 0
+            ready = model.may(.day) ? ready + 1 : 0
             guard ready >= Self.settling, let next else { continue }
             ready = 0
             isBusy = true
@@ -160,11 +158,18 @@ final class Days: ObservableObject {
         return content != nil && DayGift.isDue(past: store.gifts, today: today, dayOf: LanguageBook.dayNumber) ? .gift : nil
     }
 
-    /// 等几秒。她去做别的了（进画板、回宇宙）就返回 false，后面的不做了。
+    /// 等几秒。她去做别的了（进画板、开门答题、回宇宙）就马上返回 false，后面的不做了。
     private func wait(_ seconds: Double, in world: World3D) async -> Bool {
-        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-        return !Task.isCancelled && model.world === world && model.board == nil && !model.showUniverse && !model.showCreations
+        let end = Date().addingTimeInterval(seconds)
+        while isStillOurs(world) {
+            let left = end.timeIntervalSinceNow
+            guard left > 0 else { return true }
+            try? await Task.sleep(nanoseconds: UInt64(min(left, 0.1) * 1_000_000_000))
+        }
+        return false
     }
+
+    private func isStillOurs(_ world: World3D) -> Bool { !Task.isCancelled && model.world === world && !model.mustStop(.day) }
 
     private func look(at p: SIMD3<Float>, in world: World3D) {
         guard !world.isHeld else { return }
@@ -179,7 +184,7 @@ final class Days: ObservableObject {
         held?.letGo()
         held = nil
         isBusy = false
-        if hasFlown, model.board == nil, !world.relay.hands, !world.isHeld { world.overview(around: nil, duration: 1.4) }
+        if hasFlown, !model.mustStop(.day), !world.relay.hands, !world.isHeld { world.overview(around: nil, duration: 1.4) }
         hasFlown = false
     }
 
@@ -344,7 +349,11 @@ final class Days: ObservableObject {
 
     private func show(_ thing: DayThing, in world: World3D) async {
         look(at: thing.at + SIMD3<Float>(0, thing.size * 0.5, 0), in: world)
-        guard await wait(1.2, in: world) else { return }
+        guard await wait(1.2, in: world) else {
+            // 还没说就被打断了，等她忙完再说一次；她已经点开它就不用说了
+            if model.board?.gift == nil { hasReminded = false }
+            return
+        }
         thing.hop(times: 2)
         say(DayGift.arrives, symbols: ["gift.fill", "hand.tap.fill"])
         point()

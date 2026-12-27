@@ -53,7 +53,7 @@ struct UniverseView: View {
 
     /// 某个世界的小岛图，加载画面也用它。
     static func art(level: Int) -> UIImage? {
-        planets.first { $0.level == level }.flatMap { Art.image($0.art) }
+        planets.first { $0.level == level }.flatMap { Art.big($0.art) }
     }
 
     /// 最近去过的世界，摆在正中间。
@@ -88,7 +88,10 @@ struct UniverseView: View {
         }
         .ignoresSafeArea()
         .task { await unlockNewWorld() }
-        .onDisappear { Self.hasLaunched = true }
+        .onDisappear {
+            Self.hasLaunched = true
+            Art.leaveUniverse()
+        }
     }
 
     /// 光散开以后：新小岛晃两下，锁掉下来，颜色回来，弹一下。
@@ -161,7 +164,7 @@ struct UniverseView: View {
         }) {
             VStack(spacing: (isCurrent ? -70 : -34) * u) {
                 Group {
-                    if let image = Art.image(p.art) {
+                    if let image = isCurrent ? Art.big(p.art) : Art.image(p.art) {
                         Image(uiImage: image).resizable().scaledToFit()
                     } else {
                         Circle().fill(Color.white.opacity(0.3))

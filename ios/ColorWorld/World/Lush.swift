@@ -1071,7 +1071,7 @@ final class Lush {
     private func report() {
         let share = beds.reduce(0) { $0 + $1.sprig.indexCount(share: LushPlenty.shown($1.sprig.kind, built: built, now: level)) / 3 }
         let speed = pace.recent.map { String(format: "平均每秒 %.0f 帧，最慢 %.0f 帧", $0.average, $0.worst) } ?? "刚打开"
-        let line = "\(LushGate.machine)，\(level.name)档，\(speed)，内存 \(LushGate.megabytes()) MB，草花叶 \(share / 1000) 千个三角形" + (took.map { String(format: "，准备了 %.1f 秒", $0) } ?? "")
+        let line = "\(LushGate.machine)，\(LushGate.pixels)，\(level.name)档，\(speed)，内存 \(LushGate.megabytes()) MB，草花叶 \(share / 1000) 千个三角形" + (took.map { String(format: "，准备了 %.1f 秒", $0) } ?? "")
         LushGate.shared.report = line
         if UserDefaults.standard.bool(forKey: "lushLog") { Self.log.notice("\(line, privacy: .public)") }
     }
@@ -1173,6 +1173,18 @@ final class LushGate {
         uname(&info)
         return withUnsafeBytes(of: &info.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
     }()
+
+    /// 3D 画面实际画了多少像素，和屏幕有多少像素：前一个小，就是画小了再放大。
+    static var pixels: String {
+        func drawn(_ layer: CALayer) -> [CGSize] {
+            ((layer as? CAMetalLayer).map { [$0.drawableSize] } ?? []) + (layer.sublayers ?? []).flatMap(drawn)
+        }
+        func text(_ size: CGSize) -> String { "\(Int(size.width))×\(Int(size.height))" }
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let screen = windows.first?.screen.nativeBounds.size else { return "没有窗口" }
+        let most = windows.flatMap { drawn($0.layer) }.max { $0.width * $0.height < $1.width * $1.height }
+        return "3D 画了 \(most.map(text) ?? "未知") 像素，屏幕 \(text(CGSize(width: max(screen.width, screen.height), height: min(screen.width, screen.height))))"
+    }
 
     /// 这个 App 现在占多少内存。
     static func megabytes() -> Int {
