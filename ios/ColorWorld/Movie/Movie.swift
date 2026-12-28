@@ -117,7 +117,7 @@ struct Movie: Decodable, Equatable {
     @MainActor static let end = line("Bye-bye!", "再见！", key: "bye")
     @MainActor static let yes = line("Yes, it is!", "是的！", key: "movie:yes")
     @MainActor static let no = line("No, it isn't!", "不是！", key: "movie:no")
-    @MainActor static func isIt(_ star: Star) -> Wish.Line { line("Is it \(Voice.article(star.word))?", "是\(star.zh)吗？", key: star.word) }
+    @MainActor static func isIt(_ star: Star) -> Wish.Line { line("Is it \(Voice.named(star.word))?", "是\(star.zh)吗？", key: star.word) }
 
     @MainActor private static func line(_ en: String, _ zh: String, key: String) -> Wish.Line { Wish.Line(en: en, zh: zh, retold: zh, key: key) }
 }

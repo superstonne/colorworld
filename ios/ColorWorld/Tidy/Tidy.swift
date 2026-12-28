@@ -73,7 +73,7 @@ enum Classroom {
     static func find(_ word: String, _ zh: String) -> Wish.Line { line("Where is the \(word)?", "\(zh)在哪里呀？", key: word) }
     static func place(_ how: String, _ word: String, _ zh: String) -> Wish.Line { line("It's \(how) the \(word)!", "在\(Count.placeChinese(how, zh))！", key: Ladder.place(how)) }
     static func put(_ how: String, _ word: String, _ zh: String) -> Wish.Line { line("Put it \(how) the \(word), please!", "请把它放到\(Count.placeChinese(how, zh))！", key: Ladder.place(how)) }
-    static func other(_ word: String, _ zh: String) -> Wish.Line { line("It's \(Voice.article(word))!", "是\(zh)！", key: word) }
+    static func other(_ word: String, _ zh: String) -> Wish.Line { line("\(Voice.itIs(word))!", "是\(zh)！", key: word) }
 
     private static func line(_ en: String, _ zh: String, key: String) -> Wish.Line { Wish.Line(en: en, zh: zh, retold: zh, key: key) }
 }

@@ -117,7 +117,7 @@ final class MirrorPlay: ObservableObject {
         show.look(at: view)
         guard await show.arrived(there, role, now, at: mirror.guest, view: view), open(guest, in: world) else { return }
         let word = guest.spoken ?? guest.id
-        model.say("Look! It's \(Voice.article(word))!", picture: model.picture(of: guest.id), word: word, chinese: "看！是\(guest.chinese)！", waits: false)
+        model.say("Look! \(Voice.itIs(word))!", picture: model.picture(of: guest.id), word: word, chinese: "看！是\(guest.chinese)！", waits: false)
         // 先随她点
         while met.count < min(Looks.free, parts.count) {
             guard await show.pause(0.1, now) else { return }
