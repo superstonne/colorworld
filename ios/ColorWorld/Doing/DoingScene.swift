@@ -16,10 +16,31 @@ final class DoingScene {
     private unowned let world: World3D
     private var props: [Prop] = []
     private var time: Float = 0
+    /// 有别的跳进池塘：住在里面的小鱼先潜下去，不撞在一起。
+    private var dived: (trip: Outing, fish: [Entity])?
 
     init(world: World3D) { self.world = world }
 
+    /// 有别的要进这片水：里面的潜下去。
+    func dive(for trip: Outing) {
+        surface()
+        guard let goal = trip.goal else { return }
+        let fish = world.actors.values.filter { $0.medium == .water && $0 !== trip.actor && Geo.distance($0.spot, SIMD2(goal.x, goal.z)) < 1.6 }
+        for one in fish {
+            world.stories.splash(at: one.spot, big: 0.5)
+            one.entity.isEnabled = false
+        }
+        dived = (trip: trip, fish: fish.map { $0.entity })
+    }
+
+    /// 又浮上来。
+    func surface() {
+        dived?.fish.forEach { $0.isEnabled = true }
+        dived = nil
+    }
+
     func clear() {
+        surface()
         props.forEach { $0.root.removeFromParent() }
         props = []
     }
@@ -54,6 +75,7 @@ final class DoingScene {
     }
 
     func update(dt: Float) {
+        if dived?.trip.phase == .over { surface() }
         guard !props.isEmpty else { return }
         time += dt
         for prop in props {

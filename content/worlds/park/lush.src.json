@@ -108,6 +108,10 @@
     "lamp2": ["#5ac8fa", "#5ac8fa", "#fff3a3"],
     "elephant": ["#c9b6f2", "#c9b6f2", "#c9b6f2", "#c9b6f2", "#ff8fa3", "#ffffff", "#c9b6f2", "#5ac8fa", "#5ac8fa"],
     "lion": ["#ffcba4", "#ff9f0a", "#ffcba4", "#ffcba4", "#fff3a3", "#ffcba4", "#fff3a3", "#ff9f0a", "#ff9f0a"],
-    "bear": ["#a2845e", "#a2845e", "#a2845e", "#fff3a3", "#a2845e", "#fff3a3", "#ff8fa3", "#ff3b30", "#a2845e"]
+    "bear": ["#a2845e", "#a2845e", "#a2845e", "#fff3a3", "#a2845e", "#fff3a3", "#ff8fa3", "#ff3b30", "#a2845e"],
+    "rabbit": ["#c9b6f2", "#c9b6f2", "#ff8fa3", "#ff8fa3", "#c9b6f2", "#c9b6f2", "#c9b6f2"],
+    "bird": ["#5ac8fa", "#5ac8fa", "#ffd60a", "#ff9f0a", "#0a84ff"],
+    "fish": ["#ff9f0a", "#ffd60a", "#ff9f0a", "#ff6fae", "#ff9f0a"],
+    "snake": ["#8fd14f", "#8fd14f", "#ffd60a", "#fff3a3", "#ff9f0a"]
   }
 }

@@ -18,7 +18,10 @@ final class Outing {
     /// 正在做了，可以问了。
     var isDoing: Bool { phase == .doing }
 
-    private let goal: SIMD3<Float>?
+    /// 小鱼在自己的水里游：不用跳进去。
+    private let isOwn: Bool
+    /// 在哪里做；就在原地的是空的。
+    let goal: SIMD3<Float>?
     private let loop: [Float]?
     private var base = SIMD3<Float>.zero, from = SIMD3<Float>.zero
     private var hasBase = false
@@ -31,10 +34,12 @@ final class Outing {
     init(_ spot: Doing.Spot, actor: Actor) {
         act = spot.act
         self.actor = actor
+        let isOwn = spot.act == .swim && actor.medium == .water
+        self.isOwn = isOwn
         let isUp = spot.act != .eat && spot.holds(actor.body)
         goal = isUp ? spot.at.map { at in
             // 游泳时身子一半在水里
-            SIMD3(at[0], at[1] - (spot.act == .swim ? actor.height * 0.4 : 0), at[2])
+            SIMD3(at[0], isOwn ? actor.home.y : at[1] - (spot.act == .swim ? actor.height * 0.4 : 0), at[2])
         } : nil
         loop = spot.loop
     }
@@ -90,9 +95,9 @@ final class Outing {
             return
         }
         guard let goal else { return enter(.doing) }
-        guard hop(to: goal, dt: dt) else { return }
+        guard isOwn || hop(to: goal, dt: dt) else { return }
         if act == .swim {
-            role.stories.splash(at: actor.spot, big: 1.1)
+            role.stories.splash(at: actor.spot, big: isOwn ? 0.6 : 1.1)
             ring = Doing.ring(goal, loop ?? [0.3, 0.3], body: actor.body, start: actor.spot)
             role.memo.index = 0
         }
