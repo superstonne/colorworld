@@ -20,12 +20,15 @@ final class RecordedSpeech: NSObject, LineSource {
         return SHA256.hash(data: Data(key.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// 这个人用哪个声音：cast.json 里写了 name 就用它，没写用元素 id，主播是 host。
+    /// 大家共用的那个声音放在这个文件夹。
+    nonisolated static let shared = "shared"
+
+    /// 这个人用哪个声音：cast.json 里写了 name 就用它，没写用元素 id，主播是 host。他自己没录过这句，就用大家共用的。
     func file(for line: SpokenLine) -> URL? {
         let who = line.sound.name ?? line.speaker.role ?? "host"
-        guard let url = folder?.appendingPathComponent(who).appendingPathComponent(Self.number(line.text, language: line.language, slow: line.isSlow) + ".m4a"),
-              FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return url
+        let name = Self.number(line.text, language: line.language, slow: line.isSlow) + ".m4a"
+        return [who, Self.shared].lazy.compactMap { self.folder?.appendingPathComponent($0).appendingPathComponent(name) }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     func play(_ line: SpokenLine, onStart: @escaping @MainActor () -> Void, onEnd: @escaping @MainActor () -> Void) -> Bool {
