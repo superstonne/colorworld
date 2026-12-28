@@ -220,7 +220,7 @@ jobs:
             for i in $(seq 1 180); do kill -0 $REC 2>/dev/null || break; sleep 1; done
             kill -9 $REC 2>/dev/null && echo "$one 的录像没能收尾"
             wait $REC || true
-            if [ "$one" = child ] || [ "$one" = animals ] || [ "$one" = rabbitoff ] || [ "$one" = shop ] || [ "$one" = chats ] || [ "$one" = garden ] || [ "$one" = spring ] || [ "$one" = mirror ] || [ "$one" = parade ]; then
+            if [ "$one" = child ] || [ "$one" = animals ] || [ "$one" = rabbitoff ] || [ "$one" = shop ] || [ "$one" = chats ] || [ "$one" = garden ] || [ "$one" = spring ] || [ "$one" = mirror ] || [ "$one" = parade ] || [ "$one" = wear ]; then
               cp "$(xcrun simctl get_app_container "$UDID" $APP data)/Documents/demo-log.json" "shots/$one-log.json" || true
             fi
             pgrep -x ColorWorld >/dev/null || echo "::warning::$one 录完时 App 已经不在了，多半是崩了"
