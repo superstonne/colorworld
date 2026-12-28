@@ -35,6 +35,11 @@ final class RecordedSpeechTests: XCTestCase {
         XCTAssertEqual(voice(.role("rabbit")), "rabbit")
         XCTAssertEqual(voice(.role("bear"), "bear-voice"), "bear-voice")
         XCTAssertNil(voice(.role("cat")))
+        // 大家共用的声音录过这句：自己有的先用自己的，没有的用共用的
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent(RecordedSpeech.shared), withIntermediateDirectories: true)
+        try Data().write(to: folder.appendingPathComponent(RecordedSpeech.shared).appendingPathComponent(name))
+        XCTAssertEqual(voice(.role("cat")), RecordedSpeech.shared)
+        XCTAssertEqual(voice(.role("rabbit")), "rabbit")
     }
 
     /// 每天来的新朋友编号每次不同，也要找得到它那一种的录音；同一种每次声音一样。
