@@ -89,7 +89,7 @@ final class MotionTests: XCTestCase {
 
     /// 真的退回去了一步才放撤销的动画；空白的纸上按撤销不放。
     func testUndoTellsThePaperOnlyWhenSomethingChanges() throws {
-        let pack = try XCTUnwrap(WorldPack.bundled().first)
+        let pack = try XCTUnwrap(WorldPack.bundled().first { $0.element("rabbit") != nil })
         let element = try XCTUnwrap(pack.element("rabbit")), sheet = try XCTUnwrap(pack.sheet(for: element))
         let engine = PaperEngine(artID: "undo", sheet: sheet)
         var count = 0
