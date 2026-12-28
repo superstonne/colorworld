@@ -840,8 +840,8 @@ final class AppModel: ObservableObject {
 
     /// 它朝她点的地方走到了头：「我来啦！」
     func cameClose(_ id: String) {
-        guard may(.ask), let world, let element = world.pack.element(id), let here = TalkContent.bundled?.here else { return }
-        say(here.en, chinese: here.zh, told: here.told(by: element.chinese), waits: false, as: .role(id), interrupts: false)
+        guard may(.ask), let world, let element = world.pack.element(id), let here = TalkContent.bundled?.here.filled(["zh": element.chinese]) else { return }
+        say(here.en, chinese: here.zh, told: here.told, waits: false, as: .role(id), interrupts: false)
     }
 
     /// 点了空地：最近的小动物走过去。台上有别的事、没有谁过得去就返回 false。
