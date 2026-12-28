@@ -34,6 +34,9 @@ enum IslandIcon {
             return [(IslandShape.make([c], in: grid), false), (IslandShape.leaf.swung(open, at: at), false)]
         case .stairs:
             grid.put(IslandPiece(kind: .stairs, turn: 2), at: c)
+        case .fence:
+            // 正面朝着看的人，尖头才一个个数得出来
+            grid.put(IslandPiece(kind: .fence, turn: 1), at: c)
         case .thing:
             return []
         default:

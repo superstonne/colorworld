@@ -63,6 +63,9 @@ final class IslandWalker {
     /// 停着还要多久；在做什么。
     private var rest: Float = .random(in: 1...4)
     private var blocked: Float = 0
+    /// 交代它去做的事：半路上被叫住、被挡住，都记着，回头接着去。
+    private var errand: IslandPlan?
+    private var tries = 0
     private var leap: (from: SIMD3<Float>, to: SIMD3<Float>, high: Float, time: Float)?
     /// 正朝着孩子站着（说话、被点到）。
     private var facing: Float = 0
@@ -247,6 +250,12 @@ final class IslandWalker {
             rest = 0.1
             return play("idle")
         }
+        if let errand, errand.goal != cell {
+            rest = 0
+            return play("idle")
+        }
+        if let errand { aim = errand.aim }
+        errand = nil
         switch aim {
         case .sleep:
             isAsleep = true
@@ -263,6 +272,11 @@ final class IslandWalker {
 
     private func think(_ grid: IslandGrid, _ taken: Set<IslandCell>) {
         rest = 1.5
+        if let errand {
+            tries += 1
+            if tries < 5, errand.goal != cell, grid.path(from: cell, to: errand.goal) != nil { return set(errand, grid, taken) }
+            self.errand = nil
+        }
         guard let plan = IslandPlan.make(in: grid, from: cell, taken: taken, dice: (.random(in: 0..<1), .random(in: 0..<1))) else { return play("idle") }
         set(plan, grid, taken)
     }
@@ -276,10 +290,14 @@ final class IslandWalker {
         advance(grid, taken)
     }
 
-    /// 演示录像用：现在就去。
+    /// 现在就去；正走在两格中间就走完这一步再去。
     func go(_ plan: IslandPlan, grid: IslandGrid) {
         isAsleep = false
         facing = 0
+        errand = plan
+        tries = 0
+        path = []
+        rest = 0
         if next == nil, leap == nil { set(plan, grid, []) }
     }
 }

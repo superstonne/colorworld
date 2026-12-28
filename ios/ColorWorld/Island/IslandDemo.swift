@@ -148,7 +148,13 @@ extension Demo {
             await wait(2)
             if let room = play.scene.grid.rooms().first, let first = play.scene.walkers.first { log("请\(first.word)进屋：\(play.send(first, to: room))") }
             if play.scene.walkers.count > 1 { play.scene.walkers[1].go(IslandPlan(aim: .look, goal: cell(8, 2, 3)), grid: play.scene.grid) }
-            await wait(14)
+            // 等到真的睡着了再掀屋顶，云端慢，最多等一分半
+            var waited = 0
+            while waited < 90, !play.scene.walkers.contains(where: \.isAsleep) {
+                await wait(1)
+                waited += 1
+            }
+            log("等了 \(waited) 秒")
             play.peek()
             log("掀开屋顶，屋里睡着的：\(play.scene.walkers.filter(\.isAsleep).map(\.word))，站得最高的在第 \(play.scene.walkers.map(\.cell.y).max() ?? 0) 层")
             await wait(6)
