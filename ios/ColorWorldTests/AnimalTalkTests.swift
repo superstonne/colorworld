@@ -78,9 +78,16 @@ final class AnimalTalkTests: XCTestCase {
         let pack = try forest(), root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let world = World3D(pack: pack, store: ArtStore(root: root))
         try await world.load()
+        for _ in 0..<200 where !world.isMeasured { try await Task.sleep(nanoseconds: 100_000_000) }
         for goal in try XCTUnwrap(Friends.bundled).goals(in: "forest") {
             let to = try XCTUnwrap(goal.to), able = world.actors.values.filter { Command.Move.way(to: to, for: $0, in: world) != nil }.map(\.element.id)
-            print("走得到 \(to)：\(able.sorted())")
+            let there = world.middle(of: to)
+            print("走得到 \(to)：\(able.sorted())；它在 \(there)，大小 \(world.box(to).extents)")
+            // 走不到时看得出差多远
+            for actor in world.actors.values where actor.element.behavior == "walk" {
+                let near = actor.footing(near: SIMD2(there.x, there.z), within: 100)
+                print("  \(actor.element.id)：最近能站在 \(String(describing: near))，差 \(near.map { Geo.distance($0, SIMD2(there.x, there.z)) } ?? -1) 米")
+            }
             XCTAssertFalse(able.isEmpty, to)
             XCTAssertTrue(Set(able).isDisjoint(with: ["fish", "duck", "bird", "butterfly", "frog"]))
         }
