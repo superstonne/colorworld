@@ -251,6 +251,41 @@ final class BuddyTests: XCTestCase {
         XCTAssertFalse(pace.isDue(after(30)), "没说要等就安静等她")
     }
 
+    /// 中转真的回过的话，一条条读。Fixtures/buddy 里一个文件是一次聊天：
+    /// {"world":"forest","rounds":[{"event":"open","heard":"","answer":{…}}]}，answer 原样是中转回的，只去掉了声音和花费签名。
+    func testReadsRealAnswers() throws {
+        let folder = Bundle(for: BuddyTests.self).url(forResource: "buddy", withExtension: nil, subdirectory: "Fixtures")
+        let files = try folder.map { try FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) }?.filter { $0.pathExtension == "json" } ?? []
+        try XCTSkipIf(files.isEmpty, "还没有录下来的回答")
+        var hasEnded = false
+        for file in files {
+            let chat = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? NSDictionary), name = file.lastPathComponent
+            let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == chat["world"] as? String }, name)
+            let words = Set(pack.elements.compactMap { $0.word?.lowercased() })
+            for (n, round) in try XCTUnwrap(chat["rounds"] as? [NSDictionary], name).enumerated() {
+                let raw = try XCTUnwrap(round["answer"] as? NSDictionary, name), at = "\(name) 第 \(n + 1) 句"
+                let answer = try JSONDecoder().decode(BuddyWire.Answer.self, from: JSONSerialization.data(withJSONObject: raw))
+                XCTAssertFalse(answer.say.map(\.text).joined().isEmpty, "\(at)：没说话")
+                XCTAssertEqual(answer.say.count, (raw["say"] as? [Any])?.count, at)
+                // 认不出的动作会被悄悄丢掉，这里要叫出来
+                for move in [answer.action?.move, answer.ready].compactMap({ $0 }) { XCTAssertNotNil(Command.Move(rawValue: move), "\(at)：不认识的动作 \(move)") }
+                for key in ["action", "ready", "reveal", "wait", "record"] where raw[key] != nil && !(raw[key] is NSNull) {
+                    let isRead = ["action": answer.action != nil, "ready": answer.ready != nil, "reveal": answer.reveal != nil,
+                                  "wait": answer.wait != nil, "record": answer.record != nil][key] == true
+                    XCTAssertTrue(isRead, "\(at)：\(key) 没读出来")
+                }
+                if let word = answer.reveal { XCTAssertTrue(words.contains(word.lowercased()), "\(at)：世界里没有 \(word)") }
+                // 记忆原样带回去：中转写的每一项都还在
+                let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(answer.memory)) as? NSDictionary)
+                for (key, value) in try XCTUnwrap(raw["memory"] as? [String: Any], at) where !(value is NSNull) {
+                    XCTAssertEqual(sent[key] as? NSObject, value as? NSObject, "\(at)：memory.\(key) 带回去不一样")
+                }
+                hasEnded = hasEnded || answer.over
+            }
+        }
+        XCTAssertTrue(hasEnded, "没有一次聊到收场")
+    }
+
     /// 真的和一只小动物聊：它先开口；没人理只逗一次；连着点只算一次；睡着等下一句才醒；说完就收场。
     func testCoachRunsAChat() async throws {
         try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil || World3D.unsupportedSimulator, "没有 GPU")
