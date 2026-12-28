@@ -1,3 +1,4 @@
+import RealityKit
 import XCTest
 @testable import ColorWorld
 
