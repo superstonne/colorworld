@@ -26,7 +26,9 @@ private struct IslandStage: View {
     @State private var updates: EventSubscription?
 
     var body: some View {
-        RealityView { content in
+        let isPlain = play.detail > .full
+        // 这个闭包系统会一直留着：只许弱弱地拿着场景，不能碰 self（里面有 play，整座岛就放不掉了）
+        RealityView { [weak scene = self.scene, updates = $updates] content in
             content.camera = .virtual
             content.renderingEffects.motionBlur = .disabled
             content.renderingEffects.depthOfField = .disabled
@@ -34,9 +36,12 @@ private struct IslandStage: View {
             if LushGate.shared.level >= .high { content.renderingEffects.antialiasing = .multisample4X }
             guard let scene else { return }
             content.add(scene.root)
-            updates = content.subscribe(to: SceneEvents.Update.self) { [weak scene] event in
+            updates.wrappedValue = content.subscribe(to: SceneEvents.Update.self) { [weak scene] event in
                 MainActor.assumeIsolated { scene?.update(dt: Float(event.deltaTime)) }
             }
+        } update: { content in
+            // 转不动了：边缘不再每个像素取 4 个点，显卡最费的就是它
+            if isPlain { content.renderingEffects.antialiasing = .none }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { scene?.viewSize = $0 }
         .overlay {

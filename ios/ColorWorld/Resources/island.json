@@ -65,6 +65,7 @@
     "hello": {"en": "Let's build a house!", "zh": "我们来盖房子吧！"},
     "ask": {"en": "I want {phrase}, please!", "zh": "请给我{zh}！", "told": "{who}说：我想要{zh}！"},
     "count": {"en": "{phrase}, please!", "zh": "请给我{zh}！", "told": "{who}说：我想要{zh}！"},
+    "more": {"en": "{phrase}, please!", "zh": "还要{zh}！", "told": "{who}说：还要{zh}！"},
     "thanks": {"en": "Wow, {phrase}! Thank you!", "zh": "哇，{zh}！谢谢你！", "told": "{who}说：哇，{zh}！谢谢你！"},
     "house": {"en": "Wow, {phrase}!", "zh": "哇，{zh}！", "told": "{who}说：哇，{zh}！"},
     "full": {"en": "The island is full!", "zh": "小岛放满啦，拿走几块再放吧。"}

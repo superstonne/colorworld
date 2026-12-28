@@ -248,16 +248,52 @@ final class IslandTests: XCTestCase {
 
     /// 别的东西、别的颜色不算数，也不算错；够数了才谢谢她。
     func testAWishIsGrantedByWhatItAskedFor() {
+        let c = IslandCell(4, 0, 4)
         var wish = IslandWish(word: "door", zh: "门", isMany: false, color: "blue")
-        XCTAssertFalse(wish.got("window", color: "blue"))
-        XCTAssertFalse(wish.got("door", color: "red"))
-        XCTAssertTrue(wish.got("door", color: "blue"))
+        XCTAssertFalse(wish.got("window", color: "blue", at: c))
+        XCTAssertFalse(wish.got("door", color: "red", at: c))
+        XCTAssertTrue(wish.got("door", color: "blue", at: c))
         XCTAssertTrue(wish.isGranted)
         var many = IslandWish(word: "tree", zh: "树", isMany: false, count: 2)
-        XCTAssertTrue(many.got("tree", color: "green"))
-        XCTAssertFalse(many.isGranted)
-        XCTAssertTrue(many.got("tree", color: nil))
+        XCTAssertTrue(many.got("tree", color: "green", at: c))
+        XCTAssertFalse(many.isGranted, "要两棵只放了一棵")
+        XCTAssertEqual(many.morePhrase, "one more tree")
+        XCTAssertEqual(many.moreChinese, "一棵树")
+        many.keep { $0 != c }
+        XCTAssertEqual(many.left, 2, "拿走了还算数")
+        XCTAssertEqual(many.morePhrase, "two more trees")
+        XCTAssertTrue(many.got("tree", color: "green", at: c))
+        XCTAssertTrue(many.got("tree", color: nil, at: c.next(0)))
         XCTAssertTrue(many.isGranted)
+    }
+
+    // MARK: 再打开、吃力的时候
+
+    /// 重开以后手里还拿着最近画的那张；旧存档没记，拿最后加的。
+    func testTheLatestSkinIsInHandAfterReopening() throws {
+        let skins = [IslandSkin(id: "a", kind: "door"), IslandSkin(id: "b", kind: "door"), IslandSkin(id: "r", kind: "roof")]
+        var save = IslandSave(grid: empty, skins: skins, ground: nil, strange: [], latest: ["door": "a", "fence": "lost"])
+        save = try JSONDecoder().decode(IslandSave.self, from: JSONEncoder().encode(save))
+        XCTAssertEqual(save.hands, [.door: "a", .roof: "r"])
+        save.latest = nil
+        XCTAssertEqual(save.hands, [.door: "b", .roof: "r"])
+    }
+
+    func testDetailDropsOnlyWhenItStaysSlow() {
+        func run(_ ease: inout IslandEase, _ fps: Float, _ seconds: Float) { for _ in 0..<Int(fps * seconds) { _ = ease.add(1 / fps) } }
+        var ease = IslandEase()
+        run(&ease, 60, 30)
+        XCTAssertEqual(ease.level, .full)
+        run(&ease, 15, 4)
+        run(&ease, 60, 10)
+        XCTAssertEqual(ease.level, .full, "只慢了一下就降了")
+        XCTAssertFalse(ease.add(4), "停了一会儿不算慢")
+        run(&ease, 15, 8)
+        XCTAssertEqual(ease.level, .plain)
+        run(&ease, 15, 30)
+        XCTAssertEqual(ease.level, .bare)
+        run(&ease, 60, 30)
+        XCTAssertEqual(ease.level, .bare, "来回变")
     }
 
     // MARK: 放掉

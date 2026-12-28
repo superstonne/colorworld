@@ -49,6 +49,11 @@ final class IslandPlay: ObservableObject {
     /// 正在要东西的是谁。
     private(set) var asker: IslandWalker?
     private var groundSkin: String?
+    /// 每种最近画的是哪张。
+    private var latest: [String: String] = [:]
+    /// 画面降到哪一档了，见 IslandEase。
+    @Published private(set) var detail = IslandEase.Level.full
+    private var ease = IslandEase()
     private var past: [IslandGrid] = []
     private var strange: [IslandSave.Item] = []
     private var isClosed = false
@@ -65,6 +70,8 @@ final class IslandPlay: ObservableObject {
         let save = store.load(), found = save.unpack(into: content.grid)
         scene = IslandScene(content: content, grid: content.grid)
         skins = save.skins ?? []
+        latest = save.latest ?? [:]
+        held = save.hands
         groundSkin = save.ground
         strange = found.strange
         isEmpty = found.grid.pieces.isEmpty
@@ -109,6 +116,7 @@ final class IslandPlay: ObservableObject {
 
     /// 宇宙盖上来了：先歇着，马上又进来就接着动。
     func rest() {
+        ease.pause()
         scene.isResting = true
         save()
     }
@@ -116,6 +124,7 @@ final class IslandPlay: ObservableObject {
 
     /// 画板整个盖住了：岛不画也不动，手指底下的线才跟得上。
     func cover(_ on: Bool) {
+        ease.pause()
         scene.root.isEnabled = !on
         scene.isResting = on
     }
@@ -217,6 +226,7 @@ final class IslandPlay: ObservableObject {
         if let image = store.picture(skin.id, square: content.square, side: 160) { pictures[skin.id] = UIImage(cgImage: image) }
         dress(kind, skin.id)
         held[kind] = skin.id
+        latest[paint.kind] = skin.id
         if !paint.cells.isEmpty {
             var grid = scene.grid
             for c in paint.cells where grid[c]?.kind == kind { grid.wear(skin.id, at: c) }
@@ -342,6 +352,7 @@ final class IslandPlay: ObservableObject {
         app?.sound.tone(560, 0.14, volume: 0.09, slide: 380)
         scene.show(last)
         isEmpty = last.pieces.isEmpty
+        recount()
         save()
     }
 
@@ -393,7 +404,7 @@ final class IslandPlay: ObservableObject {
         change(to: new)
         app?.sound.tone(420 + Double(cells[0].y) * 70, 0.12, volume: 0.13, slide: 520 + Double(cells[0].y) * 70)
         if new.rooms().count > homes { return housed(new, near: cells[0]) }
-        placed()
+        placed(at: cells[0])
     }
 
     private func take(_ hit: IslandHit) {
@@ -424,11 +435,19 @@ final class IslandPlay: ObservableObject {
         canUndo = true
         scene.show(grid)
         isEmpty = grid.pieces.isEmpty
+        recount()
         save()
     }
 
+    /// 拿走了的不算给过它。
+    private func recount() {
+        guard var now = wish else { return }
+        now.keep { scene.grid[$0] != nil }
+        if now != wish { wish = now }
+    }
+
     private func save() {
-        store.keep(IslandSave(grid: scene.grid, skins: skins, ground: groundSkin, strange: strange))
+        store.keep(IslandSave(grid: scene.grid, skins: skins, ground: groundSkin, strange: strange, latest: latest))
     }
 
     // MARK: 说话
@@ -474,10 +493,14 @@ final class IslandPlay: ObservableObject {
     }
 
     /// 放好一样：正好是它要的就谢谢她；不是就什么也不说，不算错。
-    private func placed() {
-        guard var now = wish, let asker, let put = inHand, now.got(put.word, color: put.color) else { return }
-        wish = now
-        guard now.isGranted else { return }
+    private func placed(at c: IslandCell) {
+        guard let now = give(at: c), let asker else { return }
+        guard now.isGranted else {
+            // 还没够：说还差几个，再等她
+            asker.face(for: 3, with: "happy")
+            app?.sound.tone(784, 0.12, volume: 0.1)
+            return askMore(asker)
+        }
         let words = content.lines.thanks.filled(now.phrase, now.chinese, who: asker.name)
         asker.face(for: 3.5, with: "happy")
         endWish()
@@ -485,11 +508,25 @@ final class IslandPlay: ObservableObject {
         app?.say(words.en, chinese: words.zh, told: words.told, as: .role(asker.id))
     }
 
+    /// 放在这里的正好是它要的，就记上一个，返回记好以后的；不是它要的返回 nil。
+    private func give(at c: IslandCell) -> IslandWish? {
+        guard var now = wish, let put = inHand, now.got(put.word, color: put.color, at: c) else { return nil }
+        wish = now
+        wishAge = 0
+        return now
+    }
+
+    private func askMore(_ walker: IslandWalker) {
+        guard let app, let wish else { return }
+        let words = content.lines.more.filled(wish.morePhrase, wish.moreChinese, who: walker.name)
+        app.say(words.en, picture: wishPicture, chinese: words.zh, told: words.told, as: .role(walker.id))
+    }
+
     /// 盖好了一间房子：最近的小动物夸一句，然后进去看看。
     private func housed(_ grid: IslandGrid, near c: IslandCell) {
         let at = grid.floor(c)
         guard let app, let room = grid.rooms().min(by: { a, b in Self.far(a, at, grid) < Self.far(b, at, grid) }),
-              let walker = scene.walkers.min(by: { simd_distance($0.holder.position, at) < simd_distance($1.holder.position, at) }) else { return placed() }
+              let walker = scene.walkers.min(by: { simd_distance($0.holder.position, at) < simd_distance($1.holder.position, at) }) else { return placed(at: c) }
         // 用得最多的颜色，教过的大小
         var count: [String: Int] = [:]
         for w in room.walls { if let en = color(of: grid[w]?.skin) { count[en, default: 0] += 1 } }
@@ -497,7 +534,8 @@ final class IslandPlay: ObservableObject {
         let size = heard(Ladder.size(big)) > 0 ? big : nil, house = content.house
         let words = content.lines.house.filled(IslandWish.phrase(house.word, isMany: false, color: tint, size: size),
                                                IslandWish.chinese(house.zh, color: tint, size: size), who: walker.name)
-        endWish()
+        // 这一下也可能正好是它要的；没放够的愿望留着
+        if give(at: c)?.isGranted == true { endWish() }
         walker.face(for: 2.6, with: "happy")
         app.sparkle()
         app.sound.right()
@@ -532,7 +570,9 @@ final class IslandPlay: ObservableObject {
 
     private func tick(_ dt: Float) {
         quiet += dt
-        clock.add(dt)
+        clock.add(dt, work: scene.work)
+        // 演示时不自己降，每次量的才能比；录像最后会专门降下来量
+        if !Demo.isOn, ease.add(dt) { lower(to: ease.level) }
         if wish != nil {
             wishAge += dt
             if wishAge > 45 { endWish() }       // 她在忙别的，就算了
@@ -544,10 +584,10 @@ final class IslandPlay: ObservableObject {
     }
 
     /// 演示录像也从这里叫。
-    func makeWish() {
+    func makeWish(_ wanted: IslandWish? = nil) {
         untilWish = 8
-        guard let walker = scene.walkers.filter({ !$0.isAsleep }).randomElement(),
-              let new = IslandWish.make(nouns, heard: heard, dice: (.random(in: 0..<1), .random(in: 0..<1), .random(in: 0..<1))) else { return }
+        guard wish == nil, let walker = scene.walkers.filter({ !$0.isAsleep }).randomElement(),
+              let new = wanted ?? IslandWish.make(nouns, heard: heard, dice: (.random(in: 0..<1), .random(in: 0..<1), .random(in: 0..<1))) else { return }
         asker = walker
         wishAge = 0
         wish = new
@@ -555,6 +595,10 @@ final class IslandPlay: ObservableObject {
     }
 
     private func ask(_ walker: IslandWalker) {
+        if let wish, wish.done > 0 {
+            walker.face(for: 4, with: "talk")
+            return askMore(walker)
+        }
         guard let app, let wish else { return }
         let line = wish.count > 1 || wish.isMany && wish.color == nil ? content.lines.count : content.lines.ask
         let words = line.filled(wish.phrase, wish.chinese, who: walker.name)
@@ -583,6 +627,15 @@ final class IslandPlay: ObservableObject {
 
     // MARK: 演示和量快慢
 
+    func lower(to level: IslandEase.Level) {
+        guard level != detail else { return }
+        detail = level
+        scene.isBare = level >= .bare
+    }
+
+    /// 录像时直接让它算了。
+    func dropWish() { endWish() }
+
     /// 最近这段时间一帧要多久。
     var pace: String { clock.text }
     func resetPace() { clock = IslandClock() }
@@ -596,9 +649,12 @@ struct IslandClock {
     private var frames = 0
     private var sum: Float = 0
     private var worst: Float = 0
+    /// 其中我们自己的代码最久的一次（秒）；剩下的是在等显卡和系统。
+    private var work: Double = 0
     private var slow = 0
 
-    mutating func add(_ dt: Float) {
+    mutating func add(_ dt: Float, work: Double = 0) {
+        self.work = max(self.work, work)
         frames += 1
         sum += dt
         worst = max(worst, dt)
@@ -607,6 +663,6 @@ struct IslandClock {
 
     var text: String {
         guard frames > 0, sum > 0 else { return "没有画面" }
-        return "每秒 \(Int((Float(frames) / sum).rounded())) 帧，最慢一帧 \(Int(worst * 1000)) 毫秒，\(frames) 帧里慢的 \(slow) 帧"
+        return "每秒 \(Int((Float(frames) / sum).rounded())) 帧，最慢一帧 \(Int(worst * 1000)) 毫秒（小岛自己的代码最多占 \(String(format: "%.1f", work * 1000)) 毫秒），\(frames) 帧里慢的 \(slow) 帧"
     }
 }

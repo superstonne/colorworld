@@ -9,8 +9,17 @@ struct IslandWish: Equatable {
     /// 想要的颜色，英文。
     var color: String?
     var count = 1
-    /// 已经放了几个。
-    var done = 0
+    /// 已经放在哪几格了。
+    private(set) var spots: Set<IslandCell> = []
+    var done: Int { spots.count }
+
+    init(word: String, zh: String, isMany: Bool, color: String? = nil, count: Int = 1) {
+        self.word = word
+        self.zh = zh
+        self.isMany = isMany
+        self.color = color
+        self.count = count
+    }
 
     static func == (a: IslandWish, b: IslandWish) -> Bool { a.id == b.id && a.done == b.done }
 
@@ -64,11 +73,18 @@ struct IslandWish: Equatable {
     @MainActor var phrase: String { Self.phrase(word, isMany: isMany, color: color, count: count) }
     var chinese: String { Self.chinese(zh, word: word, color: color, count: count) }
 
-    /// 她放了一个：算不算它要的。
-    mutating func got(_ word: String, color: String?) -> Bool {
+    /// 还差几个："one more tree"、"two more trees"。
+    var left: Int { max(0, count - done) }
+    @MainActor var morePhrase: String { "\(Count.word(left) ?? "\(left)") more \(left == 1 ? word : Count.plural(word))" }
+    var moreChinese: String { Count.phraseChinese(left, word, name: zh) }
+
+    /// 她在这一格放了一个：算不算它要的。
+    mutating func got(_ word: String, color: String?, at c: IslandCell) -> Bool {
         guard word == self.word, self.color == nil || self.color == color else { return false }
-        done += 1
+        spots.insert(c)
         return true
     }
+    /// 又拿走了的不算数。
+    mutating func keep(_ isThere: (IslandCell) -> Bool) { spots = spots.filter(isThere) }
     var isGranted: Bool { done >= count }
 }

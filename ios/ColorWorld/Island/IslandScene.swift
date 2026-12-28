@@ -28,6 +28,17 @@ final class IslandScene {
     private let around = Surroundings(field: nil)
     /// 掀开屋顶看里面。
     var isPeeking = false { didSet { for (look, entity) in groups where look.kind == .roof { entity.isEnabled = !isPeeking } } }
+    /// 机器吃力时去掉云和影子。
+    var isBare = false {
+        didSet {
+            sky.isEnabled = !isBare
+            isShadeStale = true
+        }
+    }
+    /// 上一帧我们自己的代码花了多久（秒），包括点一下以后重做网格。
+    private(set) var work: Double = 0
+    private var extra: Double = 0
+    private let sky = Entity()
     /// 盖着别的画面时歇着。
     var isResting = false
 
@@ -152,9 +163,10 @@ final class IslandScene {
                 let puff = ModelEntity(mesh: .generateSphere(radius: r * s), materials: [Self.plain("#ffffff")])
                 puff.scale = SIMD3(1, 0.72, 1)
                 puff.position = SIMD3(x + dx * s, y, z)
-                root.addChild(puff)
+                sky.addChild(puff)
             }
         }
+        root.addChild(sky)
     }
     /// 草地外面留一圈边。
     private static let rim: Float = 0.45
@@ -195,6 +207,8 @@ final class IslandScene {
     func show(_ new: IslandGrid, isQuiet: Bool = false) {
         let old = grid
         guard new != old || isQuiet else { return }
+        let start = CACurrentMediaTime()
+        defer { extra += CACurrentMediaTime() - start }
         grid = new
         let changed = Set(old.pieces.keys).union(new.pieces.keys).filter { old[$0] != new[$0] }
         let added = changed.filter { new[$0] != nil && (old[$0]?.kind != new[$0]?.kind || old[$0]?.thing != new[$0]?.thing) }
@@ -331,7 +345,8 @@ final class IslandScene {
     /// 每块东西顺着太阳在草地上投一片，叠在一起也是一样深。
     private func castShade() {
         isShadeStale = false
-        shade.isEnabled = !grid.pieces.isEmpty
+        shade.isEnabled = !grid.pieces.isEmpty && !isBare
+        guard !isBare else { return }
         let side = 512, wide = CGFloat(grid.size) + CGFloat(Self.rim) * 2, k = CGFloat(side) / wide
         guard !grid.pieces.isEmpty, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
@@ -418,6 +433,7 @@ final class IslandScene {
 
     func update(dt: Float) {
         guard !isResting else { return }
+        let start = CACurrentMediaTime()
         if driver.step(dt: min(dt, 0.1), still: false, around: around) { placeCamera() }
         stepPops(dt)
         if isShadeStale, pops.isEmpty { castShade() }
@@ -430,6 +446,8 @@ final class IslandScene {
             walker.update(dt: step, grid: grid, taken: taken, eye: eye)
         }
         stepLeaves(step)
+        work = CACurrentMediaTime() - start + extra
+        extra = 0
         onFrame?(dt)
     }
 

@@ -51,6 +51,8 @@ struct IslandContent: Decodable {
         let count: Line
         let thanks: Line
         let house: Line
+        /// 还没放够数。
+        let more: Line
         let full: Line
     }
 
@@ -115,10 +117,23 @@ struct IslandSave: Codable, Equatable {
     var skins: [IslandSkin]?
     /// 地面的花纹。
     var ground: String?
+    /// 每种最近画的是哪张，下次打开还拿着它。
+    var latest: [String: String]?
 
     init() {}
 
-    init(grid: IslandGrid, skins: [IslandSkin], ground: String?, strange: [Item]) {
+    /// 刚打开时每种拿着哪张：最近画的；旧存档没记，就拿最后加的那张。
+    var hands: [IslandKind: String] {
+        var hands: [IslandKind: String] = [:]
+        for skin in skins ?? [] { if let kind = IslandKind(rawValue: skin.kind) { hands[kind] = skin.id } }
+        for (name, id) in latest ?? [:] {
+            if let kind = IslandKind(rawValue: name), skins?.contains(where: { $0.id == id && $0.kind == name }) == true { hands[kind] = id }
+        }
+        return hands
+    }
+
+    init(grid: IslandGrid, skins: [IslandSkin], ground: String?, strange: [Item], latest: [String: String]? = nil) {
+        self.latest = latest
         pieces = grid.pieces.map { Item(at: $0.key, kind: $0.value.kind.rawValue, turn: $0.value.turn, skin: $0.value.skin, thing: $0.value.thing) }
             .sorted { ($0.at.y, $0.at.z, $0.at.x) < ($1.at.y, $1.at.z, $1.at.x) } + strange
         self.skins = skins

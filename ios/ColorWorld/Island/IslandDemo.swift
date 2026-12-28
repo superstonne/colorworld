@@ -70,75 +70,90 @@ extension Demo {
         await wait(5)
         log("首页：最右边是我的小岛，内存 \(LushGate.megabytes()) 兆")
         model.openIsland(at: UnitPoint(x: 0.91, y: 0.44))
-        guard let play = model.island else { return log("小岛没打开") }
-        await wait(6)
-        log("空的小岛，\(play.scene.walkers.count) 只小动物，内存 \(LushGate.megabytes()) 兆")
+        // 第一次来的事单独放一个函数：做完就不再拿着那座岛，才看得出放没放掉
+        weak var oldPlay = model.island
+        weak var oldScene = model.island?.scene
+        func firstVisit() async -> (before: IslandGrid, skins: [IslandKind: String])? {
+            guard let play = model.island else {
+                log("小岛没打开")
+                return nil
+            }
+            await wait(6)
+            log("空的小岛，\(play.scene.walkers.count) 只小动物，内存 \(LushGate.megabytes()) 兆")
 
-        /// 照着孩子那样点：算出那一格在屏幕哪里，真的点下去。
-        func tap(_ c: IslandCell, top: Bool = false) async {
-            let at = play.scene.grid.floor(c) + SIMD3(0, top ? 1 : 0, 0)
-            guard let p = play.scene.screen(at) else { return }
-            play.tapped(at: p)
-            await wait(0.7)
-        }
-        play.choose(.block)
-        await wait(1.5)
-        for c in [IslandCell(2, 0, 6), IslandCell(3, 0, 6), IslandCell(4, 0, 6)] { await tap(c) }
-        await tap(IslandCell(3, 0, 6), top: true)
-        log("点了四下，放了 \(play.scene.grid.pieces.count) 块")
-        play.toggle(.take)
-        await wait(1)
-        await tap(IslandCell(3, 1, 6), top: true)
-        play.toggle(.take)
-        log("锤子敲掉一块，剩 \(play.scene.grid.pieces.count) 块")
-        play.undo()
-        await wait(1)
-        log("撤销，回到 \(play.scene.grid.pieces.count) 块")
-
-        // 画花纹
-        for (kind, colors) in [(IslandKind.block, ["#ff3b30"]), (.door, ["#0a84ff", "#ffd60a", "#ffd60a", "#ff3b30"]), (.roof, ["#a259e6", "#ff8fa3"]),
-                               (.window, ["#ffd60a", "#5ac8fa"]), (.fence, ["#34c759", "#ffd60a"]), (.stairs, ["#ff9f0a", "#8fd14f"])] {
-            play.paintNew(kind)
-            await wait(kind == .block ? 2.5 : 1.2)
-            if let engine = model.board?.engine { paint(engine, colors: colors, scribble: true) }
+            /// 照着孩子那样点：算出那一格在屏幕哪里，真的点下去。
+            func tap(_ c: IslandCell, top: Bool = false) async {
+                let at = play.scene.grid.floor(c) + SIMD3(0, top ? 1 : 0, 0)
+                guard let p = play.scene.screen(at) else { return }
+                play.tapped(at: p)
+                await wait(0.7)
+            }
+            play.choose(.block)
+            await wait(1.5)
+            for c in [IslandCell(2, 0, 6), IslandCell(3, 0, 6), IslandCell(4, 0, 6)] { await tap(c) }
+            await tap(IslandCell(3, 0, 6), top: true)
+            log("点了四下，放了 \(play.scene.grid.pieces.count) 块")
+            play.toggle(.take)
             await wait(1)
-            model.finishBoard()
-            await wait(1.6)
-        }
-        log("画了 \(play.skins.count) 张花纹，内存 \(LushGate.megabytes()) 兆")
+            await tap(IslandCell(3, 1, 6), top: true)
+            play.toggle(.take)
+            log("锤子敲掉一块，剩 \(play.scene.grid.pieces.count) 块")
+            play.undo()
+            await wait(1)
+            log("撤销，回到 \(play.scene.grid.pieces.count) 块")
 
-        let skins = play.held
-        play.demo(.sample(play.content.grid, skins: skins))
-        await wait(3)
-        log("盖好房子：屋子 \(play.scene.grid.rooms().count) 间")
-        play.scene.look(at: CameraPose(target: SIMD3(-1.5, 0.6, 1), distance: 10, pitch: -0.55, yaw: 0.2), seconds: 2)
-        await wait(2)
-        if let room = play.scene.grid.rooms().first, let first = play.scene.walkers.first { log("请\(first.word)进屋：\(play.send(first, to: room))") }
-        if play.scene.walkers.count > 1 { play.scene.walkers[1].go(IslandPlan(aim: .look, goal: IslandCell(8, 2, 3)), grid: play.scene.grid) }
-        await wait(14)
-        play.peek()
-        log("掀开屋顶，屋里睡着的：\(play.scene.walkers.filter(\.isAsleep).map(\.word))，站得最高的在第 \(play.scene.walkers.map(\.cell.y).max() ?? 0) 层")
-        await wait(6)
-        play.peek()
-        play.makeWish()
-        log("小动物开口要：\(play.wish?.phrase ?? "没有要")")
-        await wait(6)
-        if let first = play.things.first {
-            play.hold(thing: first.id)
-            await tap(IslandCell(8, 0, 8))
-            log("带来的 \(first.word)，摆上了：\(play.scene.grid.pieces.values.contains { $0.kind == .thing })")
+            // 画花纹
+            for (kind, colors) in [(IslandKind.block, ["#ff3b30"]), (.door, ["#0a84ff", "#ffd60a", "#ffd60a", "#ff3b30"]), (.roof, ["#a259e6", "#ff8fa3"]),
+                                   (.window, ["#ffd60a", "#5ac8fa"]), (.fence, ["#34c759", "#ffd60a"]), (.stairs, ["#ff9f0a", "#8fd14f"])] {
+                play.paintNew(kind)
+                await wait(kind == .block ? 2.5 : 1.2)
+                if let engine = model.board?.engine { paint(engine, colors: colors, scribble: true) }
+                await wait(1)
+                model.finishBoard()
+                await wait(1.6)
+            }
+            log("画了 \(play.skins.count) 张花纹，内存 \(LushGate.megabytes()) 兆")
+
+            let skins = play.held
+            play.demo(.sample(play.content.grid, skins: skins))
+            await wait(3)
+            log("盖好房子：屋子 \(play.scene.grid.rooms().count) 间")
+            play.scene.look(at: CameraPose(target: SIMD3(-1.5, 0.6, 1), distance: 10, pitch: -0.55, yaw: 0.2), seconds: 2)
+            await wait(2)
+            if let room = play.scene.grid.rooms().first, let first = play.scene.walkers.first { log("请\(first.word)进屋：\(play.send(first, to: room))") }
+            if play.scene.walkers.count > 1 { play.scene.walkers[1].go(IslandPlan(aim: .look, goal: IslandCell(8, 2, 3)), grid: play.scene.grid) }
+            await wait(14)
+            play.peek()
+            log("掀开屋顶，屋里睡着的：\(play.scene.walkers.filter(\.isAsleep).map(\.word))，站得最高的在第 \(play.scene.walkers.map(\.cell.y).max() ?? 0) 层")
+            await wait(6)
+            play.peek()
+            play.dropWish()
+            if let first = play.things.first {
+                // 要两样：放了一样还差一样，要接着提醒；拿走一样又变回还差两样；够了才谢谢她
+                play.makeWish(IslandWish(word: first.word, zh: first.zh, isMany: false, count: 2))
+                log("小动物开口要：\(play.wish?.phrase ?? "没有要")")
+                await wait(5)
+                play.hold(thing: first.id)
+                await wait(2)
+                await tap(IslandCell(8, 0, 8))
+                log("放了一个，还差 \(play.wish.map { "\($0.left)" } ?? "（已经算完成了，不对）")")
+                await wait(5)
+                await tap(IslandCell(7, 0, 8))
+                log("放了两个，\(play.wish == nil ? "谢谢她了" : "还没算完成，不对")，岛上有 \(play.scene.grid.pieces.values.filter { $0.kind == .thing }.count) 个")
+                await wait(5)
+            }
+            return (play.scene.grid, skins)
         }
-        await wait(3)
+        guard let (before, skins) = await firstVisit() else { return }
 
         // 回首页，等它放掉，再打开：一块不少
-        let before = play.scene.grid
         model.openUniverse()
         await wait(4)
-        log("回首页，内存 \(LushGate.megabytes()) 兆，小岛放掉了：\(model.island == nil)")
+        log("回首页，内存 \(LushGate.megabytes()) 兆，小岛放掉了：\(oldPlay == nil && oldScene == nil)")
         model.openIsland(at: UnitPoint(x: 0.91, y: 0.44))
         await wait(7)
         guard let again = model.island else { return log("第二次没打开") }
-        log("再打开，和刚才一样：\(again.scene.grid == before)，花纹 \(again.skins.count) 张，内存 \(LushGate.megabytes()) 兆")
+        log("再打开，和刚才一样：\(again.scene.grid == before)，花纹 \(again.skins.count) 张，手里拿着画过的 \(again.held.count) 种，内存 \(LushGate.megabytes()) 兆")
 
         for (name, grid) in [("样板房", again.scene.grid), ("放满", IslandGrid.full(again.content.grid, skins: skins))] {
             again.demo(grid)
@@ -150,6 +165,11 @@ extension Demo {
             }
             log("\(name) \(grid.pieces.count) 块：\(again.pace)，内存 \(LushGate.megabytes()) 兆")
         }
+        again.lower(to: .bare)
+        await wait(2)
+        again.resetPace()
+        await wait(8)
+        log("放满再降到最低一档：\(again.pace)")
         log("演示完了")
     }
 }
