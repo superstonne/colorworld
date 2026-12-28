@@ -9,11 +9,13 @@ struct IslandView: View {
         ZStack {
             LinearGradient(colors: [.hex("#8fd3ff"), .hex("#cdeeff"), .hex("#fff3dc")], startPoint: .top, endPoint: .bottom)
             IslandStage(play: play, scene: play.scene)
+            if let c = play.turning { IslandTurner(play: play, scene: play.scene, cell: c).id(c).transition(.scale.combined(with: .opacity)) }
             if let wish = play.wish { IslandBubble(play: play, scene: play.scene).id(wish.id).transition(.opacity) }
             if !Demo.isShot { IslandControls(play: play) }
         }
         .ignoresSafeArea()
         .animation(Ease.fade, value: play.wish)
+        .animation(Ease.pop, value: play.turning)
     }
 }
 
@@ -66,6 +68,41 @@ private struct IslandStage: View {
     private func hold(_ at: CGPoint?) {
         guard let at else { return held = nil }
         if play.canPaint(at: SIMD2(Float(at.x), Float(at.y))) { held = at }
+    }
+}
+
+/// 刚放下的楼梯、门上面浮着的转圈按钮：点它，或者点那样东西自己，都转一格。
+private struct IslandTurner: View {
+    @Environment(\.unit) private var u
+    let play: IslandPlay
+    let scene: IslandScene
+    let cell: IslandCell
+    @State private var spins = 0.0
+
+    var body: some View {
+        let size = max(80 * u, 64)
+        TimelineView(.animation) { _ in
+            if let p = scene.screen(scene.grid.floor(cell) + SIMD3(0, 1.1, 0)) {
+                PressButton(name: "转个方向", action: turn) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: size * 0.46, weight: .heavy))
+                        .foregroundStyle(Color.white)
+                        .rotationEffect(.degrees(spins * 90))
+                        .frame(width: size, height: size)
+                        .background(Circle().fill(Color.hex("#2fb5a0")))
+                        .overlay(Circle().stroke(Color.white, lineWidth: 5 * u))
+                        .shadow(color: .black.opacity(0.22), radius: 10 * u, y: 4 * u)
+                        .contentShape(Circle())
+                }
+                .demoFrame("island-turn")
+                .position(x: CGFloat(p.x), y: max(CGFloat(p.y) - size * 0.6, size))
+            }
+        }
+    }
+
+    private func turn() {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { spins += 1 }
+        play.turn(cell)
     }
 }
 

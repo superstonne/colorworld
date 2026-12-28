@@ -66,6 +66,8 @@ final class IslandScene {
         let cells: Set<IslandCell>
         let entity: Entity
         let isIn: Bool
+        /// 转方向的：从转过来以前的角度转到现在，不缩放。
+        var spin: Float = 0
         var time: Float = 0
     }
 
@@ -216,6 +218,11 @@ final class IslandScene {
         if !isQuiet {
             if !gone.isEmpty { pop(gone, in: old, isIn: false) }
             if !added.isEmpty { pop(added, in: new, isIn: true) }
+            for c in changed where !added.contains(c) && !gone.contains(c) {
+                guard let a = old[c]?.turn, let b = new[c]?.turn, a != b else { continue }
+                let step = ((b - a) % 4 + 4) % 4
+                pop([c], in: new, isIn: true, spin: Float(step == 3 ? -1 : step) * .pi / 2)
+            }
         }
         var looks: Set<Look> = []
         for c in isQuiet ? Set(new.pieces.keys) : changed {
@@ -288,21 +295,32 @@ final class IslandScene {
             toy.removeFromParent()
             toys[c] = nil
         }
+        // 转了方向的转过去
+        for (c, toy) in toys {
+            guard let piece = grid[c] else { continue }
+            let want = Self.front(piece.turn)
+            guard abs(simd_dot(toy.orientation.vector, want.vector)) < 0.9999 else { continue }
+            toy.move(to: Transform(scale: toy.scale, rotation: want, translation: grid.floor(c)), relativeTo: board, duration: 0.25, timingFunction: .easeOut)
+        }
         for (c, piece) in grid.pieces where piece.kind == .thing && toys[c] == nil {
             guard let thing = piece.thing, let mold = molds[thing] else { continue }
             let toy = mold.clone(recursive: true)
             toy.name = thing
             toy.position = grid.floor(c)
-            // 正面朝着放下它时孩子站的那边
-            let away = IslandCell.ways[piece.turn % 4]
-            toy.orientation = simd_quatf(angle: atan2(-Float(away.x), -Float(away.z)), axis: [0, 1, 0])
+            toy.orientation = Self.front(piece.turn)
             toys[c] = toy
             board.addChild(toy)
         }
     }
 
+    /// 带来的东西正面朝着放下它时孩子站的那边。
+    private static func front(_ turn: Int) -> simd_quatf {
+        let away = IslandCell.ways[turn % 4]
+        return simd_quatf(angle: atan2(-Float(away.x), -Float(away.z)), axis: [0, 1, 0])
+    }
+
     /// 单独做一份会动的，动完了再并进大网格。
-    private func pop(_ cells: Set<IslandCell>, in grid: IslandGrid, isIn: Bool) {
+    private func pop(_ cells: Set<IslandCell>, in grid: IslandGrid, isIn: Bool, spin: Float = 0) {
         let solid = cells.filter { grid[$0]?.kind != .thing }
         guard !solid.isEmpty else { return }
         let middle = solid.reduce(SIMD3<Float>.zero) { $0 + grid.floor($1) } / Float(solid.count)
@@ -314,9 +332,14 @@ final class IslandScene {
             entity.position = -middle
             holder.addChild(entity)
         }
-        if isIn { holder.scale = SIMD3(repeating: 0.3) }
+        if spin != 0 {
+            holder.orientation = simd_quatf(angle: spin, axis: [0, 1, 0])
+            // 连着点：上一次还没转完的不要了
+            for old in pops where old.cells == solid { old.entity.removeFromParent() }
+            pops.removeAll { $0.cells == solid }
+        } else if isIn { holder.scale = SIMD3(repeating: 0.3) }
         board.addChild(holder)
-        pops.append(Pop(cells: solid, entity: holder, isIn: isIn))
+        pops.append(Pop(cells: solid, entity: holder, isIn: isIn, spin: spin))
     }
 
     private func stepPops(_ dt: Float) {
@@ -327,7 +350,9 @@ final class IslandScene {
             let t = min(pops[i].time, 1)
             // 冲过头一点再弹回来
             let s = pops[i].isIn ? 1 + 2.7 * pow(t - 1, 3) + 1.7 * pow(t - 1, 2) : 1 - t * t
-            pops[i].entity.scale = SIMD3(repeating: max(s, 0.02))
+            if pops[i].spin != 0 {
+                pops[i].entity.orientation = simd_quatf(angle: pops[i].spin * (1 - s), axis: [0, 1, 0])
+            } else { pops[i].entity.scale = SIMD3(repeating: max(s, 0.02)) }
             if t >= 1 { done.append(pops[i]) }
         }
         guard !done.isEmpty else { return }

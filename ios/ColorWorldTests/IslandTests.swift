@@ -73,6 +73,50 @@ final class IslandTests: XCTestCase {
         XCTAssertEqual(g.turn(for: .stairs, at: IslandCell(4, 0, 3), away: 0), 1)
     }
 
+    /// 楼梯接着往上、并排，都朝着同一边。
+    func testStairsFollowTheStairsBeforeThem() {
+        var g = empty
+        g.put(IslandPiece(kind: .stairs, turn: 0), at: IslandCell(3, 0, 4))
+        g.put(IslandPiece(kind: .block), at: IslandCell(4, 0, 4))
+        XCTAssertEqual(g.turn(for: .stairs, at: IslandCell(4, 1, 4), away: 3), 0, "没接着往上")
+        XCTAssertEqual(g.turn(for: .stairs, at: IslandCell(3, 0, 5), away: 3), 0, "没并排")
+    }
+
+    /// 有方向的都转得动，转一圈回到原来；没有方向的点了照样往上放。
+    func testThingsWithADirectionTurn() {
+        let c = IslandCell(4, 0, 4)
+        for kind in [IslandKind.stairs, .door, .fence, .thing] {
+            var g = empty
+            g.put(IslandPiece(kind: kind, turn: 2, thing: kind == .thing ? "a/b" : nil), at: c)
+            var seen: Set<Int> = []
+            for _ in 0..<4 {
+                guard let to = g.turned(c) else { return XCTFail("\(kind) 转不动") }
+                g.turn(c, to: to)
+                seen.insert(to)
+            }
+            XCTAssertEqual(seen.count, 4)
+            XCTAssertEqual(g[c]?.turn, 2)
+        }
+        for kind in [IslandKind.block, .window, .roof] {
+            var g = empty
+            g.put(IslandPiece(kind: kind), at: c)
+            XCTAssertNil(g.turned(c))
+        }
+    }
+
+    /// 墙上的门只换一边开，不会横过来堵住；旁边再放东西也不转回去。
+    func testADoorInAWallKeepsItsWayThrough() throws {
+        var g = house
+        let door = IslandCell(3, 0, 5)
+        let old = try XCTUnwrap(g[door]?.turn), to = try XCTUnwrap(g.turned(door))
+        XCTAssertNotEqual(to, old)
+        g.turn(door, to: to)
+        XCTAssertNotNil(g.path(from: IslandCell(3, 0, 7), to: IslandCell(3, 0, 3)), "门堵住了")
+        g.take(IslandCell(2, 0, 5))
+        g.put(IslandPiece(kind: .block), at: IslandCell(2, 0, 5))
+        XCTAssertEqual(g[door]?.turn, to)
+    }
+
     /// 四面墙围好，点一下就盖好整片屋顶；拿走也是一整片。
     func testOneTapRoofsTheWholeRoom() {
         let g = house, roofs = g.pieces.filter { $0.value.kind == .roof }

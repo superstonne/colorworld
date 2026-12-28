@@ -102,6 +102,21 @@ extension Demo {
             await wait(1)
             log("撤销，回到 \(play.scene.grid.pieces.count) 块")
 
+            // 楼梯自己朝着旁边那块；再点一下、点浮着的按钮，各转一格，按四下回到原来
+            play.choose(.stairs)
+            await wait(1)
+            let step = IslandCell(5, 0, 6)
+            await tap(step)
+            let first = play.scene.grid[step]?.turn
+            await wait(0.8)
+            await tap(step)
+            let second = play.scene.grid[step]?.turn
+            for _ in 0..<3 {
+                play.turn(step)
+                await wait(0.6)
+            }
+            log("楼梯先朝 \(first ?? -1)，点一下朝 \(second ?? -1)，再点三下朝 \(play.scene.grid[step]?.turn ?? -1)，按钮亮着：\(play.turning == step)")
+
             // 画花纹
             for (kind, colors) in [(IslandKind.block, ["#ff3b30"]), (.door, ["#0a84ff", "#ffd60a", "#ffd60a", "#ff3b30"]), (.roof, ["#a259e6", "#ff8fa3"]),
                                    (.window, ["#ffd60a", "#5ac8fa"]), (.fence, ["#34c759", "#ffd60a"]), (.stairs, ["#ff9f0a", "#8fd14f"])] {

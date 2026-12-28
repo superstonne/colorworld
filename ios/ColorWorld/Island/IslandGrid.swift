@@ -150,7 +150,9 @@ struct IslandGrid: Equatable {
     private mutating func alignDoors(around c: IslandCell) {
         for way in 0..<4 {
             let n = c.next(way)
-            if pieces[n]?.kind == .door, let turn = doorTurn(n) { pieces[n]?.turn = turn }
+            guard let door = pieces[n], door.kind == .door, let turn = doorTurn(n) else { continue }
+            // 已经顺着墙了就不动：往哪边开是她转的
+            if door.turn % 2 != turn { pieces[n]?.turn = turn }
         }
     }
 
@@ -165,9 +167,31 @@ struct IslandGrid: Equatable {
                 let way = (away + k) % 4, to = c.next(way)
                 if pieces[to]?.kind.hasTop == true, isFree(to.above) { return way }
             }
+            // 接着下面那级往上；或者和旁边那级并排，拼成宽的
+            for way in 0..<4 {
+                let low = pieces[c.next(way + 2).below]
+                if low?.kind == .stairs, low?.turn == way { return way }
+            }
+            for way in 0..<4 {
+                if let side = pieces[c.next(way)], side.kind == .stairs, side.turn % 2 != way % 2 { return side.turn }
+            }
             return away % 4
         default:
             return away % 4
+        }
+    }
+
+    /// 再点一下它转到哪边。方方正正的、自己会连起来的没有方向，是 nil。
+    func turned(_ c: IslandCell) -> Int? {
+        guard let piece = pieces[c] else { return nil }
+        switch piece.kind {
+        case .stairs, .thing: return (piece.turn + 1) % 4
+        // 装在墙上的门横过来就堵住了，只换一边开
+        case .door: return (piece.turn + (doorTurn(c) == nil ? 1 : 2)) % 4
+        case .fence:
+            let isAlone = !(0..<4).contains { way in pieces[c.next(way)].map { $0.kind == .fence || $0.kind.isWall } ?? false }
+            return isAlone ? (piece.turn + 1) % 4 : nil
+        case .block, .window, .roof: return nil
         }
     }
 

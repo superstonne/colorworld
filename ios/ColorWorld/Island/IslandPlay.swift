@@ -48,6 +48,9 @@ final class IslandPlay: ObservableObject {
     @Published private(set) var wish: IslandWish?
     /// 正在要东西的是谁。
     private(set) var asker: IslandWalker?
+    /// 刚放下、还能转方向的那块：上面浮着一个转圈的按钮，过几秒收起来。
+    @Published private(set) var turning: IslandCell?
+    private var turningAge: Float = 0
     private var groundSkin: String?
     /// 画板上正画着的那张。
     private var unfinished: IslandSkin?
@@ -383,6 +386,7 @@ final class IslandPlay: ObservableObject {
     /// 锤子和画笔：再点一次就放下，回到搭建。
     func toggle(_ wanted: Tool) {
         tool = tool == wanted ? .build : wanted
+        turning = nil
         app?.sound.tone(tool == .build ? 620 : 520, 0.09, volume: 0.09)
     }
 
@@ -408,10 +412,32 @@ final class IslandPlay: ObservableObject {
         if tool != .take, let walker = scene.walker(at: point) { return greet(walker) }
         guard let hit = scene.hit(at: point) else { return }
         switch tool {
-        case .build: build(at: hit)
+        case .build: if let c = hit.cell, canTurn(c, hit) { turn(c) } else { build(at: hit) }
         case .take: take(hit)
         case .brush: brush(hit)
         }
+    }
+
+    /// 点有方向的东西就是转它。点门的顶上、拿着屋顶点门，还是盖上去。
+    private func canTurn(_ c: IslandCell, _ hit: IslandHit) -> Bool {
+        guard scene.grid.turned(c) != nil else { return false }
+        return scene.grid[c]?.kind != .door || !hit.isTop && kind != .roof
+    }
+
+    /// 转一格。能一直点下去，转一圈就回来了。
+    func turn(_ c: IslandCell) {
+        guard let to = scene.grid.turned(c) else { return }
+        var new = scene.grid
+        new.turn(c, to: to)
+        change(to: new)
+        offerTurn(c)
+        app?.sound.play("island-turn", volume: 0.9)
+    }
+
+    private func offerTurn(_ c: IslandCell) {
+        turningAge = 0
+        let one = scene.grid.turned(c) == nil ? nil : c
+        if turning != one { turning = one }
     }
 
     /// 按住一会儿，和拿着画笔点一下一样。
@@ -448,6 +474,7 @@ final class IslandPlay: ObservableObject {
         }
         let homes = grid.rooms().count
         change(to: new)
+        offerTurn(cells[0])
         app?.sound.play(noise(cells), volume: 0.9)
         if new.rooms().count > homes { return housed(new, near: cells[0]) }
         placed(at: cells[0])
@@ -495,6 +522,7 @@ final class IslandPlay: ObservableObject {
 
     /// 拿走了的不算给过它。
     private func recount() {
+        if let c = turning, scene.grid.turned(c) == nil { turning = nil }
         guard var now = wish else { return }
         now.keep { scene.grid[$0] != nil }
         if now != wish { wish = now }
@@ -625,6 +653,10 @@ final class IslandPlay: ObservableObject {
     private func tick(_ dt: Float) {
         quiet += dt
         clock.add(dt, work: scene.work)
+        if turning != nil {
+            turningAge += dt
+            if turningAge > 5 { turning = nil }
+        }
         // 演示时不自己降，每次量的才能比；录像最后会专门降下来量
         if !Demo.isOn, ease.add(dt) { lower(to: ease.level) }
         if wish != nil {
