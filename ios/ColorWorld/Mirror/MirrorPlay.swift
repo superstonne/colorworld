@@ -16,7 +16,7 @@ final class MirrorPlay: ObservableObject {
         let places: [WorldPack.BodyPart.Place]
     }
 
-    private static let walk = 12.0, nudge = 8.0, patience = 24.0
+    private static let nudge = 8.0, patience = 24.0
 
     @Published private(set) var look: Look?
     @Published private(set) var wiggle: Wiggle?
@@ -91,7 +91,8 @@ final class MirrorPlay: ObservableObject {
 
     private func start(in world: World3D) {
         let all = guests(in: world)
-        guard let guest = all.filter({ $0.id != lastGuest }).randomElement() ?? all.first else {
+        let first = world.pack.mirror.flatMap { show.nearest(all.map(\.id), to: $0.guest, in: world, last: lastGuest).first }
+        guard let guest = all.first(where: { $0.id == first }) ?? all.first else {
             // 还没有涂好的：说说这是什么，请她先去涂一只
             model.say("It's a mirror!", picture: nil, word: "mirror", chinese: "这是镜子！", waits: false)
             if let first = world.pack.elements.first(where: { $0.kind == .actor && !model.awakeIDs.contains($0.id) && Looks.parts(of: $0).count > 1 }) { world.greet(first.id) }
@@ -109,11 +110,12 @@ final class MirrorPlay: ObservableObject {
     // MARK: 演
 
     private func play(_ guest: WorldPack.Element, _ now: Int, in world: World3D) async {
-        guard let mirror = world.pack.mirror, let role = show.call(guest.id, in: world), let actor = world.actors[guest.id] else { return }
+        guard let mirror = world.pack.mirror, let role = show.call(guest.id, in: world, to: mirror.guest), let actor = world.actors[guest.id] else { return }
         let there = TalkCue(), spot = SIMD3<Float>(mirror.guest[0], actor.home.y, mirror.guest[1])
-        role.then(.go(SIMD2(spot.x, spot.z)), .face(nil), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
-        show.look(at: [spot, world.mirror?.center ?? spot])
-        guard await show.wait(for: there, role, now, most: Self.walk), open(guest, in: world) else { return }
+        role.then(.go(SIMD2(spot.x, spot.z), within: StageShow.walk), .face(nil), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
+        let view = [spot, world.mirror?.center ?? spot]
+        show.look(at: view)
+        guard await show.arrived(there, role, now, at: mirror.guest, view: view), open(guest, in: world) else { return }
         let word = guest.spoken ?? guest.id
         model.say("Look! It's \(Voice.article(word))!", picture: model.picture(of: guest.id), word: word, chinese: "看！是\(guest.chinese)！", waits: false)
         // 先随她点

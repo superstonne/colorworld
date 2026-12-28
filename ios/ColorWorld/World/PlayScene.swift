@@ -11,6 +11,8 @@ final class PlayScene {
     private let ready = TalkCue()
     private var guest: Role?
     var isReady: Bool { guest == nil || ready.isGiven || guest?.isGone == true }
+    /// 客人来买东西：镜头先跟着它走过来，开口时凑近看它和店里的衣服。
+    var isShopping: Bool { guest != nil }
     /// 被风吹跑的那样，和它原来在哪。
     private var blown: (entity: Entity, rest: Transform)?
 
@@ -40,13 +42,15 @@ final class PlayScene {
         if case .seek(let seek) = play {
             guard free.contains(seek.who), world.awakeIDs.contains(seek.id), world.entities[seek.id] != nil else { return nil }
         }
-        for id in free.sorted() {
+        // 来买东西时只请客人上台：别的站在原地，挡着路和镜头的让开（Aisle.swift）
+        for id in buyer.map({ [$0] }) ?? free.sorted() {
             guard let actor = world.actors[id] else { continue }
             let role = Role(actor: actor, stories: world.stories, haste: 1)
             actor.enterStage(role)
             if id == buyer, let shop = world.pack.shop {
-                role.haste = 2
-                role.then(.go(SIMD2(shop.counter[0], shop.counter[1])))
+                let at = SIMD2<Float>(shop.counter[0], shop.counter[1])
+                role.haste = actor.seconds(to: at).map { Nearby.haste(for: $0) } ?? 2
+                role.then(.go(at, within: StageShow.walk))
                 guest = role
             }
             role.then(.face(nil))
@@ -55,8 +59,35 @@ final class PlayScene {
             roles.append(role)
         }
         self.world = world
-        if doer != nil { world.isHushed = true }
+        if doer != nil || buyer != nil { world.isHushed = true }
         if case .seek(let seek) = play { blow(seek, in: world) }
+    }
+
+    /// 客人过来的路上，镜头跟着它和柜台。
+    func watchGuest() {
+        guard let world, let guest, let shop = world.pack.shop, !world.isHeld else { return }
+        let here = guest.actor.entity.position, there = SIMD3<Float>(shop.counter[0], here.y, shop.counter[1])
+        world.relay.hands = false
+        world.watch(guest.actor.element.id, over: [there, here], clearing: true)
+        world.aisle.open([there, there + SIMD3<Float>(0, guest.actor.height * 0.6, 0)])
+    }
+
+    /// 客人开口了：凑近看它、它要的，和旁边另外几件。answers 是算对的那几件。
+    func watchGoods(_ answers: Set<String>) {
+        guard let world, let guest, !world.isHeld else { return }
+        let actor = guest.actor, at = actor.entity.position
+        let goods = world.pack.garments.filter { world.entities[$0.id] != nil }.map { one -> (id: String, at: SIMD3<Float>) in (id: one.id, at: world.box(one.id).center) }
+        let seen = Self.stall(goods, answers: answers, near: at)
+        let spots = [at, at + SIMD3<Float>(0, actor.height, 0)] + goods.filter { seen.contains($0.id) }.map { $0.at }
+        world.relay.hands = false
+        world.look(over: spots)
+        world.aisle.open(spots)
+    }
+
+    /// 画面里收进哪几件：要的，加上离客人最近的三件别的。不能只剩要的那件，那就不用听了。
+    nonisolated static func stall(_ goods: [(id: String, at: SIMD3<Float>)], answers: Set<String>, near guest: SIMD3<Float>) -> Set<String> {
+        let others = goods.filter { !answers.contains($0.id) }.sorted { simd_distance($0.at, guest) < simd_distance($1.at, guest) }.prefix(3)
+        return answers.union(others.map { $0.id })
     }
 
     /// 风一吹，飘起来，落到那边去。
@@ -81,6 +112,7 @@ final class PlayScene {
     func dismiss() {
         roles.forEach { $0.dismiss() }
         roles = []
+        world?.aisle.close()
         world?.isHushed = false
         // 吹跑的送回原处。直接放好，不慢慢飘：她可能正要去涂它
         if let blown {

@@ -20,7 +20,7 @@ final class Wardrobe: ObservableObject {
     }
 
     /// 等别的事忙完最多几秒；走过去最多几秒；问完等她说几秒；衣柜没人动几秒收起来。most：衣柜一次摆几版。
-    private static let most = 12, patience = 25.0, walk = 12.0, pause = 2.5, open = 9.0
+    private static let most = 12, patience = 25.0, pause = 2.5, open = 9.0
 
     @Published private(set) var rack: Rack?
     /// 正在台上换衣服。
@@ -68,6 +68,7 @@ final class Wardrobe: ObservableObject {
         role = nil
         pending = nil
         back = nil
+        if isBusy { world?.aisle.close() }
         isBusy = false
         rack = nil
         world?.clothes = [:]
@@ -228,7 +229,8 @@ final class Wardrobe: ObservableObject {
             guard !Task.isCancelled, self.world === world, waited < Self.patience else { return }
         }
         guard shows == show, let actor = world.actors[who] else { return }
-        let role = Role(actor: actor, stories: world.stories, haste: 2), there = TalkCue(), turn = TalkCue(), done = TalkCue()
+        let walk = world.pack.shop.flatMap { actor.seconds(to: SIMD2($0.fit[0], $0.fit[1])) }
+        let role = Role(actor: actor, stories: world.stories, haste: walk.map { Nearby.haste(for: $0) } ?? 2), there = TalkCue(), turn = TalkCue(), done = TalkCue()
         self.role = role
         isBusy = true
         actor.enterStage(role)
@@ -236,12 +238,19 @@ final class Wardrobe: ObservableObject {
             if !world.isHeld {
                 back = world.destination
                 world.relay.hands = false
-                world.watch(who, over: [SIMD3(fit[0], actor.entity.position.y, fit[1])])
+                let at = SIMD3<Float>(fit[0], actor.entity.position.y, fit[1])
+                world.watch(who, over: [at], clearing: true)
+                world.aisle.open([at, at + SIMD3<Float>(0, actor.height * 0.6, 0)])
             }
-            role.then(.go(SIMD2(fit[0], fit[1])))
+            role.then(.go(SIMD2(fit[0], fit[1]), within: StageShow.walk))
         }
         role.then(.face(nil), .run { _ in there.isGiven = true }, .cue(turn))
-        guard await wait(for: there, role, show, most: Self.walk) else { return }
+        guard await wait(for: there, role, show, most: Double(StageShow.walk) * 1.5 + 6) else { return }
+        // 走到半路就停下来换的：镜头跟过去
+        if back != nil, !world.isHeld, !world.relay.hands, let fit = world.pack.shop?.fit, Geo.distance(actor.spot, SIMD2(fit[0], fit[1])) > 0.8 {
+            world.watch(who, over: [actor.entity.position], clearing: true)
+            world.aisle.open([actor.entity.position, actor.center])
+        }
         // 转到一半换上
         role.then(.whirl(1, seconds: 0.9), .run { _ in done.isGiven = true }, .until(always: true) { _ in false })
         turn.isGiven = true
@@ -307,6 +316,7 @@ final class Wardrobe: ObservableObject {
     /// 演完了，或者演不下去了。
     private func finish(goesBack: Bool = true) {
         change()
+        if isBusy { world?.aisle.close() }
         role?.dismiss()
         role = nil
         isBusy = false

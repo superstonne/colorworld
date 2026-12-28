@@ -56,6 +56,18 @@ struct Crop: Codable, Equatable, Identifiable {
 
 /// 种菜时怎么说、长几个、小动物要几个。
 @MainActor
+extension Garden {
+    /// 篮子里第 kind 种的第 k 个摆在哪：[左右, 高, 前后]。一共 kinds 种。
+    /// 篮子边高半米，第一层就露出大半个，上面的一层比一层高、一层比一层靠后：几个都看得见、数得清、点得到。
+    /// 只有一两种时一种占几列，不摞那么高。
+    static func shelf(kind: Int, k: Int, kinds: Int) -> SIMD3<Float> {
+        let wide = max(1, columns / max(kinds, 1)), all = max(kinds, 1) * wide, column = kind * wide + k % wide, row = Float(k / wide)
+        return SIMD3<Float>((Float(column) - Float(all - 1) / 2) * 0.235, 0.44 + row * 0.16, -0.04 - row * 0.04)
+    }
+
+    static let columns = 4
+}
+
 enum Harvest {
     static let frame = "garden:many", total = "garden:there", order = "garden:order", eating = "garden:eating"
 

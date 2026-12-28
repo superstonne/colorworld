@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 final class SpringPlay {
     /// 问完等她几秒再说答案；没人动几秒再问一遍、几秒收场；喷了几种就算彩虹。
-    private static let think = 2.2, nudge = 9.0, patience = 22.0, walk = 12.0, enough = 5
+    private static let think = 2.2, nudge = 9.0, patience = 22.0, enough = 5
 
     private unowned let model: AppModel
     private lazy var show = StageShow(.spring, model: model)
@@ -148,12 +148,13 @@ final class SpringPlay {
     private func greet(_ spring: Spring, _ now: Int, in world: World3D) async {
         let known = Dictionary(uniqueKeysWithValues: things(in: world).map { ($0.id, $0) })
         let free = show.free(in: world).filter { known[$0] != nil }
-        guard let who = free.filter({ $0 != lastGuest }).randomElement() ?? free.first, let thing = known[who], let role = show.call(who, in: world), let actor = world.actors[who] else { return }
+        guard let who = show.nearest(free, to: spring.guest, in: world, last: lastGuest).first, let thing = known[who], let role = show.call(who, in: world, to: spring.guest), let actor = world.actors[who] else { return }
         lastGuest = who
         let there = TalkCue(), spot = SIMD3<Float>(spring.guest[0], actor.home.y, spring.guest[1])
-        role.then(.go(SIMD2(spot.x, spot.z)), .face(nil), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
-        show.look(at: [spot, SIMD3(spring.top[0], spring.top[1], spring.top[2])])
-        guard await show.wait(for: there, role, now, most: Self.walk) else { return }
+        role.then(.go(SIMD2(spot.x, spot.z), within: StageShow.walk), .face(nil), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
+        let view = [spot, SIMD3<Float>(spring.top[0], spring.top[1], spring.top[2])]
+        show.look(at: view)
+        guard await show.arrived(there, role, now, at: spring.guest, view: view) else { return }
         // 等它走的时候她已经点了别的：不再问它
         guard shown.isEmpty else { return }
         say(Colors.question(nil), symbols: ["questionmark"], picture: model.picture(of: who))

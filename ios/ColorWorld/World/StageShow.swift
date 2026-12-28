@@ -78,6 +78,7 @@ final class StageShow {
         roles = []
         isOn = false
         onEnd()
+        world?.aisle.close()
         if goesBack { lookBack() }
         back = nil
     }
@@ -87,11 +88,18 @@ final class StageShow {
     /// 哪些小动物现在能来：涂好的、会走路的、没在忙。
     func free(in world: World3D) -> [String] { world.wishes.walkers.filter { world.actors[$0]?.canPlay() == true } }
 
+    /// 这几只按好不好请排好：近的先来。过不去的在最后。
+    func nearest(_ ids: [String], to spot: [Float], in world: World3D, last: String? = nil) -> [String] {
+        let order = Nearby.order(world.walks(ids, to: SIMD2(spot[0], spot[1])), last: last)
+        return order + ids.filter { !order.contains($0) }
+    }
+
     /// 请它来。之后要做什么用 role.then 接着写。
-    /// flying：正飞着、正游着的也请。
-    func call(_ who: String, in world: World3D, haste: Float = 2, flying: Bool = false) -> Role? {
+    /// flying：正飞着、正游着的也请。to：要去的地方，离得远的走快一点，不让她干等。
+    func call(_ who: String, in world: World3D, haste: Float = 2, flying: Bool = false, to spot: [Float]? = nil) -> Role? {
         guard let actor = world.actors[who], actor.canPlay(flying: flying) else { return nil }
-        let role = Role(actor: actor, stories: world.stories, haste: haste)
+        let quick = spot.flatMap { actor.seconds(to: SIMD2($0[0], $0[1])) }.map { Nearby.haste(for: $0) } ?? haste
+        let role = Role(actor: actor, stories: world.stories, haste: max(haste, quick))
         actor.enterStage(role)
         roles.append(role)
         return role
@@ -105,6 +113,7 @@ final class StageShow {
         if back == nil { back = world.destination }
         world.relay.hands = false
         world.look(over: spots)
+        world.aisle.open(spots)
     }
 
     /// 回到开始之前的地方。她自己动过镜头、去做别的了，就不替她转。
@@ -130,6 +139,20 @@ final class StageShow {
         while quiet < seconds {
             guard await pause(0.1, show) else { return false }
             quiet = model.voice.isBusy ? 0 : quiet + 0.1
+        }
+        return true
+    }
+
+    /// 走过来最多几秒，到时候还没到就在原地停下接着演：`.go(spot, within: StageShow.walk)`。
+    nonisolated static let walk: Float = 10
+
+    /// 等它走到 spot。半路上停下来的也算到了，镜头把它收进来，不对着空地说话。收场了、它走了才返回 false。
+    func arrived(_ cue: TalkCue, _ role: Role, _ show: Int, at spot: [Float], view: [SIMD3<Float>]) async -> Bool {
+        // 走完还要转过身来
+        guard await wait(for: cue, role, show, most: Double(Self.walk) * 1.5 + 6) else { return false }
+        if Geo.distance(role.actor.spot, SIMD2(spot[0], spot[1])) > 0.8 {
+            let at = role.actor.entity.position
+            look(at: view + [at, at + SIMD3<Float>(0, role.actor.height, 0)])
         }
         return true
     }
