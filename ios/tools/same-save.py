@@ -45,7 +45,9 @@ def damage(docs):
     word = sorted(words)[0]
     words[word] = 5
     path.write_text(json.dumps(words), encoding="utf-8")
-    art = sorted(p for p in (docs / "worlds").glob("*/*/art.json") if not p.parts[-3].startswith("_"))[-1]
+    # App 只在打开那个世界时才修，upgrade-test.sh 弄坏以后打开的是彩虹王国
+    arts = sorted(p for p in (docs / "worlds").glob("*/*/art.json") if not p.parts[-3].startswith("_"))
+    art = ([p for p in arts if p.parts[-3] == "rainbow"] or arts)[-1]
     art.write_text(art.read_text(encoding="utf-8")[:20], encoding="utf-8")
     return word, art.parent.relative_to(docs).as_posix()
 
