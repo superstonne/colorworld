@@ -1,13 +1,43 @@
 import AVFoundation
+import os
 import Speech
 
 /// 按住说话时的耳朵。
 @MainActor
 protocol BuddyHearing: AnyObject {
     func start(words: [String], level: @escaping @MainActor (Float) -> Void) throws
-    /// 松开了：给出她说的话，什么也没听到是空的。
-    func finish() async -> String
+    /// 松开了：给出她说的话。没说话、没听清是空的；系统的听写根本没工作就抛出 HearingFault。
+    func finish() async throws -> String
     func stop()
+}
+
+/// 系统听写报的错，原样留着。
+struct HearingFault: Error, Equatable {
+    var domain: String
+    var code: Int
+
+    /// 没人说话、没听出字、我们自己停的，不算听写坏了。
+    var isCalm: Bool { [203, 216, 301, 1110].contains(code) }
+    /// 系统的「启用听写」关着。这时系统照样说支持离线识别，一用才报错。
+    var isClosed: Bool { domain == "kLSRErrorDomain" && code == 201 }
+
+    /// 给家长看的话。
+    var advice: String {
+        let how = "请到系统「设置 → 通用 → 键盘」里打开「启用听写」，加上中文和英语键盘，连着 Wi-Fi 等几分钟，再到下面「试一试离线听写」说一句。"
+        return isClosed ? "系统的「启用听写」没有打开，所以小伙伴听不到她说话。" + how : "系统的离线听写没能工作（\(domain) \(code)），所以小伙伴听不到她说话。" + how
+    }
+}
+
+/// 每次听写怎么样了：什么时候、多长、多响、听出几个字、报了什么错。绝不写她说了什么。只存在这台 iPad 里，留最近 40 条。
+enum HearingLog {
+    static let key = "buddyHearing"
+    private static let log = Logger(subsystem: "com.colorworld.app", category: "hearing")
+    static var lines: [String] { UserDefaults.standard.stringArray(forKey: key) ?? [] }
+
+    static func add(_ text: String) {
+        log.notice("\(text, privacy: .public)")
+        UserDefaults.standard.set(Array((lines + [Date().ISO8601Format() + " " + text]).suffix(40)), forKey: key)
+    }
 }
 
 /// 中文、英文都只用这台 iPad 自带的识别，强制离线；缺哪一种就不开，绝不改用联网识别。
@@ -24,8 +54,34 @@ final class BuddyEars: BuddyHearing {
     static var missing: [String] { recognizers.filter { $0.1?.supportsOnDeviceRecognition != true }.map(\.0) }
     nonisolated static let longest = 20.0
 
-    /// 上一次听写的详细结果，给家长中心的「试一试」看。
-    private(set) var last: (zh: BuddyWire.Heard, en: BuddyWire.Heard, seconds: Double)?
+    /// 一种语言听下来的结果。isLate：等到时间了，系统还没给最后的结果。
+    struct Outcome: Equatable {
+        var heard = BuddyWire.Heard()
+        var fault: HearingFault?
+        var isLate = false
+
+        var brief: String {
+            var parts = ["\(heard.text.count) 字"]
+            if let fault { parts.append("错误 \(fault.domain) \(fault.code)") }
+            if isLate { parts.append("等不到结果") }
+            return parts.joined(separator: "，")
+        }
+    }
+
+    /// 上一次听写的详细结果，给家长中心的「试一试」看。peak 是最响的时候，0–1，没换算过。
+    private(set) var last: (zh: Outcome, en: Outcome, seconds: Double, peak: Float)?
+    /// 比这还轻，等于没录到声音。
+    nonisolated static let quiet: Float = 0.0005
+
+    /// 两种语言都没听出字、又真的报了错，才算听写坏了；听出一种就能用。
+    nonisolated static func fault(zh: Outcome, en: Outcome) -> HearingFault? {
+        guard zh.heard.text.isEmpty, en.heard.text.isEmpty else { return nil }
+        let real = [zh.fault, en.fault].compactMap { $0 }.filter { !$0.isCalm }
+        return real.first { $0.isClosed } ?? real.first
+    }
+
+    /// 录到的响度换成圆钮外圈的大小，0–1：小声说话也看得出在动。
+    nonisolated static func swell(_ loud: Float) -> Float { min(max((20 * log10(max(loud, 0.000_01)) + 55) / 40, 0), 1) }
 
     private var engine: AVAudioEngine?
     private var live: Hearing?
@@ -49,13 +105,16 @@ final class BuddyEars: BuddyHearing {
             input.installTap(onBus: 0, bufferSize: 1024, format: nil, block: Self.tap(into: live.request, tape, level))
             engine.prepare()
             try engine.start()
+            HearingLog.add("开始：\(Int(format.sampleRate)) Hz，\(format.channelCount) 声道，提示词 \(min(words.count, 100)) 个")
         } catch {
+            let why = error as NSError
+            HearingLog.add("打不开：\(why.domain) \(why.code)")
             stop()
             throw error
         }
     }
 
-    func finish() async -> String {
+    func finish() async throws -> String {
         guard let live, let en = Self.recognizers[1].1 else { return "" }
         let began = Date()
         closeMic()
@@ -64,10 +123,14 @@ final class BuddyEars: BuddyHearing {
         guard !Task.isCancelled else { return "" }
         let second = Hearing(en, words: words)
         for buffer in tape.all { second.request.append(buffer) }
+        let length = tape.length, peak = tape.peak
         tape = Tape()
         let english = await second.finish()
-        last = (zh, english, Date().timeIntervalSince(began))
-        return BuddyWire.pick(zh: zh, en: english)
+        let seconds = Date().timeIntervalSince(began)
+        last = (zh, english, seconds, peak)
+        HearingLog.add(String(format: "结束：录了 %.1f 秒，最响 %.4f，听写用了 %.1f 秒；", length, peak, seconds) + "中文 \(zh.brief)；英语 \(english.brief)")
+        if let fault = Self.fault(zh: zh, en: english) { throw fault }
+        return BuddyWire.pick(zh: zh.heard, en: english.heard)
     }
 
     func stop() {
@@ -96,6 +159,7 @@ final class BuddyEars: BuddyHearing {
             var sum: Float = 0
             for i in 0..<count { sum += samples[i] * samples[i] }
             let loud = (sum / Float(count)).squareRoot()
+            tape.note(loud)
             Task { @MainActor in level(loud) }
         }
     }
@@ -103,8 +167,12 @@ final class BuddyEars: BuddyHearing {
     /// 留着刚说的这一段，好再听一遍英文。录音线程写、主线程读，所以上锁。
     private final class Tape: @unchecked Sendable {
         private let lock = NSLock()
-        private var buffers: [AVAudioPCMBuffer] = [], seconds = 0.0
+        private var buffers: [AVAudioPCMBuffer] = [], seconds = 0.0, loudest: Float = 0
         var all: [AVAudioPCMBuffer] { lock.withLock { buffers } }
+        var length: Double { lock.withLock { seconds } }
+        var peak: Float { lock.withLock { loudest } }
+
+        func note(_ loud: Float) { lock.withLock { loudest = max(loudest, loud) } }
 
         /// 太长了就不再收，返回 false。
         func keep(_ buffer: AVAudioPCMBuffer) -> Bool {
@@ -126,28 +194,31 @@ final class BuddyEars: BuddyHearing {
     private final class Hearing {
         let request = SFSpeechAudioBufferRecognitionRequest()
         private var task: SFSpeechRecognitionTask?
-        private var heard = BuddyWire.Heard(), isDone = false
+        private var out = Outcome(), isDone = false
 
         init(_ recognizer: SFSpeechRecognizer, words: [String]) {
             request.requiresOnDeviceRecognition = true
             request.shouldReportPartialResults = true
-            request.taskHint = .dictation
+            // 不用 .dictation：系统的「启用听写」关着时，有人遇到它直接报 201，换成不指定就能用
+            request.taskHint = .unspecified
             request.contextualStrings = Array(words.prefix(100))
-            task = recognizer.recognitionTask(with: request, resultHandler: Self.results { [weak self] heard, isDone in
+            task = recognizer.recognitionTask(with: request, resultHandler: Self.results { [weak self] heard, fault, isDone in
                 guard let self else { return }
-                if let heard { self.heard = heard }
+                if let heard { self.out.heard = heard }
+                if let fault, !self.isDone { self.out.fault = fault }
                 if isDone { self.isDone = true }
             })
         }
 
-        /// 说完了，最多再等 3 秒；等不到最后的结果就用已经听到的。
-        func finish() async -> BuddyWire.Heard {
+        /// 说完了，最多再等 3 秒；等不到最后的结果就用已经听到的。一个字都还没有就等到 6 秒：第一次用，系统要先把模型读进来。
+        func finish() async -> Outcome {
             request.endAudio()
-            for _ in 0..<60 where !isDone {
+            for n in 0..<120 where !isDone && (n < 60 || out.heard.text.isEmpty) {
                 do { try await Task.sleep(nanoseconds: 50_000_000) } catch { break }
             }
+            out.isLate = !isDone
             cancel()
-            return heard
+            return out
         }
 
         func cancel() {
@@ -155,13 +226,14 @@ final class BuddyEars: BuddyHearing {
             task = nil
         }
 
-        private nonisolated static func results(_ body: @escaping @MainActor (BuddyWire.Heard?, Bool) -> Void) -> (SFSpeechRecognitionResult?, Error?) -> Void {
+        private nonisolated static func results(_ body: @escaping @MainActor (BuddyWire.Heard?, HearingFault?, Bool) -> Void) -> (SFSpeechRecognitionResult?, Error?) -> Void {
             { result, error in
                 let best = result?.bestTranscription, parts = best?.segments ?? []
                 let sure = parts.isEmpty ? 0 : parts.map(\.confidence).reduce(0, +) / Float(parts.count)
                 let heard = best.flatMap { $0.formattedString.isEmpty ? nil : BuddyWire.Heard(text: $0.formattedString, sure: sure) }
+                let fault = error.map { $0 as NSError }.map { HearingFault(domain: $0.domain, code: $0.code) }
                 let isDone = error != nil || result?.isFinal == true
-                Task { @MainActor in body(heard, isDone) }
+                Task { @MainActor in body(heard, fault, isDone) }
             }
         }
     }

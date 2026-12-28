@@ -471,17 +471,65 @@ final class BuddyTests: XCTestCase {
         XCTAssertEqual(buddy.stage, .hearing, "按着说话，被它说完的那一下打断了")
         buddy.release()
         await pass(5) { asks.last?.event == .say && buddy.stage == .ready }
+        // 没听出字：头一次自己请她再说一次，接连第二次才告诉中转
+        buddy.pretendEars()
+        for count in [asks.count, asks.count + 1] {
+            buddy.press()
+            await pass(0.6)
+            buddy.release()
+            await pass(1) { buddy.stage == .speaking }
+            await pass(8) { buddy.stage == .ready }
+            XCTAssertEqual(buddy.stage, .ready)
+            XCTAssertEqual(asks.count, count)
+        }
+        buddy.pretendEars(hearing: "我们来玩吧")
         next.over = true
         buddy.press()
         await pass(0.6)
         buddy.release()
         await pass(5) { !buddy.isActive }
-        XCTAssertEqual(events(), [.open, .silence, .tap, .tap, .tap, .tap, .say, .say])
+        XCTAssertEqual(events(), [.open, .silence, .tap, .tap, .tap, .tap, .say, .silence, .say])
         XCTAssertEqual(asks.last?.heard, "我们来玩吧")
         XCTAssertFalse(buddy.isActive, "聊完了没收场")
         XCTAssertNotNil(buddy.store.record.learned)
         buddy.forget()
         XCTAssertNil(buddy.store.record.learned, "清空时练习记录也清掉")
+        // 系统的听写坏了：不当成她没说话，去睡觉，告诉家长开哪里
+        next = BuddyWire.Answer(say: [], gentle: false, care: [], memory: .init())
+        for _ in 0..<20 where !buddy.isActive {
+            if !buddy.isComing { _ = buddy.start(rabbit, in: world) }
+            await pass(1) { buddy.isActive }
+        }
+        await pass(10) { buddy.stage == .ready }
+        XCTAssertEqual(buddy.stage, .ready)
+        let count = asks.count
+        buddy.pretendEars(fault: .init(domain: "kLSRErrorDomain", code: 201))
+        buddy.press()
+        await pass(0.6)
+        buddy.release()
+        await pass(3) { buddy.stage == .asleep }
+        XCTAssertEqual(buddy.stage, .asleep)
+        XCTAssertEqual(asks.count, count, "不能当成她没说话去问中转")
+        XCTAssertTrue(buddy.deaf?.contains("启用听写") == true)
+        buddy.heard("cat")
+        XCTAssertNil(buddy.deaf, "听到了就不再提醒")
+    }
+
+    /// 没说话和听写坏了要分得开；听出一种语言就能用；记录里不写她说的话。
+    func testHearingFaults() {
+        let closed = HearingFault(domain: "kLSRErrorDomain", code: 201), silent = HearingFault(domain: "kAFAssistantErrorDomain", code: 1110)
+        let broken = HearingFault(domain: "kLSRErrorDomain", code: 300)
+        let cat = BuddyEars.Outcome(heard: .init(text: "小猫", sure: 0.9))
+        XCTAssertEqual(BuddyEars.fault(zh: .init(fault: closed), en: .init(fault: closed)), closed)
+        XCTAssertEqual(BuddyEars.fault(zh: .init(fault: broken), en: .init(fault: closed)), closed)
+        XCTAssertEqual(BuddyEars.fault(zh: .init(fault: silent), en: .init(fault: broken)), broken)
+        XCTAssertNil(BuddyEars.fault(zh: .init(fault: silent), en: .init(fault: silent)), "只是没说话")
+        XCTAssertNil(BuddyEars.fault(zh: cat, en: .init(fault: broken)), "听出一种就能用")
+        XCTAssertTrue(broken.advice.contains("300"))
+        XCTAssertFalse(cat.brief.contains("小猫"))
+        XCTAssertEqual(BuddyEars.swell(0), 0)
+        XCTAssertGreaterThan(BuddyEars.swell(0.01), 0.3, "小声说话也看得出在动")
+        XCTAssertEqual(BuddyEars.swell(1), 1)
     }
 }
 

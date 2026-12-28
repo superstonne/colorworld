@@ -856,6 +856,8 @@ def coming(pack: dict, out: Lines) -> None:
         if e["kind"] == "actor":
             out.add(e["id"], "I'm coming!", first=True)
             out.zh("host", f"{e.get('zh') or e['name']}说：我来啦！", first=True)
+            # 聊天时没听清（Buddy.swift 的 again）
+            out.zh(e["id"], "没听清，再说一次！")
 
 
 def tidy(pack: dict, out: Lines) -> None:

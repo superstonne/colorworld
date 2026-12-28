@@ -52,7 +52,7 @@ struct BuddyLayer: View {
     private var mic: some View {
         let size = max(132 * u, 110), isHearing = buddy.stage == .hearing
         return circle(symbol, size: size, tint: .white, fill: tint)
-            .background { Circle().fill(tint.opacity(0.3)).scaleEffect(1.08 + CGFloat(buddy.loudness) * 0.6).animation(Ease.quick, value: buddy.loudness) }
+            .background { Circle().fill(tint.opacity(isHearing ? 0.5 : 0.3)).scaleEffect(1.08 + CGFloat(buddy.loudness) * 0.6).animation(Ease.quick, value: buddy.loudness) }
             .scaleEffect(isHearing ? 1.1 : 1)
             .contentShape(Circle())
             // 用 GestureState：手势被系统打断（例如来电话）时也会自己回到「没按」
@@ -90,7 +90,8 @@ struct BuddySettings: View {
             Toggle("和小伙伴聊天（要联网）", isOn: Binding(get: { buddy.isOn }, set: { buddy.setOn($0) }))
                 // 开关早就开着、装了带配对码的新包，或者上次没连上网：打开这一页就再试
                 .onAppear { Task { await buddy.join() } }
-            if let trouble = buddy.trouble { Text(trouble).font(.footnote).foregroundStyle(.orange) }
+            if let deaf = buddy.deaf { Text(deaf).font(.footnote).foregroundStyle(.orange) }
+            if let trouble = buddy.trouble, trouble != buddy.deaf { Text(trouble).font(.footnote).foregroundStyle(.orange) }
             if buddy.isOn {
                 if buddy.isJoining {
                     HStack(spacing: 10) {
@@ -129,7 +130,8 @@ struct BuddySettings: View {
                     }
                     .disabled(isBusy || place.isEmpty || code.isEmpty)
                 }
-                NavigationLink("试一试离线听写") { BuddyEarTest() }
+                NavigationLink("试一试离线听写") { BuddyEarTest(buddy: buddy) }
+                if let lately = buddy.lately { Text("上一次听到：" + lately).font(.footnote).foregroundStyle(.secondary) }
             }
             ForEach(Array(store.record.cares.enumerated().reversed()), id: \.offset) { _, care in
                 LabeledContent {
@@ -195,7 +197,9 @@ private struct BuddyRounds: View {
 
 /// 家长先试离线听写准不准：不联网，不花钱，也不记下来。
 private struct BuddyEarTest: View {
+    let buddy: Buddy
     @State private var ears = BuddyEars()
+    @State private var loudness: Float = 0
     @State private var isOpen = false
     @State private var isBusy = false
     @State private var lines: [String] = []
@@ -204,6 +208,7 @@ private struct BuddyEarTest: View {
         List {
             Section {
                 Button(isOpen ? "说完了" : isBusy ? "正在听写……" : "开始说") { toggle() }.disabled(isBusy)
+                if isOpen { ProgressView(value: Double(loudness)) { Text("听到的声音，说话时应该会动").font(.footnote).foregroundStyle(.secondary) } }
                 ForEach(lines, id: \.self) { Text($0) }
             } footer: {
                 Text("全程不联网，可以先打开飞行模式再试。让孩子各说几句：只说中文、只说英语、中英文混着说。「用的是」那一行就是小伙伴会收到的话。")
@@ -218,16 +223,22 @@ private struct BuddyEarTest: View {
             isOpen = false
             isBusy = true
             Task {
-                let text = await ears.finish()
+                do {
+                    let text = try await ears.finish()
+                    buddy.heard(text)
+                    let isQuiet = (ears.last?.peak ?? 0) < BuddyEars.quiet
+                    lines = ["用的是：" + (!text.isEmpty ? text : isQuiet ? "（没录到声音，看看麦克风有没有挡住）" : "（录到了声音，没听出字）")]
+                } catch { lines = [(error as? HearingFault)?.advice ?? "离线听写没能工作。"] }
                 if let last = ears.last {
-                    lines = ["用的是：" + (text.isEmpty ? "（没听到）" : text), "按中文听：\(last.zh.text)（把握 \(Int(last.zh.sure * 100))%）",
-                             "按英语听：\(last.en.text)（把握 \(Int(last.en.sure * 100))%）", String(format: "松手后用了 %.1f 秒", last.seconds)]
+                    lines += ["按中文听：\(last.zh.heard.text)（把握 \(Int(last.zh.heard.sure * 100))%，\(last.zh.brief)）",
+                              "按英语听：\(last.en.heard.text)（把握 \(Int(last.en.heard.sure * 100))%，\(last.en.brief)）", String(format: "松手后用了 %.1f 秒", last.seconds)]
                 }
                 isBusy = false
             }
         } else {
             do {
-                try ears.start(words: []) { _ in }
+                loudness = 0
+                try ears.start(words: []) { loudness = BuddyEars.swell($0) }
                 isOpen = true
                 lines = []
             } catch { lines = ["没能打开：这台 iPad 现在不能离线听写，或者麦克风被占用。"] }
