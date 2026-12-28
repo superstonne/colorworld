@@ -104,6 +104,8 @@ final class World3D {
     var patrol: PatrolScene?
     /// 宴会桌上的盖子和水果（Feast/）。
     var feast: FeastScene?
+    /// 飞来飞去的文具（Tidy/）。
+    var tidy: TidyScene?
     var cruise: (entity: Entity, offset: SIMD3<Float>)?
     /// 孩子自己操控的小人（Kid/），没有就是 nil。
     var kid: Kid?
@@ -1585,6 +1587,7 @@ final class World3D {
         welcome?.update(dt: dt)
         patrol?.update(dt: dt)
         feast?.update(dt: dt)
+        tidy?.update(dt: dt)
         lush?.update(dt: dt)
         mood.step(time: time, dt: dt, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {
