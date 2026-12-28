@@ -454,6 +454,31 @@ def mirror(pack: dict, out: Lines) -> None:
                 out.zh("host", f"它有{p['zh'].replace(p['name'], (tone + '的' if tone else '') + p['name'])}！")
 
 
+def parade(pack: dict, out: Lines) -> None:
+    """彩虹大游行（Parade.swift 的 Balloons）。"""
+    if not pack.get("parade"):
+        return
+    numbers = counting()[0]
+    units = ["一", "两", "三"]
+    for en, zh in (("Let's go!", "出发啦！"), ("Bye-bye, balloons!", "气球再见！"), ("Three balloons!", "三个气球！")):
+        out.add("host", en)
+        out.zh("host", zh)
+    walkers = [e for e in pack["elements"] if e["kind"] == "actor" and e.get("behavior") == "walk"]
+    for who in walkers:
+        out.add(who["id"], "Thank you!")
+    for zh, en in palette():
+        if not en or en == "white":
+            continue
+        out.add("host", f"That's {article(en + ' balloon')}!")
+        out.zh("host", f"这是{zh}的气球！")
+        for n in (1, 2, 3):
+            for who in walkers:
+                out.add(who["id"], f"{capital(numbers[n - 1])} {en} balloon{'s' if n > 1 else ''}, please!")
+                out.zh("host", f"{who.get('zh') or who['name']}想要{units[n - 1]}个{zh}的气球！")
+    for n in range(3):
+        out.add("host", capital(numbers[n]) + "!")
+
+
 def world(world_id: str, out: Lines) -> None:
     pack = json.loads((APP / "Resources" / "worlds" / world_id / "world.json").read_text(encoding="utf-8"))
     colors = sorted({en for _, en in palette() if en})
@@ -522,6 +547,7 @@ def world(world_id: str, out: Lines) -> None:
     garden(pack, out)
     spring(pack, out)
     mirror(pack, out)
+    parade(pack, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:

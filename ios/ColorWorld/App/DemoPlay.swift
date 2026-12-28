@@ -160,6 +160,32 @@ extension Demo {
         }
     }
 
+    /// 录像用：彩虹大游行。要什么发什么，每只先拿错一次颜色。走完歇一会儿再来。
+    @MainActor
+    static func parade(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            paintAll(model)
+            await wait(8)
+            while !Task.isCancelled {
+                model.parade.demoStart()
+                DemoLog.step("大游行：\(model.parade.isBusy)")
+                while model.parade.isBusy {
+                    var isWrong = true
+                    while model.parade.isBusy, !model.parade.shelf.isEmpty {
+                        await wait(2.4)
+                        model.parade.demoPick(wrong: isWrong)
+                        isWrong = false
+                    }
+                    await wait(0.3)
+                }
+                await wait(8)
+            }
+        }
+    }
+
     /// 录像用：照镜子。随便点几处，问了就点着数，第一次故意点错。照完歇一会儿换一只再来。
     @MainActor
     static func mirror(_ model: AppModel) {

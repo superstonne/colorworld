@@ -30,6 +30,7 @@ final class AppModel: ObservableObject {
     private(set) lazy var gardener = Gardener(model: self)
     private(set) lazy var spring = SpringPlay(model: self)
     private(set) lazy var mirror = MirrorPlay(model: self)
+    private(set) lazy var parade = ParadePlay(model: self)
 
     @Published private(set) var world: World3D?
     @Published private(set) var loadError: String?
@@ -472,7 +473,7 @@ final class AppModel: ObservableObject {
             if world.hint != nil, !progress.isUnlocked(next.id) { return World3D.doorID }
         }
         // 门口的惊喜在招手，或者小动物正说着话：小手先不指别的
-        if days.isBusy || days.isPointing || days.isWindingDown || gardener.isBusy || spring.isBusy || mirror.isBusy { return nil }
+        if days.isBusy || days.isPointing || days.isWindingDown || gardener.isBusy || spring.isBusy || mirror.isBusy || parade.isBusy { return nil }
         return created == 0 ? world?.invited : world?.hint
     }
 
@@ -481,7 +482,7 @@ final class AppModel: ObservableObject {
     func tappedSky(at point: CGPoint) {
         talk.cancel()
         buddy.cancel()
-        if days.tapped(at: point) || gardener.tapped(at: point) || gardener.isBusy || mirror.tapped(at: point) || mirror.isBusy { return }
+        if days.tapped(at: point) || gardener.tapped(at: point) || gardener.isBusy || mirror.tapped(at: point) || mirror.isBusy || parade.tapped(at: point) || parade.isBusy { return }
         // 喷泉正问颜色：点天空也说天空是什么颜色
         if spring.isBusy {
             ripple(at: point)
@@ -592,7 +593,7 @@ final class AppModel: ObservableObject {
         // 台上有别的事：没涂的那个先不招手，免得两边一起叫她
         world.relay.isStageTaken = { [weak self] in
             guard let self else { return false }
-            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking, .wear, .garden, .spring, .mirror])
+            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking, .wear, .garden, .spring, .mirror, .parade])
         }
         world.wishes.onEvent = { [weak self, weak world] event in
             guard let self, let world, self.world === world else { return }
@@ -627,6 +628,7 @@ final class AppModel: ObservableObject {
         gardener.enter(world)
         spring.enter(world)
         mirror.enter(world)
+        parade.enter(world)
         Task { [weak self] in
             // 还没画出来就不要它了：别一直等，等着就放不掉
             while !world.hasRendered, self?.world === world { try? await Task.sleep(nanoseconds: 50_000_000) }
@@ -755,9 +757,9 @@ final class AppModel: ObservableObject {
         }
         if talk.tapped(kids.isKid(entity) ? Kid.id : world.element(for: entity)?.id) { return }
         if buddy.tapped(world.element(for: entity)?.id) { return }
-        if days.tapped(at: point, over: entity) || gardener.tapped(at: point, over: entity) || mirror.tapped(at: point, over: entity) { return }
-        // 菜地里正忙着、正要照镜子：点到别的只弹一下、念名字，没点中也不会跑去画别的
-        if gardener.isBusy || mirror.isBusy {
+        if days.tapped(at: point, over: entity) || gardener.tapped(at: point, over: entity) || mirror.tapped(at: point, over: entity) || parade.tapped(at: point, over: entity) { return }
+        // 菜地里正忙着、正要照镜子、正游行：点到别的只弹一下、念名字，没点中也不会跑去画别的
+        if gardener.isBusy || mirror.isBusy || parade.isBusy {
             guard let element = world.element(for: entity) else { return }
             touched(element, at: point, in: world)
             return
@@ -1652,6 +1654,7 @@ final class AppModel: ObservableObject {
         add(.garden, gardener.isBusy)
         add(.spring, spring.isBusy)
         add(.mirror, mirror.isBusy)
+        add(.parade, parade.isBusy)
         return now
     }
 
@@ -1678,6 +1681,7 @@ final class AppModel: ObservableObject {
         gardener.stop()
         spring.stop()
         mirror.stop()
+        parade.stop()
         if quest?.kind == .task { leaveQuest() }
         hushRole()
         if wish == nil { dropWish() }
@@ -2333,6 +2337,7 @@ final class AppModel: ObservableObject {
             gardener.leave()
             spring.leave()
             mirror.leave()
+            parade.leave()
             kids.leave()
             pen = nil
             lit = nil
@@ -2374,6 +2379,7 @@ final class AppModel: ObservableObject {
         gardener.forget()
         spring.leave()
         mirror.leave()
+        parade.leave()
         store.clearAll()
         book.reset()
         progress.reset(first: packs.first?.id)

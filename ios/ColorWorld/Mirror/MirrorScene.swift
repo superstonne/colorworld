@@ -29,14 +29,7 @@ final class MirrorScene {
     var presence: Presence { thing.presence }
 
     /// 手指点中了镜子。actor 是同时点到的动物：它离手指更近就算它的。
-    func isTouched(at point: CGPoint, over actor: Actor?) -> Bool {
-        guard let p = world.screenPoint(thing.center, in: world.viewSize),
-              let top = world.screenPoint(thing.center + SIMD3<Float>(0, thing.size * 0.5, 0), in: world.viewSize) else { return false }
-        let far = hypot(p.x - point.x, p.y - point.y)
-        guard far < max(hypot(top.x - p.x, top.y - p.y), 40) else { return false }
-        guard let actor, let q = world.screenPoint(actor.center, in: world.viewSize) else { return true }
-        return far <= hypot(q.x - point.x, q.y - point.y)
-    }
+    func isTouched(at point: CGPoint, over actor: Actor?) -> Bool { thing.isTouched(at: point, over: actor, in: world) }
 
     func update(dt: Float) {
         time += dt

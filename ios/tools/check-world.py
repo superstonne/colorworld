@@ -120,6 +120,7 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
     check_garden(src, root, r)
     check_spring(src, elements, r)
     check_mirror(src, elements, r)
+    check_parade(src, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
     for other in src.get("borrow", []):
@@ -346,6 +347,21 @@ def check_mirror(src: dict, elements: dict, r: Report) -> None:
         r.bad("mirror 的 prop：parts 和 colors 要一样多")
     if not any(sum(1 for p in e.get("body") or [] if p.get("spots")) > 1 for e in elements.values()):
         r.bad("写了 mirror，至少要有一只小动物的 body 写了 spots")
+
+
+def check_parade(src: dict, r: Report) -> None:
+    """彩虹大游行（parade）：小动物来要气球，拿到了走一圈。见 Parade.swift。"""
+    parade = src.get("parade")
+    if parade is None:
+        return
+    prop, way = (parade.get(k) if isinstance(parade, dict) else None for k in ("prop", "way"))
+    if not isinstance(prop, dict) or not numbers(parade.get("at"), 2) or not numbers(parade.get("guest"), 2) or not isinstance(parade.get("size"), (int, float)):
+        r.bad('parade 要写成 {"at": [x, z], "guest": [x, z], "size": 高, "prop": {…}, "way": [[x, z], …]}')
+        return
+    if not prop.get("parts") or len(prop["parts"]) != len(prop.get("colors") or []):
+        r.bad("parade 的 prop：parts 和 colors 要一样多")
+    if not isinstance(way, list) or len(way) < 2 or not all(numbers(s, 2) for s in way):
+        r.bad("parade 的 way 至少两处，每处 [x, z]")
 
 
 def check_heroes(src: dict, elements: dict, r: Report) -> None:
@@ -778,12 +794,13 @@ def check_nav(world: dict, elements: list[dict], r: Report) -> None:
             r.bad(f"shop 的 {key} {spot} 离障碍不到 0.25 米，小动物站不过去")
     garden = world.get("garden") if isinstance(world.get("garden"), dict) else {}
     beds = garden.get("beds") if isinstance(garden.get("beds"), list) else []
-    for key, look in [(key, world[key].get(spot)) for key, spot in (("spring", "guest"), ("mirror", "guest"), ("mirror", "at")) if isinstance(world.get(key), dict)]:
+    for key, look in [(key, world[key].get(spot)) for key, spot in (("spring", "guest"), ("mirror", "guest"), ("mirror", "at"), ("parade", "guest"), ("parade", "at")) if isinstance(world.get(key), dict)] \
+            + [("parade", spot) for spot in ((world.get("parade") or {}).get("way") or [] if isinstance(world.get("parade"), dict) else [])]:
         if not numbers(look, 2):
             continue
         col, row = (int((look[k] - nav["origin"][k]) // nav["cell"]) for k in (0, 1))
         if not (0 <= row < len(grids[0]) and 0 <= col < len(grids[0][0])) or int(grids[0][row][col]) * nav["unit"] < 0.25:
-            r.bad(f"{key} 的 guest {look} 离障碍不到 0.25 米，小动物站不过去")
+            r.bad(f"{key} 的 {look} 离障碍不到 0.25 米，小动物站不过去")
     for name, spot, room in [("guest", garden.get("guest"), 0.25), ("basket", garden.get("basket"), 0.1)] + [("beds", b, 0.1) for b in beds]:
         if not numbers(spot, 2):
             continue
@@ -878,7 +895,7 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             old.append(e["id"])
     if old:
         r.bad(f"内容包里的名字、词或类型是旧的（{'、'.join(old[:6])}{'……' if len(old) > 6 else ''}）：{words}")
-    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror"):
+    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade"):
         if world.get(key) != src.get(key):
             r.bad(f"内容包里的 {key} 是旧的：{words}")
     for key in ("name", "en", "level", "heroes", "first", "leads"):
