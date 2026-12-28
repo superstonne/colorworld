@@ -116,6 +116,14 @@ jobs:
             -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
             2>&1 | tee build.log | grep -E "error:|warning: .*swift|Test Case|\*\* |Executed" || { tail -80 build.log; exit 1; }
 
+      # 后面的录像要一个多小时，测试结果先传上来，不用等
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && !inputs.pack_only }}
+        with:
+          name: ColorWorld-tests
+          path: ios/build.log
+          retention-days: 14
+
       - name: 编译截图录像用的 App
         if: ${{ !cancelled() && !inputs.pack_only && (inputs.screens != '' || inputs.video || inputs.upgrade != '') }}
         run: |
