@@ -17,7 +17,7 @@ final class ShadowTests: XCTestCase {
 
     /// 每个世界、每只动物：影子片不挡别的薄片，离地上的大影子至少 1 厘米；重上一遍色不会越抬越高。
     func testFootShadesStayClearOfTheGround() async throws {
-        var seen = 0
+        var seen = 0, raw: Set<String> = []
         for pack in WorldPack.bundled() {
             let scene = try await Entity(contentsOf: pack.url(pack.scene))
             Toon.apply(to: scene)
@@ -29,10 +29,15 @@ final class ShadowTests: XCTestCase {
             }
             for element in pack.elements {
                 guard let home = element.home, home.count == 3, let file = element.file else { continue }
-                let model = try await Entity(contentsOf: pack.url(file))
+                let model = try await Entity(contentsOf: pack.url(file)), shades = sheets(model)
+                let before = shades.map { $0.visualBounds(relativeTo: nil).center.y }
+                for sheet in shades {
+                    for m in sheet.components[ModelComponent.self]?.materials ?? [] { raw.insert("\(type(of: m)) 往深度里写：\(writes(sheet))") }
+                }
                 Toon.apply(to: model)
-                for sheet in sheets(model) {
+                for (sheet, old) in zip(shades, before) {
                     let name = "\(pack.id)/\(element.id)", y = sheet.visualBounds(relativeTo: nil).center.y
+                    XCTAssertEqual(y - old, Toon.footLift, accuracy: 0.0005, "\(name) 没抬高")
                     XCTAssertFalse(writes(sheet), name)
                     // 平地上的才比：坡上和水里的，影子片本来就不和它平行
                     let near = low.filter { hypot($0.x - home[0], $0.z - home[2]) < 0.3 && abs($0.y - home[1]) < 0.006 }
@@ -44,6 +49,10 @@ final class ShadowTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(seen, 20)
+        // 查闪的原因用：没改过的薄片原来往不往深度里写
+        var glow = UnlitMaterial(applyPostProcessToneMap: false)
+        glow.blending = .transparent(opacity: 1.0)
+        print("影子片原样：\(raw.sorted())；柔光原样往深度里写：\(glow.writesDepth)")
     }
 
     /// 没涂时脚下的柔光：几团在同一高度，叠在一起也不互相切掉。

@@ -173,16 +173,16 @@ enum Toon {
 
     /// 脚下的影子片抬高多少（米）。
     static let footLift: Float = 0.022
+    /// 这一片抬过了。换颜色、换贴图会再走一遍 dull，不能越抬越高。不看材质的 writesDepth 猜，读进来时它不一定是 true。
+    struct Lifted: Component {}
 
     /// 影子是铺在地上的半透明薄片。原来的材质会反光，全透明的地方也映着天光，草地像蒙了层灰、薄片边上露锯齿：把反光全关掉。
     /// 几张薄片叠在一起，都不往深度里写：不然谁先画谁挡住别人，镜头一转先后就换，脚下一圈跟着闪。
     /// 脚下的那片再抬高一点：模型里它离地上的大片影子只有 1 毫米，远一点就分不清谁在上面，走上小路还会埋进去。
     private static func dull(_ entity: Entity) {
         if var component = entity.components[ModelComponent.self] {
-            var isNew = false
             component.materials = component.materials.map { old in
                 guard var m = old as? PhysicallyBasedMaterial else { return old }
-                isNew = isNew || m.writesDepth
                 m.writesDepth = false
                 m.specular = 0.0
                 m.roughness = 1.0
@@ -195,7 +195,11 @@ enum Toon {
                 return m
             }
             entity.components.set(component)
-            if isNew, !entity.name.hasPrefix("shadow_ground") { entity.position.y += footLift }
+            if !entity.name.hasPrefix("shadow_ground"), !entity.components.has(Lifted.self) {
+                // 模型里影子片的上一层是转过 90 度的，它自己的 y 是世界里的前后，所以按世界的上下抬
+                entity.setPosition(entity.position(relativeTo: nil) + [0, footLift, 0], relativeTo: nil)
+                entity.components.set(Lifted())
+            }
         }
         for child in entity.children { dull(child) }
     }
