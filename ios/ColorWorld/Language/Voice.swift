@@ -151,8 +151,10 @@ final class Voice {
     /// 不能一个一个数的东西，说 some。
     static let uncounted: Set<String> = ["milk", "corn", "hay", "mud"]
 
+    /// pants、shorts 前面什么都不加。
     /// "a big bird"、"an apple"、"a unicorn"、"some milk"。
     static func article(_ phrase: String) -> String {
+        if Count.isPair(phrase) { return phrase }
         if let last = phrase.split(separator: " ").last, uncounted.contains(String(last)) { return "some " + phrase }
         let vowel = "aeiou".contains(phrase.first ?? "x") && !phrase.hasPrefix("uni")
         return (vowel ? "an " : "a ") + phrase

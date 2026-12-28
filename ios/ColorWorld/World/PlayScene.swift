@@ -1,4 +1,5 @@
-import Foundation
+import RealityKit
+import UIKit
 
 /// 小任务里要演的那几只怎么站、做什么。借小故事的办法一步步做（Role.swift），只认元素和口令，不管模型长什么样、多大。
 /// 看谁在做动作时，一只一直做，别的都站好，所以只有一个答案；喂食时大家站好等着，不会拖到一半走开。
@@ -6,6 +7,12 @@ import Foundation
 final class PlayScene {
     private var roles: [Role] = []
     private weak var world: World3D?
+    /// 客人走到柜台前了。别的题一开始就好了。
+    private let ready = TalkCue()
+    private var guest: Role?
+    var isReady: Bool { guest == nil || ready.isGiven || guest?.isGone == true }
+    /// 被风吹跑的那样，和它原来在哪。
+    private var blown: (entity: Entity, rest: Transform)?
 
     /// 手上没事、能来演的：元素 id → 怎么走动。正演着小故事时谁都不借。
     static func free(in world: World3D) -> [String: String] {
@@ -25,16 +32,49 @@ final class PlayScene {
             let awake = world.actors.filter { world.awakeIDs.contains($0.key) && !free.contains($0.key) }
             guard awake.allSatisfy({ $0.value.medium == .air }) else { return nil }
         }
+        var buyer: String?
+        if case .buy(let who) = play {
+            guard free.contains(who), world.pack.shop != nil else { return nil }
+            buyer = who
+        }
+        if case .seek(let seek) = play {
+            guard free.contains(seek.who), world.awakeIDs.contains(seek.id), world.entities[seek.id] != nil else { return nil }
+        }
         for id in free.sorted() {
             guard let actor = world.actors[id] else { continue }
             let role = Role(actor: actor, stories: world.stories, haste: 1)
             actor.enterStage(role)
+            if id == buyer, let shop = world.pack.shop {
+                role.haste = 2
+                role.then(.go(SIMD2(shop.counter[0], shop.counter[1])))
+                guest = role
+            }
             role.then(.face(nil))
+            if id == buyer { role.then(.run { [ready] _ in ready.isGiven = true }) }
             if id == doer, let command { role.then(command.move.over(for: actor)) } else { role.then(.until(always: true) { _ in false }) }
             roles.append(role)
         }
         self.world = world
         if doer != nil { world.isHushed = true }
+        if case .seek(let seek) = play { blow(seek, in: world) }
+    }
+
+    /// 风一吹，飘起来，落到那边去。
+    private func blow(_ seek: Seek, in world: World3D) {
+        guard let entity = world.entities[seek.id] else { return }
+        let box = world.box(seek.id), low = box.center - SIMD3<Float>(0, box.extents.y / 2, 0)
+        blown = (entity, entity.transform)
+        var there = Transform(matrix: entity.transformMatrix(relativeTo: nil)), up = there
+        there.translation += seek.spot.at.vec3 - low
+        guard !UIAccessibility.isReduceMotionEnabled else { return entity.setTransformMatrix(there.matrix, relativeTo: nil) }
+        up.translation = (up.translation + there.translation) / 2 + SIMD3<Float>(0, 1.1, 0)
+        entity.move(to: up, relativeTo: nil, duration: 0.8, timingFunction: .easeOut)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 820_000_000)
+            // 中途不玩了的，已经送回去了
+            guard self?.blown != nil else { return }
+            entity.move(to: there, relativeTo: nil, duration: 0.8, timingFunction: .easeIn)
+        }
     }
 
     /// 演完了，各自接着过日子。
@@ -42,6 +82,12 @@ final class PlayScene {
         roles.forEach { $0.dismiss() }
         roles = []
         world?.isHushed = false
+        // 吹跑的送回原处。直接放好，不慢慢飘：她可能正要去涂它
+        if let blown {
+            blown.entity.stopAllAnimations(recursive: false)
+            blown.entity.transform = blown.rest
+        }
+        blown = nil
     }
 
     /// 点了涂好的小动物，它做一个动作给她看，做完自己走开。正忙着就返回 false。

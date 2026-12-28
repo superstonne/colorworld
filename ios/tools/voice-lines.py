@@ -35,10 +35,24 @@ def number(text: str, language: str, slow: bool = False) -> str:
 UNCOUNTED = {"milk", "corn", "hay", "mud"}      # 和 Voice.uncounted 一样
 
 
+PAIRS = {"pants", "shorts"}      # 和 Count.pairs 一样：一件也当成好几个说
+
+
+def is_pair(phrase: str) -> bool:
+    return phrase.split(" ")[-1] in PAIRS
+
+
 def article(phrase: str) -> str:
+    if is_pair(phrase):
+        return phrase
     if phrase.split(" ")[-1] in UNCOUNTED:
         return "some " + phrase
     return ("an " if phrase[0] in "aeiou" and not phrase.startswith("uni") else "a ") + phrase
+
+
+def thats(phrase: str) -> str:
+    """单个东西：点到时说它是什么。和 Count.thats 一样，一组的见 groups。"""
+    return f"Those are {phrase}!" if is_pair(phrase) else f"That's {article(phrase)}!"
 
 
 def capital(text: str) -> str:
@@ -60,7 +74,7 @@ def counting() -> tuple[list[str], dict[str, str]]:
 def measures() -> dict[str, str]:
     """中文的量词。从 Count.swift 读。"""
     text = (APP / "Language" / "Count.swift").read_text(encoding="utf-8")
-    return dict(re.findall(r'"(\w+)": "([^"]+)"', re.search(r"units = \[(.*?)\n    \]", text, re.S).group(1)))
+    return dict(re.findall(r'"([\w-]+)": "([^"]+)"', re.search(r"units = \[(.*?)\n    \]", text, re.S).group(1)))
 
 
 def plural(noun: str) -> str:
@@ -300,6 +314,51 @@ def animals(pack: dict, askers: list[str], out: Lines) -> None:
                 out.zh("host", f"是什么颜色呀？是{zh}！")
 
 
+def shop(world_id: str, pack: dict, out: Lines) -> None:
+    """服装店：客人来买、找被风吹跑的、小动物说自己穿着什么（Wear.swift、Ladder.buys、Ladder.seeks）。"""
+    elements = {e["id"]: e for e in pack["elements"]}
+    guests = (pack.get("shop") or {}).get("guests") or []
+    numbers, units = counting()[0], measures()
+    tones = [(None, None)] + painted()
+    goods = [e for e in pack["elements"] if e.get("wear") and e.get("word")]
+    for e in goods:
+        word, zh, n = e["word"], e.get("zh") or e["name"], e.get("count") or 1
+        for tone, en in tones:
+            name = (f"{tone}的" if tone else "") + zh
+            many = plural(word) if n > 1 else word
+            bare = " ".join(p for p in (en, many) if p)
+            thing = f"{numbers[n - 1]} {bare}" if n > 1 else article(bare)
+            for who in guests:
+                out.add(who, f"{capital(thing)}, please!")
+            if guests and n <= 2:      # 三个以上的中文不预先录
+                out.zh("host", f"我想要{'两' + units.get(word, '个') if n == 2 else ''}{name}！")
+            if guests:
+                out.add("host", f"Yes! {capital(thing)}!")
+            for wearer in sorted((APP / "Resources" / "worlds" / world_id / "wear").glob(f"*/{e['id']}.usdz")):
+                who = elements.get(wearer.parent.name)
+                if who:
+                    out.add(who["id"], f"I'm wearing {bare if n > 1 else article(bare)}!")
+                    out.zh("host", f"{who.get('zh') or who['name']}穿着{name}！")
+                    out.add("host", "What are you wearing?")
+                    if e["wear"] == "shoes":
+                        out.add(who["id"], "Can I jump?")
+                        out.add(who["id"], "Yes, I can!")
+    for e in pack["elements"]:
+        if not guests or not e.get("word"):
+            continue
+        many = (e.get("count") or 1) > 1 or is_pair(e["word"])
+        for spot in e.get("lost") or []:
+            near = elements[spot["by"]].get("word") or elements[spot["by"]].get("say")
+            for who in guests:
+                out.add(who, f"Where {'are' if many else 'is'} my {plural(e['word']) if many else e['word']}?")
+            its = "They're" if many else "It's"
+            out.add("host", f"Yes! {its} {spot['how']} the {near}!")
+            out.zh("host", f"我的{e.get('zh') or e['name']}在哪里？")
+    for who in guests:
+        out.add(who, "Thank you!")
+        out.zh("host", f"{elements[who].get('zh') or elements[who]['name']}说谢谢你！")
+
+
 def world(world_id: str, out: Lines) -> None:
     pack = json.loads((APP / "Resources" / "worlds" / world_id / "world.json").read_text(encoding="utf-8"))
     colors = sorted({en for _, en in palette() if en})
@@ -309,7 +368,7 @@ def world(world_id: str, out: Lines) -> None:
     def ask(phrase: str, chinese: str | None, first: bool = False) -> None:
         for p in prompts:
             for who in ["host"] + askers:
-                out.add(who, p.replace("{}", phrase), first=first and who == "host")
+                out.add(who, (p.replace("is the {}", "are the {}") if is_pair(phrase) else p).replace("{}", phrase), first=first and who == "host")
         out.add("host", f"Yes! The {phrase}!", first=first)
         out.add("host", phrase, slow=True, first=first)
         if chinese:
@@ -329,7 +388,7 @@ def world(world_id: str, out: Lines) -> None:
             continue
         out.add("host", describe(spoken), first=True)
         out.zh("host", zh, first=True)
-        out.add("host", f"That's {article(spoken)}!", first=True)
+        out.add("host", thats(spoken), first=True)
         for c in colors:
             out.add("host", describe(spoken, c), first=True)
         if e.get("size") and not e.get("also"):
@@ -364,6 +423,7 @@ def world(world_id: str, out: Lines) -> None:
                 out.add("host", f"That's {article(f'{c} {noun}')}!")
     groups(pack, rungs, askers, colors, out)
     animals(pack, askers, out)
+    shop(world_id, pack, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:

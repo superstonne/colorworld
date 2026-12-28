@@ -42,6 +42,7 @@
 - `can`、`cannot`：这只动物会什么、不会什么，写 `talk.json` 里口令的 id。只写一眼就清楚的；说不清的两边都不写，就不会拿来问（故事里的鱼会跳出水面，所以鱼不写 jump）。
 - `body`：身体的部位，涂色时会说 "It has two ears."、"Two blue ears!"。`word` 单数英文，`name` 中文，`count` 几个（一个不写），`zh` 连数目的中文（要包含 `name`），`regions` 涂色纸上的哪几块（`labels.bin` 里的编号）。
 - `motion`：`flow` 水流、`sway` 摇摆、`drift` 飘、`glow` 发光、`twinkle` 闪、`spin` 正对着转（风车、摩天轮）、`whirl` 绕竖轴转（旋转木马）、`none`。
+- `wear`、`lost`：能穿的、会被风吹跑的；世界最外层的 `shop` 是服装店。写法见 [`WEAR.md`](WEAR.md)。
 - `z`：叠放次序，越大越靠前。
 
 ### 角色（会走动）
