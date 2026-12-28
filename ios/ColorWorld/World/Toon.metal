@@ -17,8 +17,8 @@ void toonSurface(realitykit::surface_parameters params)
 void furGeometry(realitykit::geometry_parameters params)
 {
     float2 uv = params.geometry().uv0(), whole = floor(uv);
-    float ear = step(8.0, whole.x), row = whole.x - ear * 8.0;
-    float4 tip = float4(fmod(row, 2.0), floor(row * 0.5) * 0.5, whole.y, ear);
+    float hide = floor(whole.x / 16.0), rest = whole.x - hide * 16.0, ear = step(8.0, rest), row = rest - ear * 8.0;
+    float4 tip = float4(fmod(row, 2.0), floor(row * 0.5) * 0.5, whole.y, ear + 2.0 * hide);
     if (whole.y > 127.5) { tip = float4(whole.x / 15.0, (whole.y - 128.0) / 31.0, 128.0, 0.0); }
     params.geometry().set_custom_attribute(tip);
     params.geometry().set_uv0(uv - whole);
@@ -52,7 +52,7 @@ static void toonCoat(realitykit::surface_parameters params, float4 tip, float st
 void toonFurSurface(realitykit::surface_parameters params)
 {
     float4 tip = params.geometry().custom_attribute();
-    float2 strand = furThread(tip);
+    float2 strand = furThread(params, tip);
     if (furGap(params, strand)) { return; }
     toonCoat(params, tip, strand.y);
 }

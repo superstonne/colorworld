@@ -6,7 +6,7 @@
 // 顶点着色（Toon.metal 的 furGeometry、peltGeometry、eyeGeometry）把两样拆开：小数写回 uv0，整数的放在 custom_attribute。
 // 和电脑上看样子用的 playground/tools/fur-page.js 是同一套算式，两边要一起改。
 //
-// 毛的 custom_attribute：x 是在这片毛上的左右，y 是从根到梢（都是 0 到 1），z 是哪一种，w 是 1 就是耳朵。
+// 毛的 custom_attribute：x 是在这片毛上的左右，y 是从根到梢（都是 0 到 1），z 是哪一种，w 是耳朵（1）加 2 × 穿着哪几类衣服时要藏起来。
 // z：0–31 是毛片的随机数，32 胡须，64 闭着的眼睛那条线，96 鼻头，128 嘴（这时 x 是离嘴边多远，y 是在嘴里多高）。
 
 static float3 coatSun() { return normalize(float3(-0.62, 0.8, 0.42)); }
@@ -69,7 +69,7 @@ static float3 furLit(realitykit::surface_parameters params, float3 lit, float3 o
     return lit;
 }
 
-/// 这一点要不要镂空；要就把透明写好，后面不用算了。材质的 opacityThreshold 是 0.5（Toon.swift、Lush.swift）。
+/// 这一点要不要镂空；要就把透明写好，后面不用算了。材质的 opacityThreshold 在 0.25 到 0.5 之间（Toon.swift 的 threshold）。
 static bool furGap(realitykit::surface_parameters params, float2 strand)
 {
     bool gap = strand.x < 0.5;
@@ -78,8 +78,14 @@ static bool furGap(realitykit::surface_parameters params, float2 strand)
     return gap;
 }
 
-static float2 furThread(float4 tip)
+/// 这一点露不露出来、深浅。穿着衣服时，压在底下的毛整片不画；拆开 w，只留是不是耳朵。
+static float2 furThread(realitykit::surface_parameters params, thread float4 &tip)
 {
+    float both = floor(tip.w + 0.5), hide = floor(both * 0.5);
+    tip.w = both - hide * 2.0;
+    // 身上穿着哪几类，记在镂空的门槛里：0.25 + 几 ÷ 256
+    float worn = floor(max(params.material_constants().opacity_threshold() - 0.25, 0.0) * 256.0 + 0.5);
+    if (tip.z < 127.5 && (uint(hide) & uint(worn)) != 0u) { return float2(0.0); }
     float2 strand = furStrand(tip.xy, floor(tip.z + 0.5));
     return tip.z < 31.5 ? strand : float2(1.0, 0.0);
 }

@@ -13,6 +13,7 @@
 
 贴图坐标的整数部分带着画法要的数（Fur.metal 的 furGeometry 拆开），小数部分才是画上的位置：
     fur 那种材质    u 的整数：左边 0、右边 1，加 2 × 第几排（0 毛根、1 中间、2 毛梢），耳朵再加 8；
+                    再加 16 × 穿着哪几类衣服时要藏起来（上衣 1、下装 2、连衣裙 4、帽子 8、袜子 16、鞋 32，能相加）；
                     v 的整数：0–31 这一片的随机数，加 32 是胡须，加 64 是闭着的眼睛那条线，加 96 是鼓起来的鼻头
                     v 到了 128 是嘴：u 是离嘴边多远（0–15），v 减 128 是在嘴里多高（0 最下面，31 最上面）
     eye 那种材质    u 的整数：眼珠上的 x + 64 × 半宽；v 同理是 y 和半高。x、y 是 0–62（31 在正中），半宽半高是画的 1/512
@@ -38,6 +39,7 @@ ROOT = HERE.parents[2]
 BLENDER = Path(os.environ.get("BLENDER_PYTHON", "C:/Program Files/Blender Foundation/Blender 5.2/5.2/python/bin/python.exe"))
 W, H = 1600, 1200
 BALL, SIZE = 31, 512      # 眼珠编码的格数，见上面
+SLOTS = ("top", "bottom", "whole", "head", "socks", "shoes")      # 和 App 里 Wear.Slot 的先后一样
 
 
 class FurError(Exception):
@@ -310,6 +312,7 @@ class Coat:
         self.sheet = Sheet(world / element["sheet"])
         self.rng = np.random.default_rng(sum(map(ord, element["id"])) * 31 + 7)
         self.data = data
+        self.clothes = []      # (第几类, 这一件的面)：穿上时把压在底下、会戳出来的毛藏起来
         camera = element["paintCamera"]
         self.eye = unit(np.array(camera["position"], float) - np.array(camera["lookAt"], float))      # 涂色镜头在哪一边
         skin, tall = self.skin, self.skin.tall
@@ -502,13 +505,14 @@ class Coat:
             rows.append(on * hug + (1 - on) * (at + n * high[:, None]))
         thin = np.isin(bone, [i for i, m in enumerate(names) if m.startswith("ear")])
         seed = np.floor(r() * 32)
+        hide = self.tucked(p, n, rows, side * wide[:, None] * 0.4)
         P, UV = [], []
         for row, (at, share) in enumerate(zip(rows, (1.0, 1.0, 0.8))):
             for one in (0, 1):
                 corner_at = at + side * (wide * share * (one - 0.5))[:, None]
                 P.append(corner_at)
                 spot = self.on_paper(uv)
-                UV.append(spot + np.c_[one + 2 * row + 8 * thin, seed])
+                UV.append(spot + np.c_[one + 2 * row + 8 * thin + 16 * hide, seed])
         m = len(p)
         P, UV = np.concatenate(P), np.concatenate(UV)
         strip = np.array([(0, 2, 1), (1, 2, 3), (2, 4, 3), (3, 4, 5)])      # 正面朝外
@@ -516,6 +520,22 @@ class Coat:
         shine = np.tile(lit, (6, 1))
         self.add(P, tris, shine[tris], UV[tris], np.tile(corner, 6), 1)
         return m
+
+    def tucked(self, p, n, rows, side):
+        """每片毛：穿着哪几类衣服时要藏起来。根在衣服里面的、毛从衣服里穿出来的都算。"""
+        out = np.zeros(len(p), int)
+        for slot, cloth in self.clothes:
+            inner = lambda hit, way: (hit >= 0) & ((cloth.flat[hit] * way).sum(1) > 0)
+            hit, far = shoot(cloth, p - n * self.skin.tall * 0.002, n)
+            under = inner(hit, n) & (far < self.skin.tall * 0.06)
+            for one in (-1, 0, 1):
+                for a, b in zip(rows, rows[1:]):
+                    a, b = a + side * one, b + side * one
+                    way = unit(b - a)
+                    hit, far = shoot(cloth, a, way)
+                    under |= (hit >= 0) & (far < np.linalg.norm(b - a, axis=1) * 1.05)
+            out |= under.astype(int) << slot
+        return out
 
     def breadth(self, long):
         """毛片多宽（身高的几倍），短的跟着窄。"""
@@ -848,6 +868,10 @@ def make(world_id: str, only: list[str]) -> None:
             with np.load(before) as z:
                 data = {k: z[k] for k in z.files}
             coat = Coat(folder, e, style, data)
+            for file in sorted((folder / "wear" / eid).glob("*.usdz")):
+                lend("read", file, before)
+                with np.load(before) as z:
+                    coat.clothes.append((SLOTS.index(elements[file.stem]["wear"]), Skin({k: z[k] for k in z.files})))
             made, hairs = coat.bundle()
             np.savez(after, **made)
             out = folder / "fur" / e["file"]

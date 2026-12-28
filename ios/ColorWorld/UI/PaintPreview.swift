@@ -41,6 +41,7 @@ final class PreviewStage {
         // 预览里永远是她画的原色，不跟着世界里没涂的背景一起变灰
         Toon.hush(copy, tone: .one, amount: 0)
         Lush.undress(copy)
+        Toon.tuck(copy, under: [])      // 预览里没穿衣服，毛都在
         if ink != nil { Lush.line(copy, LushMix.line(soft: 0, warm: 1, gone: 0)) }      // 吃的：和世界里一样的细线
         hideShadows(copy)
         // 先把模型的中心挪到原点，再整体缩放，镜头对准原点

@@ -38,11 +38,14 @@
       "bear": { "like": "beast", "nose": 0.22, "length": 0.055, "bald": [10], "regions": { "7": 0.5, "8": 0.5, "9": 0.7 } },
       "lion": { "like": "beast", "nose": 0.22, "length": 0.036, "regions": { "10": 2.8, "4": 2.4, "8": 0.6, "7": 0.7 } },
       "cat": "cat",
-      "dog": "dog"
+      "dog": "dog",
+      "rabbit": "rabbit",
+      "bird": { "like": "bird", "bald": [2, 7] }
     },
     "rainbow": { "rabbit": "rabbit", "bird_big": { "like": "bird", "bald": [2, 7] }, "bird_small": { "like": "bird", "bald": [2, 7] }, "unicorn": { "like": "pony", "bald": [2, 3, 7], "regions": { "11": 2.25, "4": 2.55, "8": 2.55, "12": 2.55 } } },
     "castle": { "swan": { "like": "bird", "length": 0.06, "bald": [2, 6], "lines": [2] }, "unicorn": { "like": "pony", "bald": [2, 3, 7], "regions": { "11": 2.25, "4": 2.55, "8": 2.55, "12": 2.55 } } },
-    "seaside": { "cat": "cat", "duck": { "like": "bird", "bald": [2], "lines": [2] } },
-    "stars": { "rabbit": "rabbit", "owl": { "like": "bird", "bald": [5, 6, 9], "regions": { "2": 0.6 } } }
+    "seaside": { "cat": "cat", "rabbit": "rabbit", "duck": { "like": "bird", "bald": [2], "lines": [2] } },
+    "stars": { "rabbit": "rabbit", "owl": { "like": "bird", "bald": [5, 6, 9], "regions": { "2": 0.6 } } },
+    "toyroom": { "rabbit": "rabbit", "teddy_bear": { "like": "plush", "length": 0.04, "wide": 0.026, "long": { "ear": 0.03, "arm": 0.036, "leg": 0.036 }, "bald": [8, 12], "regions": { "6": 0.55, "11": 0.55, "9": 0.8, "3": 0.7 }, "lines": [6] } }
   }
 }

@@ -759,7 +759,7 @@ final class Lush {
             n.emissiveColor = m.emissiveColor
             n.custom = m.custom
             n.faceCulling = m.faceCulling
-            if let cutout = coat?.cutout { n.opacityThreshold = cutout }
+            if coat == .fur { n.opacityThreshold = m.opacityThreshold }      // 镂空，和身上穿着哪几类衣服
             if look != .plain, let air {
                 n.roughness = CustomMaterial.Roughness(scale: 0, texture: CustomMaterial.Texture(air.clouds))
                 n.metallic = CustomMaterial.Metallic(scale: grain, texture: CustomMaterial.Texture(look == .sky ? air.ink : air.shore))

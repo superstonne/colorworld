@@ -1,12 +1,13 @@
 // fur-look.mjs 的页面部分：把一只动物换成 usdz 倒出来的样子。毛、眼珠的画法和 App 的 Lush.metal（furIn、trimSeen）是同一套算式。
 import * as THREE from 'three'
 
-export async function wear(world, id, raw, lines) {
+export async function wear(world, id, raw, lines, { worn = 0, clothes = [], paper } = {}) {
   const size = new DataView(raw).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, size))), all = new Float32Array(raw, 4 + size)
   const actor = world.actors[id]
   let skin = null, ink = null
   actor.model.traverse(o => { if (o.isSkinnedMesh) { if (o.userData.material === 'ink') ink = o; else if (o.userData.material.startsWith('paint')) skin = o } })
   if (lines) { const p = world.papers[id]; p.lines = await createImageBitmap(lines); p.commit() }      // 身上只留鼻子和嘴的线
+  if (paper) { const p = world.papers[id]; p.clear(); p.brushLayer().getContext('2d').drawImage(await createImageBitmap(paper), 0, 0, 1600, 1200); p.commit() }      // 这个世界里没有的动物：整张画直接盖上
   const paint = skin.material, holder = new THREE.Group(), box = new THREE.Box3()
   actor.model.traverse(o => { if (o.isSkinnedMesh) o.visible = false })
   let from = 0
@@ -19,8 +20,20 @@ export async function wear(world, id, raw, lines) {
     const kind = p.name.startsWith('fur') ? 'fur' : p.name.startsWith('eye') ? 'eye' : p.name.startsWith('ink') ? 'ink' : 'paint'
     // glb 的贴图坐标从上往下数，usdz 从下往上
     if (kind === 'paint') for (let i = 1; i < uv.length; i += 2) uv[i] = 1 - uv[i]
-    const m = new THREE.Mesh(g, kind === 'ink' ? ink.material : kind === 'fur' ? furry(paint) : kind === 'eye' ? eyeball(paint) : lines ? furry(paint, true) : paint)
+    const m = new THREE.Mesh(g, kind === 'ink' ? ink.material : kind === 'fur' ? furry(paint, false, worn) : kind === 'eye' ? eyeball(paint) : lines ? furry(paint, true) : paint)
     m.frustumCulled = false; m.userData = { material: kind === 'paint' ? skin.userData.material : kind, frame: p.frame }; holder.add(m)
+  }
+  // 穿着的衣服：只看有没有毛戳出来，涂成一个颜色
+  for (const [i, raw] of clothes.entries()) {
+    const size = new DataView(raw).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, size))), all = new Float32Array(raw, 4 + size)
+    let from = 0
+    for (const p of head.parts) {
+      const b = new THREE.InterleavedBuffer(all.subarray(from, from += p.corners * 8), 8), g = new THREE.BufferGeometry()
+      if (p.name.startsWith('ink')) continue
+      g.setAttribute('position', new THREE.InterleavedBufferAttribute(b, 3, 0)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(b, 3, 3))
+      const m = new THREE.Mesh(g, new THREE.MeshNormalMaterial()); m.material.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace(/gl_FragColor = [^;]*;/, `gl_FragColor = vec4(vec3(${['0.25,0.45,0.95', '0.95,0.45,0.2', '0.2,0.7,0.5'][i % 3]}) * (0.6 + 0.4 * normalize(vNormal).y), 1.0);`) }
+      m.material.side = THREE.DoubleSide; m.frustumCulled = false; m.userData = { material: 'cloth', frame: p.frame }; holder.add(m)
+    }
   }
   actor.model.add(holder)
   actor.model.updateWorldMatrix(true, true)
@@ -73,15 +86,15 @@ vec3 furGlow(vec3 lit, vec3 c, vec3 n, vec3 v, vec3 l, float thin, float along) 
 }
 `
 // skin 是皮肤自己：没有一根根的毛，颜色和毛根一样
-function furry(paint, skin = false) {
+function furry(paint, skin = false, worn = 0) {
   const m = paint.clone()
   m.uniforms = { ...paint.uniforms }; m.side = skin ? THREE.FrontSide : THREE.DoubleSide
-  m.vertexShader = skin ? m.vertexShader.replace('void main() {', 'varying vec4 vTip;\nvoid main() { vTip = vec4(0.5, 0.35, 16.0, 0.0);') : m.vertexShader.replace('void main() {', 'varying vec4 vTip;\nvoid main() {').replace('vUv2 = uv;', `vec2 whole = floor(uv); float ear = step(8.0, whole.x), row = whole.x - ear * 8.0;
+  m.vertexShader = skin ? m.vertexShader.replace('void main() {', 'varying vec4 vTip;\nvoid main() { vTip = vec4(0.5, 0.35, 16.0, 0.0);') : m.vertexShader.replace('void main() {', 'varying vec4 vTip; varying float vHide;\nvoid main() {').replace('vUv2 = uv;', `vec2 whole = floor(uv); float hide = floor(whole.x / 16.0), rest = whole.x - hide * 16.0, ear = step(8.0, rest), row = rest - ear * 8.0; vHide = (int(hide) & ${worn}) != 0 && whole.y < 127.5 ? 1.0 : 0.0;
   vTip = vec4(mod(row, 2.0), floor(row * 0.5) * 0.5, whole.y, ear); if (whole.y > 127.5) vTip = vec4(whole.x / 15.0, (whole.y - 128.0) / 31.0, 128.0, 0.0); vUv2 = fract(uv); vUv2.y = 1.0 - vUv2.y;`)
   // 夜色那一层把原来的主函数改名叫 day，外面再套一层
   const main = m.fragmentShader.includes('void day() {') ? 'void day() {' : 'void main() {'
-  m.fragmentShader = FUR + m.fragmentShader.replace(main, `${main}
-  vec2 strand = ${skin ? 'vec2(1.0, -0.1)' : 'vTip.z < 31.5 ? furStrand(vTip.xy, floor(vTip.z + 0.5)) : vec2(1.0, 0.0)'}; if (strand.x < 0.5) discard;`)
+  m.fragmentShader = (skin ? '' : 'varying float vHide;\n') + FUR + m.fragmentShader.replace(main, `${main}
+  vec2 strand = ${skin ? 'vec2(1.0, -0.1)' : 'vTip.z < 31.5 ? furStrand(vTip.xy, floor(vTip.z + 0.5)) : vec2(1.0, 0.0)'}; if (strand.x < 0.5${skin ? '' : ' || vHide > 0.5'}) discard;`)
     .replace(/(#ifdef SHADE\s*\n\s*vec3 n = )/, `if (vTip.z < 31.5) c.rgb = furTone(c.rgb, vTip.xy, strand.y, vTip.z); else if (vTip.z > 127.5) c.rgb = furMouth(c.rgb, vTip.x, vTip.y, normalize(vN), normalize(cameraPosition - vP), normalize(vec3(-0.62, 0.8, 0.42))); else if (vTip.z < 95.5) c.rgb = vTip.z > 63.5 ? vec3(0.16, 0.12, 0.13) : vec3(1.0, 0.98, 0.95);
   vec3 furOwn = c.rgb;\n$1`)
   const before = m.fragmentShader

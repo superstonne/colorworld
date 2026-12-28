@@ -112,7 +112,7 @@ static void lushCoat(realitykit::surface_parameters params, float4 tip, float st
 void lushFurSurface(realitykit::surface_parameters params)
 {
     float4 tip = params.geometry().custom_attribute();
-    float2 strand = furThread(tip);
+    float2 strand = furThread(params, tip);
     if (furGap(params, strand)) { return; }
     lushCoat(params, tip, strand.y);
 }

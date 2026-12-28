@@ -334,16 +334,24 @@ final class IslandPlay: ObservableObject {
         }
         let order = list.filter(\.isAwake) + list.filter { !$0.isAwake }
         for one in order.prefix(content.guests) {
-            guard !isClosed, let file = one.element.file, let model = try? await Entity(contentsOf: one.pack.model(file, isFine: false)), !isClosed else { continue }
-            Toon.apply(to: model)
+            let sheet = one.pack.sheet(for: one.element), lines = FurryAnimals.isWanted() ? one.pack.furLines(one.element) : nil
+            let fur = sheet == nil || lines == nil ? nil : one.pack.furry(one.element)
+            guard !isClosed, let file = one.element.file, let model = try? await Entity(contentsOf: fur ?? one.pack.model(file, isFine: false)), !isClosed else { continue }
+            Toon.apply(to: model, hasFur: fur != nil)
             let taken = Set(scene.walkers.flatMap(\.claims))
             let corner = [IslandCell(2, 0, 8), IslandCell(5, 0, 8), IslandCell(8, 0, 7)][scene.walkers.count % 3]
             guard let start = scene.grid.refuge(near: corner, besides: taken),
                   let walker = IslandWalker(element: one.element, model: model, id: one.element.id, at: start, in: scene.grid) else { continue }
             let mine = one.isAwake ? app.store.thumbnail(world: one.pack.id, element: one.element.id, most: 1024) : nil
-            let picture = mine ?? one.pack.sheet(for: one.element).flatMap { PaperEngine(artID: "blank", sheet: $0).textureImage(scale: 1) }
+            let picture = mine ?? sheet.flatMap { PaperEngine(artID: "blank", sheet: $0).textureImage(scale: 1) }
             if let picture {
-                if let texture = try? TextureResource.generate(from: picture, options: .init(semantic: .color)) { walker.wear(texture) }
+                // 长毛的身上只印鼻子和嘴，用存着的填色和笔迹重新合成，和世界里一样（World3D.picture）
+                var body = picture
+                if fur != nil, let sheet, let lines {
+                    let engine = one.isAwake ? app.store.open(world: one.pack.id, element: one.element.id, sheet: sheet) : PaperEngine(artID: "blank", sheet: sheet)
+                    body = engine.textureImage(scale: 0.64, coat: lines) ?? picture
+                }
+                if let texture = try? TextureResource.generate(from: body, options: .init(semantic: .color)) { walker.wear(texture) }
                 let look = Cast.load(one.pack.url("cast.json"))?.roles[one.element.id] ?? Cast.Role()
                 app.join(walker.id, picture: UIImage(cgImage: picture), look: look)
             }

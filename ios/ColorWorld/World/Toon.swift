@@ -44,8 +44,12 @@ enum Toon {
             case .eye: return "eyeGeometry"
             }
         }
-        /// 一片毛上画着好几根，中间要镂空：着色器写 0 的地方不画。别的整块都画。
-        var cutout: Float? { self == .fur ? 0.5 : nil }
+        /// 一片毛上画着好几根，中间要镂空：着色器写 0 的地方不画，写 1 的画，门槛取中间哪个数都一样。
+        /// 正好用它带上身上穿着哪几类衣服，压在底下的毛不画，不会从衣服里戳出来（CoatShared.h 的 furThread）。
+        static func threshold(worn: Set<Wear.Slot> = []) -> Float {
+            let bits = Wear.Slot.allCases.enumerated().reduce(0) { $0 + (worn.contains($1.element) ? 1 << $1.offset : 0) }
+            return 0.25 + Float(bits) / 256
+        }
     }
 
     static func coat(of m: CustomMaterial) -> Coat? { isInk(m) ? nil : Coat(rawValue: m.clearcoatRoughness.scale) }
@@ -76,8 +80,14 @@ enum Toon {
         m.specular = CustomMaterial.Specular(scale: 0, texture: nil)
         m.clearcoatRoughness = CustomMaterial.ClearcoatRoughness(scale: coat.rawValue, texture: nil)
         m.faceCulling = coat == .pelt ? .back : .none      // 毛是一片一片的，两面都要看得见
-        if let cutout = coat.cutout { m.opacityThreshold = cutout }
+        if coat == .fur { m.opacityThreshold = Coat.threshold() }
         return m
+    }
+
+    /// 穿着这几类衣服：把压在底下的毛收起来。不长毛的没有变化。
+    static func tuck(_ entity: Entity, under worn: Set<Wear.Slot>) {
+        let level = Coat.threshold(worn: worn)
+        Lush.change(entity) { m in if coat(of: m) == .fur { m.opacityThreshold = level } }
     }
 
     /// 把 old（模型自带的材质）换成用这张贴图的卡通材质。

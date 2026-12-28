@@ -56,6 +56,7 @@ final class Clothes {
         pieces[id] = model
         if let lush = world.lush, lush === painter { lush.adoptFriend(model) }
         follow(model)
+        tuck()
         return true
     }
 
@@ -63,6 +64,13 @@ final class Clothes {
         guard let old = pieces.removeValue(forKey: id) else { return }
         actor.part(with: old)
         old.removeFromParent()
+        tuck()
+    }
+
+    /// 长毛的动物：压在衣服底下的毛收起来，脱了再放出来。
+    private func tuck() {
+        guard let world else { return }
+        Toon.tuck(actor.entity, under: Set(pieces.keys.compactMap { world.pack.element($0)?.wear }))
     }
 
     func takeOffAll() { worn.forEach(takeOff) }
