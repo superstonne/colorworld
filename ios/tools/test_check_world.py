@@ -221,6 +221,12 @@ class NewWorld(unittest.TestCase):
         self.world(lambda d: d.update(tent={"front": [90, 90], "line": []}))
         self.finds("tent [90, 90]")
 
+    def test_welcome(self):
+        self.source(lambda d: d.update(welcome={"by": "nothing", "at": [0, 0], "greeter": [0, 0], "party": [[0, 0]] * 3, "gifts": [{"by": "tree1", "prop": {"parts": ["M0 0Z"], "colors": []}}]}))
+        self.finds("内容包里的 welcome 是旧的", "'nothing' 没有这个元素", "parts 和 colors 要一样多")
+        self.world(lambda d: d.update(welcome={"at": [90, 90]}))
+        self.finds("welcome [90, 90]")
+
     def test_lesson_needs_gems(self):
         self.world(lambda d: d.update(gems=[]))
         self.finds("lesson 要用魔法宝石，可是没有 gems")

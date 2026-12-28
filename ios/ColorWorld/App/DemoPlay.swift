@@ -222,6 +222,34 @@ extension Demo {
         }
     }
 
+    /// 录像用：迎接客人。每位客人的心情先点错一次再点对，难过的随便送一样，问到她自己时点开心。
+    @MainActor
+    static func welcome(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            paintAll(model)
+            await wait(8)
+            guard let world = model.world, let by = world.pack.welcome?.by, let castle = world.pack.element(by) else { return }
+            while !Task.isCancelled {
+                DemoLog.step("点城堡：\(model.welcome.tapped(castle))")
+                while model.welcome.isBusy {
+                    await wait(0.3)
+                    guard model.welcome.tray != nil else { continue }
+                    await wait(2.5)
+                    if model.welcome.isListening {
+                        model.welcome.demoPick(wrong: true)
+                        await wait(2.5)
+                    }
+                    model.welcome.demoPick()
+                    await wait(1.5)
+                }
+                await wait(8)
+            }
+        }
+    }
+
     /// 录像用：帐篷里是谁。每只先猜错一次再猜对，最后一只自己跳出来。
     @MainActor
     static func tent(_ model: AppModel) {

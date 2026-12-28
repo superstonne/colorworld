@@ -43,6 +43,8 @@ struct WorldPack: Decodable {
     let doing: Doing?
     /// 帐篷里是谁（Tent/）。没写就没有。
     let tent: Tent?
+    /// 迎接客人（Welcome/）。没写就没有。
+    let welcome: Welcome?
     var heroes: [Element] { heroIDs.compactMap(element) }
     func isHero(_ id: String) -> Bool { heroIDs.contains(id) }
 
@@ -190,7 +192,7 @@ struct WorldPack: Decodable {
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, mirror, parade, doing, tent, heroIDs = "heroes" }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, mirror, parade, doing, tent, welcome, heroIDs = "heroes" }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -218,6 +220,7 @@ struct WorldPack: Decodable {
         parade = try c.decodeIfPresent(Parade.self, forKey: .parade)
         doing = try c.decodeIfPresent(Doing.self, forKey: .doing)
         tent = try c.decodeIfPresent(Tent.self, forKey: .tent)
+        welcome = try c.decodeIfPresent(Welcome.self, forKey: .welcome)
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 
@@ -250,6 +253,11 @@ struct WorldPack: Decodable {
         if let mistake = garden?.mistake { try fail("garden：\(mistake)") }
         if let mistake = mirror?.mistake { try fail("mirror：\(mistake)") }
         if let mistake = parade?.mistake { try fail("parade：\(mistake)") }
+        if let welcome {
+            if let mistake = welcome.mistake { try fail("welcome：\(mistake)") }
+            for id in [welcome.by] + welcome.gifts.map(\.by) where element(id)?.kind != .scenery { try fail("welcome 里写的 \(id) 要是不会动的元素") }
+            if let host = welcome.host, element(host)?.kind != .actor { try fail("welcome 的 host 写的 \(host) 要是会动的") }
+        }
         if let tent {
             if let mistake = tent.mistake { try fail("tent：\(mistake)") }
             if element(tent.by)?.kind != .scenery { try fail("tent 的 by 写的 \(tent.by) 要是不会动的元素") }

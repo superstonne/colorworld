@@ -123,6 +123,7 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
     check_parade(src, r)
     check_doing(src, elements, r)
     check_tent(src, elements, r)
+    check_welcome(src, elements, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
     for other in src.get("borrow", []):
@@ -410,6 +411,25 @@ def check_tent(src: dict, elements: dict, r: Report) -> None:
         return
     if tent.get("by") not in elements:
         r.bad(f"tent 的 by 写的 {tent.get('by')!r} 没有这个元素")
+
+
+def check_welcome(src: dict, elements: dict, r: Report) -> None:
+    """迎接客人（welcome）：敲门、问好、说心情，难过的送样东西。见 Welcome.swift。"""
+    welcome = src.get("welcome")
+    if welcome is None:
+        return
+    party = welcome.get("party") if isinstance(welcome, dict) else None
+    if not isinstance(party, list) or len(party) < 3 or not all(numbers(p, 2) for p in party) \
+            or not numbers(welcome.get("at"), 2) or not numbers(welcome.get("greeter"), 2) or not isinstance(welcome.get("gifts"), list):
+        r.bad('welcome 要写成 {"by": 元素 id, "host": 谁迎客, "at": [x, z], "greeter": [x, z], "party": [三处 [x, z]], "gifts": [{"by": 元素 id}]}')
+        return
+    for eid in [welcome.get("by"), *(g.get("by") for g in welcome["gifts"])] + ([welcome["host"]] if "host" in welcome else []):
+        if eid not in elements:
+            r.bad(f"welcome 里写的 {eid!r} 没有这个元素")
+    for gift in welcome["gifts"]:
+        prop = gift.get("prop")
+        if prop is not None and (not prop.get("parts") or len(prop["parts"]) != len(prop.get("colors") or [])):
+            r.bad(f"welcome 的 {gift.get('by')}：prop 的 parts 和 colors 要一样多")
 
 
 def check_heroes(src: dict, elements: dict, r: Report) -> None:
@@ -852,6 +872,8 @@ def check_nav(world: dict, elements: list[dict], r: Report) -> None:
     doing = world.get("doing") if isinstance(world.get("doing"), dict) else {}
     tent = world.get("tent") if isinstance(world.get("tent"), dict) else {}
     big = [("doing 的 " + str(one.get("by")), [one.get("from")] + (one.get("way") or [])) for one in doing.get("spots") or []]
+    welcome = world.get("welcome") if isinstance(world.get("welcome"), dict) else {}
+    big += [("welcome", [welcome.get("at"), welcome.get("greeter")] + (welcome.get("party") or []))]
     big += [("tent", [tent.get("front")] + (tent.get("line") or []))]
     for name, looks in big:
         # 最大的动物也要站得下，差一点它就一直走不到
@@ -955,7 +977,7 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             old.append(e["id"])
     if old:
         r.bad(f"内容包里的名字、词或类型是旧的（{'、'.join(old[:6])}{'……' if len(old) > 6 else ''}）：{words}")
-    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent"):
+    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent", "welcome"):
         if world.get(key) != src.get(key):
             r.bad(f"内容包里的 {key} 是旧的：{words}")
     for key in ("name", "en", "level", "heroes", "first", "leads"):
