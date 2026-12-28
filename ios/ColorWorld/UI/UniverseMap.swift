@@ -15,14 +15,26 @@ struct UniverseMap: Decodable {
         var spot: CGPoint { at.count == 2 ? CGPoint(x: at[0], y: at[1]) : CGPoint(x: 0.5, y: 0.5) }
     }
 
-    let planets: [Planet]
+    /// 她自己的小岛：不排在课程里，一直开着。
+    struct Mine: Decodable {
+        let art: String
+        let name: String
+        private let at: [CGFloat]
+        var spot: CGPoint { at.count == 2 ? CGPoint(x: at[0], y: at[1]) : CGPoint(x: 0.9, y: 0.44) }
+    }
 
-    static let bundled: [Planet] = {
+    let planets: [Planet]
+    var mine: Mine?
+
+    private static let map: UniverseMap = {
         guard let url = Bundle.main.url(forResource: "universe", withExtension: "json"),
               let map = try? JSONDecoder().decode(UniverseMap.self, from: Data(contentsOf: url)), !map.planets.isEmpty else {
             // 安装包坏了才会走到这里；打包前 check-world.py 和单元测试都查过
             preconditionFailure("universe.json 读不出来")
         }
-        return map.planets
+        return map
     }()
+
+    static let bundled: [Planet] = map.planets
+    static let mine: Mine? = map.mine
 }

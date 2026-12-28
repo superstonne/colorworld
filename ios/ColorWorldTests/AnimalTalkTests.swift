@@ -90,6 +90,44 @@ final class AnimalTalkTests: XCTestCase {
         }
     }
 
+    /// 点了谁都过不去的地方（河对岸）：最近的那只朝那边走到头，走到了说一句，不会没有反应。
+    func testSomeoneAlwaysComes() async throws {
+        let world = World3D(pack: try forest(), store: ArtStore(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
+        try await world.load()
+        XCTAssertNil(PlayScene.call(to: [4.6, 0.2], in: world), "都还没活过来")
+        for actor in world.actors.values { actor.wake(true) }
+        for _ in 0..<1200 where !world.actors.values.contains(where: { $0.element.behavior == "walk" && $0.canPlay() }) {
+            for actor in world.actors.values { actor.update(dt: 1 / 60, among: []) }
+        }
+        let far = SIMD2<Float>(4.6, 0.2)
+        XCTAssertTrue(world.actors.values.allSatisfy { $0.footing(near: far, within: 0.8) == nil }, "隔着河")
+        var said: [String] = []
+        let who = try XCTUnwrap(PlayScene.call(to: far, in: world, short: { said.append($0) })), actor = try XCTUnwrap(world.actors[who])
+        XCTAssertEqual(actor.element.behavior, "walk")
+        let spot = try XCTUnwrap(actor.footing(near: far, within: .infinity))
+        for _ in 0..<3600 where said.isEmpty { actor.update(dt: 1 / 60, among: []) }
+        XCTAssertEqual(said, [who], "走到头说一句")
+        XCTAssertLessThan(Geo.distance(actor.spot, spot), 0.1)
+    }
+
+    /// 聊天时小鱼浮到水面上，聊完沉回原来的地方。
+    func testFishComesUpToChat() async throws {
+        let world = World3D(pack: try forest(), store: ArtStore(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
+        try await world.load()
+        let fish = try XCTUnwrap(world.actors["fish"])
+        fish.wake(true)
+        for _ in 0..<1200 where !fish.canPlay() { fish.update(dt: 1 / 60, among: []) }
+        let low = fish.entity.position.y
+        let (role, _) = try XCTUnwrap(PlayScene.poise("fish", in: world))
+        for _ in 0..<120 { fish.update(dt: 1 / 60, among: []) }
+        XCTAssertEqual(fish.entity.position.y, low + fish.rise, accuracy: 0.002)
+        XCTAssertGreaterThan(fish.center.y, Actor.water, "身子大半在水面上")
+        role.dismiss()
+        for _ in 0..<30 { fish.update(dt: 1 / 60, among: []) }
+        XCTAssertEqual(fish.entity.position.y, low, accuracy: 0.002)
+        XCTAssertEqual(world.actors["duck"]?.rise, 0, "鸭子本来就在水面上")
+    }
+
     /// 谁走到镜头前面算挡着。
     func testWhoIsInTheWay() {
         let eye = SIMD3<Float>(0, 1, 3), bird = SIMD3<Float>(0, 0.4, 0)

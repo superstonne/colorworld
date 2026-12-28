@@ -49,6 +49,8 @@ enum BuddyWire {
         var misses = 0, hits = 0, doubt = 0, unclear = 0, soft = 0, turn = 0
         /// 以前聊天记下的小笔记，只带过去，不带回来。
         var notes: [String]?
+        /// 中转记的这个月花了多少，带着签名，这边看不懂也改不了，下次原样带回去。清空记忆时也留着。
+        var tab: String?
     }
 
     struct Thing: Codable, Equatable {

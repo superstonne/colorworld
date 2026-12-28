@@ -114,6 +114,8 @@ final class World3D {
     var tale: TaleScene?
     /// 星空电影的台子（Movie/）。
     var movie: MovieScene?
+    /// 她随便画的，能吃能坐（Draw/）。
+    var draws: DrawScene?
     var cruise: (entity: Entity, offset: SIMD3<Float>)?
     /// 孩子自己操控的小人（Kid/），没有就是 nil。
     var kid: Kid?
@@ -1184,17 +1186,34 @@ final class World3D {
     /// spot：它正往那里去，镜头先对准那里等它。
     func lookAtWisher(_ id: String, at spot: SIMD3<Float>? = nil) {
         guard let actor = actors[id], !isHeld else { return }
-        let c = actor.center + (spot.map { $0 - actor.entity.position } ?? .zero), d = 1.1 + actor.size * 2.4, side = right * actor.wide * 0.4
+        let c = actor.center + (spot.map { $0 - actor.entity.position } ?? SIMD3<Float>(0, actor.rising, 0)), side = right * actor.wide * 0.4
+        // 小鱼在河里，岸边的草会挡住它：离近些，从高一点的地方看
+        let isLow = actor.rise > 0
+        let d = isLow ? max(CameraRules.distances.lowerBound, 0.8 + actor.size * 2) : 1.1 + actor.size * 2.4
+        let pitches: [Float] = isLow ? [-0.75, -0.95, -0.55] : [-0.32, -0.5, -0.7]
         let seen = [c, c + SIMD3<Float>(0, actor.height * 0.35, 0), c + side, c - side]
-        let target = c + SIMD3<Float>(0, actor.height * 0.3, 0)
+        let target = c + SIMD3<Float>(0, isLow ? 0 : actor.height * 0.3, 0)
         // 最好画面里只有它是主角：大个子伙伴不进画面，花草也不挡着；做不到再放宽
         let small = smallBoxes
         func isAlone(_ pose: CameraPose) -> Bool { (spot != nil || isStar(actor, in: pose)) && !Self.isHidden(seen, from: pose.eye, by: small) }
-        let free = clearView(seen, target: target, distance: d, pitches: [-0.32, -0.5, -0.7], where: isAlone)
-            ?? clearView(seen, target: target, distance: d * 0.8, pitches: [-0.32, -0.5, -0.7], where: isAlone)
-            ?? clearView(seen, target: target, distance: d, pitches: [-0.32, -0.5, -0.7], where: { !Self.isHidden(seen, from: $0.eye, by: small) })
-            ?? clearView(seen, target: target, distance: d, pitches: [-0.32, -0.5, -0.7])
-        fly(to: free ?? CameraPose(target: target, distance: d, pitch: -0.32, yaw: yaw), duration: 1.1, slack: actor.size * 0.6)
+        let free = clearView(seen, target: target, distance: d, pitches: pitches, where: { isAlone($0) && isOpen($0) })
+            ?? clearView(seen, target: target, distance: d * 0.8, pitches: pitches, where: { isAlone($0) && isOpen($0) })
+            ?? clearView(seen, target: target, distance: d, pitches: pitches, where: isAlone)
+            ?? clearView(seen, target: target, distance: d * 0.8, pitches: pitches, where: isAlone)
+            ?? clearView(seen, target: target, distance: d, pitches: pitches, where: { !Self.isHidden(seen, from: $0.eye, by: small) })
+            ?? clearView(seen, target: target, distance: d, pitches: pitches)
+        fly(to: free ?? CameraPose(target: target, distance: d, pitch: pitches[0], yaw: yaw), duration: 1.1, slack: actor.size * 0.6)
+    }
+
+    /// 镜头跟前有没有树叶、墙占着画面：看得见小动物，可半个屏幕是一大片叶子也不好看。
+    /// 往画面九处各看一段，离镜头不到四成五的地方都要空着。
+    private func isOpen(_ pose: CameraPose) -> Bool {
+        let around = Surroundings(field: field), w = driver.rules.width, h = driver.rules.height
+        return [0.1, 0.5, 0.9].allSatisfy { (x: Float) in
+            [0.15, 0.5, 0.85].allSatisfy { (y: Float) in
+                around.isOpen(from: pose.eye, along: driver.rules.ray(through: SIMD2<Float>(x * w, y * h), from: pose), for: pose.distance * 0.45)
+            }
+        }
     }
 
     /// 镜头停着的时候，有没有别的动物走到了它前面。
@@ -1226,7 +1245,9 @@ final class World3D {
         func isBeside(_ pose: CameraPose) -> Bool {
             !clearing || places.dropFirst().filter { simd_distance($0, first) < 1.5 }.allSatisfy { !Self.covers(seen[0], size: actor.size, from: pose.eye, to: $0) }
         }
-        let free = clearView(seen, target: target, distance: d, pitches: pitches, clearing: clearing, where: { isBeside($0) && !Self.isHidden(seen, from: $0.eye, by: small) })
+        func isClean(_ pose: CameraPose) -> Bool { isBeside(pose) && !Self.isHidden(seen, from: pose.eye, by: small) }
+        let free = clearView(seen, target: target, distance: d, pitches: pitches, clearing: clearing, where: { isClean($0) && isOpen($0) })
+            ?? clearView(seen, target: target, distance: d, pitches: pitches, clearing: clearing, where: isClean)
             ?? clearView(seen, target: target, distance: d, pitches: pitches, clearing: clearing, where: isBeside)
             ?? clearView(seen, target: target, distance: d, pitches: pitches, clearing: clearing)
         fly(to: free ?? CameraPose(target: target, distance: d, pitch: -0.5, yaw: yaw), duration: 0.8, slack: 0.8)
@@ -1591,7 +1612,7 @@ final class World3D {
             for actor in actors.values { actor.giveWay() }
         }
         aisle.update(dt: dt)
-        let beds = (garden?.presences ?? []) + [mirror?.presence, parade?.presence].compactMap { $0 }
+        let beds = (garden?.presences ?? []) + [mirror?.presence, parade?.presence].compactMap { $0 } + (draws?.presences ?? [])
         for actor in actors.values where !Demo.isShot {      // 云端截图时站在家里不动，每次拍的才好比
             let others = actors.values.filter { $0 !== actor }.map(\.presence) + extras + beds + (kid.map { [$0.presence] } ?? [])
             actor.eye = driver.pose.eye
@@ -1621,6 +1642,7 @@ final class World3D {
         toys?.update(dt: dt)
         tale?.update(dt: dt)
         movie?.update(dt: dt)
+        draws?.update(dt: dt)
         lush?.update(dt: dt)
         mood.step(time: time, dt: dt, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {

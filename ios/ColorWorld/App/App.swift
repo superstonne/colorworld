@@ -59,7 +59,12 @@ struct RootView: View {
                     .ignoresSafeArea()
                 }
                 // 世界还没画出第一帧时盖着加载画面：朝着她点的那座小岛飞过去，飞到了就穿进去
-                if model.loadError == nil, !model.worldVisible, !model.showUniverse {
+                if let island = model.island {
+                    IslandView(play: island)
+                        .allowsHitTesting(model.board == nil && !model.showUniverse && !model.showCreations)
+                        .transition(.opacity)
+                }
+                if model.loadError == nil, !model.worldVisible, !model.showUniverse, model.island == nil {
                     LoadingView(pack: model.loading, onTap: model.playedWhileWaiting)
                         .ignoresSafeArea()
                         .transition(.asymmetric(insertion: .opacity, removal: .dive(at: .center)))
@@ -76,6 +81,7 @@ struct RootView: View {
                     if world.pack.tale?.cheer != nil { TaleTray(play: model.tale).allowsHitTesting(model.worldTouchable) }
                     if world.pack.tale?.skills != nil { SkillTray(play: model.tale).allowsHitTesting(model.worldTouchable) }
                     if world.pack.movie != nil { MovieTray(play: model.movie).allowsHitTesting(model.worldTouchable) }
+                    DrawTray(play: model.draws).allowsHitTesting(model.worldTouchable)
                     if world.pack.toys != nil { ToysTray(play: model.toys).allowsHitTesting(model.worldTouchable) }
                     if world.pack.feast != nil { FeastTray(play: model.feast).allowsHitTesting(model.worldTouchable) }
                     if world.pack.welcome != nil { WelcomeTray(play: model.welcome).allowsHitTesting(model.worldTouchable) }
@@ -150,6 +156,7 @@ struct RootView: View {
                 }
                 Demo.beforeWorld(model)
                 if Demo.screen == "universe" { return }
+                if Demo.screen == "island" { return await Demo.island(model) }
                 if model.world == nil, let first = Demo.firstPack(model) { await model.enter(first) }
                 Demo.afterLaunch(model)
                 if Demo.screen == "tour" { await Demo.tour(model) }
@@ -252,7 +259,7 @@ enum Demo {
             model.showUniverse = true
         case "parent":
             model.showParent = true
-        case "child":
+        case "child", "island":
             DemoLog.setUp(packs: model.packs)
         default:
             break
@@ -376,6 +383,9 @@ enum Demo {
         case "toytea":
             // 玩具茶会：和水果宴一样，盘子在野餐垫上
             Demo.feast(model)
+        case "draw":
+            // 画什么就能玩什么：几种画，吃和坐都演一遍
+            Demo.draw(model)
         case "movie", "forget", "saystars":
             // 我的星空电影：挑三样放一段；forget 是帮它记起来
             Demo.movie(model, isMovie: screen == "movie", speaks: screen == "saystars")

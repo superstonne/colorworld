@@ -48,6 +48,11 @@ enum Toy {
         guard let mask = mask(of: engine), let puff = Puff.make(mask: mask, size: size, skip: skip(engine.sheet)),
               let image = picture.map({ isLush ? relined($0, by: engine) : $0 }) ?? engine.textureImage(ink: isLush ? warm : nil),
               let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return nil }
+        return body(puff, texture: texture, line: isLush ? size * 0.012 : nil)
+    }
+
+    /// 鼓好的形状贴上画。line：细描边多宽（米），nil 是不描。
+    static func body(_ puff: Puff, texture: TextureResource, line: Float?) -> ModelEntity? {
         var shape = MeshDescriptor(name: "toy")
         shape.positions = MeshBuffer(puff.positions)
         shape.normals = MeshBuffer(puff.normals)
@@ -56,7 +61,7 @@ enum Toy {
         guard let mesh = try? MeshResource.generate(from: [shape]) else { return nil }
         let toy = ModelEntity(mesh: mesh, materials: [Toon.material(replacing: PhysicallyBasedMaterial(), texture: texture)])
         toy.name = "toy"
-        if isLush { Lush.outline(toy, width: size * 0.012) }
+        if let line { Lush.outline(toy, width: line) }
         return toy
     }
 
