@@ -904,12 +904,19 @@ final class AppModel: ObservableObject {
         if !awake { openSoon(element) }
     }
 
+    /// 它朝她点的地方走到了头：「我来啦！」
+    func cameClose(_ id: String) {
+        guard may(.ask), let world, let element = world.pack.element(id), let here = TalkContent.bundled?.here else { return }
+        say(here.en, chinese: here.zh, told: here.told(by: element.chinese), waits: false, as: .role(id), interrupts: false)
+    }
+
     /// 点了空地：最近的小动物走过去。台上有别的事、没有谁过得去就返回 false。
     @discardableResult
     private func callOver(to point: CGPoint, in world: World3D) -> Bool {
         guard may(.ask), let seen = world.sight(at: point) else { return false }
         let at = world.eye + world.way(through: point) * seen.far
-        return PlayScene.call(to: SIMD2(at.x, at.z), in: world) != nil
+        // 过不去的（河对岸）：走到头了说一句，不让她觉得白点了
+        return PlayScene.call(to: SIMD2(at.x, at.z), in: world, short: { [weak self] in self?.cameClose($0) }) != nil
     }
 
     private var actorTaps = 0

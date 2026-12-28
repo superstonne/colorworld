@@ -104,6 +104,7 @@ final class Buddy: ObservableObject {
         let isFlying = actor.medium == .air && !actor.isPerched
         let role = Role(actor: actor, stories: world.stories, haste: 1.6), cue = TalkCue()
         actor.enterStage(role)
+        actor.surface()
         if isFlying { role.then(.fly { $0.actor.home }, .run { $0.isAway = false }) }
         role.then(.hop(aloud: true), .face(nil), .cue(cue))
         self.role = role
@@ -180,6 +181,7 @@ final class Buddy: ObservableObject {
     private func remember() {
         var old = memory
         old.notes = store.record.notes
+        old.tab = store.record.tab
         old.turns = Array(old.turns.suffix(fresh))
         guard old.turns.count >= 2 else { return }
         fresh = 0
@@ -251,6 +253,7 @@ final class Buddy: ObservableObject {
         var full = memory
         full.turns = Array(full.turns.suffix(Self.most))
         full.notes = store.record.notes
+        full.tab = store.record.tab
         do {
             let answer = try await link.talk(BuddyWire.Ask(heard: text, style: style, scene: scene(), memory: full, who: me, unit: model?.unit))
             guard !Task.isCancelled else { return }
@@ -263,6 +266,7 @@ final class Buddy: ObservableObject {
                 if let round = answer.memory.turns.last, round.rabbit == answer.say { $0.add(round) }
                 $0.add(cares: answer.care, on: LanguageBook.dayNumber(Date()))
                 $0.step = answer.memory.step ?? $0.step
+                $0.tab = answer.memory.tab ?? $0.tab
             }
             try await speak(answer, able: me.can)
             touched = Date()
@@ -445,7 +449,7 @@ final class Buddy: ObservableObject {
     /// 清空作品和记录时，聊过的也一起清。
     func forget() {
         drop()
-        store.change { $0 = BuddyRecord() }
+        store.change { $0 = BuddyRecord(tab: $0.tab) }
     }
 
     nonisolated static func explain(_ trouble: BuddyLink.Trouble) -> String {

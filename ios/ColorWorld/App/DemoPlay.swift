@@ -140,7 +140,11 @@ extension Demo {
             model.buddy.leave()
             await wait(3)
             for spot in [SIMD2<Float>(-2.5, 1.2), SIMD2(0.2, 1.2), SIMD2(4.6, 0.2)] {
-                DemoLog.step("叫到 \(spot)：\(PlayScene.call(to: spot, in: world) ?? "没有谁过得去")")
+                let who = PlayScene.call(to: spot, in: world) { id in
+                    DemoLog.step("\(id) 过不去，走到头了，说一句")
+                    model.cameClose(id)
+                }
+                DemoLog.step("叫到 \(spot)：\(who ?? "都忙着")")
                 await wait(10)
             }
         }

@@ -171,6 +171,9 @@ final class Actor {
     /// 跑起来的那一蹿：跑了几秒；这一帧抬高了多少；抬完在多高。
     private var bounding: Float = 0
     private var lift: (by: Float, at: Float)?
+    /// 在水面下的浮上来给她看（surface）；floated 是现在浮起来多少米。
+    private var isSurfacing = false
+    private var floated: Float = 0
     private var isRunning: Bool { script?.isRunning == true && medium == .land && !isGentle }
     /// 镜头在哪，World3D 每帧告诉它；没告诉时当成在岛的正前方。
     var eye: SIMD3<Float>?
@@ -1201,6 +1204,7 @@ final class Actor {
         if script?.run(dt: dt, among: crowd) != true { live(dt: dt, among: crowd) }
         strode = striding
         bound(dt: dt)
+        float(dt: dt)
     }
 
     /// 跑一步蹿一下的时间（秒）、蹿多高（占身高几成）、身子前后倒多少（弧度）。
@@ -1219,6 +1223,27 @@ final class Actor {
         let by = 4 * Self.bound.high * height * share * (1 - share)
         entity.position.y += by
         lift = (by, entity.position.y)
+    }
+
+    /// 水面多高。
+    static let water: Float = -0.02
+
+    /// 要浮起来多少，身子才有八成在水面上。只有在水面下游的（小鱼）要浮，鸭子、天鹅本来就在上面。
+    var rise: Float { element.behavior == "swim" ? max(0, Self.water + height * 0.3 - (home.y + middle)) : 0 }
+
+    /// 聊天时小鱼浮上来，不然只看得见一点鳍。演完自己沉回去。
+    func surface() { isSurfacing = rise > 0 }
+
+    /// 还要往上浮多少，镜头先对准浮上来的地方。
+    var rising: Float { isSurfacing ? rise - floated : 0 }
+
+    /// 慢慢浮、慢慢沉。和 bound 一样只动这一帧看到的高度，找路、站哪还按原来的算。
+    private func float(dt: Float) {
+        let goal = isSurfacing ? rise : 0
+        guard floated != goal || floated > 0 else { return }
+        floated += min(max(goal - floated, -dt * 0.3), dt * 0.3)
+        entity.position.y += floated
+        lift = ((lift?.by ?? 0) + floated, entity.position.y)
     }
 
     /// 先放回地面再算这一帧。这中间别处挪过它的高度，就听那边的。
@@ -1363,6 +1388,7 @@ extension Actor {
 
     func leaveStage() {
         script = nil
+        isSurfacing = false
         lean(toward: 0, limit: .infinity)
         settle = nil
         if playing == "sleep" { playing = nil }

@@ -151,6 +151,10 @@ final class BuddyTests: XCTestCase {
         BuddyStore(file: file).change { $0.add(notes: ["喜欢小鸟"]) }
         let again = BuddyStore(file: file)
         XCTAssertEqual(again.record.notes, ["喜欢小鸟"])
+        // 清空时中转的账留着，不然能白白多花
+        again.change { $0.tab = "12.ab" }
+        again.change { $0 = BuddyRecord(tab: $0.tab) }
+        XCTAssertEqual(BuddyStore(file: file).record, BuddyRecord(tab: "12.ab"))
         again.change { $0 = BuddyRecord() }
         XCTAssertEqual(BuddyStore(file: file).record, BuddyRecord())
     }

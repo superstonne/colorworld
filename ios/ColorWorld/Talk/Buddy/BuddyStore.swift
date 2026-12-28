@@ -9,6 +9,8 @@ struct BuddyRecord: Codable, Equatable {
     var cares: [Care] = []
     /// 说到第几级，下次打开接着来。以前的存档没有。
     var step: Int?
+    /// 中转记账用的（BuddyWire.Memory.tab），里面没有她说的话。家长清空记录时也留着。
+    var tab: String?
 
     struct Care: Codable, Equatable {
         let day: Int
