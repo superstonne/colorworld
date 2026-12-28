@@ -167,6 +167,7 @@ struct RootView: View {
                 if Demo.screen == "relay" { await Demo.relay(model) }
                 if Demo.screen == "repaint" { await Demo.repaint(model) }
                 if Demo.screen == "reenter" { await Demo.reenter(model) }
+                if Demo.screen == "feet" { await Demo.feet(model) }
                 if Demo.screen == "motions" { await Demo.motions(model) }
                 if Demo.screen?.hasPrefix("visit-") == true { await Demo.visit(model) }
                 if Demo.screen?.hasPrefix("stories-") == true { await Demo.stories(model) }
@@ -183,6 +184,7 @@ struct RootView: View {
 
 /// 截图和测试用的演示模式：启动参数 -demo world|rainbow|board|awake|door|universe|parent|wish|wishrainbow|wishunicorn|wishboard|wishsay|talk|teach|gems|gatequest|gateopen|skyfew|skymany|skyrainbow|skypink|skycastle|tour|gate|relay|motions|alive|stories|child（后七个录像用，child 见 DemoChild.swift）。
 /// 每天的惊喜：daygift 门口有颗蛋，dayhatch 蛋打开，dayguest、dayflower、dayletter 另外三种，daydusk 傍晚，daynight 晚上大家睡着。
+/// feet 录像用：森林一点没涂，看小动物脚下那一圈闪不闪。
 /// reenter 录像用：森林全涂好，去彩虹王国再回来，看加载画面和揭开的那一下。
 /// 森林画面：half 涂了一半（一半东西涂好，兔子和一棵树只画了一点）；repaint 录像用，一棵树涂好、重涂，再关掉、打开新画面。
 /// 聊天：chats 森林里挨个聊、边说边做动作（假的回答，不联网），再点空地叫小动物过去；rabbitoff 连不上时。
@@ -678,6 +680,30 @@ enum Demo {
         if let tree = model.world?.entities["tree1"] { model.tapped(tree) }
         await wait(4)
         model.closeBoard()
+    }
+
+    /// 录像用：一点没涂的森林，先看全景，再凑近兔子、小猫、小狗。每处镜头不动 6 秒，再慢慢转一圈，看脚下闪不闪。
+    @MainActor
+    static func feet(_ model: AppModel) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        while !model.worldVisible { await wait(0.5) }
+        await wait(4)
+        guard let world = model.world else { return }
+        let home = CameraPose(target: world.target, distance: world.distance, pitch: world.pitch, yaw: world.yaw)
+        var poses = [home]
+        for id in ["rabbit", "cat", "dog"] {
+            guard let at = world.pack.element(id)?.home, at.count == 3 else { continue }
+            poses.append(CameraPose(target: SIMD3(Float(at[0]), Float(at[1]) + 0.25, Float(at[2])), distance: 4.5, pitch: -0.45, yaw: home.yaw))
+        }
+        for pose in poses {
+            world.setCamera(yaw: pose.yaw, pitch: pose.pitch, distance: pose.distance, target: pose.target)
+            await wait(6)
+            let steps = 16 * 30
+            for k in 1...steps {
+                world.setCamera(yaw: pose.yaw + Float(k) / Float(steps) * 2 * .pi, pitch: pose.pitch, distance: pose.distance, target: pose.target)
+                await wait(1.0 / 30)
+            }
+        }
     }
 
     /// 录像用：整个世界一下子全涂上颜色、全活过来，镜头慢慢绕岛转，看「涂完以后」的整体样子。
