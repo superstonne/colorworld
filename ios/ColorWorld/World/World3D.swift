@@ -110,6 +110,8 @@ final class World3D {
     var tidy: TidyScene?
     /// 玩具房里拿来拿去的玩具（Toys/）。
     var toys: ToysScene?
+    /// 小故事里飞来飞去的那样东西（Tale/）。
+    var tale: TaleScene?
     /// 星空电影的台子（Movie/）。
     var movie: MovieScene?
     /// 她随便画的，能吃能坐（Draw/）。
@@ -1638,6 +1640,7 @@ final class World3D {
         feast?.update(dt: dt)
         tidy?.update(dt: dt)
         toys?.update(dt: dt)
+        tale?.update(dt: dt)
         movie?.update(dt: dt)
         draws?.update(dt: dt)
         lush?.update(dt: dt)

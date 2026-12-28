@@ -12,12 +12,22 @@ final class TalePlay: ObservableObject {
     /// 下面摆着的几样吃的；空的就是收起来了。
     @Published private(set) var choices: [FeastPlay.Dish] = []
     @Published private(set) var hinted: String?
+    /// 本领大集合（SkillShow.swift）：下面摆着哪几个动作；她点了哪个；等久了哪个跳一下。
+    @Published var skills: [Command] = []
+    @Published var asked: Command?
+    @Published private(set) var nudged: String?
 
-    private unowned let model: AppModel
-    private lazy var show = StageShow(.tale, model: model)
+    unowned let model: AppModel
+    lazy var show = StageShow(.tale, model: model)
     private weak var world: World3D?
     /// 正等她点哪只、挑哪样。
     private var target: String?, wanted: String?
+    /// 几幕的小故事（PlotShow.swift）：等她点哪几个；刚才点到的是哪个；台上那样东西是照着哪个元素做的。
+    private(set) var goals: Set<String> = []
+    private(set) var chosen: String?
+    var subject: String?
+    /// 点哪样东西开始的；再点它是不玩了。
+    private var door: String?
     private var isFound = false, hasMissed = false
     private var idle = 0.0, nudges = 0
 
@@ -31,7 +41,15 @@ final class TalePlay: ObservableObject {
         leave()
         guard world.pack.tale != nil else { return }
         self.world = world
+        if world.pack.tale?.plot != nil { world.tale = TaleScene(world: world) }
         show.onEnd = { [weak self] in
+            self?.world?.tale?.rest()
+            self?.goals = []
+            self?.skills = []
+            self?.asked = nil
+            self?.nudged = nil
+            self?.chosen = nil
+            self?.subject = nil
             self?.choices = []
             self?.hinted = nil
             self?.target = nil
@@ -41,6 +59,8 @@ final class TalePlay: ObservableObject {
 
     func leave() {
         show.stop()
+        world?.tale?.clear()
+        world?.tale = nil
         world = nil
     }
 
@@ -57,9 +77,26 @@ final class TalePlay: ObservableObject {
             guard isIt || world.actors[element.id] != nil else { return false }
             return answer(element, isIt: isIt, in: world)
         }
-        guard element.id == tale.by else { return false }
-        if show.isOn { return show.quit() }
+        if show.isOn, !goals.isEmpty {
+            if goals.contains(element.id) { return found(element.id) }
+            // 点了开始的那样东西是不玩了；点到别的，只说那是什么
+            if element.id != door { return passed(element, in: world) }
+        }
+        let isSkills = element.id == tale.skills?.by
+        let extra = tale.plots.first { $0.by == element.id }
+        guard element.id == tale.by || isSkills || extra != nil else { return false }
+        // 正演着的时候点了别的故事的门：先演完这个
+        if show.isOn { return element.id == door ? show.quit() : false }
         guard show.isFree, model.quest == nil, model.passage == nil, model.awakeIDs.contains(element.id) else { return false }
+        door = element.id
+        if isSkills { return startSkills(in: world) }
+        if let extra {
+            let plot = extra.plot, who = extra.who
+            guard let here = self.ready(for: plot, in: world) else { return false }
+            model.worldTouched()
+            show.begin(in: world) { [weak self] now in await self?.perform(plot, who, here, now, in: world) }
+            return true
+        }
         let ready = world.actors.filter { model.awakeIDs.contains($0.key) && $0.value.canPlay(flying: tale.seek != nil) }.map { $0.key }.sorted()
         guard ready.contains(tale.who) else { return false }
         if let seek = tale.seek {
@@ -85,6 +122,37 @@ final class TalePlay: ObservableObject {
             model.sound.tone(784, 0.15, volume: 0.12)
         } else if let word = element.spoken {
             say(Telling.iAm(word, element.chinese), as: element.id)
+        }
+        return true
+    }
+
+    /// 几幕的小故事里，点中了台上那样东西。
+    func tapped(at point: CGPoint?) -> Bool {
+        guard show.isOn, goals.contains(Plot.prop), let point, let world, model.world === world, world.tale?.isTouched(at: point) == true else { return false }
+        return found(Plot.prop)
+    }
+
+    private func found(_ id: String) -> Bool {
+        idle = 0
+        nudges = 0
+        isFound = true
+        chosen = id
+        goals = []
+        model.sound.tone(784, 0.15, volume: 0.12)
+        return true
+    }
+
+    /// 点到的是别的：动物自己说是谁，东西说是什么。
+    private func passed(_ element: WorldPack.Element, in world: World3D) -> Bool {
+        guard let word = element.spoken else { return false }
+        idle = 0
+        nudges = 0
+        if world.actors[element.id] != nil, model.awakeIDs.contains(element.id) {
+            say(Telling.iAm(word, element.chinese), as: element.id)
+        } else {
+            // 大的小的分得开："It's a small planet."
+            let size = element.also == nil ? element.size : nil, zh = size.flatMap { Telling.sizes[$0] }
+            say(Telling.itIs(zh == nil ? word : "\(size ?? "") \(word)", (zh ?? "") + element.chinese, key: word))
         }
         return true
     }
@@ -222,6 +290,35 @@ final class TalePlay: ObservableObject {
         return isDone
     }
 
+    /// 她点了一个动作。正演着的先演完。
+    func pick(_ command: Command) {
+        guard show.isOn, asked == nil, skills.contains(command) else { return }
+        asked = command
+        isFound = true
+        model.sound.tone(784, 0.15, volume: 0.12)
+    }
+
+    /// 等她点一个动作；久了，还没看过的那个跳一下。
+    func waitForSkill(_ now: Int, _ left: Set<String>) async -> Bool {
+        isFound = false
+        let isDone = await waitUntilFound(now) { [weak self] in
+            guard let self else { return }
+            self.nudged = self.skills.first { left.contains($0.id) }?.id
+            self.say(Self.what, symbols: ["questionmark"])
+        }
+        nudged = nil
+        return isDone
+    }
+
+    /// 等她点这几个里的一个。
+    func waitForTap(among ids: Set<String>, _ now: Int, again: () -> Void) async -> Bool {
+        goals = ids
+        isFound = false
+        let isDone = await waitUntilFound(now, remind: again)
+        goals = []
+        return isDone
+    }
+
     /// 久了提醒一下，一直没人理返回 false。
     private func waitUntilFound(_ now: Int, remind: () -> Void) async -> Bool {
         idle = 0
@@ -238,13 +335,13 @@ final class TalePlay: ObservableObject {
         return true
     }
 
-    private func role(_ id: String) -> Role? { show.roles.first { $0.actor.element.id == id && !$0.isGone } }
+    func role(_ id: String) -> Role? { show.roles.first { $0.actor.element.id == id && !$0.isGone } }
 
     private func look(at actor: Actor) {
         show.look(at: [actor.home - SIMD3(actor.size, 0, 0), actor.home + SIMD3(actor.size, actor.height * 1.6, 0)])
     }
 
-    private func say(_ line: Wish.Line, as who: String? = nil, symbols: [String] = [], picture: UIImage? = nil) {
+    func say(_ line: Wish.Line, as who: String? = nil, symbols: [String] = [], picture: UIImage? = nil) {
         model.say(line.en, symbols: symbols, picture: picture, word: line.key, chinese: line.zh,
                   told: who.flatMap { world?.pack.element($0) }.map { line.told(by: $0.chinese) }, waits: false, as: who.map { .role($0) } ?? .host)
         model.book.heard(line.key, in: "tale")
@@ -257,6 +354,22 @@ final class TalePlay: ObservableObject {
         guard let target, !isFound else { return nil }
         return show.roles.map { $0.actor.element }.first { ($0.id == target) != wrong }
     }
+
+    /// 几幕的小故事：点对的那个，台上的东西也算。
+    func demoFind() -> String? {
+        guard let id = goals.sorted().first else { return nil }
+        if let element = world?.pack.element(id) { _ = tapped(element) } else { _ = found(id) }
+        return id
+    }
+
+    func demoSkill() -> Bool {
+        guard asked == nil, let one = skills.first(where: { !shownSkills.contains($0.id) }) ?? skills.first else { return false }
+        shownSkills.insert(one.id)
+        pick(one)
+        return true
+    }
+
+    private var shownSkills: Set<String> = []
 
     func demoPick(wrong: Bool) {
         guard let wanted, let one = choices.first(where: { ($0.id == wanted) != wrong }) else { return }

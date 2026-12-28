@@ -23,6 +23,8 @@ final class MoviePlay: ObservableObject {
     @Published private(set) var isAsking = false
     /// 等久了，哪一边跳一下。
     @Published private(set) var hinted: Bool?
+    /// 正听她说：麦克风开着。
+    @Published private(set) var isHearing = false
 
     private unowned let model: AppModel
     private lazy var show = StageShow(.movie, model: model)
@@ -30,6 +32,9 @@ final class MoviePlay: ObservableObject {
     private var by: String?
     private var answer: Bool?
     private var isFound = false
+    /// 等她说是不是的时候开的耳朵；话说完安静了多久。
+    private var ear: Task<Void, Never>?
+    private var quiet = 0.0, misheard = 0
     private var idle = 0.0, nudges = 0, round = Int.random(in: 0..<4)
 
     init(model: AppModel) { self.model = model }
@@ -45,6 +50,7 @@ final class MoviePlay: ObservableObject {
         world.movie = MovieScene(world: world, at: movie.at.vec3)
         show.onEnd = { [weak self] in
             guard let self else { return }
+            self.closeEar()
             self.cards = []
             self.chosen = []
             self.isAsking = false
@@ -257,17 +263,66 @@ final class MoviePlay: ObservableObject {
         let line = Movie.isIt(guess)
         say(line, as: who, symbols: ["questionmark"])
         answer = nil
-        demoAnswer = isIt
+        truth = isIt
         isFound = false
         isAsking = true
+        openEar(line, who)
+        defer { closeEar() }
         let isDone = await waitUntilFound(now) { [weak self] in
             guard let self else { return }
+            // 开着麦克风时说不了话：先关上，说完再听
+            self.hushEar()
             self.say(line, as: who, symbols: ["questionmark"])
             if self.nudges >= 2 { self.hinted = isIt }
         }
         isAsking = false
         hinted = nil
         return isDone ? answer : nil
+    }
+
+    // MARK: 听她说
+
+    /// 问题说完了就开始听。没开麦克风、听不了就只等她点。
+    private func openEar(_ line: Wish.Line, _ who: String) {
+        ear?.cancel()
+        quiet = 0
+        misheard = 0
+        ear = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                guard !Task.isCancelled, let self, self.isAsking, self.model.talk.canListen else { return }
+                self.quiet = self.model.voice.isBusy ? 0 : self.quiet + 0.1
+                guard !self.isHearing, self.quiet > 0.4 else { continue }
+                let isOpen = await self.model.talk.lend(YesNo.words) { [weak self] lines in self?.heard(lines, line, who) }
+                guard !Task.isCancelled, self.isAsking else { return self.model.talk.giveBack() }
+                guard isOpen else { continue }
+                self.isHearing = true
+            }
+        }
+    }
+
+    /// 听到的和答案一样就算她答了。不一样多半是听错了：不算她错，再问一遍，点按钮也行。
+    private func heard(_ lines: [String], _ line: Wish.Line, _ who: String) {
+        guard isAsking, !isFound, isHearing, let said = YesNo.heard(lines) else { return }
+        DemoLog.step("听到：\(said ? "是" : "不是")")
+        idle = 0
+        if said == truth { return reply(said) }
+        misheard += 1
+        // 屋里太吵，老听岔：这一问就不听了，只等她点
+        if misheard >= 3 { closeEar() } else { hushEar() }
+        say(line, as: who, symbols: ["questionmark"])
+    }
+
+    private func hushEar() {
+        quiet = 0
+        isHearing = false
+        model.talk.giveBack()
+    }
+
+    private func closeEar() {
+        ear?.cancel()
+        ear = nil
+        hushEar()
     }
 
     // MARK: 等她
@@ -296,12 +351,19 @@ final class MoviePlay: ObservableObject {
 
     // MARK: 录像用
 
+    /// 替她把答案说出来（假耳朵）。
+    func demoSpeak() {
+        guard isAsking, !isHearing else { return }
+        model.talk.use(PretendEars([truth ? "Yes it is" : "No it isn't"], after: 1.2))
+    }
+
     /// 替她挑一张，或者答一句。wrong：故意答反。
     func demoStep(wrong: Bool) {
         if let card = cards.first(where: { !chosen.contains($0) }) { return pick(card) }
         guard isAsking, let world, let movie = world.pack.movie, by == movie.forget else { return }
-        reply(wrong ? !demoAnswer : demoAnswer)
+        reply(wrong ? !truth : truth)
     }
 
-    private var demoAnswer = false
+    /// 正问的这个，真的是不是。
+    private var truth = false
 }

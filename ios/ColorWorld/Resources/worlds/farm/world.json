@@ -2150,5 +2150,325 @@
    "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
    "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
   ]
+ },
+ "tale": {
+  "by": "hay",
+  "who": "chicken",
+  "plot": {
+   "cast": {
+    "chicken": [
+     1.6,
+     0.9
+    ],
+    "pig": [
+     -0.9,
+     1.2
+    ]
+   },
+   "needs": [
+    "chicken"
+   ],
+   "shots": [
+    {
+     "who": "chicken",
+     "en": "I'm hungry!",
+     "zh": "我饿了！",
+     "key": "tale:hungry",
+     "act": {
+      "chicken": "gloom"
+     }
+    },
+    {
+     "en": "What do you like?",
+     "zh": "你喜欢吃什么？",
+     "key": "tale:like"
+    },
+    {
+     "who": "chicken",
+     "en": "I like corn!",
+     "zh": "我喜欢玉米！",
+     "key": "corn",
+     "tap": [
+      "corn"
+     ],
+     "look": [
+      [
+       -1.5,
+       0.4,
+       -0.9
+      ],
+      [
+       3.9,
+       1.2,
+       -1.4
+      ],
+      [
+       1.6,
+       0,
+       1.0
+      ],
+      [
+       -0.9,
+       1.0,
+       1.2
+      ]
+     ]
+    },
+    {
+     "en": "Here is the corn!",
+     "zh": "玉米来了！",
+     "key": "corn",
+     "thing": {
+      "food": "corn",
+      "colors": [
+       "#ffd60a",
+       "#ffe45c",
+       "#ffe45c",
+       "#34c759",
+       "#4cd96b"
+      ],
+      "from": "corn",
+      "on": "chicken"
+     }
+    },
+    {
+     "who": "chicken",
+     "en": "Yummy! Thank you!",
+     "zh": "真好吃！谢谢你！",
+     "key": "tale:thanks",
+     "act": {
+      "chicken": "eat"
+     }
+    },
+    {
+     "thing": {
+      "gone": true
+     },
+     "act": {
+      "chicken": "hop"
+     }
+    },
+    {
+     "who": "pig",
+     "en": "I'm hungry, too!",
+     "zh": "我也饿了！",
+     "key": "tale:hungry",
+     "act": {
+      "pig": "gloom"
+     }
+    },
+    {
+     "who": "pig",
+     "en": "I like milk!",
+     "zh": "我喜欢牛奶！",
+     "key": "milk",
+     "tap": [
+      "milk"
+     ]
+    },
+    {
+     "en": "Here is the milk!",
+     "zh": "牛奶来了！",
+     "key": "milk",
+     "thing": {
+      "food": "milk",
+      "colors": [
+       "#ffffff",
+       "#bfe3ff",
+       "#ff9eb5",
+       "#5aa9ff"
+      ],
+      "from": "milk",
+      "on": "pig"
+     },
+     "with": [
+      "pig"
+     ]
+    },
+    {
+     "who": "pig",
+     "en": "Yummy! Thank you!",
+     "zh": "真好喝！谢谢你！",
+     "key": "tale:thanks",
+     "act": {
+      "pig": "eat"
+     }
+    },
+    {
+     "thing": {
+      "gone": true
+     },
+     "act": {
+      "pig": "hop"
+     },
+     "with": [
+      "pig"
+     ]
+    },
+    {
+     "en": "We are happy!",
+     "zh": "大家都好开心！",
+     "key": "feel:happy",
+     "act": {
+      "chicken": "whirl",
+      "pig": "hop"
+     }
+    }
+   ]
+  },
+  "more": [
+   {
+    "by": "tractor",
+    "who": "cow",
+    "plot": {
+     "cast": {
+      "cow": [
+       -0.3,
+       2.4
+      ]
+     },
+     "needs": [
+      "cow"
+     ],
+     "shots": [
+      {
+       "who": "cow",
+       "en": "Where is my carrot?",
+       "zh": "我的胡萝卜在哪里？",
+       "key": "carrot",
+       "act": {
+        "cow": "gloom"
+       }
+      },
+      {
+       "en": "It's under the tree!",
+       "zh": "在树下面！",
+       "key": "under",
+       "thing": {
+        "food": "carrot",
+        "colors": [
+         "#ff9500",
+         "#ffb340",
+         "#34c759",
+         "#4cd96b"
+        ],
+        "size": 0.6,
+        "at": [
+         4.7,
+         0.0,
+         1.0
+        ]
+       },
+       "tap": [
+        "thing"
+       ],
+       "look": [
+        [
+         -0.3,
+         0,
+         2.4
+        ],
+        [
+         4.7,
+         0,
+         1.0
+        ],
+        [
+         5.4,
+         2.6,
+         -0.4
+        ],
+        [
+         2.9,
+         1.6,
+         -1.6
+        ]
+       ]
+      },
+      {
+       "who": "cow",
+       "en": "My carrot! Thank you!",
+       "zh": "我的胡萝卜！谢谢你！",
+       "key": "tale:thanks",
+       "thing": {
+        "on": "cow"
+       },
+       "act": {
+        "cow": "hop"
+       }
+      },
+      {
+       "act": {
+        "cow": "eat"
+       }
+      },
+      {
+       "thing": {
+        "gone": true
+       }
+      },
+      {
+       "who": "cow",
+       "en": "Where is my lemon?",
+       "zh": "我的柠檬在哪里？",
+       "key": "lemon"
+      },
+      {
+       "en": "It's on the hay!",
+       "zh": "在干草上面！",
+       "key": "on",
+       "thing": {
+        "food": "lemon",
+        "colors": [
+         "#ffe45c",
+         "#8b5a2b",
+         "#34c759"
+        ],
+        "size": 0.55,
+        "at": [
+         2.9,
+         1.05,
+         -1.55
+        ]
+       },
+       "tap": [
+        "thing"
+       ]
+      },
+      {
+       "who": "cow",
+       "en": "My lemon! Thank you!",
+       "zh": "我的柠檬！谢谢你！",
+       "key": "tale:thanks",
+       "thing": {
+        "on": "cow"
+       },
+       "act": {
+        "cow": "whirl"
+       }
+      },
+      {
+       "act": {
+        "cow": "eat"
+       }
+      },
+      {
+       "thing": {
+        "gone": true
+       }
+      },
+      {
+       "who": "cow",
+       "en": "I'm happy!",
+       "zh": "我好开心！",
+       "key": "feel:happy",
+       "act": {
+        "cow": "hop"
+       }
+      }
+     ]
+    }
+   }
+  ]
  }
 }

@@ -70,5 +70,15 @@
   "rabbit": {"name": "兔子", "word": "rabbit", "can": ["jump", "run"], "cannot": ["fly"], "body": [{"word": "ear", "name": "耳朵", "count": 2, "zh": "两只耳朵", "regions": [5, 8]}, {"word": "head", "name": "头", "zh": "一个头", "regions": [4]}, {"word": "arm", "name": "手臂", "count": 2, "zh": "两只手臂", "regions": [3, 6]}, {"word": "foot", "name": "脚", "count": 2, "zh": "两只脚", "regions": [2]}]},
   "bird": {"name": "小鸟", "word": "bird", "can": ["fly"], "cannot": ["swim"], "body": [{"word": "wing", "name": "翅膀", "count": 2, "zh": "两只翅膀", "regions": [5]}, {"word": "foot", "name": "脚", "count": 2, "zh": "两只脚", "regions": [7]}]},
   "fish": {"name": "小鱼", "word": "fish", "can": ["swim"], "cannot": ["fly", "run", "walk"], "body": [{"word": "tail", "name": "尾巴", "zh": "一条尾巴", "regions": [2]}, {"word": "mouth", "name": "嘴巴", "zh": "一张嘴巴", "regions": [3]}]}
- }
+ },
+  "tale": {"by": "slide", "who": "dog", "plot": {"cast": {"dog": [-0.3, 3.9], "rabbit": [-1.2, 2.7]}, "needs": ["dog", "ball"], "shots": [
+    {"who": "dog", "en": "Where is my ball?", "zh": "我的球在哪里？", "key": "ball", "act": {"dog": "gloom"}},
+    {"en": "Is it in the tent?", "zh": "在帐篷里吗？", "key": "in", "tap": ["tent"], "look": [[3.4, 0, -1.2], [3.4, 3.0, -1.2], [-0.3, 0.4, 3.9], [4.0, 2.2, 0.2]]},
+    {"en": "No, it isn't!", "zh": "不在！", "key": "tale:no"},
+    {"en": "Is it on the slide?", "zh": "在滑梯上吗？", "key": "on", "tap": ["slide"]},
+    {"en": "No, it isn't!", "zh": "不在！", "key": "tale:no"},
+    {"en": "It's under the table!", "zh": "在桌子下面！", "key": "under", "tap": ["ball"], "look": [[0.9, 0, 4.2], [2.3, 1.0, 4.2], [-0.6, 0.5, 3.9]]},
+    {"who": "dog", "en": "My ball! Thank you!", "zh": "我的球！谢谢你！", "key": "tale:thanks", "thing": {"of": "ball", "on": "dog"}, "act": {"dog": "whirl"}},
+    {"en": "The dog is happy!", "zh": "小狗好开心！", "key": "feel:happy", "act": {"dog": "hop", "rabbit": "hop"}}
+  ]}}
 }

@@ -14,6 +14,7 @@ struct MovieTray: View {
         .padding(.bottom, Style.margin * u)
         .animation(Ease.pop, value: play.cards)
         .animation(Ease.pop, value: play.isAsking)
+        .animation(Ease.pop, value: play.isHearing)
     }
 
     private var row: some View {
@@ -43,7 +44,15 @@ struct MovieTray: View {
     /// 是：竖起大拇指；不是：摆摆手。两个一样大、一样的底色，不分对错。
     private var buttons: some View {
         HStack(spacing: 40 * u) {
+            // 正听着：中间一个小麦克风，她知道可以说出来
             button(true, "hand.thumbsup.fill", "是")
+            if play.isHearing {
+                Image(systemName: "mic.fill")
+                    .font(.system(size: 44 * u))
+                    .foregroundColor(.green)
+                    .symbolEffect(.pulse, options: .repeating)
+                    .transition(.pop)
+            }
             button(false, "hand.raised.fill", "不是")
         }
         .padding(.horizontal, 28 * u)

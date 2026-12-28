@@ -79,6 +79,7 @@ struct RootView: View {
                     if world.pack.parade != nil { BalloonTray(play: model.parade).allowsHitTesting(model.worldTouchable) }
                     if world.pack.tent != nil { TentTray(play: model.tent).allowsHitTesting(model.worldTouchable) }
                     if world.pack.tale?.cheer != nil { TaleTray(play: model.tale).allowsHitTesting(model.worldTouchable) }
+                    if world.pack.tale?.skills != nil { SkillTray(play: model.tale).allowsHitTesting(model.worldTouchable) }
                     if world.pack.movie != nil { MovieTray(play: model.movie).allowsHitTesting(model.worldTouchable) }
                     DrawTray(play: model.draws).allowsHitTesting(model.worldTouchable)
                     if world.pack.toys != nil { ToysTray(play: model.toys).allowsHitTesting(model.worldTouchable) }
@@ -230,10 +231,12 @@ enum Demo {
         if screen == "shop" { return model.packs.first { $0.shop != nil } }
         if screen == "wear" { return model.packs.first { $0.shop != nil } }
         if screen?.hasPrefix("toy") == true { return model.packs.first { $0.toys != nil } }
-        if screen == "movie" || screen == "forget" { return model.packs.first { $0.movie != nil } }
+        if screen == "movie" || screen == "forget" || screen == "saystars" { return model.packs.first { $0.movie != nil } }
         if screen == "tidy" { return model.packs.first { $0.tidy != nil } }
         if screen == "tale" { return model.packs.first { $0.tale?.cheer != nil } }
         if screen == "seek" { return model.packs.first { $0.tale?.seek != nil } }
+        if let screen, screen.hasPrefix("plot-") { return model.packs.first { $0.id == screen.dropFirst(5) } }
+        if screen == "skills" { return model.packs.first { $0.tale?.skills != nil } }
         if screen == "feast" { return model.packs.first { $0.feast != nil } }
         if screen == "patrol" { return model.packs.first { $0.patrol != nil } }
         if screen == "welcome" { return model.packs.first { $0.welcome != nil } }
@@ -383,12 +386,18 @@ enum Demo {
         case "draw":
             // 画什么就能玩什么：几种画，吃和坐都演一遍
             Demo.draw(model)
-        case "movie", "forget":
+        case "movie", "forget", "saystars":
             // 我的星空电影：挑三样放一段；forget 是帮它记起来
-            Demo.movie(model, isMovie: screen == "movie")
+            Demo.movie(model, isMovie: screen == "movie", speaks: screen == "saystars")
         case "tidy":
             // 一起收拾：文具乱飞，找到，听一句放哪里
             Demo.tidy(model)
+        case "skills":
+            // 本领大集合：点一个动作，会的一起做
+            Demo.tale(model, skills: true)
+        case let name where name.hasPrefix("plot-"):
+            // 有几幕的小故事：plot-farm 录农场那个
+            Demo.tale(model)
         case "tale", "seek":
             // 要她帮忙的小故事：tale 是躲起来难过的，seek 是找妈妈
             Demo.tale(model)

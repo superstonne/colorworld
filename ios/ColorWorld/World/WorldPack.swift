@@ -296,6 +296,17 @@ struct WorldPack: Decodable {
             if let mistake = tale.mistake { try fail("tale：\(mistake)") }
             guard element(tale.by)?.kind == .scenery else { try fail("tale 的 by 写的 \(tale.by) 要是不会动的元素") }
             for id in [tale.who] + (tale.seek.map { [$0.goal] } ?? []) where element(id)?.kind != .actor { try fail("tale 里写的 \(id) 要是会动的") }
+            if let by = tale.skills?.by, element(by)?.kind != .scenery { try fail("tale 的 skills 写的 \(by) 要是不会动的元素") }
+            for one in tale.plots {
+                if element(one.by)?.kind != .scenery { try fail("tale 的 by 写的 \(one.by) 要是不会动的元素") }
+                for id in one.plot.cast.keys.sorted() where element(id)?.kind != .actor { try fail("tale 的 cast 写的 \(id) 要是会动的") }
+                for shot in one.plot.shots {
+                    var names: [String] = shot.tap ?? []
+                    if let of = shot.thing?.of { names.append(of) }
+                    if let from = shot.thing?.from { names.append(from) }
+                    for id in names where id != Plot.prop && element(id) == nil { try fail("tale 里写的 \(id) 没有这个元素") }
+                }
+            }
             if let likes = tale.cheer?.likes, feast?.fruits.contains(where: { $0.word == likes && $0.by == nil }) != true { try fail("tale 的 likes 写的 \(likes) 要在 feast 的 fruits 里，不能靠元素") }
         }
         if let feast {

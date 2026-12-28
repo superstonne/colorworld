@@ -354,7 +354,7 @@ extension Demo {
 
     /// 录像用：星空电影。放电影挑前三张；记起来第二问先答反一次。
     @MainActor
-    static func movie(_ model: AppModel, isMovie: Bool) {
+    static func movie(_ model: AppModel, isMovie: Bool, speaks: Bool = false) {
         Task { @MainActor in
             func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
             while !model.worldVisible { await wait(0.2) }
@@ -371,6 +371,8 @@ extension Demo {
                     await wait(0.05)
                 }
             }
+            // 先换上假耳朵，不碰麦克风
+            if speaks { model.talk.use(PretendEars([], after: 1)) }
             await wait(8)
             guard let world = model.world, let movie = world.pack.movie, let start = world.pack.element(isMovie ? movie.by : movie.forget) else { return }
             while !Task.isCancelled {
@@ -378,6 +380,10 @@ extension Demo {
                 var asked = 0
                 while model.movie.isBusy {
                     await wait(1.6)
+                    if speaks {
+                        model.movie.demoSpeak()
+                        continue
+                    }
                     guard model.movie.isAsking || !model.movie.cards.isEmpty else { continue }
                     model.movie.demoStep(wrong: asked == 1)
                     asked += 1
@@ -443,15 +449,20 @@ extension Demo {
 
     /// 录像用：要她帮忙的小故事。每次先点错再点对。
     @MainActor
-    static func tale(_ model: AppModel) {
+    static func tale(_ model: AppModel, skills: Bool = false) {
         Task { @MainActor in
             func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
             while !model.worldVisible { await wait(0.2) }
             await wait(3)
             paintAll(model)
             await wait(8)
-            guard let world = model.world, let by = world.pack.tale?.by, let start = world.pack.element(by) else { return }
-            while !Task.isCancelled {
+            guard let world = model.world, let tale = world.pack.tale else { return }
+            // 一个世界里有几个故事的轮着演
+            let doors = skills ? [tale.skills?.by].compactMap { $0 } : [tale.by] + (tale.more ?? []).map { $0.by }
+            var turn = 0
+            while !Task.isCancelled, !doors.isEmpty {
+                guard let start = world.pack.element(doors[turn % doors.count]) else { return }
+                turn += 1
                 DemoLog.step("点开始：\(model.tale.tapped(start))")
                 while model.tale.isBusy {
                     await wait(0.3)
@@ -460,6 +471,12 @@ extension Demo {
                         model.tale.demoPick(wrong: true)
                         await wait(3)
                         model.tale.demoPick(wrong: false)
+                    } else if !model.tale.skills.isEmpty {
+                        await wait(2)
+                        if model.tale.demoSkill() { DemoLog.step("点动作：\(model.tale.asked?.id ?? "")") }
+                    } else if !model.tale.goals.isEmpty {
+                        await wait(3)
+                        if let id = model.tale.demoFind() { DemoLog.step("点到：\(id)") }
                     } else if model.tale.demoTarget(wrong: false) != nil {
                         await wait(3)
                         if let other = model.tale.demoTarget(wrong: true) { _ = model.tale.tapped(other) }
