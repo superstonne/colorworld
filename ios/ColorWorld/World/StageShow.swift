@@ -28,6 +28,8 @@ final class StageShow {
     private var waiting: Int?
     private weak var comer: Role?
     private var kind = Waiting.coming
+    /// 还没请上台、正等它腾出身来的那只。
+    private var caller: String?
     /// 不能挡着的几处；不用让的那只。
     private var precious: [SIMD3<Float>] = []
     private weak var speaker: Role?
@@ -103,7 +105,7 @@ final class StageShow {
     /// 走过来的那只应一声。
     private func hail() {
         let role = [comer].compactMap { $0 }.first { !$0.isGone } ?? roles.first { !$0.isGone }
-        let who = isSecret ? nil : role?.actor.element, line = who == nil ? Coming.secret : Coming.me
+        let who = isSecret ? nil : role?.actor.element ?? caller.flatMap { world?.pack.element($0) }, line = who == nil ? Coming.secret : Coming.me
         isCalling = true
         model.say(line.en, word: line.key, chinese: line.zh, told: who.map { line.told(by: $0.chinese) }, waits: false, as: who.map { .role($0.id) } ?? .host)
     }
@@ -247,6 +249,24 @@ final class StageShow {
         if Geo.distance(role.actor.spot, SIMD2(spot[0], spot[1])) > 0.8 {
             let at = role.actor.entity.position
             look(at: view + [at, at + SIMD3<Float>(0, role.actor.height, 0)])
+        }
+        return true
+    }
+
+    /// 要请的正走不开（在桥上、跳在半空）：先应一声，等它下来。等到了返回 true。
+    func hold(for who: String, _ show: Int, most: Double = 20, until isReady: @MainActor () -> Bool) async -> Bool {
+        let start = Date()
+        caller = who
+        kind = .exact
+        waiting = show
+        hurried = nil
+        defer {
+            caller = nil
+            if waiting == show { waiting = nil }
+        }
+        hail()
+        while !isReady() || model.voice.isBusy {
+            guard await pause(0.1, show), Date().timeIntervalSince(start) < most else { return false }
         }
         return true
     }

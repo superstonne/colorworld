@@ -145,9 +145,9 @@ enum Coming {
 }
 
 extension World3D {
-    /// 她点了要玩的，这只能不能来：自己在演小故事、正听她招呼走过来、正在开心的也请得动；在桥上、半空的不行。
+    /// 她点了要玩的，这只能不能来：自己在演小故事、正听她招呼走过来、正在招手、正在开心的也请得动；在桥上、半空的不行。
     func canCome(_ id: String, flying: Bool = false) -> Bool {
-        guard let actor = actors[id], actor.isReady(flying: flying) else { return false }
+        guard let actor = actors[id], actor.canDrop(flying: flying) else { return false }
         guard let script = actor.script else { return true }
         return !script.isAway && !script.isLeaping && (called === script || stories.roles.contains { $0 === script })
     }

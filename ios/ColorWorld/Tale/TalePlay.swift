@@ -60,19 +60,46 @@ final class TalePlay: ObservableObject {
         guard element.id == tale.by else { return false }
         if show.isOn { return show.quit() }
         guard show.isFree, model.quest == nil, model.passage == nil, model.awakeIDs.contains(element.id) else { return false }
-        let ready = world.actors.filter { model.awakeIDs.contains($0.key) && world.canCome($0.key, flying: tale.seek != nil) }.map { $0.key }.sorted()
-        guard ready.contains(tale.who) else { return false }
+        let who = tale.who
+        guard model.awakeIDs.contains(who) else { return false }
         if let seek = tale.seek {
-            guard ready.contains(seek.goal), ready.count >= 3 else { return false }
-            model.worldTouched()
-            show.begin(in: world) { [weak self] now in await self?.search(tale.who, seek, ready, now, in: world) }
-            return true
+            let awake = world.actors.keys.filter { model.awakeIDs.contains($0) }
+            guard awake.contains(seek.goal), awake.count >= 3 else { return false }
+            return begin(who, in: world) { [weak self] in
+                guard let self else { return nil }
+                let all = awake.filter { world.canCome($0, flying: true) }.sorted()
+                guard all.contains(who), all.contains(seek.goal), all.count >= 3 else { return nil }
+                return { now in await self.search(who, seek, all, now, in: world) }
+            }
         }
         guard let cheer = tale.cheer else { return false }
-        let walkers = show.nearest(show.free(in: world).filter { ready.contains($0) && $0 != tale.who }, to: cheer.front, in: world)
-        guard !walkers.isEmpty, show.free(in: world).contains(tale.who) else { return false }
+        guard world.wishes.walkers.contains(where: { $0 != who }) else { return false }
+        return begin(who, in: world) { [weak self] in
+            guard let self else { return nil }
+            let free = self.show.free(in: world), friends = self.show.nearest(free.filter { $0 != who }, to: cheer.front, in: world)
+            guard free.contains(who), !friends.isEmpty else { return nil }
+            return { now in await self.comfort(who, cheer, Array(friends.prefix(cheer.friends.count)), now, in: world) }
+        }
+    }
+
+    private typealias Act = @MainActor (Int) async -> Void
+
+    /// 她点了，就一定开始：能来的马上演；要紧的正走不开（在桥上），先应一声，等它下来再演。
+    private func begin(_ who: String, in world: World3D, _ prepare: @escaping @MainActor () -> Act?) -> Bool {
         model.worldTouched()
-        show.begin(in: world) { [weak self] now in await self?.comfort(tale.who, cheer, Array(walkers.prefix(cheer.friends.count)), now, in: world) }
+        if let act = prepare() {
+            show.begin(in: world, act)
+            return true
+        }
+        if DemoLog.on { DemoLog.step("先应一声：\(who) 他们正走不开") }
+        show.begin(in: world) { [weak self] now in
+            var act: Act?
+            guard await self?.show.hold(for: who, now, until: {
+                act = prepare()
+                return act != nil
+            }) == true, let act else { return }
+            await act(now)
+        }
         return true
     }
 
@@ -239,7 +266,7 @@ final class TalePlay: ObservableObject {
         return true
     }
 
-    private func role(_ id: String) -> Role? { show.roles.first { $0.actor.element.id == id && !$0.isGone } }
+    func role(_ id: String) -> Role? { show.roles.first { $0.actor.element.id == id && !$0.isGone } }
 
     private func look(at actor: Actor) {
         show.look(at: [actor.home - SIMD3(actor.size, 0, 0), actor.home + SIMD3(actor.size, actor.height * 1.6, 0)])
