@@ -40,6 +40,21 @@ final class FramingTests: XCTestCase {
         XCTAssertEqual(all.faults(of: [cat], from: moved), [])
     }
 
+    /// 镜头原来在背后，也回到正面来看；正面被挡住了，就在左右找，不绕到背后。
+    func testStaysInFront() {
+        let cat = thing("cat", 0, 0), dog = thing("dog", 0, 2)
+        for turn: Float in [0, 1.5, 3.1, 4.2] {
+            let now = CameraPose(target: SIMD3<Float>(0, 0.5, 0), distance: 6, pitch: -0.2, yaw: turn)
+            for bodies in [[cat], [cat, dog]] {
+                var all = framing(bodies)
+                all.front = 0
+                let pose = all.pose(for: [cat], from: now)
+                XCTAssertEqual(all.faults(of: [cat], from: pose), [], "从 \(turn) 开始")
+                XCTAssertEqual(all.aside(pose.yaw), 0, "从 \(turn) 开始，转到背后去了")
+            }
+        }
+    }
+
     /// 拿在手上的和拿着它的不算互相挡着；远处的画大一点补上。
     func testHeldAndFarThings() {
         let cat = thing("cat", 0, 0), near = CameraPose(target: SIMD3<Float>(0, 0.5, 0), distance: 6, pitch: -0.2, yaw: 0)
@@ -70,9 +85,9 @@ final class FramingTests: XCTestCase {
         }
     }
 
-    private static let turns: [Float] = [0, 2.1, 4.2]
+    private static let turns: [Float] = [0, 1.5, 3.1, 4.2]
 
-    /// 从三个方向开始，把每个故事从头演一遍。
+    /// 从四个方向开始，把每个故事从头演一遍：第二遍开演时，镜头不一定在正面。
     func testEveryShotCanBeSeen() async throws {
         try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil || World3D.unsupportedSimulator, "没有 GPU")
         for pack in WorldPack.bundled() {
@@ -102,11 +117,12 @@ final class FramingTests: XCTestCase {
             place(world, spots)
             if let thing = shot.thing { bring(thing, real, in: world, scene) }
             let prop = scene.thing, things = TalePlay.subjects(shot, real, here, going: spots, prop: prop, in: world)
-            let framing = world.framing(going: spots, besides: [prop].compactMap { $0 })
+            let framing = world.framing(going: spots, besides: [prop].compactMap { $0 }, isFront: true)
             let main = things.contains { $0.id == who } ? nil : world.thing(who, at: spots[who], least: Framing.hero)
             if !things.isEmpty {
                 let pose = world.frame(things, with: main, in: framing), faults = framing.faults(of: things, from: pose)
                 XCTAssertEqual(faults, [], "\(name)：\(shot.en ?? "没说话")，镜头 \(pose)")
+                XCTAssertEqual(framing.aside(pose.yaw), 0, "\(name)：\(shot.en ?? "没说话")，转到背后去了，镜头 \(pose)")
                 if let prop, things.contains(where: { $0.id == prop.id }) {
                     XCTAssertGreaterThanOrEqual(framing.share(of: prop, from: pose) * framing.growth(of: prop, from: pose), Framing.goal * 0.99, name)
                 }
