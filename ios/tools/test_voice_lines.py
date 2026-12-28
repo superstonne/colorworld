@@ -9,6 +9,55 @@ tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
 
+# 不说出口的：界面上的字、只在录像演示里用的
+NOT_SPOKEN = {"App.swift", "DemoPlay.swift", "DemoChild.swift", "DemoLush.swift", "Color something, and it comes alive!", "I'm a {}! {}!"}
+
+
+def english(source: str) -> list[tuple[int, str]]:
+    """Swift 里像一句话的英文：带标点结尾，代入的地方写成 {}。注释不算；代入的括号里再有字符串也看。"""
+    found, k = [], 0
+
+    def string(k: int) -> tuple[str, int]:
+        text = ""
+        while source[k] != '"':
+            if source.startswith("\\(", k):
+                depth, k = 1, k + 2
+                while depth:
+                    if source[k] == '"':
+                        k = take(k)
+                        continue
+                    depth += {"(": 1, ")": -1}.get(source[k], 0)
+                    k += 1
+                text += "{}"
+            elif source[k] == "\\":
+                text, k = text + source[k + 1], k + 2
+            else:
+                text, k = text + source[k], k + 1
+        return text, k + 1
+
+    def take(k: int) -> int:
+        at = len(found)
+        text, end = string(k + 1)
+        plain = text.replace("{}", "")
+        # 逗号开头的是接在别的话后面的半句（", please!"）
+        if not text.startswith(",") and re.search(r"[A-Za-z]{2}", plain) and re.search(r"([A-Za-z}'][!?]|[a-z}]\.)$", text) and not re.search(r"[\u4e00-\u9fff/_=<>]", text):
+            found.insert(at, (source.count("\n", 0, k) + 1, text))
+        return end
+
+    while k < len(source):
+        if source.startswith("//", k):
+            k = source.find("\n", k) % (len(source) + 1)
+        elif source.startswith("/*", k):
+            k = source.index("*/", k) + 2
+        elif source.startswith('"""', k):
+            k = source.index('"""', k + 3) + 3
+        elif source[k] == '"':
+            k = take(k)
+        else:
+            k += 1
+    return found
+
+
 class VoiceLines(unittest.TestCase):
     def test_number(self):
         # RecordedSpeechTests.swift 里是同样两个数
@@ -199,6 +248,46 @@ class VoiceLines(unittest.TestCase):
                      ("host", "Say: Go to the tree!"), ("host", "Pigtails!"), ("host", "裙子"), ("host", "坐下")]:
             self.assertIn(want, texts)
         self.assertNotIn(("kid", "Fly!"), texts)
+
+    def test_splits_like_the_app(self):
+        # RecordedSpeechTests.swift 里拆的是同样几句
+        self.assertEqual(tool.pieces("Look! A blue cat!"), ["Look!", "A blue cat!"])
+        self.assertEqual(tool.pieces("Red, yellow, blue!"), ["Red!", "Yellow!", "Blue!"])
+        self.assertEqual(tool.pieces("I'm a cat!"), [])
+        self.assertEqual(tool.pieces("Put it in the box, please"), [])
+
+    def test_every_sentence_in_the_code_is_listed(self):
+        """Swift 里会说出口的每一种英文说法，清单里都要有。新加一种说法、清单没跟上，这里就报错。"""
+        listed = {t for language, t, _ in tool.everything() if language == "en-US"}
+        lost = []
+        for file in sorted(tool.APP.rglob("*.swift")):
+            if file.name in NOT_SPOKEN:
+                continue
+            for line, text in english(file.read_text(encoding="utf-8")):
+                if text in NOT_SPOKEN:
+                    continue
+                parts = [text] + tool.pieces(text)
+                found = [any(re.fullmatch(".+".join(map(re.escape, p.split("{}"))), t) for t in listed) for p in parts]
+                if not found[0] and not (len(parts) > 1 and all(found[1:])):
+                    lost.append(f"{file.name}:{line} {text}")
+        self.assertEqual(lost, [], "voice-lines.py 里补上这几种说法；不是说出口的写进 NOT_SPOKEN")
+
+    def test_words_in_the_code_check(self):
+        source = 'say("Is it \\(Voice.named("a cat!"))?") // "Not me!"\nlet a = "b.c", d = "ok"'
+        self.assertEqual(english(source), [(1, "Is it {}?"), (1, "a cat!")])
+
+    def test_everything_said_is_listed(self):
+        """录像里碰到过的、最容易漏的：答题点到别的、电影、开口说。"""
+        listed = tool.everything()
+        for text in ("Is it a cloud?", "It's an owl!", "Look! A blue rabbit!", "It has a red ball!", "It's wearing a red hat!", "It's under the moon!", "Jump, rabbit, jump!",
+                     "Let's color the kite!", "That's a red hat!", "That's a green tree!", "That's a big planet!", "Wow! Look!", "Apple or banana?", "Say: Jump, rabbit!",
+                     "Say: Jump, big bird!", "Is it a red tree?", "Oh! Red! A red tree!", "Is it blue milk?", "Red, yellow, blue!", "Swimming, sleeping, jumping!",
+                     "Tap something to paint it again!"):
+            self.assertTrue(tool.covers(listed, text), text)
+        for text in ("red hat", "two blue shoes", "an orange cap", "hat", "shoes"):
+            self.assertTrue(tool.covers(listed, text, slow=True), text)
+        self.assertFalse(tool.covers(listed, "Is it a tractor beam?"))
+        self.assertFalse(tool.covers(listed, "Look! A tractor beam!"))
 
     def test_island_lines_match_what_the_app_says(self):
         """小岛（IslandWish.swift）：a / an、单复数、还差几个，都和 App 说的一样。"""
