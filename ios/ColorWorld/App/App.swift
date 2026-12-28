@@ -71,6 +71,8 @@ struct RootView: View {
                     TalkLayer(talk: model.talk, world: world).allowsHitTesting(model.worldTouchable).ignoresSafeArea()
                     BuddyLayer(buddy: model.buddy).ignoresSafeArea()
                     if let garden = world.pack.garden { SeedTray(gardener: model.gardener, garden: garden).allowsHitTesting(model.worldTouchable) }
+                    if world.pack.parade != nil { BalloonTray(play: model.parade).allowsHitTesting(model.worldTouchable) }
+                    if world.pack.mirror != nil { MirrorView(play: model.mirror).allowsHitTesting(model.worldTouchable).ignoresSafeArea() }
                     if world.pack.shop != nil { WardrobeTray(wardrobe: model.wardrobe).allowsHitTesting(model.worldTouchable) }
                 }
                 if let quest = model.quest {
@@ -210,6 +212,9 @@ enum Demo {
         let names = [UserDefaults.standard.string(forKey: "world"), visited] + lushWords.map(Optional.init)
         if let chosen = model.packs.first(where: { names.contains($0.id) }) { return chosen }
         if screen == "shop" { return model.packs.first { $0.shop != nil } }
+        if screen == "parade" { return model.packs.first { $0.parade != nil } }
+        if screen == "mirror" { return model.packs.first { $0.mirror != nil } }
+        if screen == "spring" { return model.packs.first { $0.spring != nil } }
         if screen == "garden" { return model.packs.first { $0.garden != nil } }
         return ["rainbow", "gems", "wishrainbow", "wishunicorn", "skycastle"].contains(screen ?? "") ? model.packs.first { !$0.gems.isEmpty } : model.packs.first
     }
@@ -339,6 +344,15 @@ enum Demo {
         case "shop":
             // 店里的玩法：客人来买、帮忙找被风吹跑的，小动物试穿
             Demo.shop(model)
+        case "parade":
+            // 彩虹大游行：点气球摊，发气球，走一圈，气球飞上天
+            Demo.parade(model)
+        case "mirror":
+            // 照镜子：点镜子，随便点几处，再数有几个
+            Demo.mirror(model)
+        case "spring":
+            // 颜色喷泉：点喷泉，问什么颜色就喷什么颜色，最后成了彩虹
+            Demo.spring(model)
         case "garden":
             // 菜地：画一个长一排，摘一个数一声，小动物来要
             Demo.garden(model)

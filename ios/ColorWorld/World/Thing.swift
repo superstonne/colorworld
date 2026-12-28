@@ -82,6 +82,16 @@ class Thing {
         Presence(id: id, at: SIMD2(at.x, at.z), reach: size * max(wanted, 0.3) * 0.38, low: at.y, high: at.y + size, isAir: false)
     }
 
+    /// 手指点中了它。actor 是同时点到的动物：动物离手指更近就算动物的。
+    func isTouched(at point: CGPoint, over actor: Actor?, in world: World3D) -> Bool {
+        guard let p = world.screenPoint(center, in: world.viewSize),
+              let top = world.screenPoint(center + SIMD3<Float>(0, size * 0.5, 0), in: world.viewSize) else { return false }
+        let far = hypot(p.x - point.x, p.y - point.y)
+        guard far < max(hypot(top.x - p.x, top.y - p.y), 40) else { return false }
+        guard let actor, let q = world.screenPoint(actor.center, in: world.viewSize) else { return true }
+        return far <= hypot(q.x - point.x, q.y - point.y)
+    }
+
     // MARK: 要做什么
 
     func grow(to scale: Float) {

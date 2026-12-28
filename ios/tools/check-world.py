@@ -118,6 +118,9 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
     check_groups(elements, r)
     check_shop(src, elements, r)
     check_garden(src, root, r)
+    check_spring(src, elements, r)
+    check_mirror(src, elements, r)
+    check_parade(src, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
     for other in src.get("borrow", []):
@@ -162,9 +165,12 @@ def check_animals(elements: dict, r: Report) -> None:
             r.bad(f"{eid}：写了 cannot 也要写 can，说完「不会」要说它会什么")
         seen: set[int] = set()
         for part in info.get("body", []):
-            if not isinstance(part, dict) or not all(part.get(k) for k in ("word", "name", "zh", "regions")):
-                r.bad(f"{eid}：body 里每一样都要有 word、name、zh、regions")
+            if not isinstance(part, dict) or not all(part.get(k) for k in ("word", "name", "zh")) or not (part.get("regions") or part.get("spots")) or not isinstance(part.get("regions"), list):
+                r.bad(f"{eid}：body 里每一样都要有 word、name、zh、regions；regions 是空的就要写 spots")
                 continue
+            spots = part.get("spots")
+            if spots is not None and (len(spots) != part.get("count", 1) or not all(numbers(s, 3) and 0 < s[0] < 800 and 0 < s[1] < 600 and s[2] >= 15 for s in spots)):
+                r.bad(f"{eid}：body 里 {part['word']} 的 spots 要和 count 一样多，每个写 [x, y, 半径]，在 800 × 600 的纸上，半径至少 15")
             if part["name"] not in part["zh"]:
                 r.bad(f"{eid}：body 里 {part['word']} 的 zh 要包含 {part['name']!r}，App 在它前面加颜色")
             if type(part.get("count", 1)) is not int or not 1 <= part.get("count", 1) <= 10:
@@ -311,6 +317,51 @@ def check_garden(src: dict, root: Path, r: Report) -> None:
         prop = garden.get(key)
         if not isinstance(prop, dict) or not prop.get("parts") or len(prop["parts"]) != len(prop.get("colors") or []):
             r.bad(f"garden 的 {key} 每块要有一个颜色：parts、colors 一样多")
+
+
+def check_spring(src: dict, elements: dict, r: Report) -> None:
+    """颜色喷泉（spring）：点它，她涂过什么颜色就喷什么颜色。见 Spring.swift。"""
+    spring = src.get("spring")
+    if spring is None:
+        return
+    if not isinstance(spring, dict) or not numbers(spring.get("top"), 3) or not numbers(spring.get("guest"), 2) \
+            or not all(isinstance(spring.get(k), (int, float)) for k in ("pool", "low")):
+        r.bad('spring 要写成 {"by": 元素 id, "top": [x, y, z], "pool": 半径, "low": 水面高, "guest": [x, z]}')
+        return
+    if spring.get("by") not in elements:
+        r.bad(f"spring 的 by 写的 {spring.get('by')!r} 没有这个元素")
+    if spring["pool"] <= 0.1 or spring["low"] >= spring["top"][1]:
+        r.bad("spring 的 pool 要大于 0.1，low 要比 top 低")
+
+
+def check_mirror(src: dict, elements: dict, r: Report) -> None:
+    """照镜子（mirror）：小动物来照，点哪里说哪里。见 Mirror.swift。"""
+    mirror = src.get("mirror")
+    if mirror is None:
+        return
+    prop = mirror.get("prop") if isinstance(mirror, dict) else None
+    if not isinstance(prop, dict) or not numbers(mirror.get("at"), 2) or not numbers(mirror.get("guest"), 2) or not isinstance(mirror.get("size"), (int, float)):
+        r.bad('mirror 要写成 {"at": [x, z], "guest": [x, z], "size": 高, "prop": {"parts": […], "colors": […]}}')
+        return
+    if not prop.get("parts") or len(prop["parts"]) != len(prop.get("colors") or []):
+        r.bad("mirror 的 prop：parts 和 colors 要一样多")
+    if not any(sum(1 for p in e.get("body") or [] if p.get("spots")) > 1 for e in elements.values()):
+        r.bad("写了 mirror，至少要有一只小动物的 body 写了 spots")
+
+
+def check_parade(src: dict, r: Report) -> None:
+    """彩虹大游行（parade）：小动物来要气球，拿到了走一圈。见 Parade.swift。"""
+    parade = src.get("parade")
+    if parade is None:
+        return
+    prop, way = (parade.get(k) if isinstance(parade, dict) else None for k in ("prop", "way"))
+    if not isinstance(prop, dict) or not numbers(parade.get("at"), 2) or not numbers(parade.get("guest"), 2) or not isinstance(parade.get("size"), (int, float)):
+        r.bad('parade 要写成 {"at": [x, z], "guest": [x, z], "size": 高, "prop": {…}, "way": [[x, z], …]}')
+        return
+    if not prop.get("parts") or len(prop["parts"]) != len(prop.get("colors") or []):
+        r.bad("parade 的 prop：parts 和 colors 要一样多")
+    if not isinstance(way, list) or len(way) < 2 or not all(numbers(s, 2) for s in way):
+        r.bad("parade 的 way 至少两处，每处 [x, z]")
 
 
 def check_heroes(src: dict, elements: dict, r: Report) -> None:
@@ -743,6 +794,13 @@ def check_nav(world: dict, elements: list[dict], r: Report) -> None:
             r.bad(f"shop 的 {key} {spot} 离障碍不到 0.25 米，小动物站不过去")
     garden = world.get("garden") if isinstance(world.get("garden"), dict) else {}
     beds = garden.get("beds") if isinstance(garden.get("beds"), list) else []
+    for key, look in [(key, world[key].get(spot)) for key, spot in (("spring", "guest"), ("mirror", "guest"), ("mirror", "at"), ("parade", "guest"), ("parade", "at")) if isinstance(world.get(key), dict)] \
+            + [("parade", spot) for spot in ((world.get("parade") or {}).get("way") or [] if isinstance(world.get("parade"), dict) else [])]:
+        if not numbers(look, 2):
+            continue
+        col, row = (int((look[k] - nav["origin"][k]) // nav["cell"]) for k in (0, 1))
+        if not (0 <= row < len(grids[0]) and 0 <= col < len(grids[0][0])) or int(grids[0][row][col]) * nav["unit"] < 0.25:
+            r.bad(f"{key} 的 {look} 离障碍不到 0.25 米，小动物站不过去")
     for name, spot, room in [("guest", garden.get("guest"), 0.25), ("basket", garden.get("basket"), 0.1)] + [("beds", b, 0.1) for b in beds]:
         if not numbers(spot, 2):
             continue
@@ -837,7 +895,7 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             old.append(e["id"])
     if old:
         r.bad(f"内容包里的名字、词或类型是旧的（{'、'.join(old[:6])}{'……' if len(old) > 6 else ''}）：{words}")
-    for key in ("symbol", "lesson", "shop", "garden"):
+    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade"):
         if world.get(key) != src.get(key):
             r.bad(f"内容包里的 {key} 是旧的：{words}")
     for key in ("name", "en", "level", "heroes", "first", "leads"):

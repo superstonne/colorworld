@@ -188,6 +188,27 @@ class NewWorld(unittest.TestCase):
         self.world(lambda d: d.update(garden=garden))
         self.finds("garden 的 guest", "garden 的 beds [90, 90]")
 
+    def test_spring(self):
+        self.source(lambda d: d.update(spring={"by": "nothing", "top": [0, 1, 0], "pool": 0.05, "low": 2, "guest": [90, 90]}))
+        self.finds("内容包里的 spring 是旧的", "'nothing' 没有这个元素", "pool 要大于 0.1")
+        self.world(lambda d: d.update(spring={"guest": [90, 90]}))
+        self.finds("spring 的 [90, 90]")
+
+    def test_mirror(self):
+        def edit(d):
+            d["mirror"] = {"at": [0, 0], "guest": [90, 90], "size": 1, "prop": {"parts": ["M0 0Z"], "colors": []}}
+            d["elements"]["rabbit"]["body"] = [{"word": "nose", "name": "鼻子", "zh": "一个鼻子", "regions": [], "spots": [[900, 1, 20]]}, {"word": "eye", "name": "眼睛", "zh": "一只眼睛", "regions": []}]
+        self.source(edit)
+        self.finds("内容包里的 mirror 是旧的", "parts 和 colors 要一样多", "nose 的 spots", "regions 是空的就要写 spots")
+        self.world(lambda d: d.update(mirror={"guest": [90, 90]}))
+        self.finds("mirror 的 [90, 90]")
+
+    def test_parade(self):
+        self.source(lambda d: d.update(parade={"at": [0, 0], "guest": [0, 0], "size": 1, "prop": {"parts": [], "colors": []}, "way": [[0, 0]]}))
+        self.finds("内容包里的 parade 是旧的", "parade 的 prop", "way 至少两处")
+        self.world(lambda d: d.update(parade={"way": [[90, 90], [0, 0]]}))
+        self.finds("parade 的 [90, 90]")
+
     def test_lesson_needs_gems(self):
         self.world(lambda d: d.update(gems=[]))
         self.finds("lesson 要用魔法宝石，可是没有 gems")
