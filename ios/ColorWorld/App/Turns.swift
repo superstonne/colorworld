@@ -58,9 +58,11 @@ enum Turns {
         static let doing = Busy(rawValue: 1 << 25)
         /// 正猜帐篷里是谁（Tent/）。
         static let tent = Busy(rawValue: 1 << 26)
+        /// 客人正敲门、正问好（Welcome/）。
+        static let welcome = Busy(rawValue: 1 << 27)
 
         /// 台上的：一次只能有一件。
-        static let stage: Busy = [.covered, .passage, .board, .awakening, .quest, .talk, .wish, .day, .kid, .wear, .garden, .spring, .mirror, .parade, .doing, .tent]
+        static let stage: Busy = [.covered, .passage, .board, .awakening, .quest, .talk, .wish, .day, .kid, .wear, .garden, .spring, .mirror, .parade, .doing, .tent, .welcome]
         /// 她手上正忙着。
         static let hands: Busy = [.brush, .pen, .opening, .held]
         /// 过几秒自己就完的，不算「不能来」，只算「等一下」。

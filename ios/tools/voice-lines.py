@@ -527,6 +527,36 @@ def tent(pack: dict, out: Lines) -> None:
             out.zh("host", f"它有{part['zh']}！")
 
 
+FEELS = {"happy": ("很开心", "开心。"), "sad": ("有点难过", "难过。"), "fine": ("挺好的", "挺好的。")}
+
+
+def welcome(pack: dict, out: Lines) -> None:
+    """迎接客人（Welcome.swift 的 Greeting）。"""
+    if not pack.get("welcome"):
+        return
+    for who in ("host", *([pack["welcome"]["host"]] if pack["welcome"].get("host") else [])):
+        out.add(who, "How are you?")
+    for en, zh in (("Here you are!", "给你！"), ("Let's dance!", "一起跳舞吧！"), ("You're happy! Yay!", "你很开心！太好啦！"),
+                   ("You're fine! Great!", "你挺好的！真棒！"), ("You're sad? Oh! A big hug!", "你有点难过呀？抱一抱！")):
+        out.add("host", en)
+        out.zh("host", zh)
+    out.zh("host", "你今天怎么样呀？")
+    for feel, (_, zh) in FEELS.items():
+        out.add("host", f"{capital(feel)}!")
+        out.zh("host", zh)
+    for e in pack["elements"]:
+        if e["kind"] != "actor" or e.get("behavior") != "walk" or not e.get("word"):
+            continue
+        name = e.get("zh") or e["name"]
+        out.add(e["id"], f"Hello! I'm {article(e['word'])}!")
+        out.zh("host", f"{name}说：你好！")
+        out.add(e["id"], "Thank you! I'm happy!")
+        out.zh("host", f"{name}说：谢谢你！我开心啦！")
+        for feel, (zh, _) in FEELS.items():
+            out.add(e["id"], f"I'm {feel}!")
+            out.zh("host", f"{name}说：我{zh}。")
+
+
 def world(world_id: str, out: Lines) -> None:
     pack = json.loads((APP / "Resources" / "worlds" / world_id / "world.json").read_text(encoding="utf-8"))
     colors = sorted({en for _, en in palette() if en})
@@ -598,6 +628,7 @@ def world(world_id: str, out: Lines) -> None:
     parade(pack, out)
     doing(pack, out)
     tent(pack, out)
+    welcome(pack, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:

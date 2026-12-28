@@ -98,6 +98,8 @@ final class World3D {
     var parade: ParadeScene?
     /// 小动物做事时手边的气球、苹果（Doing/）。
     var doing: DoingScene?
+    /// 送给客人的花和王冠（Welcome/）。
+    var welcome: WelcomeScene?
     /// 孩子自己操控的小人（Kid/），没有就是 nil。
     var kid: Kid?
     /// 她点空地叫过去的那只（PlayScene.call）。
@@ -1562,6 +1564,7 @@ final class World3D {
         mirror?.update(dt: dt)
         parade?.update(dt: dt)
         doing?.update(dt: dt)
+        welcome?.update(dt: dt)
         lush?.update(dt: dt)
         mood.step(time: time, dt: dt, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {
