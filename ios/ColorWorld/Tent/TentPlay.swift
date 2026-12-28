@@ -62,10 +62,7 @@ final class TentPlay: ObservableObject {
     /// 点了帐篷就开始。再点一次是不玩了，照平常那样冒出小画笔。
     func tapped(_ element: WorldPack.Element) -> Bool {
         guard let world, model.world === world, let tent = world.pack.tent, element.id == tent.by else { return false }
-        if show.isOn {
-            show.stop()
-            return false
-        }
+        if show.isOn { return show.quit() }
         // 只有一只就不用猜了
         let all = show.free(in: world).filter { model.awakeIDs.contains($0) && model.picture(of: $0) != nil }.shuffled().prefix(Tent.guests)
         guard show.isFree, model.quest == nil, model.passage == nil, model.awakeIDs.contains(element.id), all.count >= 2 else { return false }

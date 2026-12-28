@@ -59,7 +59,7 @@ final class ParadePlay: ObservableObject {
               scene.isTouched(at: point, over: entity.flatMap { world.element(for: $0) }.flatMap { world.actors[$0.id] }) else { return false }
         scene.hop()
         if show.isOn {
-            show.stop()
+            _ = show.quit()
             return true
         }
         guard show.isFree else { return true }

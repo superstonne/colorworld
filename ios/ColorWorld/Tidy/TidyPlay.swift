@@ -16,7 +16,7 @@ final class TidyPlay {
     private weak var world: World3D?
     private var asked: Question?
     private var isFound = false, hasMissed = false, isHinted = false, isDone = false
-    private var idle = 0.0
+    private var idle = 0.0, nudges = 0
 
     init(model: AppModel) { self.model = model }
 
@@ -64,13 +64,11 @@ final class TidyPlay {
             show.begin(in: world) { [weak self] now in await self?.play(things.shuffled(), tidy, now, in: world) }
             return true
         }
-        guard let asked, !isFound else {
-            // 没在问的时候再点桌子，是不玩了
-            if element.id == tidy.by { show.stop() }
-            return false
-        }
+        // 桌子也可能是答案，再点它不算不玩了；一直没人理会自己收场
+        guard let asked, !isFound else { return element.id == tidy.by }
         guard let word = element.spoken else { return false }
         idle = 0
+        nudges = 0
         let isRight: Bool, key: String, mine: String?
         switch asked {
         case .find(let id):
@@ -114,8 +112,10 @@ final class TidyPlay {
         let round = Array(things.prefix(Tidy.rounds)), still = tidy.things.filter { !round.contains($0) }.map { scene.base($0) }
         let plan = tidy.scatter(round, busy: still)
         guard !plan.isEmpty else { return }
-        let places = tidy.spots.map { $0.at.vec3 } + tidy.homes.flatMap { $0.at }.map { $0.vec3 }
-        show.look(at: places + places.map { $0 + SIMD3(0, 0.7, 0) })
+        var places: [SIMD3<Float>] = tidy.spots.map { $0.at.vec3 }
+        for home in tidy.homes { places += home.at.map { $0.vec3 } }
+        let tops: [SIMD3<Float>] = places.map { $0 + SIMD3<Float>(0, 0.7, 0) }
+        show.look(at: places + tops)
         guard await show.pause(0.8, now) else { return }
         for (k, one) in plan.enumerated() { scene.fly(one.id, to: one.spot.at.vec3, late: Float(k) * 0.25) }
         model.sound.tone(520, 0.3, volume: 0.14, slide: 880)
@@ -157,7 +157,7 @@ final class TidyPlay {
         hasMissed = false
         isHinted = false
         idle = 0
-        var nudges = 0
+        nudges = 0
         ask(question, in: world)
         while !isFound {
             guard await show.pause(0.1, now) else { return false }
