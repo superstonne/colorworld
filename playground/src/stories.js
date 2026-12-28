@@ -8,9 +8,9 @@ import { Geo } from './nav.js'
 import { chime, play } from './sound.js'
 
 // first、every：打开后、两个故事之间歇几秒；brisk：过桥时脚步快几倍；dart：小鱼赶过来时快几倍；gap：排队时两只之间多留几米；
-// tries：走不过去时试几秒；patience：等一个信号最多几秒；leap：小鱼跳多高、几秒；slim：旁边站着等的队友，离它几成远就能过；still：在草地上绕过站好的队友，要留几成远；jam、tight、push：几秒没走近就请闲客让开、贴着还在走的队友过、挤过去；stray：被挡住让开时，走偏几秒就回头；nap：大家睡几秒；limit：一个故事最多几秒
+// tries：走不过去时试几秒；patience：等一个信号最多几秒；leap：小鱼跳多高、几秒，落点上有别的动物时最多等几秒；slim：旁边站着等的队友，离它几成远就能过；still：在草地上绕过站好的队友，要留几成远；jam、tight、push：几秒没走近就请闲客让开、贴着还在走的队友过、挤过去；stray：被挡住让开时，走偏几秒就回头；nap：大家睡几秒；limit：一个故事最多几秒
 const R = {
-  jam: 0.8, tight: 2, push: 7, first: [5, 8], every: [7, 14], brisk: 1.45, dart: 2.2, gap: 0.08, tries: 26, patience: 30, leap: { high: 0.62, last: 1.05 }, slim: 0.8, still: 0.92, stray: 1, nap: [7, 10], limit: 150, bits: 60, hearts: 24, rings: 6, voice: 0.22 }
+  jam: 0.8, tight: 2, push: 7, first: [5, 8], every: [7, 14], brisk: 1.45, dart: 2.2, gap: 0.08, tries: 26, patience: 30, leap: { high: 0.62, last: 1.05, wait: 6 }, slim: 0.8, still: 0.92, stray: 1, nap: [7, 10], limit: 150, bits: 60, hearts: 24, rings: 6, voice: 0.22 }
 const UP = new THREE.Vector3(0, 1, 0), flat = p => p.length > 2 ? [p[0], p[2]] : p
 
 /** 一颗小爱心，正面朝 +Z。 */
@@ -233,12 +233,12 @@ class Role {
       // 前面的还没走开，或者路上有别的动物：等一等
       const next = [here[0] + (there[0] - here[0]) / d * 0.05, here[1] + (there[1] - here[1]) / d * 0.05]
       // 队友停好了、或者正站着让我：身子不碰着就能过。按转一圈那么大的圆躲，桥头太窄，会互相等
-      const calm = c => { const s = a.near.find(o => o.at[0] === c.at[0] && o.at[1] === c.at[1])?.actor.script; return s && (s.parked || s.halted) }
+      const calm = c => { const s = a.near.find(o => o.at[0] === c.at[0] && o.at[1] === c.at[1])?.actor?.script; return s && (s.parked || s.halted) }
       const bump = others.some(c => { const x = Geo.distance(c.at, next); return x < (c.radius + a.body) * (calm(c) ? R.slim : 1) && x < Geo.distance(c.at, here) })
       const queue = f && far < room + (this.halted ? 0.12 : 0) && Geo.distance(next, f.spot) < far
       if (queue || (bump && held < 25)) {
         this.halted = true
-        if (!queue && (held += dt) > 1) for (const o of a.near) if (!o.actor.script && Geo.distance(o.at, here) < o.radius + a.reach + 0.2) o.actor.rest = 0 // 请挡路的闲客挪一挪
+        if (!queue && (held += dt) > 1) for (const o of a.near) if (o.actor && !o.actor.script && Geo.distance(o.at, here) < o.radius + a.reach + 0.2) o.actor.rest = 0 // 请挡路的闲客挪一挪
         a.rest = 0
         a.idle(dt)
         return false
@@ -258,16 +258,25 @@ class Role {
       return false
     }
   }
-  /** 小鱼从一处跳出水面，落到另一处。 */
+  /** 小鱼从一处跳出水面，落到另一处。落点上有别的动物就请它让开、等一等；一直不空就不跳了，照样算跳过，故事接着演。 */
   leap(to, landed) {
-    let from = null
+    let from = null, call = 0
     return dt => {
       const a = this.a, L = R.leap, p = a.entity.position, h = Geo.heading(a.spot, to)
       if (!from) {
+        if (Geo.distance(a.spot, to) < 0.06) { landed?.(); return true } // 上次没跳成，本来就在这儿
+        if (!a.canLand(to)) {
+          if (this.t > L.wait) { landed?.(); return true }
+          a.rest = 3
+          a.idle(dt)
+          if ((call -= dt) <= 0) { call = 0.5; a.clearLanding(to) }
+          return false
+        }
         if (Math.abs(Geo.difference(a.yaw, h)) > 0.05) { a.playMove(); a.turn(h, dt, a.turnRate); return false }
         from = p.clone()
         this.t = 0
         this.leaping = this.away = true
+        this.landing = to
         this.story.bits.splash(p.x, -0.02, p.z, 0.8)
       }
       a.playMove()
@@ -278,6 +287,7 @@ class Role {
       p.y = from.y
       a.entity.rotation.z = 0
       this.leaping = this.away = false
+      this.landing = null
       this.story.bits.splash(p.x, -0.02, p.z, 1.15)
       chime(5, 0, 0.05)
       landed?.()

@@ -157,7 +157,7 @@ export class Actor {
   get vigor() { return this.mood.pace * this.tempo * this.zip * (this.guide?.haste ?? 1) }
   /** 现在全速每秒走多少米。 */
   get swift() { return this.speed * this.vigor }
-  get mates() { return this.near.map(o => o.actor) }
+  get mates() { return this.near.map(o => o.actor).filter(Boolean) }
   get napping() { return this.nap > 0 }
   /** 没有要紧事（闲着，或者只是在地上闲逛），可以和伙伴碰面。 */
   get free() {
@@ -183,6 +183,20 @@ export class Actor {
   get presence() {
     const y = this.entity.position.y
     return { at: this.spot, radius: this.reach, low: y, high: y + this.height, air: this.medium === 'air', actor: this }
+  }
+  /** 正跳在半空时，落点那里先当成有它在，别的动物就不会游进来。 */
+  get landing() {
+    const at = this.script?.landing, y = this.home.y
+    return at ? { at, radius: this.reach, low: y, high: y + this.height, air: false, actor: null } : null
+  }
+  /** 落在 to 不会碰到谁。 */
+  canLand(to) { return !this.crowd(this.near).some(c => Geo.distance(c.at, to) < c.radius + this.body) }
+  /** 请停在落点上、没在演的让开。 */
+  clearLanding(to) {
+    for (const o of this.mates) {
+      const room = this.reach + o.reach + RULES.blocked.gap
+      if (!o.script && o.medium === this.medium && Geo.distance(o.spot, to) < room) o.stepAside(q => Geo.distance(q, to) > room + 0.05, true)
+    }
   }
   /** 要避开的：高度上碰得着的都算，不管是在走、坐着、睡着还是发呆。radius 换算成「再加上自己的 body 就是不能靠近的距离」。 */
   crowd(others) {
@@ -597,10 +611,10 @@ export class Actor {
     return null
   }
 
-  /** 挡着别人的路了：走到旁边最近的一处。clear：站在那里就不挡了。 */
-  stepAside(clear) {
+  /** 挡着别人的路了：走到旁边最近的一处。clear：站在那里就不挡了。swimming：在水里的也让。 */
+  stepAside(clear, swimming = false) {
     const P = this.planner
-    if (this.medium !== 'land' || this.script || this.inCeremony || this.leap || this.guide || this.greeting != null || this.happyLeft > 0 || this.salute > 0 || this.element.spots || !P.grid) return
+    if (!(this.medium === 'land' || swimming && this.medium === 'water') || this.script || this.inCeremony || this.leap || this.guide || this.greeting != null || this.happyLeft > 0 || this.salute > 0 || this.element.spots || !P.grid) return
     const end = this.path[this.path.length - 1], here = this.spot, crowd = this.crowd(this.near)
     if (end && clear([end.x, end.z])) return // 已经在让了
     const open = P.cells.map(c => P.grid.center(c)).filter(q => clear(q) && !crowd.some(c => Geo.distance(c.at, q) < c.radius + this.body)).sort((a, b) => Geo.distance(a, here) - Geo.distance(b, here))

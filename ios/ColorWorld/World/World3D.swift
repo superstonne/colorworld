@@ -1672,7 +1672,9 @@ final class World3D {
         aisle.update(dt: dt)
         let beds = (garden?.presences ?? []) + [mirror?.presence, parade?.presence].compactMap { $0 } + (draws?.presences ?? [])
         for actor in actors.values where !Demo.isShot {      // 云端截图时站在家里不动，每次拍的才好比
-            let others = actors.values.filter { $0 !== actor }.map(\.presence) + extras + beds + (kid.map { [$0.presence] } ?? [])
+            let mates = actors.values.filter { $0 !== actor }
+            let bodies: [Presence] = mates.map(\.presence) + mates.compactMap(\.landing)
+            let others = bodies + extras + beds + (kid.map { [$0.presence] } ?? [])
             actor.eye = driver.pose.eye
             actor.update(dt: dt, among: others)
         }

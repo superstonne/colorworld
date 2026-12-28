@@ -177,6 +177,70 @@ final class StoryTests: XCTestCase {
         }
     }
 
+    /// 落点上先有小鸭子：它走得开就等它让开再跳，走不开就这次不跳；从来不落在它身上，也不会一直等。
+    func testTheFishNeverLandsOnTheDuck() async throws {
+        let world = try await load(), nav = try XCTUnwrap(world.pack.nav), leap = try XCTUnwrap(StoryPlan.load(folder: world.pack.folder)?.bridge?.leap)
+        let fish = try XCTUnwrap(world.actors["fish"]), duck = try XCTUnwrap(world.actors["duck"])
+        let from = leap[0].vec2, to = leap[1].vec2, room = fish.reach + duck.reach
+        world.stories.isOn = false
+        func put(_ actor: Actor, _ at: SIMD2<Float>) { actor.entity.position = SIMD3<Float>(at.x, actor.home.y, at.y) }
+        /// 跳一次，再看两秒。返回跳没跳起来、落下以后两只离得最近多少米。
+        func jump(to: SIMD2<Float>, _ note: String) -> (isUp: Bool, near: Float) {
+            var isDone = false, isUp = false, near = Float.infinity, time: Float = 0, after: Float = 0
+            let role = Role(actor: fish, stories: world.stories, haste: 2)
+            fish.enterStage(role)
+            role.then(.leap(to: to) { _ in isDone = true }, .until(always: true) { _ in false })
+            while after < 2, time < 15 {
+                world.update(dt: Self.step)
+                time += Self.step
+                if role.isLeaping { isUp = true }
+                guard isDone else { continue }
+                after += Self.step
+                near = min(near, Geo.distance(fish.spot, duck.spot))
+            }
+            XCTAssertTrue(isDone, "\(note)：一直等着，故事卡住了")
+            role.dismiss()
+            return (isUp, near)
+        }
+
+        // 小鸭子正演着别的，一直停在落点上
+        put(fish, from)
+        put(duck, to)
+        let stuck = Role(actor: duck, stories: world.stories, haste: 1)
+        duck.enterStage(stuck)
+        stuck.then(.until(always: true) { _ in false })
+        let blocked = jump(to: to, "停着不走")
+        XCTAssertFalse(blocked.isUp, "落点上有小鸭子还跳")
+        XCTAssertGreaterThan(blocked.near, room, "碰到小鸭子了")
+        stuck.dismiss()
+
+        // 小鸭子闲着：请它让开，再跳
+        put(fish, from)
+        put(duck, to)
+        let asked = jump(to: to, "请它让开")
+        XCTAssertTrue(asked.isUp, "小鸭子没让开")
+        XCTAssertGreaterThan(asked.near, room, "碰到小鸭子了")
+
+        // 往回跳：起跳时落点是空的，跳在半空时小鸭子要从那里穿过去
+        let far = room + 0.07, water = Set(nav.water.reachable(from: SIMD2(duck.home.x, duck.home.z), radius: duck.body))
+        let sides = (0..<64).map { i -> SIMD2<Float> in
+            let angle = Float(i) * .pi / 32
+            return SIMD2(cos(angle), sin(angle)) * far
+        }
+        let side = try XCTUnwrap(sides.first { side in
+            [from + side, from - side].allSatisfy { at in nav.water.index(at).map { water.contains($0) } ?? false }
+        }, "落点两边都要有水")
+        put(fish, to)
+        put(duck, from + side)
+        let cross = Role(actor: duck, stories: world.stories, haste: 3)
+        duck.enterStage(cross)
+        cross.then(.until(always: true) { _ in fish.script?.isLeaping == true }, .go(from - side), .until(always: true) { _ in false })
+        let crossed = jump(to: from, "穿过落点")
+        XCTAssertTrue(crossed.isUp)
+        XCTAssertGreaterThan(crossed.near, room, "跳在半空时小鸭子游到落点上了")
+        cross.dismiss()
+    }
+
     /// 演到一半点它：转过来开心一下，再接着演。
     func testTappedAnimalsAnswerAndTheStoryGoesOn() async throws {
         let world = try await load()

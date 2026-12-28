@@ -758,9 +758,9 @@ final class Actor {
         social = max(social, 3)
     }
 
-    /// 挡着镜头了：走到旁边最近的一处。isClear：站在那里就不挡了。
-    func stepAside(where isClear: (SIMD2<Float>) -> Bool) {
-        guard medium == .land, script == nil, !inCeremony, leap == nil, guide == nil, !isAnswering, spots.isEmpty, let grid = planner.grid else { return }
+    /// 挡着镜头了：走到旁边最近的一处。isClear：站在那里就不挡了。swimming：在水里的也让。
+    func stepAside(swimming: Bool = false, where isClear: (SIMD2<Float>) -> Bool) {
+        guard medium == .land || swimming && medium == .water, script == nil, !inCeremony, leap == nil, guide == nil, !isAnswering, spots.isEmpty, let grid = planner.grid else { return }
         if let end = path.last, isClear(SIMD2(end.x, end.z)) { return }      // 已经在让了
         let here = spot, crowd = presence.crowd(near, body: body)
         let open = planner.cells.map { grid.center($0) }.filter { q in
@@ -1500,6 +1500,27 @@ extension Actor {
         guard abs(Geo.difference(yaw, heading)) > 0.05 else { return true }
         turn(toward: heading, dt: dt, rate: turnRate)
         return false
+    }
+
+    /// 落在 point 不会碰到谁。
+    func canLand(at point: SIMD2<Float>) -> Bool {
+        !presence.crowd(near, body: body).contains { Geo.distance($0.at, point) < $0.radius + body }
+    }
+
+    /// 请停在落点上、没在演的让开。
+    func clearLanding(at point: SIMD2<Float>) {
+        for one in near {
+            guard let other = one.actor, other.script == nil, other.medium == medium else { continue }
+            let room: Float = reach + other.reach + Presence.gap
+            guard Geo.distance(other.spot, point) < room else { continue }
+            other.stepAside(swimming: true) { Geo.distance($0, point) > room + 0.05 }
+        }
+    }
+
+    /// 正跳在半空时，落点那里先当成有它在，别的动物就不会游进来。
+    var landing: Presence? {
+        guard let at = script?.landing else { return nil }
+        return Presence(id: element.id, at: at, reach: reach, low: home.y, high: home.y + height, isAir: false)
     }
 
     /// 跳在半空：share 是跳到几成。

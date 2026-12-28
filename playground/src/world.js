@@ -327,7 +327,7 @@ export class World {
     this.stepGlow()
     const all = Object.values(this.actors)
     for (const a of all) a.eye = this.camera.position
-    for (const a of all) a.update(dt, all.filter(b => b !== a).map(b => b.presence))
+    for (const a of all) { const mates = all.filter(b => b !== a); a.update(dt, [...mates.map(b => b.presence), ...mates.map(b => b.landing).filter(Boolean)]) }
     this.relay?.update(dt)
     this.stories?.update(dt)
   }

@@ -18,6 +18,8 @@ final class Role {
     static let stray: Float = 1
     /// 小鱼跳多高、几秒。
     static let leapHigh: Float = 0.62, leapTime: Float = 1.05
+    /// 落点上有别的动物时，最多等几秒；还没空出来，这次就不跳。
+    static let landingWait: Float = 6
 
     /// 一步里要记住的事，换下一步时清空。
     struct Memo {
@@ -58,6 +60,8 @@ final class Role {
     /// 站在桥上、跳在半空、飞在外面：不能随便放它走。
     var isAway = false
     var isLeaping = false
+    /// 正跳过去的落点：半空中先占着，别的不游进来。
+    var landing: SIMD2<Float>?
     /// 沿着路走到头、站定了：后面的不用再排队等它，它可能正停在路边等大家到齐。
     var isParked = false
     /// 走到自己的位置站好了：别人身子不碰着它就能过。
@@ -242,15 +246,34 @@ struct Step {
 
     // MARK: 水里
 
-    /// 小鱼从一处跳出水面，落到另一处。
+    /// 小鱼从一处跳出水面，落到另一处。落点上有别的动物就请它让开、等一等；一直不空就不跳了，照样算跳过，故事接着演。
     static func leap(to spot: SIMD2<Float>, landed: @escaping @MainActor (Role) -> Void = { _ in }) -> Step {
         Step { role, dt, _ in
             let actor = role.actor
             guard let from = role.memo.from else {
+                // 上次没跳成，本来就在这儿
+                if Geo.distance(actor.spot, spot) < 0.06 {
+                    landed(role)
+                    return true
+                }
+                guard actor.canLand(at: spot) else {
+                    if role.memo.time > Role.landingWait {
+                        landed(role)
+                        return true
+                    }
+                    actor.stand(dt: dt)
+                    role.memo.call -= dt
+                    if role.memo.call <= 0 {
+                        role.memo.call = 0.5
+                        actor.clearLanding(at: spot)
+                    }
+                    return false
+                }
                 guard actor.aim(at: spot, dt: dt) else { return false }
                 role.memo.from = actor.entity.position
                 role.memo.time = 0
                 role.isLeaping = true
+                role.landing = spot
                 role.isAway = true
                 role.stories.splash(at: actor.spot, big: 0.8)
                 return false
@@ -259,6 +282,7 @@ struct Step {
             actor.soar(from: from, to: spot, share: k, high: Role.leapHigh)
             guard k >= 1 else { return false }
             role.isLeaping = false
+            role.landing = nil
             role.isAway = false
             role.stories.splash(at: actor.spot, big: 1.15)
             landed(role)
