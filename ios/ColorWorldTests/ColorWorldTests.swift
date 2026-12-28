@@ -565,7 +565,8 @@ final class LanguageTests: XCTestCase {
 
     /// 宝石没有小图，也就不能过了几秒就算给过提示。
     func testGemsAreNotMarkedHintedWithoutAHint() throws {
-        let q = Quest.challenge(world: try pack("rainbow"), book: book)
+        let rainbow = try pack("rainbow")
+        let q = Quest(kind: .challenge, world: "rainbow", questions: [try XCTUnwrap(ask(.trio, rainbow).first)], book: book)
         let plan = q.helpPlan(chinese: .needed)
         XCTAssertFalse(plan.contains { $0.help == .picture || $0.help == .chinese })
         XCTAssertEqual(plan.first { $0.help > .slowly }?.help, .glow, "第一个真提示是宝石发光")

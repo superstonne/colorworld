@@ -25,6 +25,7 @@
   "turtle": {"likes": {"en": "grass", "zh": "水草"}, "cannot": ["fly", "run"]},
   "elephant": {"likes": {"en": "banana", "zh": "香蕉"}, "cannot": ["fly"]},
   "lion": {"cannot": ["fly"], "note": "你很友好，不咬人"},
+  "snake": {"likes": {"en": "apple", "zh": "苹果"}, "cannot": ["fly", "run", "walk"], "note": "你很友好，不咬人"},
   "bear": {"likes": {"en": "honey", "zh": "蜂蜜"}, "cannot": ["fly"]},
   "mother": {"likes": {"en": "apple", "zh": "苹果"}, "cannot": ["fly"], "note": "你是镇上的一位妈妈，不是她的妈妈"},
   "father": {"likes": {"en": "bread", "zh": "面包"}, "cannot": ["fly"], "note": "你是镇上的一位爸爸，不是她的爸爸"},
@@ -33,7 +34,9 @@
   "astronaut": {"likes": {"en": "bread", "zh": "面包"}, "cannot": ["fly"], "note": "你坐火箭来到星星上"},
   "robot": {"cannot": ["fly"], "note": "你是友好的机器人，不吃东西"},
   "alien": {"cannot": ["fly"], "note": "你是友好的外星人"},
-  "owl": {"cannot": ["swim"]}
+  "owl": {"cannot": ["swim"]},
+  "doll": {"likes": {"en": "cake", "zh": "蛋糕"}, "cannot": ["fly"], "note": "你是玩具房里的娃娃，爱开茶会"},
+  "teddy bear": {"likes": {"en": "honey", "zh": "蜂蜜"}, "cannot": ["fly"], "note": "你是玩具房里的玩具熊，软软的，爱抱抱"}
  },
  "goals": {
   "forest": [
