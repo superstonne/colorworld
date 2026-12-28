@@ -124,6 +124,12 @@ final class DrawScene {
         return atan2(away.x, away.y)
     }
 
+    /// 看着它时收进画面的几处。前面多留一块地：下面那排按钮不盖住她的画。
+    func view(of p: SIMD2<Float>) -> [SIMD3<Float>] {
+        let away = eye - p, front = p + away / max(simd_length(away), 0.01) * 1.2
+        return [floor(p), floor(p) + SIMD3<Float>(0, 1, 0), floor(front)]
+    }
+
     /// 这一只的嘴在哪。
     func mouth(of eater: Eater, at table: Table) -> SIMD3<Float> {
         floor(table.middle + table.right * (eater.side * eater.reach)) + SIMD3<Float>(0, eater.mouth, 0)
@@ -206,8 +212,10 @@ final class DrawScene {
     /// 把它递到这一只的嘴边。
     func offer(_ toy: DrawnToy, to eater: Eater, at table: Table, lift: Float) {
         guard let edge = toy.shape.edge(eater.side, near: eater.mouth - lift) else { return }
-        let along = eater.side * (eater.reach - 0.03) - edge.x, p = table.middle + table.right * along
-        toy.glide(to: floor(p) + SIMD3<Float>(0, lift, 0))
+        let along = eater.side * (eater.reach - 0.03) - edge.x, near = SIMD2<Float>(sin(table.turn), cos(table.turn))
+        // 它往后仰着：往前、往上挪一点，咬的地方还在嘴边
+        let p = table.middle + table.right * along + near * (edge.y * sin(toy.back))
+        toy.glide(to: floor(p) + SIMD3<Float>(0, lift + edge.y * (1 - cos(toy.back)), 0))
     }
 
     /// 停到一边去；没地方停就收走。返回停在哪。

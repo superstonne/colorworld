@@ -110,6 +110,9 @@ final class DrawnToy {
     private var lap: Lap?
     private var gone: Float = 0, speed: Float = 0, beats: Float = 0
     private var up: Float = 0, tilt: Float = 0, press: Float = 0
+    /// 往后仰了多少（弧度），正面、背面都是顶上离镜头远一点；朝着镜头几成（-1 是背对着）。
+    private(set) var back: Float = 0
+    private var facing: Float = 1
     /// 颠到地上的那一下，第几下。
     var onLand: (Int) -> Void = { _ in }
     /// 停好了，没人在玩。
@@ -262,6 +265,17 @@ final class DrawnToy {
     /// 走了几成；没在走是 nil。
     var share: Float? { lap.map { min(gone / $0.length, 1) } }
 
+    /// 镜头从多高看下来（弧度），它就往后仰多少：她画的下半边才看得见。仰一大半就够，还像是立着的。
+    nonisolated static func back(under height: Float) -> Float { min(max(height, 0) * 0.6, 0.8) }
+
+    private func leanBack(from eye: SIMD3<Float>, dt: Float) {
+        let away = eye - at, far = max((away.x * away.x + away.z * away.z).squareRoot(), 0.01)
+        // 载着小动物时少仰一点，坐得稳
+        let wanted = Self.back(under: atan2(away.y - height / 2, far)) * (lap == nil ? 1 : 0.5)
+        back = scale < 0.05 ? wanted : back + (wanted - back) * min(1, dt * 5)
+        facing = (sin(yaw) * away.x + cos(yaw) * away.z) / far
+    }
+
     // MARK: 每帧
 
     func update(dt: Float, time: Float, eye: SIMD3<Float>) {
@@ -288,6 +302,7 @@ final class DrawnToy {
             yaw += Geo.difference(yaw, atan2(away.x, away.z)) * min(1, dt * 3)
             press = UIAccessibility.isReduceMotionEnabled ? 0 : sin(time * 1.9 + at.x) * 0.012
         }
+        leanBack(from: eye, dt: dt)
         apply()
     }
 
@@ -297,7 +312,7 @@ final class DrawnToy {
         holder.scale = SIMD3(repeating: max(scale, 0.001))
         holder.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
         body.position = SIMD3(0, up, 0)
-        body.orientation = simd_quatf(angle: tilt, axis: [0, 0, 1])
+        body.orientation = simd_quatf(angle: -back * facing, axis: [1, 0, 0]) * simd_quatf(angle: tilt, axis: [0, 0, 1])
         body.scale = SIMD3(1 + press * 0.5, 1 - press, 1 + press * 0.5)
     }
 }

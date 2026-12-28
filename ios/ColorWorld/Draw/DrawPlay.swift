@@ -129,7 +129,7 @@ final class DrawPlay: ObservableObject {
             self.toy = hit
             hit.grow(to: 1)
             hit.bump()
-            self.show.look(at: [hit.holder.position, hit.holder.position + SIMD3<Float>(0, 1, 0)])
+            self.show.look(at: scene.view(of: hit.spot))
             await self.play(hit, now, in: scene)
         }
         return true
@@ -177,7 +177,7 @@ final class DrawPlay: ObservableObject {
         self.toy = toy
         isBitten = false
         scene.add(toy)
-        show.look(at: [scene.floor(spot), scene.floor(spot) + SIMD3<Float>(0, 1, 0)])
+        show.look(at: scene.view(of: spot))
         guard await show.pause(0.7, now) else { return }
         toy.grow(to: 1)
         model.sound.tone(880, 0.2, volume: 0.14, slide: 1318)

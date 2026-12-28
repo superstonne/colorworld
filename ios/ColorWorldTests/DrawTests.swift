@@ -130,6 +130,45 @@ final class DrawTests: XCTestCase {
         }
     }
 
+    // MARK: 看得见
+
+    /// 从镜头最低到最高的角度看，她画的每一处都朝着镜头，下半边不会被肚子挡住。
+    func testEveryStrokeCanBeSeenFromAbove() throws {
+        for k in Demo.scribbles.indices {
+            let engine = PaperEngine(artID: "t", sheet: try XCTUnwrap(Food.sheet(nil)))
+            Demo.scribble(k, on: engine)
+            let name = Demo.scribbles[k].name, ink = try XCTUnwrap(DrawnInk(engine))
+            for use in [DrawnShape.Use.eat, .ride] {
+                let puff = try XCTUnwrap(DrawnShape(ink: ink.ink, use: use)?.puff())
+                let drawn = puff.positions.indices.filter { i in
+                    let column = Int(puff.uvs[i].x * Float(columns)), row = Int((1 - puff.uvs[i].y) * Float(rows))
+                    return puff.positions[i].z > 0 && ink.ink[min(row, rows - 1) * columns + min(column, columns - 1)] > 0.3
+                }
+                XCTAssertGreaterThan(drawn.count, 50, name)
+                for height in [0.14, 0.45, 0.6, 0.8, 1.309] as [Float] {
+                    let left = height - DrawnToy.back(under: height), eye = SIMD3<Float>(0, sin(left), cos(left))
+                    let least = drawn.map { simd_dot(puff.normals[$0], eye) }.min() ?? 0
+                    XCTAssertGreaterThan(least, 0.2, "\(name)：从 \(height) 看下来有一笔看不见")
+                }
+            }
+        }
+    }
+
+    /// 正对着、背对着镜头，都是顶上往远处仰，脚不离地。
+    func testItLeansAwayFromTheCamera() throws {
+        let engine = PaperEngine(artID: "t", sheet: try XCTUnwrap(Food.sheet(nil)))
+        Demo.scribble(0, on: engine)
+        let ink = try XCTUnwrap(DrawnInk(engine)), form = try XCTUnwrap(DrawnForm.make(ink.ink, .ride))
+        for yaw in [0, Float.pi] {
+            let toy = try XCTUnwrap(DrawnToy(id: "lean", ink: ink, form: form, at: .zero, yaw: yaw, isLush: false))
+            toy.grow(to: 1)
+            for _ in 0..<120 { toy.update(dt: 1.0 / 60, time: 0, eye: [0, 3, 4]) }
+            XCTAssertGreaterThan(toy.back, 0.2)
+            XCTAssertLessThan(toy.saddle.z, -0.05, "朝 \(yaw)")
+            XCTAssertGreaterThan(toy.saddle.y, 0.2)
+        }
+    }
+
     // MARK: 地方
 
     func testTheLapIsARing() {

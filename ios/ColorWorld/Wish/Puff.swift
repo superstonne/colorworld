@@ -17,6 +17,12 @@ struct Puff {
         let scale: Float, middle: Float, base: Float
     }
 
+    /// 鼓得多陡、最多鼓多高（格）。平时鼓得像球，边上直直地立着，从上往下看时，下半边会被肚子挡住；
+    /// 她随便画的东西每一笔都要看得见（Draw/），就用这个压平一点。
+    struct Relief: Equatable {
+        let slope: Float, deep: Float
+    }
+
     /// 剪影缩到这么多格，第一行是纸的最上面，每格 0–1。
     static let columns = 200, rows = 150
 
@@ -53,7 +59,7 @@ struct Puff {
     /// 最长的一边是 size 米。什么都没画时是 nil。
     /// skip：边上这么多格不取色，改取再往里一点的。印好的外圈黑线到了侧面会被拉成一条宽带子，所以跳过它。
     /// frame：用这把尺子，不按这张画自己的大小来（size 就不看了）。
-    static func make(mask: [Float], size: Float, skip: Float = 0, frame: Frame? = nil) -> Puff? {
+    static func make(mask: [Float], size: Float, skip: Float = 0, frame: Frame? = nil, relief: Relief? = nil) -> Puff? {
         guard mask.count == columns * rows, let top = mask.max(), top > faint else { return nil }
         // 四周多留两格：画到纸边上的也鼓得起来。太细太淡的点整体加深，不让它消失
         let pad = 2, w = columns + pad * 2, h = rows + pad * 2, gain = top < 0.75 ? 1 / top : 1
@@ -78,7 +84,7 @@ struct Puff {
             if let known = shared ? front[i] : back[i] { return known }
             var x = Float(i % w), y = Float(i / w), z: Float = 0
             if isInside[i] {
-                z = max(u[i], 0).squareRoot() * bulge * s * (isFront ? 1 : -1)
+                z = lift(u, i, w, relief) * s * (isFront ? 1 : -1)
             } else {
                 // 外面的点拉回到轮廓线上，边才圆滑
                 let gx = ((x + 1 < Float(w) ? f[i + 1] : 0) - (x > 0 ? f[i - 1] : 0)) / 2
@@ -153,6 +159,17 @@ struct Puff {
             }
         }
         return u
+    }
+
+    /// 这一格鼓多高（格）。
+    private static func lift(_ u: [Float], _ i: Int, _ w: Int, _ relief: Relief?) -> Float {
+        let round = max(u[i], 0).squareRoot() * bulge
+        guard let relief else { return round }
+        // 从 swell 的结果估出离边多远，比直接量的平滑，中间不会起棱
+        let half = max(u[i], 0) / 4, gx = (u[i + 1] - u[i - 1]) / 8, gy = (u[i + w] - u[i - w]) / 8, steep = gx * gx + gy * gy
+        let away = (steep + half * 2).squareRoot() - steep.squareRoot()
+        let flat = relief.deep * (1 - exp(-relief.slope * away / relief.deep))
+        return round * flat / max((round * round + flat * flat).squareRoot(), 1e-6)
     }
 
     /// 落到地上，算好每个点朝哪。floor：地面在哪；没给就是最低的那个点。

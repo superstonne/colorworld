@@ -18,6 +18,8 @@ struct DrawnShape {
     let whole: Int
     /// 一格多大（米）；左右的中间、底边在第几格。只在第一次定，咬掉以后不挪。
     let frame: Puff.Frame
+    /// 边上不超过这么陡，镜头从上面看下来，下半边的笔画也不会被肚子挡住。
+    let relief: Puff.Relief
     /// 是不是垫了一整张板。
     let isBoard: Bool
 
@@ -42,6 +44,7 @@ struct DrawnShape {
         cells = made.cells
         isBoard = made.isBoard
         whole = made.cells.lazy.filter { $0 }.count
+        relief = Puff.Relief(slope: 0.8, deep: max(Float(max(all.x.count, all.y.count)) * 0.08, 1))
         frame = Puff.Frame(scale: scale, middle: Float(all.x.lowerBound + all.x.upperBound) / 2, base: Float(all.y.upperBound) + 0.5)
     }
 
@@ -49,7 +52,7 @@ struct DrawnShape {
 
     /// 鼓起来。咬过的也用同一把尺子，剩下的不会变大、不会挪地方。
     func puff() -> Puff? {
-        Puff.make(mask: Self.soft(Self.soft(cells.map { $0 ? 1 : 0 })), size: 1, skip: 0.6, frame: frame)
+        Puff.make(mask: Self.soft(Self.soft(cells.map { $0 ? 1 : 0 })), size: 1, skip: 0.6, frame: frame, relief: relief)
     }
 
     /// 左右和上下占到哪（米）。
