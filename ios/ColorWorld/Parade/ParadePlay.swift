@@ -5,7 +5,7 @@ import SwiftUI
 /// 点了别的颜色，只说出那是什么颜色，再等她点。都拿到了就出发，走一圈，最后气球飞上天。
 @MainActor
 final class ParadePlay: ObservableObject {
-    private static let walk = 12.0, nudge = 8.0, patience = 24.0, march = 45.0
+    private static let nudge = 8.0, patience = 24.0, march = 45.0
 
     /// 摊子上摆着的颜色；空的就是收起来了。
     @Published private(set) var shelf: [String] = []
@@ -90,7 +90,8 @@ final class ParadePlay: ObservableObject {
     // MARK: 演
 
     private func start(in world: World3D) {
-        let all = show.free(in: world).filter { model.awakeIDs.contains($0) }.shuffled().prefix(Balloons.guests)
+        let free = show.free(in: world).filter { model.awakeIDs.contains($0) }
+        let all = (world.pack.parade.map { show.nearest(free, to: $0.guest, in: world) } ?? free).prefix(Balloons.guests)
         guard !all.isEmpty else {
             // 还没有涂好的：说说这是什么，请她先去涂一只
             model.say(Count.phrase(3, Balloons.noun).capitalizedFirst + "!", word: Balloons.noun, chinese: "三个气球！", waits: false)
@@ -106,13 +107,14 @@ final class ParadePlay: ObservableObject {
         guard let parade = world.pack.parade else { return }
         var ready: [Role] = []
         for (k, id) in guests.enumerated() {
-            guard let role = show.call(id, in: world), let actor = world.actors[id], let next = Balloons.next(colors, round: round) else { continue }
+            guard let role = show.call(id, in: world, to: parade.guest), let actor = world.actors[id], let next = Balloons.next(colors, round: round) else { continue }
             round += 1
             // 前面拿到的往旁边让一让
             let there = TalkCue(), spot = SIMD3<Float>(parade.guest[0], actor.home.y, parade.guest[1])
-            role.then(.go(SIMD2(spot.x, spot.z)), .face(nil), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
-            show.look(at: [spot + SIMD3(0, 1.4, 0), world.parade?.center ?? spot])
-            guard await show.wait(for: there, role, now, most: Self.walk) else {
+            role.then(.go(SIMD2(spot.x, spot.z), within: StageShow.walk), .face(nil), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
+            let view = [spot + SIMD3<Float>(0, 1.4, 0), world.parade?.center ?? spot]
+            show.look(at: view)
+            guard await show.arrived(there, role, now, at: parade.guest, view: view) else {
                 guard show.isGoing(now) else { return }
                 role.dismiss()
                 continue

@@ -11,7 +11,7 @@
   "beds": [[-2.0, 1.3], [-1.6, 1.3]],
   "plot": [-2.3, 1.02, -0.1, 1.58],
   "basket": [0.4, 1.3],
-  "guest": [1.15, 1.75],
+  "guest": [1.5, 1.7],
   "crops": ["carrot", "lemon"],
   "sprout": {"parts": ["M…Z"], "colors": ["#7ccb5a"]},
   "crate": {"parts": ["M…Z"], "colors": ["#d9a566"]}

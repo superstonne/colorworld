@@ -16,7 +16,7 @@ final class WelcomePlay: ObservableObject {
         static func == (a: Choice, b: Choice) -> Bool { a.id == b.id }
     }
 
-    private static let walk = 14.0, nudge = 8.0, patience = 26.0, song = 5.4
+    private static let nudge = 8.0, patience = 26.0, song = 5.4
 
     /// 下面摆着什么；nil 是收起来了。
     @Published private(set) var tray: Tray?
@@ -74,7 +74,7 @@ final class WelcomePlay: ObservableObject {
         let all = show.free(in: world).filter { model.awakeIDs.contains($0) }
         // 只有迎客的那一只：它自己来当客人
         let host = all.count > 1 ? welcome.host.flatMap { all.contains($0) ? $0 : nil } : nil
-        let guests = Array(all.filter { $0 != host }.shuffled().prefix(Welcome.guests))
+        let guests = Array(show.nearest(all.filter { $0 != host }, to: welcome.at, in: world).prefix(Welcome.guests))
         guard !guests.isEmpty else { return false }
         model.worldTouched()
         show.begin(in: world) { [weak self] now in await self?.play(guests, host: host, welcome, now, in: world) }
@@ -121,11 +121,11 @@ final class WelcomePlay: ObservableObject {
         let floor = world.actors[guests[0]]?.home.y ?? 0, spot = SIMD3<Float>(at.x, floor, at.y), aside = SIMD3<Float>(welcome.greeter[0], floor, welcome.greeter[1])
         let view = [spot - SIMD3(0.6, 0, 0), spot + SIMD3(0.6, 1.9, 0), aside, aside + SIMD3(0, 1.6, 0)]
         for (k, id) in guests.enumerated() {
-            guard let role = show.call(id, in: world), let element = world.pack.element(id), let word = element.spoken else { continue }
+            guard let role = show.call(id, in: world, to: welcome.at), let element = world.pack.element(id), let word = element.spoken else { continue }
             let there = TalkCue(), turned = TalkCue(), mood = Mood()
-            role.then(.go(at), .face(SIMD2(door.x, door.z)), .run { _ in there.isGiven = true }, .wait(1.1, always: true), .face(nil), .run { _ in turned.isGiven = true }, feeling(mood))
+            role.then(.go(at, within: StageShow.walk), .face(SIMD2(door.x, door.z)), .run { _ in there.isGiven = true }, .wait(1.1, always: true), .face(nil), .run { _ in turned.isGiven = true }, feeling(mood))
             show.look(at: view)
-            guard await show.wait(for: there, role, now, most: Self.walk) else {
+            guard await show.arrived(there, role, now, at: welcome.at, view: view) else {
                 guard show.isGoing(now) else { return }
                 role.dismiss()
                 continue

@@ -18,7 +18,7 @@ final class Gardener: ObservableObject {
     }
 
     /// 没人动几秒再问一遍、几秒收场；小动物走过来最多几秒；挑种子的盘子没人动几秒收起来。
-    private static let nudge = 8.0, patience = 20.0, walk = 14.0, open = 12.0
+    private static let nudge = 8.0, patience = 20.0, open = 12.0
 
     @Published private(set) var isTrayOpen = false
     /// 盘子里每一样的线稿。
@@ -68,6 +68,7 @@ final class Gardener: ObservableObject {
         role?.dismiss()
         role = nil
         wanted = nil
+        if isBusy { world?.aisle.close() }
         back = nil
         isTrayOpen = false
         isBusy = false
@@ -199,7 +200,8 @@ final class Gardener: ObservableObject {
 
     /// 一个个冒出来，问有几个，等她摘完，再有小动物来要。
     private func sprout(_ crop: Crop, show: Int, in world: World3D, scene: GardenScene) async {
-        look(at: scene.garden.beds.map { scene.stand($0) } + [scene.stand(scene.garden.basket)], in: world)
+        let beds = scene.garden.beds.map { scene.stand($0) }
+        look(at: beds + [scene.stand(scene.garden.basket), scene.stand(scene.garden.basket, up: 0.9)], in: world, row: beds.first.flatMap { a in beds.last.map { (from: a, to: $0) } })
         guard await pause(0.9, show) else { return }
         for (k, fruit) in scene.ripe.enumerated() {
             fruit.thing.grow(to: 1)
@@ -254,17 +256,8 @@ final class Gardener: ObservableObject {
 
     /// 一只小动物走过来，要几个。
     private func serve(show: Int, in world: World3D, scene: GardenScene) async {
-        let free = world.wishes.walkers.filter { world.actors[$0]?.canPlay() == true }
-        guard let who = free.filter({ $0 != lastGuest }).randomElement() ?? free.first, let actor = world.actors[who],
-              let order = Harvest.next(from: scene.basket, round: round) else { return }
+        guard let order = Harvest.next(from: scene.basket, round: round), let (who, role) = await invite(show: show, in: world, scene: scene) else { return }
         round += 1
-        lastGuest = who
-        let role = Role(actor: actor, stories: world.stories, haste: 2), there = TalkCue(), spot = scene.garden.guest
-        self.role = role
-        actor.enterStage(role)
-        role.then(.go(SIMD2(spot[0], spot[1])), .face(nil), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
-        look(at: [scene.stand(spot), scene.stand(scene.garden.basket)], in: world, over: who)
-        guard await wait(for: there, role, show, most: Self.walk) else { return }
         let now = Wanted(who: who, order: order, isChoice: scene.basket.contains { !order.fits($0) })
         wanted = now
         idle = 0
@@ -299,6 +292,42 @@ final class Gardener: ObservableObject {
         role.restart()
         role.then(.hop(aloud: true), .until(always: true) { _ in false })
         _ = await calm(1, show)
+    }
+
+    /// 请一只过来：近的先。太久没走到的就在原地停下来要，镜头跟过去；半路走了的换下一只。一只都没有才返回 nil。
+    private func invite(show: Int, in world: World3D, scene: GardenScene) async -> (who: String, role: Role)? {
+        let spot = scene.garden.guest, basket = scene.garden.basket
+        var asked: Set<String> = [], waited = 0.0
+        while asked.count < 3 {
+            let free = world.wishes.walkers.filter { !asked.contains($0) && world.actors[$0]?.canPlay() == true }
+            let near = Nearby.order(world.walks(free, to: SIMD2(spot[0], spot[1])), last: lastGuest)
+            guard let who = near.first ?? free.first, let actor = world.actors[who] else {
+                // 都在忙：等几秒
+                guard waited < 6, await pause(0.5, show) else { break }
+                waited += 0.5
+                continue
+            }
+            asked.insert(who)
+            lastGuest = who
+            let role = Role(actor: actor, stories: world.stories, haste: Nearby.haste(for: actor.seconds(to: SIMD2(spot[0], spot[1])) ?? 0)), there = TalkCue()
+            self.role = role
+            actor.enterStage(role)
+            role.then(.go(SIMD2(spot[0], spot[1]), within: StageShow.walk), .face(nil), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
+            look(at: [scene.stand(spot), scene.stand(basket), scene.stand(basket, up: 0.9)], in: world, over: who)
+            if await wait(for: there, role, show, most: Double(StageShow.walk) * 1.5 + 6) {
+                // 停在半路上的：篮子和它都要看得见
+                if Geo.distance(actor.spot, SIMD2(spot[0], spot[1])) > 0.8 {
+                    look(at: [actor.entity.position, scene.stand(basket), scene.stand(basket, up: 0.9)], in: world, over: who)
+                }
+                return (who: who, role: role)
+            }
+            guard isOn(show) else { return nil }
+            role.dismiss()
+            self.role = nil
+        }
+        // 还没有涂好的小动物：招呼一只，请她先去涂
+        if isOn(show), asked.isEmpty, let first = world.pack.elements.first(where: { $0.kind == .actor && !model.awakeIDs.contains($0.id) }) { world.greet(first.id) }
+        return nil
     }
 
     private func ask(_ wanted: Wanted) {
@@ -341,11 +370,12 @@ final class Gardener: ObservableObject {
     }
 
     /// 镜头看过去。她自己正转着就不抢。
-    private func look(at spots: [SIMD3<Float>], in world: World3D, over who: String? = nil) {
+    private func look(at spots: [SIMD3<Float>], in world: World3D, over who: String? = nil, row: (from: SIMD3<Float>, to: SIMD3<Float>)? = nil) {
         guard !world.isHeld else { return }
         if back == nil { back = world.destination }
         world.relay.hands = false
-        if let who { world.watch(who, over: spots) } else { world.look(over: spots) }
+        if let who { world.watch(who, over: spots, clearing: true) } else { world.look(over: spots, row: row) }
+        world.aisle.open(spots)
     }
 
     // MARK: 等
@@ -384,6 +414,7 @@ final class Gardener: ObservableObject {
         }
         role = nil
         wanted = nil
+        if isBusy { world?.aisle.close() }
         isBusy = false
         scene?.ripen()
         scene?.refresh()

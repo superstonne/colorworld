@@ -92,8 +92,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var quest: Quest? {
         didSet {
             guard quest !== oldValue else { return }
+            let wasShopping = playScene?.isShopping == true
             playScene?.dismiss()      // 不管怎么结束的，站着等的都放走
             playScene = nil
+            // 买完了退回来看整座岛；她自己转过镜头、去画画了就不动
+            if wasShopping { stepBack() }
             pickedFood = nil
             asker = nil
         }
@@ -1792,7 +1795,8 @@ final class AppModel: ObservableObject {
             world.stories.isTaskWaiting = true
             return offerTaskSoon(tries: tries + 1)
         }
-        let here = canWait ? Ladder.Here(actors: PlayScene.free(in: world), foods: Food.all.map(\.word), awake: awakeIDs) : .nobody
+        var here = canWait ? Ladder.Here(actors: PlayScene.free(in: world), foods: Food.all.map(\.word), awake: awakeIDs) : .nobody
+        if let shop = pack.shop { here.walks = world.walks(shop.guests.filter { here.actors[$0] != nil }, to: SIMD2(shop.counter[0], shop.counter[1])) }
         guard let q = Quest.task(world: pack, book: book, painted: paintedColors(in: pack), here: here, variant: taskVariant) else { return }
         start(q)
         guard quest === q else { return offerTaskSoon(tries: tries + 1) }
@@ -1841,9 +1845,9 @@ final class AppModel: ObservableObject {
             guard let world, let scene = PlayScene(play, in: world) else { return }
             if case .give(let give) = play { foods = Dictionary(uniqueKeysWithValues: give.tray.compactMap { f in foodPicture(f).map { (f, $0) } }) }
             world.relay.pause()      // 涂好时排着队要高兴的，先不高兴了
-            world.overview(around: nil)
             quest = q
             playScene = scene
+            if scene.isShopping { scene.watchGuest() } else { world.overview(around: nil) }
         }
         // 问宝石的题，宝石先摆出来
         if q.questions.contains(where: \.usesGems) {
@@ -1873,13 +1877,25 @@ final class AppModel: ObservableObject {
         askNext(q, after: 4.8)
     }
 
+    /// 客人道完谢，镜头退回来看整座岛。
+    private func stepBack() {
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            guard let self, let world = self.world, !world.relay.hands, !world.isHeld, Turns.Busy.stage.isDisjoint(with: self.busy) else { return }
+            world.overview(around: nil, duration: 1.4)
+        }
+    }
+
     private func askWhenReady(_ q: Quest, _ scene: PlayScene) {
         isAsking = false
         lastFeed = Date()
+        // 一边走过来一边打招呼，她知道有客人来了
+        if let asker { say("Hello!", symbols: ["hand.wave.fill"], word: "say:hello", chinese: "你好！", told: "你好！", waits: false, as: .role(asker)) }
         Task { [weak self] in
-            // 被挡在半路上，等久了就在原地说
-            for _ in 0..<100 where !scene.isReady { try? await Task.sleep(nanoseconds: 100_000_000) }
+            // 被挡在半路上，等久了就在原地说（PlayScene 里走满几秒会自己停下）
+            for _ in 0..<160 where !scene.isReady { try? await Task.sleep(nanoseconds: 100_000_000) }
             guard let self, self.quest === q, !q.isOver else { return }
+            if let targets = q.current?.targets { scene.watchGoods(targets) }
             self.isAsking = true
             self.ask()
             self.startHelp()
@@ -1956,7 +1972,7 @@ final class AppModel: ObservableObject {
             nudge(question)
             if let target, let element = pack?.element(target), let world, !element.isBackdrop { light(element, in: world) }
         case .finger:
-            world?.overview(around: nil)
+            if let playScene, playScene.isShopping { playScene.watchGoods(question.targets) } else { world?.overview(around: nil) }
             voice.saySlowly(question.phrase)
             for id in question.targets { world?.cheerGem(id) }
         case .chinese:

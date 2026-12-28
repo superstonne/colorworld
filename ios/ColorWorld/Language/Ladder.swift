@@ -62,6 +62,8 @@ enum Ladder {
         var foods: [String] = []
         /// 涂好的都算，忙着的也在里面：两只鸟都叫 bird，正飞着的那只也能喂。
         var awake: Set<String> = []
+        /// 店里的客人各要走几秒到柜台；空的就是不知道，谁来都行。
+        var walks: [String: Float] = [:]
         static let nobody = Here()
     }
 
@@ -354,10 +356,17 @@ enum Ladder {
 
     // MARK: 店里的（Wear/）
 
+    /// 谁来买：近的几只里随便挑，不让她干等着。
+    private static func customer(of shop: Shop, _ here: Here) -> String? {
+        let all = shop.guests.filter { here.actors[$0] != nil }
+        guard !here.walks.isEmpty else { return all.randomElement() }
+        return Nearby.order(here.walks.filter { all.contains($0.key) }).first
+    }
+
     /// "Two blue socks, please!" 名字听熟了才来买；至少两种衣服，才要听是哪一种。颜色说的是她自己涂的。
     private static func buys(in world: WorldPack, book: LanguageBook, painted: [String: Painted], here: Here) -> Quest.Question? {
         let goods = world.garments.filter { book.level($0.word ?? "") >= .m2 }
-        guard let shop = world.shop, Set(goods.compactMap(\.word)).count >= 2, let who = shop.guests.filter({ here.actors[$0] != nil }).randomElement(),
+        guard let shop = world.shop, Set(goods.compactMap(\.word)).count >= 2, let who = customer(of: shop, here),
               let thing = soonest(goods, by: { $0.word ?? "" }, book), let word = thing.word else { return nil }
         let color = painted[thing.id]?.main.flatMap { $0 == "white" ? nil : $0 }
         let same = world.garments.filter { $0.word == word }, order = Wear.order(thing, color: color)

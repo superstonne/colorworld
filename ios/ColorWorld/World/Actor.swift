@@ -755,6 +755,32 @@ final class Actor {
         social = max(social, 3)
     }
 
+    /// 挡着镜头了：走到旁边最近的一处。isClear：站在那里就不挡了。
+    func stepAside(where isClear: (SIMD2<Float>) -> Bool) {
+        guard medium == .land, script == nil, !inCeremony, leap == nil, guide == nil, !isAnswering, spots.isEmpty, let grid = planner.grid else { return }
+        if let end = path.last, isClear(SIMD2(end.x, end.z)) { return }      // 已经在让了
+        let here = spot, crowd = presence.crowd(near, body: body)
+        let open = planner.cells.map { grid.center($0) }.filter { q in
+            isClear(q) && !crowd.contains { Geo.distance($0.at, q) < $0.radius + body }
+        }.sorted { Geo.distance($0, here) < Geo.distance($1, here) }
+        for q in open.prefix(4) {
+            guard let route = planner.route(from: here, to: q, avoiding: crowd) else { continue }
+            dropAll()
+            opening = false
+            follow(route, y: entity.position.y)
+            return
+        }
+    }
+
+    /// 台上要去的、已经站着的那一处：别的动物别占着。
+    var claim: (at: SIMD2<Float>, reach: Float)? { script?.goal.map { (at: $0, reach: reach) } }
+
+    /// 平常的步子走到 point 要几秒。过不去、不在地上走是 nil。
+    func seconds(to point: SIMD2<Float>) -> Float? {
+        guard medium == .land, spots.isEmpty, let route = planner.route(from: spot, to: point, avoiding: []) else { return nil }
+        return Geo.length(from: spot, route) / max(speed * temper.pace * tempo * zip, 0.01)
+    }
+
     /// 走得到的地方里离 point 最近的一处。最近的也比 far 远（隔着河、在水里），或者它不在地上走，就是 nil。
     /// half 是那样东西从中心往左右、前后各占多大：大东西走到它边上就算到了，不拿它的中心量。
     /// eye 是镜头在哪：给了就尽量站在朝着镜头的这一面，别走到树后面看不见。
@@ -1450,8 +1476,10 @@ extension Actor {
     func travel(to point: SIMD2<Float>, memo: inout Role.Memo, dt: Float) -> Bool {
         // 队友已经在自己的位置站好了：身子不碰着就能过，不然桥头那么窄，后来的过不去
         let others = near.flatMap { one in
-            presence.crowd([one], body: body).map { c in
-                one.actor?.script?.isStill == true ? Crowd(at: c.at, radius: (c.radius + body) * Role.still - body) : c
+            presence.crowd([one], body: body).map { c -> Crowd in
+                // 要去的地方本来就在篮子、镜子旁边：别绕到够不着，大个子转一圈会扫到它也没关系
+                if one.actor == nil { return Crowd(at: c.at, radius: min(c.radius, max(0, Geo.distance(one.at, point) - body - 0.02))) }
+                return one.actor?.script?.isStill == true ? Crowd(at: c.at, radius: (c.radius + body) * Role.still - body) : c
             }
         }
         // 被挡住时 advance 会随便挑个地方散步，能一直走到岛的另一头：让开一小会儿就回来，重新找路

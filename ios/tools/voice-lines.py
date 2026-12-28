@@ -355,7 +355,8 @@ def shop(world_id: str, pack: dict, out: Lines) -> None:
             out.add("host", f"Yes! {its} {spot['how']} the {near}!")
             out.zh("host", f"我的{e.get('zh') or e['name']}在哪里？")
     for who in guests:
-        out.add(who, "Thank you!")
+        out.add(who, "Hello!", first=True)
+        out.add(who, "Thank you!", first=True)
         out.zh("host", f"{elements[who].get('zh') or elements[who]['name']}说谢谢你！")
 
 

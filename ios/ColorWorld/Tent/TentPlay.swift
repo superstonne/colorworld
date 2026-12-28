@@ -5,7 +5,7 @@ import SwiftUI
 /// 挑了别的，只说那是谁，它再多露出来一点。猜中了它跳出来；最后剩一只，它自己跳出来说。
 @MainActor
 final class TentPlay: ObservableObject {
-    private static let walk = 12.0, think = 2.4, nudge = 7.0
+    private static let think = 2.4, nudge = 7.0
     /// 提醒几次还没人理就散场。
     private static let patience = 4
 
@@ -64,7 +64,7 @@ final class TentPlay: ObservableObject {
         guard let world, model.world === world, let tent = world.pack.tent, element.id == tent.by else { return false }
         if show.isOn { return show.quit() }
         // 只有一只就不用猜了
-        let all = show.free(in: world).filter { model.awakeIDs.contains($0) }.shuffled().prefix(Tent.guests)
+        let all = show.nearest(show.free(in: world).filter { model.awakeIDs.contains($0) }, to: tent.front, in: world).prefix(Tent.guests)
         guard show.isFree, model.quest == nil, model.passage == nil, model.awakeIDs.contains(element.id), all.count >= 2 else { return false }
         model.worldTouched()
         show.begin(in: world) { [weak self] now in await self?.play(Array(all), tent, now, in: world) }
@@ -104,13 +104,13 @@ final class TentPlay: ObservableObject {
         let door = SIMD3<Float>(tent.door[0], tent.door[1], tent.door[2]), front = SIMD2<Float>(tent.front[0], tent.front[1])
         show.look(at: [door, door + SIMD3(0, 1.6, 0), SIMD3(front.x - 0.9, door.y, front.y), SIMD3(front.x + 0.9, door.y, front.y)])
         // 先都过来排着，一只进去了下一只再上前
-        let roles = ids.compactMap { show.call($0, in: world, haste: 2.4) }
+        let roles = ids.compactMap { show.call($0, in: world, haste: 2.4, to: tent.front) }
         for (k, role) in roles.enumerated().dropFirst() { role.then(.go(SIMD2(tent.line[k - 1][0], tent.line[k - 1][1])), .face(front), .until(always: true) { _ in false }) }
         for role in roles {
             let there = TalkCue(), hiding = Hiding(tent, actor: role.actor, place: hidden.count)
             role.restart()
-            role.then(.go(front), .face(SIMD2(door.x, door.z)), .run { _ in there.isGiven = true }, hiding.step)
-            guard await show.wait(for: there, role, now, most: Self.walk) else {
+            role.then(.go(front, within: StageShow.walk), .face(SIMD2(door.x, door.z)), .run { _ in there.isGiven = true }, hiding.step)
+            guard await show.wait(for: there, role, now, most: Double(StageShow.walk) * 1.5 + 6) else {
                 guard show.isGoing(now) else { return }
                 role.dismiss()
                 continue

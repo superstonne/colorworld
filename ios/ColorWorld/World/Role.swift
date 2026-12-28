@@ -43,6 +43,8 @@ final class Role {
     /// 正在跑：身子一蹿一蹿的，和走路一眼分得开（Actor.bound）。
     var isRunning = false
     var memo = Memo()
+    /// 正走过去的、走到了站着的地方。
+    var goal: SIMD2<Float>?
     /// 站在桥上、跳在半空、飞在外面：不能随便放它走。
     var isAway = false
     var isLeaping = false
@@ -183,12 +185,19 @@ struct Step {
     }
 
     /// 在能走的地方自己找路过去，和平时出门一样会让路、绕路。去不了就退出这个故事。
-    static func go(_ spot: SIMD2<Float>) -> Step {
+    /// within：走这么多秒还没到，就在原地停下接着做后面的；不给就一直走，走不到才退出。
+    static func go(_ spot: SIMD2<Float>, within most: Float? = nil) -> Step {
         Step { role, dt, _ in
             if role.stories.isHolding, role.actor.medium == .land {
                 role.memo.time -= dt      // 站着的时候不算它走不到
                 role.actor.stand(dt: dt)
                 return false
+            }
+            role.goal = spot
+            if let most, role.memo.time > most {
+                role.actor.stop()
+                role.goal = role.actor.spot
+                return true
             }
             if role.memo.time > Role.tries, Geo.distance(role.actor.spot, spot) > 0.06 {
                 role.actor.stop()

@@ -204,12 +204,12 @@ final class ToysPlay: ObservableObject {
     // MARK: 插笔筒
 
     private func fill(_ plan: Toys.Cup, _ pens: [String], _ asker: String, _ now: Int, in world: World3D) async {
-        guard let role = show.call(asker, in: world, haste: 2) else { return }
+        guard let role = show.call(asker, in: world, to: plan.asker) else { return }
         let there = TalkCue(), cup = plan.at.vec3
-        role.then(.go(SIMD2(plan.asker[0], plan.asker[1])), .face(nil), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
+        role.then(.go(SIMD2(plan.asker[0], plan.asker[1]), within: StageShow.walk), .face(nil), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
         let spots: [SIMD3<Float>] = plan.things.map { world.box($0).center } + [cup, cup + SIMD3<Float>(0, 0.7, 0), spot(plan.asker, in: world)]
         show.look(at: spots)
-        guard await show.wait(for: there, role, now, most: Self.walk) else { return }
+        guard await show.arrived(there, role, now, at: plan.asker, view: spots) else { return }
         for round in 0..<Toys.rounds {
             let id = pens[round % pens.count], need = Toys.count(round: round)
             guard let pen = world.pack.element(id), let word = pen.word else { continue }
@@ -246,11 +246,11 @@ final class ToysPlay: ObservableObject {
 
     private func comfort(_ plan: Toys.Gift, _ friends: [String], _ things: [String], _ now: Int, in world: World3D) async {
         var toys = await dishes(things, now, in: world)
-        guard toys.count >= 2, show.isGoing(now), let sad = show.call(plan.who, in: world, haste: 2) else { return }
+        guard toys.count >= 2, show.isGoing(now), let sad = show.call(plan.who, in: world, to: plan.at) else { return }
         let there = TalkCue(), at = SIMD2<Float>(plan.at[0], plan.at[1])
-        sad.then(.go(at), .face(nil), .run { _ in there.isGiven = true }, .gloom)
+        sad.then(.go(at, within: StageShow.walk), .face(nil), .run { _ in there.isGiven = true }, .gloom)
         look(at: [plan.at] + plan.friends, in: world)
-        guard await show.wait(for: there, sad, now, most: Self.walk) else { return }
+        guard await show.arrived(there, sad, now, at: plan.at, view: ([plan.at] + plan.friends).map { spot($0, in: world) }) else { return }
         say(Greeting.how)
         guard await show.calm(0.4, now) else { return }
         say(Greeting.iAm(.sad), as: plan.who)

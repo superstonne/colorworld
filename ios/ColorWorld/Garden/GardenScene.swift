@@ -21,7 +21,7 @@ final class GardenScene {
     enum Hit { case sprout, fruit(Fruit), basket }
 
     /// 地里的、篮子、小芽最长的一边（米）；放进篮子缩到几成；篮子里最多摆几种。
-    static let fruitSize: Float = 0.36, crateSize: Float = 0.95, sproutSize: Float = 0.36, small: Float = 0.62, kinds = 4
+    static let fruitSize: Float = 0.36, crateSize: Float = 0.95, sproutSize: Float = 0.36, small: Float = 0.62, kinds = Garden.columns
     /// 贴在小东西上的画不用整张那么大，一排好几个也不占内存。
     private static let paper: CGFloat = 0.5
 
@@ -64,12 +64,12 @@ final class GardenScene {
     func stand(_ spot: [Float], up: Float = 0) -> SIMD3<Float> { SIMD3(spot[0], ground + up, spot[1]) }
     private static let soil: Float = 0.05
 
-    /// 篮子里第 kind 种的第 k 个：露出上半截，一层一层往上摞。
-    private func shelf(kind: Int, k: Int) -> SIMD3<Float> {
+    /// 篮子里第 kind 种的第 k 个，一共 kinds 种。
+    private func shelf(kind: Int, k: Int, kinds: Int) -> SIMD3<Float> {
         // 篮子一直转过来看着她，里面的跟着转
         let turn = simd_quatf(angle: crate?.facing ?? 0, axis: [0, 1, 0])
-        let side = (Float(kind) - Float(Self.kinds - 1) / 2) * 0.2, back = -0.05 - Float(k) * 0.03
-        return stand(garden.basket, up: 0.3 + Float(k) * 0.09) + turn.act(SIMD3<Float>(side, 0, back))
+        let at = Garden.shelf(kind: kind, k: k, kinds: kinds)
+        return stand(garden.basket, up: at.y) + turn.act(SIMD3<Float>(at.x, 0, at.z))
     }
 
     // MARK: 摆出来
@@ -92,10 +92,11 @@ final class GardenScene {
         }
         let all = store.planted(in: world.pack.id)
         // 最近种的几种，早的在左边，和 basket 的次序一样
-        for (kind, crop) in Array(all.filter { $0.stored > 0 }.prefix(Self.kinds)).reversed().enumerated() {
+        let kept = Array(all.filter { $0.stored > 0 }.prefix(Self.kinds).reversed())
+        for (kind, crop) in kept.enumerated() {
             guard let toy = self.toy(of: crop) else { continue }
             for k in 0..<min(crop.stored, garden.beds.count) {
-                let thing = Thing(id: "\(crop.id)-s\(k)", toy: toy.clone(recursive: true), size: Self.fruitSize, at: shelf(kind: kind, k: k), scale: Self.small)
+                let thing = Thing(id: "\(crop.id)-s\(k)", toy: toy.clone(recursive: true), size: Self.fruitSize, at: shelf(kind: kind, k: k, kinds: kept.count), scale: Self.small)
                 fruits.append(Fruit(crop: crop, thing: add(thing), isStored: true))
             }
         }
@@ -191,8 +192,8 @@ final class GardenScene {
         }
         fruit.thing.grow(to: Self.small)
         // 别的在 update 里自己挪好，刚摘的跳过去
-        let now = basket.map(\.id).firstIndex(of: fruit.crop.id) ?? 0, k = stored.filter { $0.crop.id == fruit.crop.id }.count - 1
-        fruit.thing.jump(to: shelf(kind: now, k: max(k, 0)))
+        let all = basket, now = all.map(\.id).firstIndex(of: fruit.crop.id) ?? 0, k = stored.filter { $0.crop.id == fruit.crop.id }.count - 1
+        fruit.thing.jump(to: shelf(kind: now, k: max(k, 0), kinds: all.count))
     }
 
     /// 同一次种的都记着新的数目。
@@ -276,8 +277,9 @@ final class GardenScene {
             for thing in all { thing.dress(in: lush) }
             lush?.adopt(soil)
         }
-        for (kind, crop) in basket.enumerated() {
-            for (k, fruit) in stored.filter({ $0.crop.id == crop.id }).enumerated() { fruit.thing.follow(shelf(kind: kind, k: k)) }
+        let shown = basket
+        for (kind, crop) in shown.enumerated() {
+            for (k, fruit) in stored.filter({ $0.crop.id == crop.id }).enumerated() { fruit.thing.follow(shelf(kind: kind, k: k, kinds: shown.count)) }
         }
         // 篮子里的不落影子在半空
         let lifted = Set(stored.map(\.thing.id))
