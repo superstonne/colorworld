@@ -3,6 +3,7 @@
 
 用法：python ios/tools/voice-lines.py              每个世界、每个人还差几句
       python ios/tools/voice-lines.py farm --list   列出这个世界没录的句子（给生成语音用，JSON）
+      python ios/tools/voice-lines.py --heard 文件夹  录像里说过的英文，清单里没有的列出来，有就算失败
 
 新世界不用手写句子：词、颜色、大小、问法都从内容包来，这里照 App 的说法拼出来。App 里改了说法，这里也要改：
     Voice.describe / describeChinese、Ladder.questions / naming、Quest.prompt、Wish.asking / thanks、DayGift.greeting、DayMemory.line、AppModel 里的固定句子（content/voice.json）
@@ -30,6 +31,16 @@ def number(text: str, language: str, slow: bool = False) -> str:
     """文件名。和 RecordedSpeech.number 一样。"""
     key = f"{language}|{'slow' if slow else 'normal'}|{text}"
     return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+def pieces(text: str) -> list[str]:
+    """整句没录时，App 会拆开接着放（RecordedSpeech.pieces）："Look! A blue cat!" 拆成两句，"Red, blue!" 拆成 "Red!" "Blue!"。拆不开的是空的。"""
+    parts = re.findall(r"[^.!?]+[.!?]+", text)
+    if len(parts) > 1:
+        return [p.strip() for p in parts]
+    if "," not in text or not text.endswith("!"):
+        return []
+    return [capital(p.strip()) + "!" for p in text[:-1].split(",")]
 
 
 UNCOUNTED = {"milk", "corn", "hay", "mud"}      # 和 Voice.uncounted 一样
@@ -189,6 +200,19 @@ def shared(out: Lines) -> None:
         out.add(friend["id"], f"Hello! I'm {article(friend['word'])}!")
         out.zh("host", f"这是{friend['zh']}，它说你好！", first=True)
 
+    # 二选一（TalkDirector 的 choose、chosen），随便画的（Drawn.swift）
+    foods = [f["word"] for f in json.loads((APP / "Resources" / "wishes.json").read_text(encoding="utf-8"))["foods"]]
+    for a in foods:
+        out.add("host", talk["chosen"]["en"].replace("{a}", capital(a)))
+        for b in foods:
+            if a != b:
+                out.add("host", talk["choose"]["en"].replace("{a}", capital(a)).replace("{b}", b))
+    out.add("host", "Wow! Look!", first=True)
+    out.zh("host", "哇！快看！", first=True)
+    # 拆开放时要用的（pieces）："Look! A blue cat!"、"Oh! Red! A red apple!"
+    for text in ("Look!", "Oh!", "I remember!", "You taught me!"):
+        out.add("host", text)
+
     kid(out)
     island(out)
 
@@ -326,7 +350,6 @@ def groups(pack: dict, rungs: set[str], askers: list[str], colors: list[str], ou
         if n > 1:
             for text in [many] + [f"{c} {many}" for c in colors]:
                 out.add("host", capital(text) + "!", first=True)
-            out.add("host", f"Let's color the {many}!", first=True)
         for how, by in (e.get("where") or {}).items():
             thing = elements[by].get("word") or elements[by].get("say")
             if "place" in rungs:
@@ -419,19 +442,25 @@ def shop(world_id: str, pack: dict, out: Lines) -> None:
                 out.zh("host", f"我想要{'两' + units.get(word, '个') if n == 2 else ''}{name}！")
             if guests:
                 out.add("host", f"Yes! {capital(thing)}!")
+                out.add("host", thing.removeprefix("a "), slow=True)      # Ladder.buys 的 phrase
             for wearer in sorted((APP / "Resources" / "worlds" / world_id / "wear").glob(f"*/{e['id']}.usdz")):
                 who = elements.get(wearer.parent.name)
                 if who:
                     out.add(who["id"], f"I'm wearing {bare if n > 1 else article(bare)}!")
                     out.zh("host", f"{who.get('zh') or who['name']}穿着{name}！")
                     out.add("host", "What are you wearing?")
+                    out.zh("host", "你穿着什么呀？")
                     if e["wear"] == "shoes":
                         out.add(who["id"], "Can I jump?")
                         out.add(who["id"], "Yes, I can!")
+                        out.zh("host", f"{who.get('zh') or who['name']}能跳吗？")
+                        out.zh("host", f"能，{who.get('zh') or who['name']}会跳！")
     for e in pack["elements"]:
         if not guests or not e.get("word"):
             continue
         many = (e.get("count") or 1) > 1 or is_pair(e["word"])
+        if e.get("lost"):
+            out.add("host", plural(e["word"]) if many else e["word"], slow=True)
         for spot in e.get("lost") or []:
             near = elements[spot["by"]].get("word") or elements[spot["by"]].get("say")
             for who in guests:
@@ -464,6 +493,7 @@ def garden(pack: dict, out: Lines) -> None:
         zh, unit = food["zh"], units.get(word, "个")
         out.add("host", f"They are {many}!")
         out.zh("host", f"是{zh}！")
+        out.zh("host", f"{zh}！")
         out.add("host", f"How many {many} are there?")
         out.zh("host", f"有几{unit}{zh}呀？")
         out.add("host", describe(article(word)))
@@ -577,6 +607,7 @@ def doing(pack: dict, out: Lines) -> None:
     out.zh("host", "它在做什么呀？")
     for spot in pack["doing"]["spots"]:
         ing, zh = DOING[spot["act"]]
+        out.add("host", capital(ing) + "!")      # 最后一起说的 "Swimming, sleeping, jumping!" 拆开放
         for en, told in ((f"It's {ing}!", f"它在{zh}！"), (f"It's {ing}. What is it?", f"它在{zh}，它是谁呀？")):
             out.add("host", en)
             out.zh("host", told)
@@ -650,6 +681,8 @@ def feast(pack: dict, out: Lines) -> None:
     for e in pack["elements"]:
         if e["kind"] == "actor" and e.get("behavior") == "walk":
             out.add(e["id"], "Yummy! Thank you!")
+            out.add(e["id"], "I'm happy!")
+            out.zh("host", f"{named[e['id']]}说：我很开心。")
     out.zh("host", "真好吃！谢谢你！")
 
 
@@ -661,6 +694,17 @@ def tale(pack: dict, out: Lines) -> None:
     named = {e["id"]: e for e in pack["elements"]}
     name = lambda e: e.get("zh") or e["name"]
     who = named[one["who"]]
+    # 点到别的，它说自己是谁、是什么（TalePlay.passed）
+    for e in named.values():
+        word = e.get("word") or e.get("say")
+        if not word:
+            continue
+        if e["kind"] == "actor":
+            out.add(e["id"], f"I'm {article(word)}!")
+            out.zh("host", f"{name(e)}说：我是{name(e)}！")
+        size = e.get("size") if e.get("size") in ("big", "small") and not e.get("also") else None
+        out.add("host", f"{it_is(f'{size} {word}' if size else word, (e.get('count') or 1) > 1)}.")
+        out.zh("host", f"是{ {'big': '大', 'small': '小'}.get(size, '')}{e.get('zh') or e['name']}。")
     if "skills" in one:
         skills(pack, out)
     for more in one.get("more") or []:
@@ -686,10 +730,6 @@ def tale(pack: dict, out: Lines) -> None:
         for en, told in ((f"Where is the {who['word']}?", f"{name(who)}在哪里呀？"), (f"Here is the {who['word']}!", f"{name(who)}在这里！")):
             out.add("host", en)
             out.zh("host", told)
-    for e in pack["elements"]:
-        if e["kind"] == "actor" and e.get("word"):
-            out.add(e["id"], f"I'm {article(e['word'])}!")
-            out.zh("host", f"{name(e)}说：我是{name(e)}！")
 
 
 def skills(pack: dict, out: Lines) -> None:
@@ -733,29 +773,45 @@ def plot(one: dict, named: dict, out: Lines) -> None:
             for who in speakers:
                 out.add(who or "host", line, first=not en)
                 out.zh("host", f"{name(named[who])}说：{told}" if who else told)
-    for e in named.values():
-        word = e.get("word") or e.get("say")
-        if not word:
-            continue
-        if e["kind"] == "actor":
-            out.add(e["id"], f"I'm {article(word)}!")
-            out.zh("host", f"{name(e)}说：我是{name(e)}！")
-        size = e.get("size") if e.get("size") in ("big", "small") and not e.get("also") else None
-        out.add("host", f"{it_is(f'{size} {word}' if size else word, (e.get('count') or 1) > 1)}.")
-        out.zh("host", f"是{ {'big': '大', 'small': '小'}.get(size, '')}{e.get('zh') or e['name']}。")
+
+
+FAMILY = {"mother", "father"}      # 和 Movie.family 一样
+ACTS = {"jump", "fly", "swim", "run", "dance", "spin"}      # 和 Movie.Act 一样
 
 
 def movie(pack: dict, out: Lines) -> None:
-    """星空电影（Movie.swift）里固定的几句。她挑的画千变万化，那些句子用系统的声音念。"""
+    """星空电影（Movie.swift）。她挑的画哪个世界的都有，英文全列；中文只列不带颜色的，别的用系统的声音念。"""
     one = pack.get("movie")
     if not one:
         return
-    for en, zh in (("What do you have?", "你有什么呀？"), ("What is it?", "这是什么呀？"), ("Bye-bye!", "再见！"), ("Thank you!", "谢谢你！")):
-        out.add(one["who"], en)
+    who = one["who"]
+    for en, zh in (("What do you have?", "你有什么呀？"), ("What is it?", "这是什么呀？"), ("Let's go!", "出发啦！"), ("Bye-bye!", "再见！"), ("Thank you!", "谢谢你！")):
+        out.add(who, en)
         out.zh("host", zh)
     for en, zh in (("Yes, it is!", "是的！"), ("No, it isn't!", "不是！")):
         out.add("host", en)
         out.zh("host", zh)
+    for act in ACTS:
+        out.add(who, f"It can {act}!")
+    for file in sorted((APP / "Resources" / "worlds").glob("*/world.json")):
+        for e in json.loads(file.read_text(encoding="utf-8"))["elements"]:
+            word, zh = e.get("word"), e.get("zh") or e["name"]
+            # 哪些画能上台，和 MoviePlay.star 一样
+            if (not word or e.get("backdrop") or e.get("isSpread") or (e.get("count") or 1) > 1 or is_pair(word) or word in FAMILY
+                    or e.get("place", "land") not in ("land", "aloft")):
+                continue
+            for text in (f"{it_is(word)}!", f"Is it {named(word)}?", f"Where is the {word}?", f"It's on the {word}!", f"It's under the {word}!"):
+                out.add(who, text)
+            for text in (f"是{zh}！", f"是{zh}吗？", f"{zh}在哪里呀？"):
+                out.zh("host", text)
+            has = "It's wearing" if e.get("wear") else "It has"
+            for en in [None] + [en for _, en in painted()]:
+                thing = f"{en} {word}" if en else word
+                out.add("host", capital(article(thing)) + "!")      # 接在 "Look!" 后面
+                out.add(who, f"{has} {article(thing)}!")
+            acts = ACTS & set(e.get("can") or []) or {"jump" if e["kind"] == "actor" else "fly"}
+            for act in sorted(acts):
+                out.add(who, f"{capital(act)}, {word}, {act}!")
 
 
 def toys(pack: dict, out: Lines) -> None:
@@ -855,6 +911,27 @@ def welcome(pack: dict, out: Lines) -> None:
             out.zh("host", f"{name}说：我{zh}。")
 
 
+def tapping(pack: dict, rungs: set[str], colors: list[str], out: Lines) -> None:
+    """接力请她涂的（Relay.onInvite）；答题、玩的时候点到别的，说它是什么（Ladder.tapped、Playroom.isA、Lookout.other）。"""
+    led = {pack.get("first")} | set((pack.get("leads") or {}).values()) | set(pack.get("heroes") or [])
+    for e in pack["elements"]:
+        spoken, zh, many = e.get("word") or e.get("say"), e.get("zh") or e["name"], (e.get("count") or 1) > 1
+        if not spoken:
+            continue
+        if e.get("place") not in ("sky", "aloft", "far") or e["id"] in led:
+            out.add("host", f"Let's color the {plural(spoken) if many else spoken}!", first=e["id"] in led)
+            out.zh("host", f"给{zh}涂颜色", first=e["id"] in led)
+        out.add("host", f"{it_is(spoken)}!")
+        if not e.get("word") or many:
+            continue
+        if e.get("size") and not e.get("also"):
+            out.add("host", thats(f"{e['size']} {e['word']}"))
+        if "color" in rungs or pack.get("shop"):
+            for c in colors:
+                if c != "white":
+                    out.add("host", thats(f"{c} {e['word']}"))
+
+
 def world(world_id: str, out: Lines) -> None:
     pack = json.loads((APP / "Resources" / "worlds" / world_id / "world.json").read_text(encoding="utf-8"))
     colors = sorted({en for _, en in palette() if en})
@@ -898,9 +975,6 @@ def world(world_id: str, out: Lines) -> None:
             askers.append(e["id"])
         if e.get("word"):
             nouns.setdefault(e["word"], zh)
-        if e["id"] in ({pack.get("first")} | set((pack.get("leads") or {}).values())):
-            out.add("host", f"Let's color the {spoken}!", first=True)
-            out.zh("host", f"给{zh}涂颜色", first=True)
     for noun, zh in nouns.items():
         # 全是一组一组的，问的是复数，见 groups
         if all((e.get("count") or 1) > 1 for e in pack["elements"] if noun in (e.get("word"), e.get("also"))):
@@ -918,6 +992,7 @@ def world(world_id: str, out: Lines) -> None:
                     ask(f"{c} {noun}", None)
                 out.add("host", thats(f"{c} {noun}"))
     groups(pack, rungs, askers, colors, out)
+    tapping(pack, rungs, colors, out)
     animals(pack, askers, out)
     shop(world_id, pack, out)
     garden(pack, out)
@@ -953,15 +1028,28 @@ def world(world_id: str, out: Lines) -> None:
     # 小熊问的、孩子教会它的；动物照口令做时跟着喊
     talk = load_talk()
     bear = talk["bear"]
+    goals = json.loads((APP / "Resources" / "friend.json").read_text(encoding="utf-8"))["goals"].get(world_id, [])
     for e in pack["elements"]:
-        if e["kind"] != "actor" or not e.get("word"):
+        if not e.get("word") or (e.get("count") or 1) > 1 or e.get("place") in ("sky", "aloft", "far"):
             continue
         for c in colors:
             phrase = article(f"{c} {e['word']}")
-            out.add("pupil-bear", bear["ask"]["en"].replace("{phrase}", phrase))
-            for key in ("oh", "remember"):
+            out.add("pupil-bear", bear["ask"]["en"].replace("{phrase}", named(f"{c} {e['word']}")))
+            # 树、房子这些的后两句拆开放（pieces）
+            for key in ("oh", "remember") if e["kind"] == "actor" else ():
                 out.add("pupil-bear", bear[key]["en"].replace("{color}", capital(c)).replace("{phrase}", capital(phrase)))
-        # 叫它的名字，它跑过来。二选一是哪只动物问哪两样，搭配太多，不预先录
+        if e["kind"] != "actor":
+            continue
+        # 请她对它说的整句（TalkPlan.line）："Jump, rabbit!"、"Jump, big bird!"
+        for c in talk["commands"] + goals:
+            if not c.get("for") or (e.get("behavior") or "walk") in c["for"]:
+                whole = [e["word"]] + ([f"{e['size']} {e['word']}"] if e.get("size") and not e.get("also") else [])
+                for line in [c["say"] + "!"] + [f"{c['say']}, {noun}!" for noun in whole]:
+                    out.add("host", talk["ask"]["en"].replace("{say}", line))
+                if c in goals:
+                    out.add(e["id"], c["say"] + "!")
+                    out.zh("host", talk["ask"]["zh"].replace("{zh}", c["zh"]))
+        # 叫它的名字，它跑过来
         out.add("host", talk["call"]["en"].replace("{word}", e["word"]).replace("{say}", capital(e["word"]) + "!"))
         out.add(e["id"], talk["here"]["en"], first=True)
         out.zh("host", talk["here"]["told"].replace("{zh}", e.get("zh") or e["name"]))
@@ -1069,8 +1157,41 @@ def voice_names(world_id: str) -> dict[str, str]:
     return {k: (v.get("voice") or {}).get("name") or k for k, v in roles.items()}
 
 
+def everything() -> set[tuple[str, str, bool]]:
+    """清单里的每一句：（语言，句子，慢不慢）。"""
+    out = Lines()
+    shared(out)
+    for p in sorted((APP / "Resources" / "worlds").glob("*/world.json")):
+        world(p.parent.name, out)
+    return {(x["language"], x["text"], x["slow"]) for x in out.all.values()}
+
+
+def covers(listed: set[tuple[str, str, bool]], text: str, slow: bool = False) -> bool:
+    """这句英文录得到吗：整句在清单里，或者拆开以后每一段都在。"""
+    if ("en-US", text, slow) in listed:
+        return True
+    parts = [] if slow else pieces(text)
+    return bool(parts) and all(("en-US", p, False) in listed or bool(pieces(p)) and covers(listed, p) for p in parts)
+
+
+def unlisted(logs: list[str]) -> list[str]:
+    """录像时说过、清单里没有的英文。logs 是 DemoLog 存的 *-log.json，或者放着它们的文件夹。"""
+    listed, said = everything(), set()
+    for one in map(Path, logs):
+        for file in sorted(one.rglob("*-log.json")) if one.is_dir() else [one]:
+            said |= {e["text"] for e in json.loads(file.read_text(encoding="utf-8")) if e.get("kind") == "say"}
+    if not said:
+        sys.exit("这些文件里一句话也没有，没法检查")
+    return sorted(t for t in said if not re.search(r"[\u4e00-\u9fff]", t) and not covers(listed, t) and not covers(listed, t, slow=True))
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
+    if "--heard" in sys.argv:
+        lost = unlisted([a for a in sys.argv[1:] if not a.startswith("--")])
+        for text in lost:
+            print("清单里没有：" + text)
+        sys.exit(1 if lost else 0)
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     ids = args or sorted(p.parent.name for p in (APP / "Resources" / "worlds").glob("*/world.json"))
     missing = []

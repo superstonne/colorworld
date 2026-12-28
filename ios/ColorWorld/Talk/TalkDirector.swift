@@ -744,8 +744,8 @@ extension TalkDirector {
             let name = PaintColor.all.last { $0.en == color }?.spokenName ?? ""
             words = ["color": color.capitalizedFirst, "zh": "\(name)的\(element.chinese)"]
             // {phrase} 在句子中间是小写，在开头是大写
-            let phrase = Voice.article("\(color) \(item.noun)")
-            words["phrase"] = line.en.contains("Is it {phrase}") ? phrase : phrase.capitalizedFirst
+            let phrase = "\(color) \(item.noun)", isAsking = line.en.contains("Is it {phrase}")
+            words["phrase"] = isAsking ? Voice.named(phrase) : Voice.article(phrase).capitalizedFirst
         }
         let said = line.filled(words)
         speak(said.en, as: Bear.speaker, key: key, chinese: said.zh, told: said.told, symbols: ["paintpalette.fill"])
