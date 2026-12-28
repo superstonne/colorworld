@@ -149,6 +149,7 @@ final class StoryTests: XCTestCase {
         for kind in world.stories.kinds {
             XCTAssertTrue(begin(kind, in: world), "\(kind) 等了一分钟也没开始")
             var time: Float = 0, crash: Float = 0, jump: Float = 0, lost = Set<String>(), old = world.actors.mapValues { $0.spot }
+            var who = "没有"
             while world.stories.isPlaying, time < 170 {
                 world.update(dt: Self.step)
                 time += Self.step
@@ -161,14 +162,15 @@ final class StoryTests: XCTestCase {
                     }
                     for b in actors.dropFirst(i + 1) where b.medium == a.medium && b.script?.isLeaping != true && (a.script != nil || b.script != nil) {
                         // 按身体宽度的一半粗略算，真正的外形更瘦
-                        crash = max(crash, (a.wide + b.wide) * 0.35 - Geo.distance(a.spot, b.spot))
+                        let over = (a.wide + b.wide) * 0.35 - Geo.distance(a.spot, b.spot)
+                        if over > crash { (crash, who) = (over, "第 \(time) 秒 \(a.element.id) 在 \(a.spot)，\(b.element.id) 在 \(b.spot)") }
                     }
                 }
                 old = world.actors.mapValues { $0.spot }
             }
-            print("小故事 \(kind)：\(time) 秒，最多重叠 \(crash)，一步最远 \(jump)")
+            print("小故事 \(kind)：\(time) 秒，最多重叠 \(crash)（\(who)），一步最远 \(jump)")
             XCTAssertLessThan(time, 170, "\(kind) 没有演完")
-            XCTAssertLessThan(crash, 0.05, "\(kind) 里有两只插在一起")
+            XCTAssertLessThan(crash, 0.05, "\(kind) 里有两只插在一起：\(who)")
             XCTAssertLessThan(jump, 0.08, "\(kind) 里有一只瞬移了")
             XCTAssertTrue(lost.isEmpty, "\(kind) 里 \(lost) 到了不能走的地方")
             checkEveryoneIsDown(world, "\(kind)")
