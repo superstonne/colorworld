@@ -901,9 +901,10 @@ final class PackTests: XCTestCase {
             XCTAssertEqual([lines.width, lines.height], [sheet.art.lines.width, sheet.art.lines.height], element.id)
             Demo.paint(engine, scribble: true)
             let full = try XCTUnwrap(RGBA(try XCTUnwrap(engine.textureImage()))), few = try XCTUnwrap(RGBA(try XCTUnwrap(engine.textureImage(coat: lines))))
-            let bare = try XCTUnwrap(RGBA(try XCTUnwrap(PaperEngine(artID: element.id, sheet: sheet).textureImage())))
+            // 印的线里也有白的（眼睛上的亮点），在白纸上看不出来，所以按线的透明度认，不按颜色认
+            let printed = try XCTUnwrap(RGBA(sheet.art.lines))
             var wrong = 0, seen = 0
-            for i in stride(from: 0, to: full.data.count, by: 4) where bare.data[i] == 255 && bare.data[i + 1] == 255 && bare.data[i + 2] == 255 {
+            for i in stride(from: 0, to: full.data.count, by: 4) where printed.data[i + 3] == 0 {
                 seen += 1
                 if (0..<3).contains(where: { full.data[i + $0] != few.data[i + $0] }) { wrong += 1 }
             }
