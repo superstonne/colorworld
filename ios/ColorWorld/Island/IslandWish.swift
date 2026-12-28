@@ -24,6 +24,7 @@ struct IslandWish: Equatable {
     }
 
     /// 想要什么。heard 是一个词听过几遍；dice 是三个 0–1 的随机数。没有学过的东西可要时是 nil。
+    @MainActor
     static func make(_ nouns: [Noun], heard: (String) -> Int, dice: (Float, Float, Float)) -> IslandWish? {
         func pick<T>(_ list: [T], _ d: Float) -> T? { list.isEmpty ? nil : list[min(Int(d * Float(list.count)), list.count - 1)] }
         guard let noun = pick(nouns.filter { heard($0.word) > 0 }, dice.0) else { return nil }
