@@ -304,6 +304,14 @@ enum Geo {
         return (d.x * d.x + d.y * d.y).squareRoot()
     }
 
+    /// p 离线段 a–b 多远。
+    static func distance(_ p: SIMD2<Float>, from a: SIMD2<Float>, to b: SIMD2<Float>) -> Float {
+        let way = b - a, off = p - a
+        let long: Float = max(way.x * way.x + way.y * way.y, 1e-6)
+        let k: Float = min(max((off.x * way.x + off.y * way.y) / long, 0), 1)
+        return distance(p, a + way * k)
+    }
+
     /// 折线总长，从 start 开始。
     static func length(from start: SIMD2<Float>, _ path: [SIMD2<Float>]) -> Float {
         var p = start, sum: Float = 0

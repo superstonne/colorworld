@@ -1515,11 +1515,13 @@ extension Actor {
     /// 自己找路走到 point，到了返回 true。
     func travel(to point: SIMD2<Float>, memo: inout Role.Memo, dt: Float) -> Bool {
         // 队友已经在自己的位置站好了：身子不碰着就能过，不然桥头那么窄，后来的过不去
+        let isLate = memo.jam > Role.tight
         let others = near.flatMap { one in
             presence.crowd([one], body: body).map { c -> Crowd in
                 // 要去的地方本来就在篮子、镜子旁边：别绕到够不着，大个子转一圈会扫到它也没关系
                 if one.actor == nil { return Crowd(at: c.at, radius: min(c.radius, max(0, Geo.distance(one.at, point) - body - 0.02))) }
-                return one.actor?.script?.isStill == true ? Crowd(at: c.at, radius: (c.radius + body) * Role.still - body) : c
+                guard let mate = one.actor?.script, mate.isStill || isLate else { return c }
+                return Crowd(at: c.at, radius: (c.radius + body) * Role.still - body)
             }
         }
         // 被挡住时 advance 会随便挑个地方散步，能一直走到岛的另一头：让开一小会儿就回来，重新找路
@@ -1529,6 +1531,24 @@ extension Actor {
             memo.astray = 0
             memo.nextTry = 0
             path = []
+        }
+        // 一直没更近：挡在路上的闲客让开，不然它一直站着，这只就永远到不了
+        let far = Geo.distance(spot, point)
+        if far < memo.nearest - 0.05 {
+            memo.nearest = far
+            memo.jam = 0
+        }
+        memo.jam += dt
+        if memo.jam > Role.jam {
+            memo.call -= dt
+            if memo.call <= 0 {
+                memo.call = 0.5
+                clearWay(to: point)
+            }
+            if memo.jam > Role.push, squeeze <= 0 {
+                memo.jam = Role.jam
+                squeeze = 1
+            }
         }
         if !path.isEmpty {
             // 绕着走的路紧贴着别人，差一两厘米就过不去：稍微挤一下
@@ -1602,6 +1622,19 @@ extension Actor {
         let k = min(d, swift * dt * share) / d
         entity.position += (goal - entity.position) * k
         return false
+    }
+
+    /// 请站在路上、没在演的走到路外面去。
+    private func clearWay(to point: SIMD2<Float>) {
+        let way: [SIMD2<Float>] = [spot] + (planner.route(from: spot, to: point, avoiding: []) ?? [point])
+        for one in near {
+            guard let other = one.actor, other.script == nil, other.medium == medium else { continue }
+            let room: Float = reach + other.reach + 0.05
+            let isClear: (SIMD2<Float>) -> Bool = { q in
+                (1..<way.count).allSatisfy { Geo.distance(q, from: way[$0 - 1], to: way[$0]) > room }
+            }
+            if !isClear(other.spot) { other.stepAside(where: isClear) }
+        }
     }
 
     /// 请挡路的闲客挪一挪。

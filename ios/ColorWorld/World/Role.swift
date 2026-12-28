@@ -12,6 +12,8 @@ final class Role {
     static let slim: Float = 0.8
     /// 在草地上绕过站好的队友，要留几成远（再近转身时会碰到）。
     static let still: Float = 0.92
+    /// 几秒没走近就请路上的闲客让开；再久一点，也从还在走的队友旁边贴着过；还不行就挤过去。
+    static let jam: Float = 0.8, tight: Float = 2, push: Float = 7
     /// 被挡住让开时，走偏几秒就回头。
     static let stray: Float = 1
     /// 小鱼跳多高、几秒。
@@ -30,6 +32,10 @@ final class Role {
         var isRound = false
         /// 这条路不是去要去的地方，走了多久了。
         var astray: Float = 0
+        /// 离要去的地方最近到过多近，多久没更近了；还过多久再请人让一次。
+        var nearest: Float = .infinity
+        var jam: Float = 0
+        var call: Float = 0
         /// 起跳的地方。
         var from: SIMD3<Float>?
         /// 还过多久冒一个泡泡。
