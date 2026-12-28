@@ -182,6 +182,8 @@ final class Gardener: ObservableObject {
     /// 上台演一段。演完、被打断都从 finish 下来。
     private func begin(_ act: @escaping @MainActor (Int, World3D, GardenScene) async -> Void) {
         guard let world, let scene else { return }
+        // 正问着「它会不会」：先收了，不然两边一起说话
+        if !isBusy { model.stopAskingCan() }
         shows += 1
         showing?.cancel()
         let show = shows
