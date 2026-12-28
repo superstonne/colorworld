@@ -96,7 +96,7 @@ final class PatrolPlay {
 
     /// 涂好的、现在能来的，打乱次序。
     private func swimmers(in world: World3D) -> [(id: String, word: String)] {
-        world.actors.compactMap { id, actor in
+        world.actors.compactMap { (id, actor) -> (id: String, word: String)? in
             guard model.awakeIDs.contains(id), actor.canPlay(flying: true), let word = actor.element.spoken else { return nil }
             return (id: id, word: word)
         }.shuffled()
