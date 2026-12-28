@@ -64,7 +64,7 @@ final class TentPlay: ObservableObject {
         guard let world, model.world === world, let tent = world.pack.tent, element.id == tent.by else { return false }
         if show.isOn { return show.quit() }
         // 只有一只就不用猜了
-        let all = show.free(in: world).filter { model.awakeIDs.contains($0) && model.picture(of: $0) != nil }.shuffled().prefix(Tent.guests)
+        let all = show.free(in: world).filter { model.awakeIDs.contains($0) }.shuffled().prefix(Tent.guests)
         guard show.isFree, model.quest == nil, model.passage == nil, model.awakeIDs.contains(element.id), all.count >= 2 else { return false }
         model.worldTouched()
         show.begin(in: world) { [weak self] now in await self?.play(Array(all), tent, now, in: world) }
@@ -144,7 +144,7 @@ final class TentPlay: ObservableObject {
         guard await show.calm(0.7, now) else { return false }
         tellHint()
         if left.count > 1 {
-            choices = left.map(\.actor.element).sorted { $0.id < $1.id }.compactMap { e in model.picture(of: e.id).map { Choice(id: e.id, name: e.chinese, picture: $0) } }
+            choices = left.map(\.actor.element).sorted { $0.id < $1.id }.compactMap { e in model.smallPicture(of: e.id).map { Choice(id: e.id, name: e.chinese, picture: $0) } }
             while !isFound {
                 guard await show.pause(0.1, now) else { return false }
                 idle += model.voice.isBusy ? 0 : 0.1

@@ -788,7 +788,7 @@ final class AppModel: ObservableObject {
         if buddy.tapped(world.element(for: entity)?.id) { return }
         if days.tapped(at: point, over: entity) || gardener.tapped(at: point, over: entity) || mirror.tapped(at: point, over: entity) || parade.tapped(at: point, over: entity) { return }
         // 菜地里正忙着、正要照镜子、正游行：点到别的只弹一下、念名字，没点中也不会跑去画别的
-        if gardener.isBusy || mirror.isBusy || parade.isBusy {
+        if gardener.isBusy || mirror.isBusy || parade.isBusy, !world.isDoor(entity) {
             guard let element = world.element(for: entity) else { return }
             touched(element, at: point, in: world)
             return
@@ -798,9 +798,11 @@ final class AppModel: ObservableObject {
             return
         }
         // 正猜帐篷里是谁、正迎接客人、潜水艇正巡游、正开水果宴、正演小故事、正收拾：点到别的只弹一下
-        if tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy || toys.isBusy || movie.isBusy {
-            if let element = world.element(for: entity) { touched(element, at: point, in: world) }
-            return
+        // 点门是要进去，马上让开；同一样还没涂的连着点两下，是想涂它，也让开
+        if tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy || toys.isBusy || movie.isBusy, !world.isDoor(entity) {
+            guard let element = world.element(for: entity) else { return }
+            guard wantsToPaint(element) else { return touched(element, at: point, in: world) }
+            stopPlays()
         }
         // 正换着衣服：她点了别的，马上换好，让开
         if wardrobe.isBusy { wardrobe.stop() }
@@ -1086,6 +1088,15 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// 要演别的了：不问了，镜头先回到凑近看之前的地方。
+    func stopAskingCan() {
+        stopCanAsk(isLeaving: true)
+        guard let one = comingBack else { return }
+        one.task.cancel()
+        comingBack = nil
+        if let world, !world.relay.hands, !world.isHeld { world.goBack(to: one.to) }
+    }
+
     private func stopCanAsk(isLeaving: Bool = false) {
         guard let now = canAsk else { return }
         canAsk = nil
@@ -1161,6 +1172,14 @@ final class AppModel: ObservableObject {
     }
 
     /// 点到东西了：小的亮一圈、弹一下；草地、河水这些大块的，在手指那里荡开一圈光。
+    /// 演着的时候点了还没涂的：四秒里又点它一下，就是想涂它。
+    private func wantsToPaint(_ element: WorldPack.Element) -> Bool {
+        guard !element.isBackdrop, !awakeIDs.contains(element.id) else { return false }
+        let isAgain = focused.map { $0.id == element.id && Date().timeIntervalSince($0.at) < 4 } ?? false
+        focused = (element.id, Date())
+        return isAgain
+    }
+
     private func touched(_ element: WorldPack.Element, at point: CGPoint?, in world: World3D) {
         if !element.isBackdrop { light(element, in: world) } else if let point { ripple(at: point) }
     }
@@ -1709,18 +1728,8 @@ final class AppModel: ObservableObject {
     /// 正在台上的 mine 要不要马上收场。
     func mustStop(_ mine: Turns.Busy) -> Bool { Turns.mustStop(mine, busy) }
 
-    /// 孩子自己要做别的了：台上的都让开。守护者挑战不在这里收，它有自己的返回按钮。
-    /// wish：正要去实现的愿望，留着。
-    func makeWay(for wish: Wish? = nil) {
-        cancelOpening()
-        focused = nil
-        hidePen()
-        dropBrush()
-        talk.cancel()
-        buddy.cancel()
-        stopCanAsk(isLeaving: true)
-        wardrobe.stop()
-        wardrobe.close()
+    /// 她点开的那些玩法都收场。
+    private func stopPlays() {
         gardener.stop()
         spring.stop()
         doing.stop()
@@ -1734,6 +1743,21 @@ final class AppModel: ObservableObject {
         movie.stop()
         mirror.stop()
         parade.stop()
+    }
+
+    /// 孩子自己要做别的了：台上的都让开。守护者挑战不在这里收，它有自己的返回按钮。
+    /// wish：正要去实现的愿望，留着。
+    func makeWay(for wish: Wish? = nil) {
+        cancelOpening()
+        focused = nil
+        hidePen()
+        dropBrush()
+        talk.cancel()
+        buddy.cancel()
+        stopCanAsk(isLeaving: true)
+        wardrobe.stop()
+        wardrobe.close()
+        stopPlays()
         if quest?.kind == .task { leaveQuest() }
         hushRole()
         if wish == nil { dropWish() }
@@ -1943,6 +1967,12 @@ final class AppModel: ObservableObject {
         guard let pack, let element = pack.element(id) else { return nil }
         if awakeIDs.contains(id), let image = store.texture(world: pack.id, element: id) { return UIImage(cgImage: image) }
         return UIImage(contentsOfFile: pack.url(element.sheet + "/lines.png").path)
+    }
+
+    /// 盘子里一格的小图。整张画解开要七兆多，一排摆好几张，iPad 6 吃不消。
+    func smallPicture(of id: String) -> UIImage? {
+        guard let pack, awakeIDs.contains(id), let image = store.thumbnail(world: pack.id, element: id, most: 320) else { return picture(of: id) }
+        return UIImage(cgImage: image)
     }
 
     /// 题目的小图，帮到这一层才有。宝石没有画，不出图。
