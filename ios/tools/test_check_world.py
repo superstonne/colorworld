@@ -290,7 +290,7 @@ class NewWorld(unittest.TestCase):
         self.finds("缺少 内容包的 cast.json")
 
     def test_order_and_universe(self):
-        for level, wanted in ((2, "都是第 2 个世界"), (5, "没有第 3 个"), (9, "universe.json 里没有这座岛")):
+        for level, wanted in ((2, "都是第 2 个世界"), (5, "没有第 3 个"), (99, "universe.json 里没有这座岛")):
             for file in (self.home / "world.src.json", self.pack / "world.json"):
                 self.edit(file, lambda d: d.update(level=level))
             self.finds(wanted)
