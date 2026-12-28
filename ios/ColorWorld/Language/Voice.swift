@@ -155,6 +155,9 @@ final class Voice {
     /// 天上只有一个的："That's the sun!"。带颜色的还是 a blue sky、a yellow sun。
     static let only: Set<String> = ["sky", "sun", "moon"]
 
+    /// "It's a ball"；积木、裤子这样成堆成双的说 "They're blocks"。
+    static func itIs(_ phrase: String) -> String { (Count.isPair(phrase) ? "They're " : "It's ") + article(phrase) }
+
     /// pants、shorts 前面什么都不加。
     /// "a big bird"、"an apple"、"a unicorn"、"some milk"。
     static func article(_ phrase: String) -> String {

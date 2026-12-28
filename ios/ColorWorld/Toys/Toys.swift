@@ -105,7 +105,7 @@ enum Playroom {
     }
     static func howMany(_ word: String, _ zh: String) -> Wish.Line { line("How many \(Count.plural(word)) are there?", "一共有\(Count.many(word))\(zh)呀？", key: "toys:many") }
     static func total(_ n: Int, _ word: String, _ zh: String) -> Wish.Line { have(Count.phrase(n, word), Count.phraseChinese(n, word, name: zh), key: "toys:total") }
-    static func isA(_ word: String, _ zh: String) -> Wish.Line { line("It's \(Voice.article(word))!", "是\(zh)！", key: word) }
+    static func isA(_ word: String, _ zh: String) -> Wish.Line { line("\(Voice.itIs(word))!", "是\(zh)！", key: word) }
 
     private static func have(_ thing: String, _ zh: String, key: String) -> Wish.Line { Wish.Line(en: "I have \(thing)!", zh: "我有\(zh)！", retold: "{}说：我有\(zh)！", key: key) }
     private static func line(_ en: String, _ zh: String, key: String) -> Wish.Line { Wish.Line(en: en, zh: zh, retold: zh, key: key) }
