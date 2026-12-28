@@ -43,7 +43,7 @@ final class WorldOrderTests: XCTestCase {
         try Data(#"{"unlocked":["forest","rainbow"],"guarded":["forest"],"attempts":{"forest":1},"current":"forest","sawIntro":true}"#.utf8).write(to: file)
         try Data(#"{"rabbit":{"level":4,"heard":9,"contexts":["tap","paint"],"independentDays":[20812],"misses":0,"successes":2,"trials":[]}}"#.utf8).write(to: words)
         try FileManager.default.createDirectory(at: art, withIntermediateDirectories: true)
-        let drawing = Data(#"{"fills":{"1":"#34c759"},"painted":["1"],"hasBrush":false,"isAwake":true,"mainColor":"#34c759","updated":788000000,"look":5,"log":[{"tool":"fill","color":"#34c759","size":26,"stay":true,"path":[400,400,2600]}]}"#.utf8)
+        let drawing = Data(##"{"fills":{"1":"#34c759"},"painted":["1"],"hasBrush":false,"isAwake":true,"mainColor":"#34c759","updated":788000000,"look":5,"log":[{"tool":"fill","color":"#34c759","size":26,"stay":true,"path":[400,400,2600]}]}"##.utf8)
         try drawing.write(to: art.appendingPathComponent("art.json"))
         let model = AppModel(store: ArtStore(root: folder), book: LanguageBook(file: words), packs: WorldPack.bundled(), progressFile: file)
         for id in ["castle", "forest", "rainbow"] { XCTAssertTrue(model.progress.isUnlocked(id), id) }
