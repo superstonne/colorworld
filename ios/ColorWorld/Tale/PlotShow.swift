@@ -34,7 +34,7 @@ extension TalePlay {
         }
         hero = who
         let going = Self.going(plot.cast.filter { here.contains($0.key) })
-        show.frame(going.keys.sorted().compactMap { world.thing($0, at: going[$0], least: Framing.hero) }, going: going)
+        show.frame(going.keys.sorted().compactMap { world.thing($0, at: going[$0], least: Framing.hero) }, going: going, isFront: true)
         // 大家走过来的时候先打个招呼，不让她干等
         say(Telling.hello, as: who, symbols: ["hand.wave.fill"])
         for one in cues {
@@ -119,7 +119,7 @@ extension TalePlay {
         let going = Self.going(shot.go ?? [:]), prop = world.tale?.thing
         let all = Self.subjects(shot, real, here, going: going, prop: prop, in: world)
         let isIn = all.contains { $0.id == hero }, main = isIn ? nil : hero.flatMap { world.thing($0, at: going[$0], least: Framing.hero) }
-        guard let pose = show.frame(all, with: main, going: going, besides: [prop].compactMap { $0 }) else { return }
+        guard let pose = show.frame(all, with: main, going: going, besides: [prop].compactMap { $0 }, isFront: true) else { return }
         if let prop { world.tale?.grow(to: world.framing().growth(of: prop, from: pose)) }
     }
 

@@ -36,6 +36,10 @@ struct Framing {
     let around: Surroundings
     /// 会挡住镜头的：台上的、天上水里的小动物，台上的东西。
     let bodies: [Thing]
+    /// 正面朝哪边：门、脸都是朝这边摆的。写了就只在它左右找，不绕到背后去；没写就从现在的方向找。
+    var front: Float?
+    /// 离正面多少弧度以内都算正面（差不多 50 度）。
+    static let side: Float = 0.9
 
     private var spread: Float { tan(rules.halfView) }
     private var aspect: Float { rules.width / max(rules.height, 1) }
@@ -70,16 +74,20 @@ struct Framing {
         thing.isFar ? min(max(Self.wanted / max(share(of: thing, from: pose), 0.001), 1), Self.most) : 1
     }
 
-    /// 从 now 开始找：现在就好的不动；要动就尽量少转。
+    /// 偏出正面多少，没偏是 0。
+    func aside(_ yaw: Float) -> Float { front.map { max(0, abs(Geo.difference($0, yaw)) - Self.side) } ?? 0 }
+
+    /// 从 now 开始找：现在就好的不动；要动就尽量少转。现在在背后的，不算好。
     /// hero：故事的主角，收得进来就一起收，太远了就不管它。
     func pose(for things: [Thing], with hero: Thing? = nil, from now: CameraPose) -> CameraPose {
         let all = things + [hero].compactMap { $0 }
-        if faults(of: all, from: now).isEmpty { return now }
+        let isFront = aside(now.yaw) == 0
+        if isFront, faults(of: all, from: now).isEmpty { return now }
         let wide = best(for: all, from: now)
-        if hero == nil || wide.faults == 0 && wide.pose.distance <= Self.afar { return wide.pose }
-        if faults(of: things, from: now).isEmpty { return now }
+        if hero == nil || wide.faults == 0 && wide.pose.distance <= Self.afar && aside(wide.pose.yaw) == 0 { return wide.pose }
+        if isFront, faults(of: things, from: now).isEmpty { return now }
         let near = best(for: things, from: now)
-        return near.faults <= wide.faults ? near.pose : wide.pose
+        return (near.faults, aside(near.pose.yaw)) <= (wide.faults, aside(wide.pose.yaw)) ? near.pose : wide.pose
     }
 
     private func best(for things: [Thing], from now: CameraPose) -> (pose: CameraPose, faults: Int) {
@@ -93,15 +101,17 @@ struct Framing {
         let middle = (low + high) / 2, span = simd_distance(low, high)
         let targets: [SIMD3<Float>] = [middle, middle * 0.65 + first.center * 0.35]
         let ways: [Float] = [1, 0.8, 1.3, 1.7, 0.62, 2.2], pitches: [Float] = [-0.3, -0.45, -0.62, -0.85, -1.1, -0.18]
+        // 已经偏到背后去了，就从正面重新找
+        let start: Float = aside(now.yaw) == 0 ? now.yaw : front ?? now.yaw
         var choices: [(pose: CameraPose, cost: Float)] = []
         for way in ways {
             let far = min(1.5 + span * way, 20)
             for (k, target) in targets.enumerated() {
                 for pitch in pitches {
                     for turn in 0..<24 {
-                        let yaw: Float = now.yaw + Float(turn) * .pi / 12
+                        let yaw: Float = start + Float(turn) * .pi / 12
                         let pose = rules.tamed(CameraPose(target: target, distance: far, pitch: pitch, yaw: yaw), on: around.field)
-                        let turned: Float = abs(Geo.difference(now.yaw, pose.yaw)), tipped: Float = abs(pitch + 0.38) * 1.2, moved: Float = abs(log(way)) * 0.8
+                        let turned: Float = abs(Geo.difference(start, pose.yaw)) + aside(pose.yaw) * 4, tipped: Float = abs(pitch + 0.38) * 1.2, moved: Float = abs(log(way)) * 0.8
                         choices.append((pose: pose, cost: turned + tipped + moved + Float(k) * 0.1))
                     }
                 }

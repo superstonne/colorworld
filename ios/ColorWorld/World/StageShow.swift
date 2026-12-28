@@ -202,11 +202,11 @@ final class StageShow {
 
     /// 这几样都要看得清（Framing.swift）：在画面里、够大、没被挡。现在就好的不动。返回镜头停在哪。
     @discardableResult
-    func frame(_ things: [Framing.Thing], with hero: Framing.Thing? = nil, going: [String: SIMD2<Float>] = [:], besides: [Framing.Thing] = []) -> CameraPose? {
+    func frame(_ things: [Framing.Thing], with hero: Framing.Thing? = nil, going: [String: SIMD2<Float>] = [:], besides: [Framing.Thing] = [], isFront: Bool = false) -> CameraPose? {
         guard let world, !world.isHeld, !things.isEmpty else { return nil }
         if back == nil { back = world.destination }
         world.relay.hands = false
-        let pose = world.frame(things, with: hero, in: world.framing(going: going, besides: besides))
+        let pose = world.frame(things, with: hero, in: world.framing(going: going, besides: besides, isFront: isFront))
         world.aisle.open(things.flatMap { $0.spots })
         return pose
     }

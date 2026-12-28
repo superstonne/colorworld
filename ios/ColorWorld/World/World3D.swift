@@ -1297,7 +1297,8 @@ final class World3D {
     }
 
     /// 现在谁会挡着镜头。going：正往哪走。地上闲着的会自己让开（Aisle.swift），不算。
-    func framing(going: [String: SIMD2<Float>] = [:], besides: [Framing.Thing] = []) -> Framing {
+    /// isFront：只从正面拍，就是刚进来时看这个世界的那一边。
+    func framing(going: [String: SIMD2<Float>] = [:], besides: [Framing.Thing] = [], isFront: Bool = false) -> Framing {
         var bodies: [Framing.Thing] = besides
         for (id, actor) in actors where actor.medium != .land || actor.script != nil || going[id] != nil {
             if let one = thing(id, at: going[id], least: 0) { bodies.append(one) }
@@ -1305,7 +1306,7 @@ final class World3D {
         if let me = kid?.presence {
             bodies.append(Framing.Thing(id: me.id, center: SIMD3<Float>(me.at.x, (me.low + me.high) / 2, me.at.y), wide: me.reach * 2, tall: me.high - me.low, least: 0))
         }
-        return Framing(rules: driver.rules, around: surroundings, bodies: bodies)
+        return Framing(rules: driver.rules, around: surroundings, bodies: bodies, front: isFront ? driver.rules.home.yaw : nil)
     }
 
     /// 这几样都看得清：现在就好的不动，不好就飞到看得清的地方。返回镜头最后停在哪。
