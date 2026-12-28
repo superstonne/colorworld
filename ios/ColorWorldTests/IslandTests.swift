@@ -513,7 +513,8 @@ final class IslandTests: XCTestCase {
 
     private func engine(_ kind: String, _ color: String) throws -> PaperEngine {
         let sheet = try XCTUnwrap(Food.sheet(try XCTUnwrap(content.food(kind))))
-        return PaperEngine(artID: kind, sheet: sheet, fills: ["1": color])
+        // 第 1 块是外面的白纸，东西本身从第 2 块起，见 Toy.sheet
+        return PaperEngine(artID: kind, sheet: sheet, fills: Dictionary(uniqueKeysWithValues: sheet.inside.map { (String($0), color) }))
     }
 
     private func island(_ works: ArtStore) -> (play: IslandPlay, model: AppModel) {
