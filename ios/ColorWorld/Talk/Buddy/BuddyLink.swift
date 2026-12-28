@@ -97,6 +97,13 @@ final class BuddyLink {
         let _: Out = try await send("hello", [String: String]())
     }
 
+    /// 她刚点了小动物：先把云端叫醒、连接建好，后面的 talk 用同一个 session，就快一些。不等结果，不成就当没发生。
+    @discardableResult
+    func wake() -> Task<Void, Never>? {
+        guard pass != nil, pretend == nil else { return nil }
+        return Task { try? await self.hello() }
+    }
+
     /// 演示用：不联网，现编一个回答。
     var pretend: (@MainActor (BuddyWire.Ask) -> BuddyWire.Answer)?
 

@@ -47,6 +47,8 @@ final class Buddy: ObservableObject {
     private var role: Role?
     private var cue = TalkCue()
     private var watch: Task<Void, Never>?, work: Task<Void, Never>?
+    /// 这次聊天什么时候叫醒过中转。一次聊天只叫一回，等它过来时多点几下也不重发。
+    private var woken: Date?
     /// 她点过了，等它忙完。
     private var coming: Task<Void, Never>?
     private var player: AVAudioPlayer?
@@ -119,6 +121,10 @@ final class Buddy: ObservableObject {
     func start(_ element: WorldPack.Element, in world: World3D) -> Bool {
         guard isOn, isPaired, canHear, let model, model.voiceOn, model.may(.talk),
               element.kind == .actor, element.word != nil, let actor = world.actors[element.id] else { return false }
+        if woken.map({ Date().timeIntervalSince($0) > 60 }) ?? true {
+            woken = Date()
+            link.wake()
+        }
         coming?.cancel()
         guard actor.canPlay(flying: true) else {
             // 正演着小故事，或者正在开心：请它早点忙完，几秒内一有空就过来
@@ -223,6 +229,7 @@ final class Buddy: ObservableObject {
         cut = nil
         who = nil
         ended = Date()
+        woken = nil
         model?.world?.talk.turn(to: nil)
         loudness = 0
         model?.isListening = false
