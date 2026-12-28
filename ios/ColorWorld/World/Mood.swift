@@ -22,8 +22,8 @@ final class Mood {
 
     // MARK: 主角脚下的柔光
 
-    /// scale 是身体的几倍大；least 是在画面上至少多大（点）；pulse 秒呼吸一次；lift 离地多高（米）。
-    private static let scale: Float = 2, least: Float = 96, alpha: Float = 0.9, pulse: Float = 2.6, lift: Float = 0.06
+    /// scale 是身体的几倍大；least 是在画面上至少多大（点）；pulse 秒呼吸一次，只轻轻地亮暗一点，不然看着像底座在闪；lift 离地多高（米）。
+    private static let scale: Float = 2, least: Float = 96, alpha: Float = 0.9, pulse: Float = 4, lift: Float = 0.06
     /// 正在请孩子涂某一个时，别的只剩几成亮。
     private static let others: Float = 0.3
     private var glows: [String: Entity] = [:]
@@ -73,7 +73,7 @@ final class Mood {
             glow.position = at.isAir ? at.center + away / far * at.size * 0.5 : at.foot + SIMD3(0, Self.lift, 0)
             glow.scale = SIMD3(repeating: size)
             if at.isAir { glow.orientation = Facing.turn(from: glow.position, to: eye) }
-            let wave = UIAccessibility.isReduceMotionEnabled ? 1 : 0.72 + 0.28 * sin(time / Self.pulse * 2 * .pi + Float(k + 1) * 1.7)
+            let wave = UIAccessibility.isReduceMotionEnabled ? 1 : 0.92 + 0.08 * sin(time / Self.pulse * 2 * .pi + Float(k + 1) * 1.7)
             glow.components.set(OpacityComponent(opacity: Self.alpha * wave * level * share))
         }
     }
@@ -97,6 +97,7 @@ final class Mood {
         var material = UnlitMaterial(applyPostProcessToneMap: false)
         material.color = UnlitMaterial.BaseColor(tint: .white, texture: UnlitMaterial.Texture(texture))
         material.blending = .transparent(opacity: 1.0)
+        material.writesDepth = false      // 和影子片叠在一起不互相挡，见 Toon.dull
         return material
     }
 }
