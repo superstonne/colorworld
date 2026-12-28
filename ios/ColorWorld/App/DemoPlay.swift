@@ -255,8 +255,8 @@ extension Demo {
             await wait(8)
             guard let world = model.world, let pack = model.pack, let shop = pack.shop else { return }
             /// 等台上空了，最多 30 秒。
-            func quiet() async { for _ in 0..<60 where model.quest != nil || model.awakening || model.wardrobe.isBusy { await wait(0.5) } }
-            func tap(_ id: String) { if let entity = world.entities[id] { model.tapped(entity) } }
+            @MainActor func quiet() async { for _ in 0..<60 where model.quest != nil || model.awakening || model.wardrobe.isBusy { await wait(0.5) } }
+            @MainActor func tap(_ id: String) { if let entity = world.entities[id] { model.tapped(entity) } }
             let colors = ["#ff3b30", "#0a84ff", "#ffd60a", "#34c759"]
             var round = 0
             while !Task.isCancelled {
