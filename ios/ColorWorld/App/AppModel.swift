@@ -33,6 +33,8 @@ final class AppModel: ObservableObject {
     private(set) lazy var parade = ParadePlay(model: self)
     /// 它在做什么（Doing/）。
     private(set) lazy var doing = DoingPlay(model: self)
+    /// 帐篷里是谁（Tent/）。
+    private(set) lazy var tent = TentPlay(model: self)
 
     @Published private(set) var world: World3D?
     @Published private(set) var loadError: String?
@@ -475,7 +477,7 @@ final class AppModel: ObservableObject {
             if world.hint != nil, !progress.isUnlocked(next.id) { return World3D.doorID }
         }
         // 门口的惊喜在招手，或者小动物正说着话：小手先不指别的
-        if days.isBusy || days.isPointing || days.isWindingDown || gardener.isBusy || spring.isBusy || mirror.isBusy || parade.isBusy || doing.isBusy { return nil }
+        if days.isBusy || days.isPointing || days.isWindingDown || gardener.isBusy || spring.isBusy || mirror.isBusy || parade.isBusy || doing.isBusy || tent.isBusy { return nil }
         return created == 0 ? world?.invited : world?.hint
     }
 
@@ -492,7 +494,7 @@ final class AppModel: ObservableObject {
             return
         }
         // 小动物正在各处玩：没点中什么，接着玩
-        if doing.isBusy { return ripple(at: point) }
+        if doing.isBusy || tent.isBusy { return ripple(at: point) }
         hidePen()
         if board == nil { ripple(at: point) }
         guard board == nil, quest == nil, !awakening, !isDelivering, let sky = pack?.sky else { return }
@@ -597,7 +599,7 @@ final class AppModel: ObservableObject {
         // 台上有别的事：没涂的那个先不招手，免得两边一起叫她
         world.relay.isStageTaken = { [weak self] in
             guard let self else { return false }
-            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking, .wear, .garden, .spring, .mirror, .parade, .doing])
+            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking, .wear, .garden, .spring, .mirror, .parade, .doing, .tent])
         }
         world.wishes.onEvent = { [weak self, weak world] event in
             guard let self, let world, self.world === world else { return }
@@ -632,6 +634,7 @@ final class AppModel: ObservableObject {
         gardener.enter(world)
         spring.enter(world)
         doing.enter(world)
+        tent.enter(world)
         mirror.enter(world)
         parade.enter(world)
         Task { [weak self] in
@@ -769,8 +772,13 @@ final class AppModel: ObservableObject {
             touched(element, at: point, in: world)
             return
         }
-        if quest == nil, !isDelivering, !world.isDoor(entity), let element = world.element(for: entity), spring.tapped(element) || doing.tapped(element) {
+        if quest == nil, !isDelivering, !world.isDoor(entity), let element = world.element(for: entity), spring.tapped(element) || tent.tapped(element) || doing.tapped(element) {
             touched(element, at: point, in: world)
+            return
+        }
+        // 正猜帐篷里是谁：点到别的只弹一下
+        if tent.isBusy {
+            if let element = world.element(for: entity) { touched(element, at: point, in: world) }
             return
         }
         // 正换着衣服：她点了别的，马上换好，让开
@@ -1661,6 +1669,7 @@ final class AppModel: ObservableObject {
         add(.mirror, mirror.isBusy)
         add(.parade, parade.isBusy)
         add(.doing, doing.isBusy)
+        add(.tent, tent.isBusy)
         return now
     }
 
@@ -1687,6 +1696,7 @@ final class AppModel: ObservableObject {
         gardener.stop()
         spring.stop()
         doing.stop()
+        tent.stop()
         mirror.stop()
         parade.stop()
         if quest?.kind == .task { leaveQuest() }
@@ -2344,6 +2354,7 @@ final class AppModel: ObservableObject {
             gardener.leave()
             spring.leave()
             doing.leave()
+            tent.leave()
             mirror.leave()
             parade.leave()
             kids.leave()
@@ -2387,6 +2398,7 @@ final class AppModel: ObservableObject {
         gardener.forget()
         spring.leave()
         doing.leave()
+        tent.leave()
         mirror.leave()
         parade.leave()
         store.clearAll()

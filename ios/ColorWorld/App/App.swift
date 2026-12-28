@@ -73,6 +73,7 @@ struct RootView: View {
                     BuddyLayer(buddy: model.buddy).ignoresSafeArea()
                     if let garden = world.pack.garden { SeedTray(gardener: model.gardener, garden: garden).allowsHitTesting(model.worldTouchable) }
                     if world.pack.parade != nil { BalloonTray(play: model.parade).allowsHitTesting(model.worldTouchable) }
+                    if world.pack.tent != nil { TentTray(play: model.tent).allowsHitTesting(model.worldTouchable) }
                     if world.pack.mirror != nil { MirrorView(play: model.mirror).allowsHitTesting(model.worldTouchable).ignoresSafeArea() }
                     if world.pack.shop != nil { WardrobeTray(wardrobe: model.wardrobe).allowsHitTesting(model.worldTouchable) }
                 }
@@ -212,6 +213,7 @@ enum Demo {
         if let chosen = model.packs.first(where: { names.contains($0.id) }) { return chosen }
         if screen == "shop" { return model.packs.first { $0.shop != nil } }
         if screen == "wear" { return model.packs.first { $0.shop != nil } }
+        if screen == "tent" { return model.packs.first { $0.tent != nil } }
         if screen == "doing" { return model.packs.first { $0.doing != nil } }
         if screen == "parade" { return model.packs.first { $0.parade != nil } }
         if screen == "mirror" { return model.packs.first { $0.mirror != nil } }
@@ -348,6 +350,9 @@ enum Demo {
         case "wear":
             // 试穿：兔子把九件衣服一件件换上
             Demo.wear(model)
+        case "tent":
+            // 帐篷里是谁：钻进去，露出一点，先猜错一次再猜对
+            Demo.tent(model)
         case "doing":
             // 它在做什么：一处处点，小动物去玩，再听动作找是谁
             Demo.doing(model)

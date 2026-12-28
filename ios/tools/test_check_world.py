@@ -215,6 +215,12 @@ class NewWorld(unittest.TestCase):
         self.world(lambda d: d.update(doing={"spots": [{"by": "tree1", "from": [90, 90]}]}))
         self.finds("tree1 [90, 90]")
 
+    def test_tent(self):
+        self.source(lambda d: d.update(tent={"by": "tree1", "door": [0, 0, 0], "size": [1, 1], "front": [0, 1], "line": [[0, 0]]}))
+        self.finds("内容包里的 tent 是旧的", "tent 要写成")
+        self.world(lambda d: d.update(tent={"front": [90, 90], "line": []}))
+        self.finds("tent [90, 90]")
+
     def test_lesson_needs_gems(self):
         self.world(lambda d: d.update(gems=[]))
         self.finds("lesson 要用魔法宝石，可是没有 gems")

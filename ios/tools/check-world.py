@@ -122,6 +122,7 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
     check_mirror(src, elements, r)
     check_parade(src, r)
     check_doing(src, elements, r)
+    check_tent(src, elements, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
     for other in src.get("borrow", []):
@@ -395,6 +396,20 @@ def check_doing(src: dict, elements: dict, r: Report) -> None:
             r.bad(f"doing 的 {by}：吃东西要写 at")
         if act in ("run", "walk") and not (isinstance(way, list) and len(way) >= 2 and all(numbers(p, 2) for p in way)):
             r.bad(f"doing 的 {by}：跑和走要写 way，至少两处 [x, z]")
+
+
+def check_tent(src: dict, elements: dict, r: Report) -> None:
+    """帐篷里是谁（tent）：几只钻进去，露出一点点，猜是谁。见 Tent.swift。"""
+    tent = src.get("tent")
+    if tent is None:
+        return
+    line = tent.get("line") if isinstance(tent, dict) else None
+    if not isinstance(line, list) or len(line) < 2 or not all(numbers(p, 2) for p in line) \
+            or not numbers(tent.get("door"), 3) or not numbers(tent.get("size"), 2) or not numbers(tent.get("front"), 2):
+        r.bad('tent 要写成 {"by": 元素 id, "door": [x, y, z], "size": [宽, 高], "front": [x, z], "line": [[x, z], [x, z]]}')
+        return
+    if tent.get("by") not in elements:
+        r.bad(f"tent 的 by 写的 {tent.get('by')!r} 没有这个元素")
 
 
 def check_heroes(src: dict, elements: dict, r: Report) -> None:
@@ -835,14 +850,17 @@ def check_nav(world: dict, elements: list[dict], r: Report) -> None:
         if not (0 <= row < len(grids[0]) and 0 <= col < len(grids[0][0])) or int(grids[0][row][col]) * nav["unit"] < 0.25:
             r.bad(f"{key} 的 {look} 离障碍不到 0.25 米，小动物站不过去")
     doing = world.get("doing") if isinstance(world.get("doing"), dict) else {}
-    for one in doing.get("spots") or []:
+    tent = world.get("tent") if isinstance(world.get("tent"), dict) else {}
+    big = [("doing 的 " + str(one.get("by")), [one.get("from")] + (one.get("way") or [])) for one in doing.get("spots") or []]
+    big += [("tent", [tent.get("front")] + (tent.get("line") or []))]
+    for name, looks in big:
         # 最大的动物也要站得下，差一点它就一直走不到
-        for look in [one.get("from")] + (one.get("way") or []):
+        for look in looks:
             if not numbers(look, 2):
                 continue
             col, row = (int((look[k] - nav["origin"][k]) // nav["cell"]) for k in (0, 1))
             if not (0 <= row < len(grids[0]) and 0 <= col < len(grids[0][0])) or int(grids[0][row][col]) * nav["unit"] < 0.35:
-                r.bad(f"doing 的 {one.get('by')} {look} 离障碍不到 0.35 米，大的动物走不到")
+                r.bad(f"{name} {look} 离障碍不到 0.35 米，大的动物走不到")
     for name, spot, room in [("guest", garden.get("guest"), 0.25), ("basket", garden.get("basket"), 0.1)] + [("beds", b, 0.1) for b in beds]:
         if not numbers(spot, 2):
             continue
@@ -937,7 +955,7 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             old.append(e["id"])
     if old:
         r.bad(f"内容包里的名字、词或类型是旧的（{'、'.join(old[:6])}{'……' if len(old) > 6 else ''}）：{words}")
-    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing"):
+    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent"):
         if world.get(key) != src.get(key):
             r.bad(f"内容包里的 {key} 是旧的：{words}")
     for key in ("name", "en", "level", "heroes", "first", "leads"):

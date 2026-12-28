@@ -14,6 +14,7 @@
   {"by": "balloons3", "act": "fly", "from": [-0.9, 0.8]},
   {"by": "lamp2", "act": "walk", "from": [0.1, 1.5], "way": [[1.05, 0.6], [2.05, 1.0], [1.2, 2.5], [0.1, 1.5]]}
  ]},
+ "tent": {"by": "tent", "door": [3.2, 0.011, -1.45], "size": [0.8, 1.0], "front": [3.1, -0.6], "line": [[2.3, 0.6], [3.0, 0.4]]},
  "moveRate": {},
  "heroes": ["elephant", "lion", "bear", "cat", "dog"],
  "leads": {},
@@ -55,7 +56,15 @@
   "elephant": {"name": "小象", "word": "elephant"},
   "lion": {"name": "小狮子", "word": "lion"},
   "bear": {"name": "小熊", "word": "bear"},
-  "cat": {"name": "小猫", "word": "cat"},
-  "dog": {"name": "小狗", "word": "dog"}
+  "cat": {"name": "小猫", "word": "cat",
+   "body": [{"word": "ear", "name": "耳朵", "count": 2, "zh": "两只耳朵", "regions": [2, 7]},
+            {"word": "head", "name": "头", "zh": "一个头", "regions": [4]},
+            {"word": "leg", "name": "腿", "count": 4, "zh": "四条腿", "regions": [3, 8]},
+            {"word": "tail", "name": "尾巴", "zh": "一条尾巴", "regions": [6]}]},
+  "dog": {"name": "小狗", "word": "dog",
+   "body": [{"word": "ear", "name": "耳朵", "count": 2, "zh": "两只耳朵", "regions": [2, 7]},
+            {"word": "head", "name": "头", "zh": "一个头", "regions": [4]},
+            {"word": "leg", "name": "腿", "count": 4, "zh": "四条腿", "regions": [8]},
+            {"word": "tail", "name": "尾巴", "zh": "一条尾巴", "regions": [9]}]}
  }
 }

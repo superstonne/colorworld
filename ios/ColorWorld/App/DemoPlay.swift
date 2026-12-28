@@ -222,6 +222,32 @@ extension Demo {
         }
     }
 
+    /// 录像用：帐篷里是谁。每只先猜错一次再猜对，最后一只自己跳出来。
+    @MainActor
+    static func tent(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            paintAll(model)
+            await wait(8)
+            guard let world = model.world, let by = world.pack.tent?.by, let tent = world.pack.element(by) else { return }
+            while !Task.isCancelled {
+                DemoLog.step("点帐篷：\(model.tent.tapped(tent))")
+                while model.tent.isBusy {
+                    await wait(0.3)
+                    guard !model.tent.choices.isEmpty else { continue }
+                    await wait(5)
+                    model.tent.demoPick(wrong: true)
+                    await wait(4)
+                    model.tent.demoPick()
+                    await wait(2)
+                }
+                await wait(8)
+            }
+        }
+    }
+
     /// 录像用：彩虹大游行。要什么发什么，每只先拿错一次颜色。走完歇一会儿再来。
     @MainActor
     static func parade(_ model: AppModel) {
