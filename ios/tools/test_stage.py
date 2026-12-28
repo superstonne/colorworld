@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 
 APP = Path(__file__).resolve().parent.parent / "ColorWorld"
-# 她自己点一处、小动物去做一件事的，走到为止，不是大家等着它开口
-FREE = {"DoingPlay.swift"}
+# 非走到不可的：去做一件事、凑过去吃、骑上去。等的时候照样有人应声
+FREE = {"DoingPlay.swift", "DrawPlay.swift"}
 
 
 def stages() -> dict[str, str]:
@@ -43,7 +43,7 @@ class Stage(unittest.TestCase):
     def test_everyone_can_be_borrowed(self):
         """请谁来只看 canCome：自己在演小故事的也请得动，不会点了没反应。"""
         for name, text in stages().items():
-            self.assertNotIn("canPlay(", text, name)
+            self.assertFalse("canPlay(" in text, name)
 
 
 if __name__ == "__main__":

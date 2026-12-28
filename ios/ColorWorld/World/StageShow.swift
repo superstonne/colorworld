@@ -27,6 +27,7 @@ final class StageShow {
     /// 正等小动物走过来的是第几段；正等哪只。
     private var waiting: Int?
     private weak var comer: Role?
+    private var kind = Waiting.coming
     /// 催过了，从什么时候算。
     private var hurried: Date?
     /// 还没说过话。
@@ -36,6 +37,9 @@ final class StageShow {
     private var watcher: Task<Void, Never>?
     /// 谁来是个秘密（猜帐篷里是谁）：等的时候不让它自己出声。
     var isSecret = false
+
+    /// 等的是什么：走过来的，太久了可以停在半路接着演；非走到不可的（吃东西、骑上去），只应声不催；正在演的，不打扰。
+    enum Waiting { case coming, exact, acting }
 
     init(_ mine: Turns.Busy, model: AppModel) {
         self.mine = mine
@@ -81,8 +85,9 @@ final class StageShow {
             } else if !isCalling, !isOthers {
                 isOpening = false
             }
-            switch quiet.step(dt, isTalking: isTalking, isWaiting: isOpening || waiting == now) {
+            switch quiet.step(dt, isTalking: isTalking, isWaiting: waiting == now ? kind != .acting : isOpening) {
             case .call: hail()
+            case .hurry where waiting == now && kind == .exact: hail()
             case .hurry:
                 hurried = Date()
                 for role in roles where !role.isGone { role.memo.isHurried = true }
@@ -228,14 +233,15 @@ final class StageShow {
     }
 
     /// 等一个信号，最多几秒。没等到、它走了，返回 false。安静太久会先招呼、再催它，见 watch。
-    func wait(for cue: TalkCue, _ role: Role, _ show: Int, most: Double = 6) async -> Bool {
-        _ = await wait(for: [(role: role, cue: cue, place: 0)], show, most: most)
+    func wait(for cue: TalkCue, _ role: Role, _ show: Int, most: Double = 6, _ kind: Waiting = .coming) async -> Bool {
+        _ = await wait(for: [(role: role, cue: cue, place: 0)], show, most: most, kind)
         return cue.isGiven && isGoing(show)
     }
 
     /// 等大家都到。走了的不等。都到了返回 true。
-    func wait(for all: [(role: Role, cue: TalkCue, place: Int)], _ show: Int, most: Double) async -> Bool {
+    func wait(for all: [(role: Role, cue: TalkCue, place: Int)], _ show: Int, most: Double, _ kind: Waiting = .coming) async -> Bool {
         let start = Date()
+        self.kind = kind
         waiting = show
         hurried = nil
         defer {
