@@ -722,12 +722,15 @@ enum Demo {
         let pack = world.pack
         let palette = ["#ff8fa3", "#5ac8fa", "#ffd60a", "#a259e6", "#34c759", "#ff9f0a", "#ff3b30", "#007aff", "#ffb3c7", "#8e5a3c"]
         for (i, element) in pack.elements.enumerated() where wanted(element.id, i) {
-            guard let sheet = pack.sheet(for: element) else { continue }
-            let engine = model.store.open(world: pack.id, element: element.id, sheet: sheet)
-            paint(engine, colors: backdrop(element.id) ?? palette.shuffled(), scribble: element.kind == .actor)
-            guard let image = engine.textureImage() else { continue }
-            model.store.save(world: pack.id, element: element.id, engine: engine, awake: true, texture: image)
-            world.wakeNow(element.id, image: image)
+            // 画完一个就放掉它的画纸，不然几十张一起占着，录像里的内存虚高
+            autoreleasepool { () -> Void in
+                guard let sheet = pack.sheet(for: element) else { return }
+                let engine = model.store.open(world: pack.id, element: element.id, sheet: sheet)
+                paint(engine, colors: backdrop(element.id) ?? palette.shuffled(), scribble: element.kind == .actor)
+                guard let image = engine.textureImage() else { return }
+                model.store.save(world: pack.id, element: element.id, engine: engine, awake: true, texture: image)
+                world.wakeNow(element.id, image: image)
+            }
         }
         model.updateCreated()
     }

@@ -1280,6 +1280,40 @@ final class World3D {
     /// 从侧面看一排：两头在画面里拉开的，至少是真实长度的几成。
     static let acrossShare: Float = 0.8
 
+    /// 一只小动物或一个元素，按 Framing 查看不看得清。spot：它正往那里走，按走到以后算。
+    func thing(_ id: String, at spot: SIMD2<Float>? = nil, least: Float, isLoose: Bool = false) -> Framing.Thing? {
+        if let actor = actors[id] {
+            let now = actor.entity.position, at = spot.map { SIMD3<Float>($0.x, actor.home.y, $0.y) } ?? now
+            return Framing.Thing(id: id, center: at + (actor.center - now), wide: actor.wide, tall: actor.height, least: least, isLoose: isLoose)
+        }
+        guard entities[id] != nil else { return nil }
+        let b = box(id)
+        return Framing.Thing(id: id, center: b.center, wide: max(b.extents.x, b.extents.z), tall: b.extents.y, least: least, slack: b.extents.max() / 2 + 0.1, isLoose: isLoose)
+    }
+
+    /// 现在谁会挡着镜头。going：正往哪走。地上闲着的会自己让开（Aisle.swift），不算。
+    func framing(going: [String: SIMD2<Float>] = [:], besides: [Framing.Thing] = []) -> Framing {
+        var bodies: [Framing.Thing] = besides
+        for (id, actor) in actors where actor.medium != .land || actor.script != nil || going[id] != nil {
+            if let one = thing(id, at: going[id], least: 0) { bodies.append(one) }
+        }
+        if let me = kid?.presence {
+            bodies.append(Framing.Thing(id: me.id, center: SIMD3<Float>(me.at.x, (me.low + me.high) / 2, me.at.y), wide: me.reach * 2, tall: me.high - me.low, least: 0))
+        }
+        return Framing(rules: driver.rules, around: surroundings, bodies: bodies)
+    }
+
+    /// 这几样都看得清：现在就好的不动，不好就飞到看得清的地方。返回镜头最后停在哪。
+    @discardableResult
+    func frame(_ things: [Framing.Thing], with hero: Framing.Thing? = nil, in framing: Framing) -> CameraPose {
+        let now = destination
+        guard !isHeld, !things.isEmpty else { return now }
+        let pose = framing.pose(for: things, with: hero, from: now)
+        guard pose != now else { return now }
+        fly(to: pose, duration: 1, slack: 100)
+        return destination
+    }
+
     /// 看完了，镜头回到原来的地方。
     func goBack(to pose: CameraPose) { fly(to: pose, duration: 1.2, slack: 100) }
 

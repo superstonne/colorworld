@@ -69,7 +69,7 @@ final class PlotTests: XCTestCase {
 
     func testMistakesAreFound() {
         func shot(_ who: String?, en: String? = nil, tap: [String]? = nil) -> Plot.Shot {
-            Plot.Shot(who: who, en: en, zh: nil, key: nil, with: nil, go: nil, act: nil, thing: nil, tap: tap, look: nil)
+            Plot.Shot(who: who, en: en, zh: nil, key: nil, with: nil, go: nil, act: nil, thing: nil, tap: tap, sees: nil)
         }
         XCTAssertNotNil(Plot(cast: [:], needs: [], shots: []).mistake)
         XCTAssertNotNil(Plot(cast: ["a": [0, 0]], needs: [], shots: [shot("b")]).mistake)
