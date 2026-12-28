@@ -2,6 +2,8 @@
 """覆盖安装前后的存档比一比：画、活过来的、打开的世界、学过的词，一样都不能少。
 
   python3 same-save.py 装之前的Documents 装之后的Documents
+  python3 same-save.py --break Documents        弄坏一点：一个词、一张画的 art.json、progress.json 里的一项
+  python3 same-save.py --broken 弄坏之前 打开之后   只许少弄坏的那几样，别的一样都不能少
 
 少了、变了就列出来，退出码 1。新版多写的东西不算错。
 """
@@ -14,7 +16,11 @@ KEPT = ("fills", "log", "hasBrush", "isAwake", "mainColor")
 
 
 def load(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    """读不出来当成空的，里面的东西就都算没了。"""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {}
 
 
 def same_picture(a, b):
@@ -26,6 +32,30 @@ def same_picture(a, b):
         return False
     one, two = Image.open(a).convert("RGBA"), Image.open(b).convert("RGBA")
     return one.size == two.size and all(low == high == 0 for low, high in ImageChops.difference(one, two).getextrema())
+
+
+def damage(docs):
+    """弄坏三处，返回弄坏了哪个词、哪张画。"""
+    path = docs / "progress.json"
+    progress = load(path)
+    progress["attempts"] = "?"
+    path.write_text(json.dumps(progress), encoding="utf-8")
+    path = docs / "language.json"
+    words = load(path)
+    word = sorted(words)[0]
+    words[word] = 5
+    path.write_text(json.dumps(words), encoding="utf-8")
+    art = sorted(p for p in (docs / "worlds").glob("*/*/art.json") if not p.parts[-3].startswith("_"))[-1]
+    art.write_text(art.read_text(encoding="utf-8")[:20], encoding="utf-8")
+    return word, art.parent.relative_to(docs).as_posix()
+
+
+def compare_broken(old, new):
+    """old 是弄坏之前的。坏的那张画：颜色可以没，线和活着的样子要在。"""
+    word, picture = json.loads((old / "broken.json").read_text(encoding="utf-8"))
+    wrong, count = compare(old, new)
+    fine = (f"词 {word} 的记录少了",) + tuple(f"{picture}：{key} 变了" for key in ("fills", "log", "mainColor", "painted"))
+    return [line for line in wrong if line not in fine], count
 
 
 def compare(old, new):
@@ -50,7 +80,7 @@ def compare(old, new):
         here = new / path.relative_to(old)
         if path.is_file() and not path.name.startswith(".") and path.name not in ("art.json", "brush.png", "texture.png") and not here.exists():
             wrong.append(f"{path.relative_to(old).as_posix()} 没了")
-        elif path.name == "look.json" and load(path) != load(here):
+        elif path.name in ("look.json", "island.json") and load(path) != load(here):
             wrong.append(f"{path.relative_to(old).as_posix()} 变了")
     if (old / "progress.json").exists():
         before, after = load(old / "progress.json"), load(new / "progress.json") if (new / "progress.json").exists() else {}
@@ -59,15 +89,21 @@ def compare(old, new):
     if (old / "language.json").exists():
         before, after = load(old / "language.json"), load(new / "language.json") if (new / "language.json").exists() else {}
         for word, record in before.items():
-            if after.get(word, {}).get("heard", -1) < record.get("heard", 0) or len(after.get(word, {}).get("trials", [])) < len(record.get("trials", [])):
+            now = after.get(word) if isinstance(after.get(word), dict) else {}
+            if now.get("heard", -1) < record.get("heard", 0) or len(now.get("trials", [])) < len(record.get("trials", [])):
                 wrong.append(f"词 {word} 的记录少了")
     return wrong, count
 
 
 if __name__ == "__main__":
-    wrong, count = compare(Path(sys.argv[1]), Path(sys.argv[2]))
+    if sys.argv[1] == "--break":
+        print(json.dumps(damage(Path(sys.argv[2])), ensure_ascii=False))
+        sys.exit()
+    broken = sys.argv[1] == "--broken"
+    old, new = map(Path, sys.argv[-2:])
+    wrong, count = (compare_broken if broken else compare)(old, new)
     if not count:
         wrong.append("旧存档里一张画也没有，这次没试成")
     print(f"看了 {count} 张画")
-    print("\n".join("✗ " + line for line in wrong) if wrong else "画、世界、学过的词都在")
+    print("\n".join("✗ " + line for line in wrong) if wrong else "只少了弄坏的那几样，别的都在" if broken else "画、世界、学过的词都在")
     sys.exit(1 if wrong else 0)

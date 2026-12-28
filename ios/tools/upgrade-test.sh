@@ -29,6 +29,15 @@ sleep 8
 xcrun simctl io "$UDID" screenshot "$OUT/1-old.png"
 xcrun simctl terminate "$UDID" $APP
 sleep 2
+# 旧版有小岛的：再搭一会儿房子，也要留得住
+if [ -f ColorWorld/Island/IslandStore.swift ]; then
+  xcrun simctl launch "$UDID" $APP -demo island
+  sleep 100
+  xcrun simctl io "$UDID" screenshot "$OUT/1-old-island.png"
+  xcrun simctl terminate "$UDID" $APP
+  sleep 2
+  [ -s "$DOCS/worlds/_island/island.json" ] || { echo "旧版的小岛没存下来"; exit 1; }
+fi
 # 演示里没有小人，照旧版的格式放一份打扮好的：小人不出来了，她打扮过的样子也要留着
 mkdir -p "$DOCS/worlds/_kid"
 echo '{"hair":"bun","outfit":"star","fills":{"3":"#ff8fa3"},"isReady":true}' > "$DOCS/worlds/_kid/look.json"
@@ -45,3 +54,15 @@ xcrun simctl terminate "$UDID" $APP
 sleep 2
 cp -R "$(xcrun simctl get_app_container "$UDID" $APP data)/Documents" "$OUT/after"
 python3 "$HERE/tools/same-save.py" "$OUT/before" "$OUT/after" | tee "$OUT/result.txt"
+
+# 存档坏了一点：只许丢坏的那几样
+NOW="$(xcrun simctl get_app_container "$UDID" $APP data)/Documents"
+rm -rf "$OUT/whole" && cp -R "$NOW" "$OUT/whole"
+python3 "$HERE/tools/same-save.py" --break "$NOW" > "$OUT/broken.json"
+cp "$OUT/broken.json" "$OUT/whole/broken.json"; cat "$OUT/broken.json"
+xcrun simctl launch "$UDID" $APP; shot 5-broken-home 30
+xcrun simctl launch --terminate-running-process "$UDID" $APP -demo saved -world rainbow; shot 6-broken-rainbow 75
+xcrun simctl terminate "$UDID" $APP
+sleep 2
+cp -R "$(xcrun simctl get_app_container "$UDID" $APP data)/Documents" "$OUT/mended"
+python3 "$HERE/tools/same-save.py" --broken "$OUT/whole" "$OUT/mended" | tee -a "$OUT/result.txt"

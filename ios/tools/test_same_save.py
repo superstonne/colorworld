@@ -53,6 +53,21 @@ class SameSaveTests(unittest.TestCase):
         shutil.rmtree(self.new / "worlds")
         self.assertTrue(any("画没了" in line for line in self.wrong()))
 
+    def test_only_the_broken_things_may_go(self):
+        words = {"cat": {"heard": 3, "trials": [1]}, "dog": {"heard": 1, "trials": []}}
+        (self.old / "language.json").write_text(json.dumps(words))
+        broken = same_save.damage(self.new)
+        self.assertEqual(broken, ("cat", "worlds/forest/cat"))
+        (self.old / "broken.json").write_text(json.dumps(broken))
+        wrong = lambda: same_save.compare_broken(self.old, self.new)[0]
+        # 刚弄坏、App 还没补：线算没了
+        self.assertIn("worlds/forest/cat：hasBrush 变了", wrong())
+        (self.new / "worlds/forest/cat/art.json").write_text(json.dumps({"fills": {}, "hasBrush": True, "isAwake": True}))
+        (self.new / "language.json").write_text(json.dumps({"dog": words["dog"]}))
+        self.assertEqual(wrong(), [])
+        (self.new / "language.json").write_text("{}")
+        self.assertEqual(wrong(), ["词 dog 的记录少了"])
+
 
 if __name__ == "__main__":
     unittest.main()
