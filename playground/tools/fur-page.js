@@ -119,9 +119,15 @@ void main() {
   vec3 c = iris * mix(0.5, 1.7, smoothstep(0.7, -0.8, b.y)) * (0.9 + 0.1 * sin(a * 34.0) * smoothstep(0.3, 0.7, d));
   c = mix(c, iris * 0.18, smoothstep(0.74, 0.97, d));
   c = mix(vec3(0.035, 0.028, 0.035), c, open);
-  vec3 own = texture2D(map, vPaper).rgb; float hue = max(own.r, max(own.g, own.b)) - min(own.r, min(own.g, own.b)), other = 0.0;
-  for (int i = 0; i < 6; i++) { float t = float(i) * 1.0472; other += step(0.12, distance(own, texture2D(map, mid + vec2(cos(t), sin(t)) * vBall.zw * 1.35).rgb)); }
-  c = mix(c, own * mix(0.45, 1.0, open), 0.9 * smoothstep(0.12, 0.3, hue) * step(3.5, other));
+  vec3 own = texture2D(map, vPaper).rgb; float hue = max(own.r, max(own.g, own.b)) - min(own.r, min(own.g, own.b)), same = 0.0, wide = 0.0;
+  // 只有眼睛上有、旁边两圈都没有的颜色才算她特意画的；后 4 个点去掉笔迹边上混出来的细线
+  for (int i = 0; i < 36; i++) {
+    float t = float(i) * 0.3927;
+    vec2 spot = i < 32 ? mid + vec2(cos(t), sin(t)) * vBall.zw * (i < 16 ? 1.6 : 2.6) : vPaper + vec2(cos(t * 4.0), sin(t * 4.0)) * vec2(0.003, 0.004);
+    float like = 1.0 - step(0.12, distance(own, textureLod(map, spot, 0.0).rgb));
+    if (i < 32) { same += like; } else { wide += like; }
+  }
+  c = mix(c, own * mix(0.45, 1.0, open), 0.9 * smoothstep(0.12, 0.3, hue) * (1.0 - step(0.5, same)) * step(2.5, wide));
   // 上半边映着天，下半边透着光，最外面一圈深，下眼睑上有一线水光
   float sky = smoothstep(-0.02, 0.22, b.y - 0.10 + 0.22 * b.x * b.x) * smoothstep(1.0, 0.72, d);
   c = mix(c, vec3(0.42, 0.62, 0.90) * (0.45 + 0.55 * b.y), 0.62 * sky);

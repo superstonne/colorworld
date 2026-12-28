@@ -104,15 +104,18 @@ static float3 eyeSeen(realitykit::surface_parameters params, float3 own)
     float3 c = iris * mix(0.5, 1.7, 1.0 - smoothstep(-0.8, 0.7, b.y)) * (0.9 + 0.1 * sin(a * 34.0) * smoothstep(0.3, 0.7, d));
     c = mix(c, iris * 0.18, smoothstep(0.74, 0.97, d));
     c = mix(float3(0.035, 0.028, 0.035), c, open);
-    // 眼睛上的颜色和旁边一圈不一样，才是她特意画的；整只涂成一个颜色时，眼睛还是眼睛
-    float hue = max(own.r, max(own.g, own.b)) - min(own.r, min(own.g, own.b)), other = 0.0;
+    // 只有眼睛上有、旁边两圈都没有的颜色，才是她特意画在眼睛上的。整张脸的底色、路过的一笔在旁边看得见，眼睛还是眼睛，两只才一样
+    float hue = max(own.r, max(own.g, own.b)) - min(own.r, min(own.g, own.b)), same = 0.0, wide = 0.0;
     constexpr sampler s(filter::linear, address::clamp_to_edge);
-    for (int i = 0; i < 6; i++) {
-        float t = float(i) * 1.0472;
-        float3 near = float3(params.textures().base_color().sample(s, mid + float2(cos(t), sin(t)) * ball.zw * 1.35, level(0.0)).rgb);
-        other += step(0.12, distance(own, pow(max(near, 0.0), 1.0 / 2.2)));
+    for (int i = 0; i < 36; i++) {
+        float t = float(i) * 0.3927;
+        // 前 32 个是两圈；后 4 个紧挨着这一点，笔迹边上两种颜色混出来的细线不算
+        float2 spot = i < 32 ? mid + float2(cos(t), sin(t)) * ball.zw * (i < 16 ? 1.6 : 2.6) : paper + float2(cos(t * 4.0), sin(t * 4.0)) * float2(0.003, 0.004);
+        float3 near = float3(params.textures().base_color().sample(s, spot, level(0.0)).rgb);
+        float like = 1.0 - step(0.12, distance(own, pow(max(near, 0.0), 1.0 / 2.2)));
+        if (i < 32) { same += like; } else { wide += like; }
     }
-    c = mix(c, own * mix(0.45, 1.0, open), 0.9 * smoothstep(0.12, 0.3, hue) * step(3.5, other));
+    c = mix(c, own * mix(0.45, 1.0, open), 0.9 * smoothstep(0.12, 0.3, hue) * (1.0 - step(0.5, same)) * step(2.5, wide));
     // 上半边映着天，下半边透着光，最外面一圈深，下眼睑上有一线水光
     float sky = smoothstep(-0.02, 0.22, b.y - 0.10 + 0.22 * b.x * b.x) * (1.0 - smoothstep(0.72, 1.0, d));
     c = mix(c, float3(0.42, 0.62, 0.90) * (0.45 + 0.55 * b.y), 0.62 * sky);
