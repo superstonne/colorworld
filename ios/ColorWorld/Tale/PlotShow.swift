@@ -89,7 +89,7 @@ extension TalePlay {
         defer { world.tale?.isWaiting = false }
         return await waitForTap(among: goals, now) { [weak self] in
             if let told { self?.say(told, as: speaker, symbols: ["hand.point.up.left.fill"]) }
-            goals.filter { $0 != Plot.prop }.forEach { world.glitter($0) }
+            goals.filter { $0 != Plot.prop }.forEach { world.beckon($0) }
         }
     }
 

@@ -155,6 +155,7 @@ final class AppModel: ObservableObject {
         let hasSound = soundOn && !isListening && !resting, hasVoice = voiceOn && !isListening
         if sound.enabled != hasSound { sound.enabled = hasSound }
         if voice.enabled != hasVoice { voice.enabled = hasVoice }
+        if book.isMuted == voiceOn { book.isMuted = !voiceOn }
     }
     /// 家长中心的外观：auto / light / dark。
     @Published var appearance = UserDefaults.standard.string(forKey: "appearance") ?? "auto" {
@@ -435,6 +436,14 @@ final class AppModel: ObservableObject {
         var now = cues.first { $0.id == line.cue } ?? Cue(id: line.cue, speaker: line.speaker, text: line.text)
         now.portrait = portrait(of: line.speaker)
         cue = now
+    }
+
+    /// 主播正说着（或者正要说）这一句，就停下，气泡也收起来。
+    func hushHost(saying text: String) {
+        guard let last = cues.last(where: { $0.speaker == .host }), last.text == text, cues.last?.id == last.id else { return }
+        voice.stop()
+        cueTimer?.cancel()
+        cue = nil
     }
 
     /// 要离开这里了（进画板、回宇宙、换世界）：小动物的话说到一半也停下，不留在别的画面上。主播的话照说。
@@ -1329,6 +1338,7 @@ final class AppModel: ObservableObject {
         hasEdited = false
         engine.onEdit = { [weak self, weak engine] in
             guard let self, let engine else { return }
+            if !self.hasEdited { self.wardrobe.edited(element) }
             self.hasEdited = true
             self.voice.cancelLater()
             if let wish = toKeep {
@@ -1356,8 +1366,9 @@ final class AppModel: ObservableObject {
     func closeBoard() {
         if let board, let world, let element = board.element {
             let id = element.id, engine = board.engine
-            // 天空擦干净了：变回原来的样子，存下的贴图也换掉
-            let cleared = engine.isBlank && engine.sheet.base != nil && store.art(world: world.pack.id, element: id) != nil
+            // 擦干净了：变回原来的样子，存下的贴图也换掉。本来就没有贴图的不用换
+            let cleared = engine.isBlank && (engine.sheet.base != nil ? store.art(world: world.pack.id, element: id) != nil
+                                                                      : hasEdited && store.texture(world: world.pack.id, element: id) != nil)
             if !engine.isBlank || cleared, let image = engine.textureImage() {
                 world.showDraft(id, with: image)
                 // 贴图也存下：没点「画好了」就退出的，下次打开 App 也是现在的样子。活过来的还是活的
@@ -1420,25 +1431,44 @@ final class AppModel: ObservableObject {
         withAnimation(Ease.page) { self.board = nil }
         if !sound.has("awaken") { sound.fanfare() }      // 有录好的声音时，由接力在活过来那一刻放
         awakening = true
+        awakenings += 1
+        let turn = awakenings
+        // 念她涂的颜色：到时候念，跳过时马上念，只念一次
+        sayAwake = { [weak self, weak world] in
+            guard let self, let world, self.world === world else { return }
+            self.name(element, color: engine.mainColor(), waits: false)
+            self.buddy.happened("她刚把\(element.chinese)涂成\(BuddyWire.colorName(engine.mainColor()))")
+            if let word = element.word { self.book.heard(word, in: "wake") }
+        }
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 380_000_000)
             if element.kind == .actor { world.ceremonyView(element.id) } else { world.focus(on: element, close: false) }
             let ritual = Task { await world.awaken(element.id, image: image, old: old, from: first) }
             // 0.4–1.6 秒浮起、眨眼；这时念出她涂的颜色
             try? await Task.sleep(nanoseconds: 1_100_000_000)
-            guard let self else { return }
-            self.name(element, color: engine.mainColor(), waits: false)
-            self.buddy.happened("她刚把\(element.chinese)涂成\(BuddyWire.colorName(engine.mainColor()))")
-            if let word = element.word { self.book.heard(word, in: "wake") }
+            if let self, self.awakenings == turn { self.nameAwake() }
             await ritual.value
+            guard let self, self.awakenings == turn else { return }
             self.endAwakening()
         }
     }
 
+    /// 第几次唤醒；这一次的名字还没念就在这里。
+    private var awakenings = 0
+    private var sayAwake: (() -> Void)?
+
+    private func nameAwake() {
+        let say = sayAwake
+        sayAwake = nil
+        say?()
+    }
+
     /// 点一下跳过唤醒仪式（名字照样念）。
     func skipAwakening() {
-        guard awakening else { return }
+        // 画板刚收起、仪式还没开始的那一下不算，不然跳过了又从头演
+        guard awakening, world?.isAwakening == true else { return }
         world?.settleAwakening()
+        nameAwake()
         endAwakening()
     }
 
@@ -1920,7 +1950,7 @@ final class AppModel: ObservableObject {
         } else {
             say("Oh no, they are lost! Help them come home!", symbols: ["pawprint.fill", "arrow.right", "door.left.hand.open"], chinese: "大家迷路了，帮它们回家吧！")
         }
-        askNext(q, after: 4.8)
+        askNext(q, after: voiceOn ? 4.8 : 1)
     }
 
     /// 客人道完谢，镜头退回来看整座岛。
@@ -1993,7 +2023,7 @@ final class AppModel: ObservableObject {
     private func startHelp() {
         helpTimer?.cancel()
         guard let q = quest, let now = q.current else { return }
-        let index = q.index, plan = q.helpPlan(chinese: chineseHelp)
+        let index = q.index, plan = q.helpPlan(chinese: chineseHelp, isSilent: !voiceOn)
         helpTimer = Task { [weak self] in
             var passed = 0.0
             for step in plan {
@@ -2216,15 +2246,9 @@ final class AppModel: ObservableObject {
         }
         // 走完就开门。马上记下来：这时退出去，新世界也已经是她的了
         let counts = q.book === book, next = counts ? nextWorld(after: q.world) : following(q.world)
-        if counts {
-            if q.passed { progress.passed(q.world) }
-            progress.finished(q.world)
-        }
         let isNew = next.map { !progress.isUnlocked($0.id) || !counts } ?? false
-        if let next {
-            progress.unlock(next.id)
-            if isNew { newWorld = next.id }
-        }
+        if counts { progress.finished(q.world, passed: q.passed, opening: next?.id) } else if let next { progress.unlock(next.id) }
+        if let next, isNew { newWorld = next.id }
         isAsking = false
         Task { [weak self] in
             // 等最后一颗星星飞到门上

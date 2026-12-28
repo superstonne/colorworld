@@ -12,7 +12,7 @@ final class TalkStore {
 
     init(file: URL?) {
         self.file = file
-        if let file, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(TalkRecord.self, from: data) { record = saved }
+        if let file, let saved = SavedFile.read(TalkRecord.self, at: file) { record = saved }
     }
 
     func change(_ body: (inout TalkRecord) -> Void) {

@@ -320,4 +320,57 @@ final class IslandTests: XCTestCase {
         XCTAssertNil(play)
         XCTAssertNil(scene)
     }
+
+    // MARK: 花纹不丢
+
+    private func engine(_ kind: String, _ color: String) throws -> PaperEngine {
+        let sheet = try XCTUnwrap(Food.sheet(try XCTUnwrap(content.food(kind))))
+        return PaperEngine(artID: kind, sheet: sheet, fills: ["1": color])
+    }
+
+    private func island(_ works: ArtStore) -> (play: IslandPlay, model: AppModel) {
+        let model = AppModel(store: works, book: LanguageBook(file: nil), packs: [], progressFile: nil)
+        return (IslandPlay(content: content, app: model, works: works), model)
+    }
+
+    /// 花纹满了再画新的，然后一直撤销：撤回来的每一块都还穿着她画的，不变成白的。
+    func testUndoNeverBringsBackABlankBlock() throws {
+        try XCTSkipIf(World3D.unsupportedSimulator)
+        let (play, model) = island(temporary())
+        let cells = (0..<content.mostSkins).map { IslandCell($0, 0, 0) }
+        var grid = empty
+        for c in cells { XCTAssertTrue(grid.put(IslandPiece(kind: .block), at: c)) }
+        play.demo(grid)
+        for (i, c) in cells.enumerated() { play.painted(IslandPaint(kind: "block", skin: "s\(i)", cells: [c]), engine: try engine("block", "#ff3b30")) }
+        XCTAssertEqual(play.skins.count, content.mostSkins)
+        var less = play.scene.grid
+        less.take(cells[0])
+        play.demo(less)
+        play.painted(IslandPaint(kind: "block", skin: "new"), engine: try engine("block", "#34c759"))
+        XCTAssertEqual(play.skins.count, content.mostSkins)
+        while play.canUndo {
+            play.undo()
+            let known = Set(play.skins.map(\.id))
+            for piece in play.scene.grid.pieces.values { if let skin = piece.skin { XCTAssertTrue(known.contains(skin), "\(skin) 撤回来变白了") } }
+        }
+        play.close()
+        withExtendedLifetime(model) {}
+    }
+
+    /// 画到一半 App 被关掉：下次打开，那张花纹还在手上。
+    func testAnUnfinishedSkinComesBack() async throws {
+        try XCTSkipIf(World3D.unsupportedSimulator)
+        let works = temporary(), store = IslandStore(works: works)
+        store.draft("half", engine: try engine("block", "#ff3b30"))
+        store.keep(IslandSave(grid: empty, skins: [], ground: nil, strange: [], unfinished: IslandSkin(id: "half", kind: "block", color: nil)))
+        store.flush()
+        let (play, model) = island(works)
+        await play.open()
+        XCTAssertEqual(play.skins.map(\.id), ["half"])
+        XCTAssertEqual(play.held[.block], "half")
+        XCTAssertNotNil(play.pictures["half"])
+        play.close()
+        XCTAssertNil(IslandStore(works: works).load().unfinished)
+        withExtendedLifetime(model) {}
+    }
 }

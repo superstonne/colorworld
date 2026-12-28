@@ -168,7 +168,7 @@ final class TidyPlay {
             if nudges >= Self.patience { return false }
             isHinted = true
             ask(question, in: world)
-            world.glitter(target(question))
+            world.beckon(target(question))
         }
         asked = nil
         return true

@@ -162,9 +162,11 @@ final class Quest: ObservableObject {
     }
 
     /// 现在这一题几秒后给哪一层帮助。给不出来的那层直接去掉：什么都没出现，就不能算她靠了提示。
-    func helpPlan(chinese: ChineseHelp) -> [(after: Double, help: Help)] {
+    /// isSilent：家长关了朗读，听不到要找谁，马上给图。
+    func helpPlan(chinese: ChineseHelp, isSilent: Bool = false) -> [(after: Double, help: Help)] {
         guard let q = current else { return [] }
-        return Self.plan(for: book.words[q.word], kind: kind, chinese: chinese).filter { step in
+        let steps = isSilent ? [(after: 0.0, help: Help.picture), (after: 4.0, help: Help.glow), (after: 8.0, help: Help.finger)] : Self.plan(for: book.words[q.word], kind: kind, chinese: chinese)
+        return steps.filter { step in
             switch step.help {
             case .picture:
                 // 看谁在做动作：放出它的画就等于告诉她答案，图又说不清动作

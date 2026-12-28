@@ -335,7 +335,7 @@ final class TalePlay: ObservableObject {
         isFound = false
         let isDone = await waitUntilFound(now) {
             again()
-            world.glitter(id)
+            world.beckon(id)
         }
         target = nil
         return isDone

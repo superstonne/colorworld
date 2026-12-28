@@ -36,6 +36,8 @@ final class Role {
         var puff: Float?
         /// 让她等太久了：走到哪就停在哪，接着做后面的。
         var isHurried = false
+        /// 后面的都换掉了：手上这一下（跳、转圈、摇摆）落稳就算完。
+        var isCut = false
     }
 
     unowned let actor: Actor
@@ -101,10 +103,15 @@ final class Role {
         actor.leaveStage()
     }
 
-    /// 手上的和后面的都不做了，重新安排。
+    /// 手上的和后面的都不做了，重新安排。正跳在半空、转到一半的先落稳：硬断开会一直记着「还在半空」，再也请不动它。
     func restart() {
-        steps = []
-        memo = Memo()
+        if isLeaping, let now = steps.first {
+            steps = [now]
+            memo.isCut = true
+        } else {
+            steps = []
+            memo = Memo()
+        }
         // 马上要走了：后面的要排队等它
         isParked = false
     }

@@ -122,11 +122,17 @@ final class Wardrobe: ObservableObject {
 
     // MARK: 她做了什么
 
+    /// 正在改这一件：还没画好就退出去的，下次点「画好了」也算新的一版。
+    func edited(_ element: WorldPack.Element) {
+        guard element.wear != nil, let world else { return }
+        store.edit(element.id, in: world.pack.id)
+    }
+
     /// 画好了一件：收进衣柜，等活过来的那一下演完，小动物来穿上。
     func painted(_ element: WorldPack.Element, image: CGImage, color: String?, isNew: Bool) {
         guard element.wear != nil, let world else { return }
         let old = store.prints(of: element.id, in: world.pack.id).first
-        let print = isNew || old == nil ? store.add(image, color: color, of: element.id, in: world.pack.id) : old
+        let print = isNew || old == nil || store.isEdited(element.id, in: world.pack.id) ? store.add(image, color: color, of: element.id, in: world.pack.id) : old
         dress(element, print: print?.id)
     }
 

@@ -167,10 +167,12 @@ final class PatrolPlay {
         while hit == nil {
             guard await show.pause(0.1, now) else { return nil }
             idle += model.voice.isBusy ? 0 : 0.1
-            if idle > Self.nudge, !isHinted {
+            // 朗读关着：听不到找谁，马上照给她看
+            if idle > (model.voiceOn ? Self.nudge : 0.8), !isHinted {
                 isHinted = true
                 say(line, symbols: ["questionmark"])
-                world.glitter(hint)
+                if let actor = world.actors[hint], let patrol = world.pack.patrol { light(actor, patrol, in: world) }
+                world.beckon(hint)
             }
             if idle > Self.patience { return nil }
         }

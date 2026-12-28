@@ -19,6 +19,8 @@ final class SpringPlay {
     /// 刚点了一样，等话说完再问下一个。
     private var isTold = false
     private var lastGuest: String?
+    /// 刚点的是喷泉自己。
+    private var hasToldItself = false
 
     init(model: AppModel) { self.model = model }
 
@@ -52,7 +54,13 @@ final class SpringPlay {
     func tapped(_ element: WorldPack.Element) -> Bool {
         guard let world, model.world === world, let spring = world.pack.spring else { return false }
         if element.id == spring.by {
-            if show.isOn { return show.quit() }
+            // 正问的就是喷泉自己：是在回答，不是不玩了；刚答完手快多点的一下也不算
+            if show.isOn, isAsked(element, in: world) {
+                tell(element, in: world)
+                hasToldItself = true
+                return true
+            }
+            if show.isOn { return hasToldItself && isTold ? true : show.quit() }
             guard show.isFree, model.quest == nil, model.passage == nil, model.awakeIDs.contains(element.id), !things(in: world).isEmpty else { return false }
             model.worldTouched()
             start(spring, in: world)
@@ -61,6 +69,15 @@ final class SpringPlay {
         guard show.isOn else { return false }
         tell(element, in: world)
         return true
+    }
+
+    /// 现在问的是不是它，或者要的颜色它有。
+    private func isAsked(_ element: WorldPack.Element, in world: World3D) -> Bool {
+        switch ask {
+        case .what(let thing)?: return thing.id == element.id
+        case .want(let en)?: return self.thing(element, in: world)?.en == en
+        case nil: return false
+        }
     }
 
     /// 她涂过的、说得出颜色的。天空草地太大，不拿来问，她自己点到了照样说。
@@ -77,6 +94,7 @@ final class SpringPlay {
     private func tell(_ element: WorldPack.Element, in world: World3D) {
         idle = 0
         isTold = true
+        hasToldItself = false
         guard let thing = self.thing(element, in: world), let en = thing.en, let answer = Colors.answer(thing.hex) else {
             // 还没涂的：白纸就是白色
             if !model.awakeIDs.contains(element.id) { say(Colors.blank, picture: model.picture(of: element.id)) }
@@ -185,7 +203,7 @@ final class SpringPlay {
 
     /// 指给她看是哪一个：东西闪一下，小动物蹦一下。
     private func nudge(_ id: String, in world: World3D) {
-        if let actor = world.actors[id] { actor.hopForJoy() } else { world.glitter(id) }
+        world.beckon(id)
     }
 
     /// 都喷过了：一起冲高，把颜色说一遍。

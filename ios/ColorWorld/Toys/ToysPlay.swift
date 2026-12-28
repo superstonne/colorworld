@@ -357,7 +357,7 @@ final class ToysPlay: ObservableObject {
         let isDone = await waitUntilFound(now) {
             isHelped = true
             again()
-            if let actor = world.actors[id] { actor.hopForJoy() } else { world.glitter(id) }
+            world.beckon(id)
         }
         stopAsking()
         return isDone

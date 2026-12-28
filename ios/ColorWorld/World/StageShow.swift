@@ -69,6 +69,8 @@ final class StageShow {
         // 一点就有反应：先响一声，正演着的小故事让出来
         model.sound.tone(880, 0.1, volume: 0.1)
         world.stories.breakUp()
+        // 刚涂好时排着队的庆祝和镜头也停下，不然演到一半镜头被它转走
+        world.relay.pause()
         watcher = Task { [weak self] in await self?.watch(now) }
         task = Task { [weak self] in
             await act(now)
@@ -222,9 +224,9 @@ final class StageShow {
         }
     }
 
-    /// 回到开始之前的地方。她自己动过镜头、去做别的了，就不替她转。
+    /// 回到开始之前的地方。她自己动过镜头、去做别的了，就不替她转。盖着休息提醒、家长页的照样转回去，掀开时就是好的。
     func lookBack() {
-        guard let back, let world, !world.relay.hands, !world.isHeld, Turns.Busy.stage.subtracting(mine).union(.hands).isDisjoint(with: model.busy) else { return }
+        guard let back, let world, !world.relay.hands, !world.isHeld, Turns.Busy.stage.subtracting(mine).subtracting(.covered).union(.hands).isDisjoint(with: model.busy) else { return }
         world.goBack(to: back)
         self.back = nil
     }

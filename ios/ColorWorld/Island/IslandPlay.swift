@@ -49,6 +49,8 @@ final class IslandPlay: ObservableObject {
     /// 正在要东西的是谁。
     private(set) var asker: IslandWalker?
     private var groundSkin: String?
+    /// 画板上正画着的那张。
+    private var unfinished: IslandSkin?
     /// 每种最近画的是哪张。
     private var latest: [String: String] = [:]
     /// 画面降到哪一档了，见 IslandEase。
@@ -73,6 +75,7 @@ final class IslandPlay: ObservableObject {
         latest = save.latest ?? [:]
         held = save.hands
         groundSkin = save.ground
+        unfinished = save.unfinished
         strange = found.strange
         isEmpty = found.grid.pieces.isEmpty
         scene.show(found.grid, isQuiet: true)
@@ -92,6 +95,7 @@ final class IslandPlay: ObservableObject {
             dressBlank(kind)
             await breathe()
         }
+        resume()
         dressGround()
         for skin in skins {
             guard !isClosed, let kind = IslandKind(rawValue: skin.kind) else { continue }
@@ -185,10 +189,22 @@ final class IslandPlay: ObservableObject {
     /// 花纹还放得下新的吗。
     func hasRoomForSkin(_ kind: IslandKind) -> Bool { skins(for: kind).count < content.mostSkins || spare(kind) != nil }
 
-    /// 岛上没用着的一张：满了的时候让位给新的。画还存着，只是不再摆出来。
+    /// 岛上没用着的一张：满了的时候让位给新的。画还存着，只是不再摆出来。撤销回去还用得着的，最后才让。
     private func spare(_ kind: IslandKind) -> IslandSkin? {
-        let used = Set(scene.grid.pieces.values.compactMap(\.skin))
-        return skins(for: kind).first { !used.contains($0.id) }
+        let used = Set(scene.grid.pieces.values.compactMap(\.skin)), free = skins(for: kind).filter { !used.contains($0.id) }
+        let undone = Set(past.flatMap { $0.pieces.values.compactMap(\.skin) })
+        return free.first { !undone.contains($0.id) } ?? free.first
+    }
+
+    /// 让位：用着它的那几步也不能再撤回去了，不然撤回来是一块白的。
+    private func retire(_ old: IslandSkin) {
+        skins.removeAll { $0.id == old.id }
+        pictures[old.id] = nil
+        past.removeAll { $0.pieces.values.contains { $0.skin == old.id } }
+        canUndo = !past.isEmpty
+        let blank = content.kinds.map { IslandScene.Look(kind: $0, skin: nil) }
+        let mine = skins.compactMap { one in IslandKind(rawValue: one.kind).map { IslandScene.Look(kind: $0, skin: one.id) } }
+        scene.undress(besides: Set(blank + mine))
     }
 
     /// 画一张新花纹。cells 是画好以后换上的。
@@ -199,34 +215,40 @@ final class IslandPlay: ObservableObject {
 
     private func paint(_ paint: IslandPaint) {
         guard let app, let sheet = paper(paint.kind) else { return }
-        app.paint(paint, engine: store.open(paint.skin, sheet: sheet))
+        let engine = store.open(paint.skin, sheet: sheet)
+        engine.onEdit = { [weak self, weak engine] in
+            guard let self, let engine else { return }
+            self.note(paint, engine)
+        }
+        app.paint(paint, engine: engine)
+    }
+
+    /// 画了一笔：马上存。App 被关掉，画过的也在。
+    private func note(_ paint: IslandPaint, _ engine: PaperEngine) {
+        store.draft(paint.skin, engine: engine)
+        guard unfinished?.id != paint.skin else { return }
+        unfinished = IslandSkin(id: paint.skin, kind: paint.kind, color: nil)
+        save()
+    }
+
+    /// 上次画到一半 App 被关掉的那张，现在收好。
+    private func resume() {
+        guard let one = unfinished else { return }
+        unfinished = nil
+        let isKnown = groundSkin == one.id || skins.contains { $0.id == one.id }
+        if let sheet = paper(one.kind) {
+            let engine = store.open(one.id, sheet: sheet)
+            if isKnown || !engine.isBlank { _ = collect(IslandPaint(kind: one.kind, skin: one.id), engine) }
+        }
+        save()
     }
 
     /// 画板收起来了，画好了还是半路退出来都一样：画过的就留着、换上。
     func painted(_ paint: IslandPaint, engine: PaperEngine) {
         let isNew = !skins.contains { $0.id == paint.skin } && groundSkin != paint.skin
-        if isNew, engine.isBlank { return }
-        store.save(paint.skin, engine: engine)
-        if paint.kind == "ground" {
-            groundSkin = paint.skin
-            dressGround()
-            return save()
-        }
-        guard let kind = IslandKind(rawValue: paint.kind) else { return }
-        let skin = IslandSkin(id: paint.skin, kind: paint.kind, color: engine.mainColor())
-        if let i = skins.firstIndex(where: { $0.id == skin.id }) {
-            skins[i] = skin
-        } else {
-            if skins(for: kind).count >= content.mostSkins, let old = spare(kind) {
-                skins.removeAll { $0.id == old.id }
-                pictures[old.id] = nil
-            }
-            skins.append(skin)
-        }
-        if let image = store.picture(skin.id, square: content.square, side: 160) { pictures[skin.id] = UIImage(cgImage: image) }
-        dress(kind, skin.id)
-        held[kind] = skin.id
-        latest[paint.kind] = skin.id
+        unfinished = nil
+        if isNew, engine.isBlank { return save() }
+        guard let skin = collect(paint, engine), let kind = IslandKind(rawValue: paint.kind) else { return save() }
         if !paint.cells.isEmpty {
             var grid = scene.grid
             for c in paint.cells where grid[c]?.kind == kind { grid.wear(skin.id, at: c) }
@@ -237,6 +259,29 @@ final class IslandPlay: ObservableObject {
         }
         save()
         name(kind, color: Voice.english(skin.color))
+    }
+
+    /// 收进花纹里，拿在手上。地面直接换上，返回 nil。
+    private func collect(_ paint: IslandPaint, _ engine: PaperEngine) -> IslandSkin? {
+        store.save(paint.skin, engine: engine)
+        if paint.kind == "ground" {
+            groundSkin = paint.skin
+            dressGround()
+            return nil
+        }
+        guard let kind = IslandKind(rawValue: paint.kind) else { return nil }
+        let skin = IslandSkin(id: paint.skin, kind: paint.kind, color: engine.mainColor())
+        if let i = skins.firstIndex(where: { $0.id == skin.id }) {
+            skins[i] = skin
+        } else {
+            if skins(for: kind).count >= content.mostSkins, let old = spare(kind) { retire(old) }
+            skins.append(skin)
+        }
+        if let image = store.picture(skin.id, square: content.square, side: 160) { pictures[skin.id] = UIImage(cgImage: image) }
+        dress(kind, skin.id)
+        held[kind] = skin.id
+        latest[paint.kind] = skin.id
+        return skin
     }
 
     // MARK: 从别的世界带来的
@@ -447,7 +492,7 @@ final class IslandPlay: ObservableObject {
     }
 
     private func save() {
-        store.keep(IslandSave(grid: scene.grid, skins: skins, ground: groundSkin, strange: strange, latest: latest))
+        store.keep(IslandSave(grid: scene.grid, skins: skins, ground: groundSkin, strange: strange, latest: latest, unfinished: unfinished))
     }
 
     // MARK: 说话

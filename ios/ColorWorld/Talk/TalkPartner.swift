@@ -34,8 +34,11 @@ final class TalkAnimal: TalkPartner {
 
     func listen(in world: World3D) {
         actor.enterStage(role)
+        // 正飞着的先飞下来停好
+        let isFlying = actor.medium == .air && !actor.isPerched
+        if isFlying { role.then(.fly { $0.actor.home }, .run { $0.isAway = false }) }
         role.then(.face(nil), .cue(cue))
-        world.lookAtWisher(actor.element.id)
+        world.lookAtWisher(actor.element.id, at: isFlying ? actor.home : nil)
     }
 
     func act(_ command: Command, in world: World3D) {

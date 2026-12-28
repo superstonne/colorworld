@@ -62,6 +62,8 @@ final class DayStore {
     func save(_ gift: DayGift, engine: PaperEngine, done: Bool = false, picture: CGImage? = nil) {
         arts.save(world: Self.shelf, element: gift.id, engine: engine, awake: done ? true : nil,
                   texture: done ? picture ?? engine.textureImage(scale: 1) : nil)
+        // 画写到盘上了，才能记「画好了」
+        if done { arts.flush() }
     }
 
     func picture(of gift: DayGift) -> UIImage? {

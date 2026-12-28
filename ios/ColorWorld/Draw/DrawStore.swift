@@ -64,6 +64,8 @@ final class DrawStore {
     func save(_ one: Drawn, engine: PaperEngine, done: Bool = false) {
         if !all(in: one.world).contains(where: { $0.id == one.id }) { keep(one) }
         arts.save(world: one.world, element: one.id, engine: engine, awake: done ? true : nil, texture: done ? engine.textureImage(scale: 1) : nil)
+        // 画写到盘上了，才能记「画好了」
+        if done { arts.flush() }
     }
 
     func picture(of one: Drawn) -> UIImage? {
