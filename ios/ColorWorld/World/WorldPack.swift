@@ -296,6 +296,7 @@ struct WorldPack: Decodable {
             if let mistake = tale.mistake { try fail("tale：\(mistake)") }
             guard element(tale.by)?.kind == .scenery else { try fail("tale 的 by 写的 \(tale.by) 要是不会动的元素") }
             for id in [tale.who] + (tale.seek.map { [$0.goal] } ?? []) where element(id)?.kind != .actor { try fail("tale 里写的 \(id) 要是会动的") }
+            if let by = tale.skills?.by, element(by)?.kind != .scenery { try fail("tale 的 skills 写的 \(by) 要是不会动的元素") }
             for id in (tale.plot?.cast.keys.sorted() ?? []) where element(id)?.kind != .actor { try fail("tale 的 cast 写的 \(id) 要是会动的") }
             for shot in tale.plot?.shots ?? [] {
                 for id in (shot.tap ?? []) + [shot.thing?.of, shot.thing?.from].compactMap({ $0 }) where id != Plot.prop && element(id) == nil { try fail("tale 里写的 \(id) 没有这个元素") }

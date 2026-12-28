@@ -67,6 +67,8 @@ final class TalkDirector: ObservableObject {
     let content: TalkContent?
     private weak var model: AppModel?
     private var ears: Ears
+    /// 正借给别的玩法用。
+    private var isLent = false
     private var run: Task<Void, Never>?
     private var watch: Task<Void, Never>?
     private var role: Role?
@@ -297,6 +299,31 @@ final class TalkDirector: ObservableObject {
         now.spoke = isListening && (gate.spoke || now.key != nil)
         if isListening { stopListening() }
         return now
+    }
+
+    /// 别的玩法借耳朵听一句（星空里答是不是）。听不了就返回 false，照样能点。用完要还（giveBack）。
+    func lend(_ words: [String], heard: @escaping @MainActor ([String]) -> Void) async -> Bool {
+        guard canListen, !isActive, !isLent else { return false }
+        isLent = true
+        hush(true)
+        try? await Task.sleep(nanoseconds: UInt64(Sound.fade * 1_000_000_000))
+        // 等音乐淡完的时候她已经点了：还回去了，不开麦克风
+        guard isLent else { return false }
+        do {
+            try ears.start(words: words, heard: heard, level: { _, _ in })
+            return true
+        } catch {
+            isLent = false
+            hush(false)
+            noteTrouble()
+            return false
+        }
+    }
+
+    func giveBack() {
+        guard isLent else { return }
+        isLent = false
+        stopListening()
     }
 
     private func stopListening() {

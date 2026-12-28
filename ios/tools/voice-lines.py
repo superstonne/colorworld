@@ -576,6 +576,8 @@ def tale(pack: dict, out: Lines) -> None:
     named = {e["id"]: e for e in pack["elements"]}
     name = lambda e: e.get("zh") or e["name"]
     who = named[one["who"]]
+    if "skills" in one:
+        skills(pack, out)
     if "plot" in one:
         plot(one, named, out)
         return
@@ -601,6 +603,29 @@ def tale(pack: dict, out: Lines) -> None:
         if e["kind"] == "actor" and e.get("word"):
             out.add(e["id"], f"I'm {article(e['word'])}!")
             out.zh("host", f"{name(e)}说：我是{name(e)}！")
+
+
+def skills(pack: dict, out: Lines) -> None:
+    """本领大集合（SkillShow.swift）。"""
+    out.add("host", "What can you do?", first=True)
+    out.zh("host", "你们会做什么呀？")
+    out.add("host", "Great!", first=True)
+    out.zh("host", "真棒！")
+    for c in load_talk()["commands"]:
+        say, zh = c["say"].lower(), c["zh"]
+        fits = lambda e: "for" not in c or (e.get("behavior") or "walk") in c["for"]
+        able = [e for e in pack["elements"] if c["id"] in (e.get("can") or []) and fits(e)]
+        if not able:
+            continue
+        out.add("host", f"Who can {say}?", first=True)
+        out.zh("host", f"谁会{zh}？")
+        for e in able:
+            out.add(e["id"], f"I can {say}!", first=True)
+            out.zh("host", f"{e.get('zh') or e['name']}说：我会{zh}！")
+        for e in pack["elements"]:
+            if c["id"] in (e.get("cannot") or []):
+                out.add(e["id"], f"I can't {say}!", first=True)
+                out.zh("host", f"{e.get('zh') or e['name']}说：我不会{zh}！")
 
 
 def plot(one: dict, named: dict, out: Lines) -> None:

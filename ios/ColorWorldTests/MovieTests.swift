@@ -18,6 +18,35 @@ final class MovieTests: XCTestCase {
         }
     }
 
+    /// 听她说是不是：听不清、两边都有就不猜。
+    func testYesOrNo() {
+        XCTAssertEqual(YesNo.heard(["Yes it is"]), true)
+        XCTAssertEqual(YesNo.heard(["Yeah"]), true)
+        XCTAssertEqual(YesNo.heard(["No, it isn\u{2019}t"]), false)
+        XCTAssertEqual(YesNo.heard(["it isn't"]), false)
+        XCTAssertEqual(YesNo.heard(["Know", "No"]), false)
+        XCTAssertNil(YesNo.heard(["It is a rabbit"]))
+        XCTAssertNil(YesNo.heard(["yes no"]))
+        XCTAssertNil(YesNo.heard([]))
+    }
+
+    /// 借耳朵：听得到，还了就把声音放回来；没还之前不再借。
+    func testEarsAreLentAndGivenBack() async throws {
+        let model = AppModel(store: ArtStore(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)),
+                             book: LanguageBook(file: nil), packs: [], progressFile: nil)
+        model.talk.use(PretendEars(["Yes it is"], after: 0.1))
+        var heard: [String] = []
+        let isOpen = await model.talk.lend(YesNo.words) { heard = $0 }
+        XCTAssertTrue(isOpen)
+        XCTAssertTrue(model.isListening)
+        let again = await model.talk.lend(YesNo.words) { _ in }
+        XCTAssertFalse(again)
+        for _ in 0..<60 where heard.isEmpty { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertEqual(YesNo.heard(heard), true)
+        model.talk.giveBack()
+        XCTAssertFalse(model.isListening)
+    }
+
     func testAnimalLeadsAndClothesComeSecond() {
         XCTAssertEqual(Movie.ordered([carrot, cap, rabbit]), [rabbit, cap, carrot])
         XCTAssertEqual(Movie.ordered([carrot, rabbit]), [rabbit, carrot])

@@ -484,6 +484,12 @@ def check_tale(src: dict, elements: dict, r: Report) -> None:
     for eid in [tale.get("by"), tale.get("who")] + ([seek.get("goal")] if seek else []):
         if eid not in elements:
             r.bad(f"tale 里写的 {eid!r} 没有这个元素")
+    skills = tale.get("skills")
+    if skills is not None:
+        if not isinstance(skills, dict) or skills.get("by") not in elements or skills.get("by") == tale.get("by"):
+            r.bad('tale 的 skills 要写成 {"by": 元素 id}，和故事的 by 不一样')
+        if sum(1 for e in elements.values() if e.get("can")) < 3:
+            r.bad("tale 的 skills：至少三只动物要写 can")
     if plot:
         check_plot(tale["who"], plot, elements, r)
     if seek and not (seek.get("call") and seek.get("zh")):

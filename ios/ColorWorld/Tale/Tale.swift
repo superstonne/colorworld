@@ -21,6 +21,10 @@ struct Tale: Decodable, Equatable {
         let likes: String
     }
 
+    struct Skills: Decodable, Equatable {
+        let by: String
+    }
+
     /// 点哪个元素开始；谁难过。
     let by: String
     let who: String
@@ -28,10 +32,13 @@ struct Tale: Decodable, Equatable {
     let cheer: Cheer?
     /// 有几幕的（Plot.swift）。
     let plot: Plot?
+    /// 本领大集合（SkillShow.swift）：点哪个元素开始。和上面的故事各玩各的。
+    var skills: Skills?
 
     var mistake: String? {
         if [seek != nil, cheer != nil, plot != nil].filter({ $0 }).count != 1 { return "seek、cheer、plot 写一个" }
-        if let plot { return plot.cast[who] == nil ? "plot 的 cast 里要有 who" : plot.mistake }
+        if let plot, skills?.by != by { return plot.cast[who] == nil ? "plot 的 cast 里要有 who" : plot.mistake }
+        if skills?.by == by { return "skills 的 by 不能和故事的一样" }
         if seek?.goal == who { return "seek 的 goal 不能是它自己" }
         guard let cheer else { return nil }
         return cheer.hide.count == 2 && cheer.front.count == 2 && !cheer.friends.isEmpty && cheer.friends.allSatisfy({ $0.count == 2 }) ? nil : "cheer 的 hide、front、friends 要写 [x, z]"

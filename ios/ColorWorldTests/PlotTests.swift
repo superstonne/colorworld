@@ -42,6 +42,22 @@ final class PlotTests: XCTestCase {
         }
     }
 
+    /// 本领大集合：每个动作都有会的，也有不会的好比一比；图标不重样。
+    func testSkills() throws {
+        let packs = WorldPack.bundled().filter { $0.tale?.skills != nil }
+        XCTAssertFalse(packs.isEmpty)
+        for pack in packs {
+            let animals = pack.elements.filter { $0.kind == .actor && $0.can != nil }, all = TalePlay.skills(of: animals, among: Command.all)
+            XCTAssertGreaterThanOrEqual(all.count, 3)
+            XCTAssertEqual(Set(all.map { SkillTray.symbol($0) }).count, all.count)
+            XCTAssertTrue(TalePlay.skills(of: [], among: Command.all).isEmpty)
+        }
+        let swim = try XCTUnwrap(Command.all.first { $0.id == "swim" })
+        XCTAssertEqual(TalePlay.can(swim).en, "I can swim!")
+        XCTAssertEqual(TalePlay.cannot(swim).en, "I can't swim!")
+        XCTAssertEqual(TalePlay.who(swim).en, "Who can swim?")
+    }
+
     func testColorIsSaidOnlyWhenPainted() {
         XCTAssertEqual(Plot.colored("My {color} balloon!", "red"), "My red balloon!")
         XCTAssertEqual(Plot.colored("My {color} balloon!", nil), "My balloon!")

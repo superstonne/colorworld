@@ -12,6 +12,10 @@ final class TalePlay: ObservableObject {
     /// 下面摆着的几样吃的；空的就是收起来了。
     @Published private(set) var choices: [FeastPlay.Dish] = []
     @Published private(set) var hinted: String?
+    /// 本领大集合（SkillShow.swift）：下面摆着哪几个动作；她点了哪个；等久了哪个跳一下。
+    @Published var skills: [Command] = []
+    @Published var asked: Command?
+    @Published private(set) var nudged: String?
 
     unowned let model: AppModel
     lazy var show = StageShow(.tale, model: model)
@@ -39,6 +43,9 @@ final class TalePlay: ObservableObject {
         show.onEnd = { [weak self] in
             self?.world?.tale?.rest()
             self?.goals = []
+            self?.skills = []
+            self?.asked = nil
+            self?.nudged = nil
             self?.chosen = nil
             self?.subject = nil
             self?.choices = []
@@ -73,9 +80,11 @@ final class TalePlay: ObservableObject {
             // 点了开始的那样东西是不玩了；点到别的，只说那是什么
             if element.id != tale.by { return passed(element, in: world) }
         }
-        guard element.id == tale.by else { return false }
+        let isSkills = element.id == tale.skills?.by
+        guard element.id == tale.by || isSkills else { return false }
         if show.isOn { return show.quit() }
         guard show.isFree, model.quest == nil, model.passage == nil, model.awakeIDs.contains(element.id) else { return false }
+        if isSkills { return startSkills(in: world) }
         if let plot = tale.plot {
             guard let here = ready(for: plot, in: world) else { return false }
             model.worldTouched()
@@ -273,6 +282,26 @@ final class TalePlay: ObservableObject {
         return isDone
     }
 
+    /// 她点了一个动作。正演着的先演完。
+    func pick(_ command: Command) {
+        guard show.isOn, asked == nil, skills.contains(command) else { return }
+        asked = command
+        isFound = true
+        model.sound.tone(784, 0.15, volume: 0.12)
+    }
+
+    /// 等她点一个动作；久了，还没看过的那个跳一下。
+    func waitForSkill(_ now: Int, _ left: Set<String>) async -> Bool {
+        isFound = false
+        let isDone = await waitUntilFound(now) { [weak self] in
+            guard let self else { return }
+            self.nudged = self.skills.first { left.contains($0.id) }?.id
+            self.say(Self.what, symbols: ["questionmark"])
+        }
+        nudged = nil
+        return isDone
+    }
+
     /// 等她点这几个里的一个。
     func waitForTap(among ids: Set<String>, _ now: Int, again: () -> Void) async -> Bool {
         goals = ids
@@ -324,6 +353,15 @@ final class TalePlay: ObservableObject {
         if let element = world?.pack.element(id) { _ = tapped(element) } else { _ = found(id) }
         return id
     }
+
+    func demoSkill() -> Bool {
+        guard asked == nil, let one = skills.first(where: { !shownSkills.contains($0.id) }) ?? skills.first else { return false }
+        shownSkills.insert(one.id)
+        pick(one)
+        return true
+    }
+
+    private var shownSkills: Set<String> = []
 
     func demoPick(wrong: Bool) {
         guard let wanted, let one = choices.first(where: { ($0.id == wanted) != wrong }) else { return }
