@@ -13,13 +13,13 @@ final class NumberTests: XCTestCase {
         book.today = { [unowned self] in self.day }
     }
 
-    private func park(_ change: [String: [String: Any]], rungs: [String] = ["word", "number", "place"], from id: String = "forest") throws -> WorldPack {
+    private func park(_ change: [String: [String: Any]], rungs: [String] = ["word", "number", "place"], from id: String = "forest", asks: String = "heroNames") throws -> WorldPack {
         let forest = try XCTUnwrap(WorldPack.bundled().first { $0.id == id })
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: forest.folder.appendingPathComponent("world.json"))) as? [String: Any])
         let elements = try XCTUnwrap(json["elements"] as? [[String: Any]])
         json["elements"] = elements.map { e in e.merging(change[e["id"] as? String ?? ""] ?? [:]) { $1 } }
         json["lesson"] = ["rungs": rungs, "prompts": ["Find the {}.", "Where is the {}?"],
-                          "door": ["opens": "heroesAwake", "asks": "heroNames", "questions": 3]] as [String: Any]
+                          "door": ["opens": "heroesAwake", "asks": asks, "questions": 3]] as [String: Any]
         return try JSONDecoder().decode(WorldPack.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
@@ -78,8 +78,10 @@ final class NumberTests: XCTestCase {
     func testMissedNumbersDoNotHoldBackGems() throws {
         let rainbow = try XCTUnwrap(WorldPack.bundled().first { $0.id == "rainbow" })
         let world = try park(["garden1": ["count": 3, "where": ["on": "gate"]], "garden2": ["count": 2, "where": ["under": "gate"]]],
-                             rungs: rainbow.lesson.rungs.map { "\($0)" } + ["number", "place"], from: "rainbow")
+                             rungs: rainbow.lesson.rungs.map { "\($0)" } + ["number", "place"], from: "rainbow", asks: "gems")
         for w in world.coreWords + ["gate"] { for c in ["tap", "paint", "wake"] { book.heard(w, in: c) } }
+        // 花先会了，大小一会就轮到数字；不然花碰巧一直没问到，门开了也没问过数字
+        learn(["flower"])
         var days = 0, variant = 0, missed = 0
         while !Ladder.isReadyForChallenge(world, book: book), days < 60 {
             for _ in 0..<9 {
