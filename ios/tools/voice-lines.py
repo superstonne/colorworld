@@ -190,6 +190,73 @@ def shared(out: Lines) -> None:
         out.zh("host", f"这是{friend['zh']}，它说你好！", first=True)
 
     kid(out)
+    island(out)
+
+
+def island(out: Lines) -> None:
+    """我的小岛（IslandPlay.swift、IslandWish.swift）。先录的：固定的话、不带颜色的、数数的；带颜色的英文也都列着。"""
+    file = APP / "Resources" / "island.json"
+    if not file.exists():
+        return
+    content = json.loads(file.read_text(encoding="utf-8"))
+    packs = {f.parent.name: json.loads(f.read_text(encoding="utf-8"))["elements"] for f in (APP / "Resources" / "worlds").glob("*/world.json")}
+    lines, units, numbers = content["lines"], measures(), counting()[0]
+    # 同一个英文名有好几种颜色，挑中文名最短的（IslandWish.paint）
+    short: dict[str, str] = {}
+    for zh, en in palette():
+        if en and (en not in short or len(zh) < len(short[en])):
+            short[en] = zh
+    wanted = [en for en in short if en != "white"]
+    walkers = []
+    for key in content["animals"]:
+        w, i = key.split("/")
+        walkers += [(i, e.get("zh") or e["name"], e["word"]) for e in packs.get(w, []) if e["id"] == i]
+
+    def phrase(word: str, many: bool, color: str | None = None, size: str | None = None) -> str:
+        whole = " ".join(x for x in (size, color, word) if x)
+        return whole if many else article(whole)
+
+    def say(line: dict, en: str, zh: str, first: bool) -> None:
+        text = capital(line["en"].replace("{phrase}", en))
+        for i, name, _ in walkers:
+            out.add(i, text, first=first)
+            out.zh("host", line["told"].replace("{who}", name).replace("{zh}", zh))
+
+    for key in ("hello", "full"):
+        out.add("host", lines[key]["en"], first=True)
+        out.zh("host", lines[key]["zh"], first=True)
+    for _, name, word in walkers:
+        out.add("host", describe(article(word)), first=True)
+        out.zh("host", name, first=True)
+    # (词, 中文, 本来就是复数, 能不能要带颜色的)
+    nouns = [(p["word"], p["zh"], p.get("many", False), True) for p in content["pieces"] if p.get("asked")]
+    for t in content["things"]:
+        names = {e.get("zh") or e["name"] for es in packs.values() for e in es if e.get("word") == t["word"] and e["kind"] == "scenery" and e.get("count", 1) == 1}
+        nouns += [(t["word"], zh, False, False) for zh in sorted(names)]
+    for word, zh, many, tinted in nouns:
+        out.add("host", capital(phrase(word, many)) + "!", first=True)
+        out.zh("host", zh, first=True)
+        for en, name in short.items():
+            out.add("host", capital(phrase(word, many, en)) + "!")
+            out.zh("host", f"{name}的{zh}", first=tinted)
+        say(lines["count" if many else "ask"], phrase(word, many), zh, True)
+        say(lines["thanks"], phrase(word, many), zh, True)
+        for en in wanted if tinted else ():
+            say(lines["ask"], phrase(word, many, en), f"{short[en]}的{zh}", False)
+            say(lines["thanks"], phrase(word, many, en), f"{short[en]}的{zh}", False)
+        if many:
+            continue
+        for n in (1, 2, 3, 4):
+            some = "一两三四"[n - 1] + units.get(word, "个") + zh
+            if n > 1:
+                say(lines["count"], f"{numbers[n - 1]} {plural(word)}", some, True)
+                say(lines["thanks"], f"{numbers[n - 1]} {plural(word)}", some, True)
+            if n < 4:
+                say(lines["more"], f"{numbers[n - 1]} more {word if n == 1 else plural(word)}", some, True)
+    house = content["house"]
+    for size, big in ((None, ""), ("small", "小"), ("big", "大")):
+        for en in (None, *short):
+            say(lines["house"], phrase(house["word"], False, en, size), (f"{short[en]}的" if en else "") + big + house["zh"], en is None)
 
 
 def kid(out: Lines) -> None:

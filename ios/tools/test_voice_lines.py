@@ -200,6 +200,16 @@ class VoiceLines(unittest.TestCase):
             self.assertIn(want, texts)
         self.assertNotIn(("kid", "Fly!"), texts)
 
+    def test_island_lines_match_what_the_app_says(self):
+        """小岛（IslandWish.swift）：a / an、单复数、还差几个，都和 App 说的一样。"""
+        out = tool.Lines()
+        tool.island(out)
+        said = {x["text"] for x in out.all.values()}
+        for text in ("I want an orange fence, please!", "One more tree, please!", "Two more trees, please!", "Two shells, please!", "Stairs, please!",
+                     "I want blue stairs, please!", "Wow, an apple! Thank you!", "Wow, a small orange house!", "兔子说：还要一棵树！", "兔子说：哇，蓝色的门！谢谢你！"):
+            self.assertIn(text, said)
+        self.assertFalse([t for t in said if "{" in t or " a stairs" in t or "a orange" in t or "one more trees" in t.lower()])
+
 
 if __name__ == "__main__":
     unittest.main()
