@@ -1433,7 +1433,25 @@
      -0.33669
     ],
     "orthoHeight": 1.10305
-   }
+   },
+   "body": [
+    {
+     "word": "head",
+     "name": "头",
+     "zh": "一个头",
+     "regions": [
+      6
+     ]
+    },
+    {
+     "word": "tail",
+     "name": "尾巴",
+     "zh": "一条尾巴",
+     "regions": [
+      2
+     ]
+    }
+   ]
   },
   {
    "id": "cat",

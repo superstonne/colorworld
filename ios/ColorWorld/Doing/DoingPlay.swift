@@ -14,6 +14,8 @@ final class DoingPlay {
         /// 绕圈走的，到了起点。
         var isLapping = false
         var isTold = false
+        /// 小鸟在空中绕的圈。
+        var ring: [SIMD3<Float>] = []
         init(id: String, role: Role, spot: Doing.Spot) { (self.id, self.role, self.spot) = (id, role, spot) }
         var isDoing: Bool { trip?.isDoing ?? isLapping }
     }
@@ -31,6 +33,8 @@ final class DoingPlay {
     /// 她又请了一只之后还没问过是谁。
     private var canAskWho = false
     private var last: String?
+    /// 每处请过几回。
+    private var visits: [String: Int] = [:]
     private var idle = 0.0
 
     init(model: AppModel) { self.model = model }
@@ -47,6 +51,7 @@ final class DoingPlay {
         show.onEnd = { [weak self] in
             // 手上的东西等它们落地了自己收（DoingScene.update）
             self?.guests = []
+            self?.world?.doing?.surface()
             self?.wanted = nil
             self?.last = nil
         }
@@ -113,11 +118,15 @@ final class DoingPlay {
             guard let actor = world.actors[id] else { return nil }
             return (id, Geo.distance(actor.spot, from) + (spot.fits == nil || spot.holds(actor.body) ? 0 : 100))
         }
-        if let who = near.min(by: { $0.far < $1.far })?.id, let role = show.call(who, in: world) {
+        // 小鸟去飞、小鱼去游：本来就会的
+        let own = world.actors.first { model.awakeIDs.contains($0.key) && Self.isOwn(spot.act, $0.value) && $0.value.canPlay(flying: true) }?.key
+        let count = visits[spot.by, default: 0], walker = near.min(by: { $0.far < $1.far })?.id
+        if let who = Doing.isOwnTurn(count) ? own ?? walker : walker ?? own, let role = show.call(who, in: world, flying: who == own) {
+            visits[spot.by] = count + 1
             let guest = Guest(id: who, role: role, spot: spot)
             guests.append(guest)
             put(guest, in: world)
-        } else if let guest = guests.first(where: { $0.isTold }) {
+        } else if let guest = guests.first(where: { $0.isTold && $0.role.actor.medium == .land }) {
             guests.removeAll { $0 === guest }
             guests.append(guest)
             if let trip = guest.trip { trip.isCalled = true } else { guest.role.restart() }
@@ -127,12 +136,29 @@ final class DoingPlay {
         model.sound.tone(784, 0.12, volume: 0.1)
     }
 
+    private static func isOwn(_ act: Doing.Act, _ actor: Actor) -> Bool { act == .fly && actor.medium == .air || act == .swim && actor.medium == .water }
+
     /// 走过去，开始做。
     private func put(_ guest: Guest, in world: World3D) {
         let role = guest.role, spot = guest.spot
         guest.trip = nil
         guest.isLapping = false
         guest.isTold = false
+        guest.ring = []
+        if Self.isOwn(spot.act, role.actor) {
+            role.then(.run { $0.haste = 1.6 })
+            guard spot.act == .fly else {
+                let trip = Outing(spot, actor: role.actor)
+                guest.trip = trip
+                role.then(trip.step)
+                return
+            }
+            let floor = world.actors.values.first { $0.medium == .land }?.home.y ?? 0, ring = Doing.circle(over: spot.from, floor: floor)
+            guest.ring = ring
+            role.then(.fly { _ in ring[0] }, .run { [weak guest] _ in guest?.isLapping = true })
+            for k in 1..<ring.count * 12 { role.then(.fly { _ in ring[k % ring.count] }) }
+            return
+        }
         role.then(.run { $0.isRunning = false; $0.haste = 2 }, .go(SIMD2(spot.from[0], spot.from[1])))
         if spot.act.isLap, let way = spot.way {
             role.then(.run { [weak guest] role in
@@ -149,6 +175,7 @@ final class DoingPlay {
         trip.onStart = { [weak self, weak world, weak trip] in
             guard let self, let world, let trip else { return }
             let hex = self.model.store.art(world: world.pack.id, element: spot.by)?.mainColor
+            if spot.act == .swim { world.doing?.dive(for: trip) }
             world.doing?.hand(trip, colors: spot.act == .eat ? [hex ?? "#ff3b30"] : hex.map { [$0] } ?? ["#ff3b30", "#ffd60a", "#0a84ff"])
         }
         role.then(trip.step)
@@ -231,6 +258,7 @@ final class DoingPlay {
 
     /// 要收进画面的几处：它自己，绕圈的加上整条路。
     private func view(of guest: Guest) -> [SIMD3<Float>] {
+        if !guest.ring.isEmpty { return guest.ring + guest.ring.map { $0 - SIMD3<Float>(0, 0.7, 0) } }
         let actor = guest.role.actor, at = actor.entity.position, up = SIMD3<Float>(0, actor.height + (guest.spot.act == .fly ? 0.8 : 0.3), 0)
         let side = SIMD3<Float>(0.7, 0, 0), way = (guest.spot.act.isLap ? guest.spot.way ?? [] : []).map { SIMD3<Float>($0[0], actor.home.y, $0[1]) }
         return [at, at + up, at - side, at + side] + way

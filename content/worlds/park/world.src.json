@@ -66,7 +66,7 @@
             {"word": "head", "name": "头", "zh": "一个头", "regions": [4]},
             {"word": "leg", "name": "腿", "count": 4, "zh": "四条腿", "regions": [8]},
             {"word": "tail", "name": "尾巴", "zh": "一条尾巴", "regions": [9]}]},
-  "snake": {"name": "小蛇", "word": "snake"},
+  "snake": {"name": "小蛇", "word": "snake", "body": [{"word": "head", "name": "头", "zh": "一个头", "regions": [6]}, {"word": "tail", "name": "尾巴", "zh": "一条尾巴", "regions": [2]}]},
   "rabbit": {"name": "兔子", "word": "rabbit", "can": ["jump", "run"], "cannot": ["fly"], "body": [{"word": "ear", "name": "耳朵", "count": 2, "zh": "两只耳朵", "regions": [5, 8]}, {"word": "head", "name": "头", "zh": "一个头", "regions": [4]}, {"word": "arm", "name": "手臂", "count": 2, "zh": "两只手臂", "regions": [3, 6]}, {"word": "foot", "name": "脚", "count": 2, "zh": "两只脚", "regions": [2]}]},
   "bird": {"name": "小鸟", "word": "bird", "can": ["fly"], "cannot": ["swim"], "body": [{"word": "wing", "name": "翅膀", "count": 2, "zh": "两只翅膀", "regions": [5]}, {"word": "foot", "name": "脚", "count": 2, "zh": "两只脚", "regions": [7]}]},
   "fish": {"name": "小鱼", "word": "fish", "can": ["swim"], "cannot": ["fly", "run", "walk"], "body": [{"word": "tail", "name": "尾巴", "zh": "一条尾巴", "regions": [2]}, {"word": "mouth", "name": "嘴巴", "zh": "一张嘴巴", "regions": [3]}]}

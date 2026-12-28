@@ -61,6 +61,8 @@ final class Actor {
     /// 身体多宽、多高（米），镜头让开时用。
     let wide: Float
     let height: Float
+    /// 身子的正中往它右手边偏多少（米）。小蛇弯着身子，偏得多，钻帐篷的门时要让回来。
+    let aside: Float
     /// 转一圈身体扫到的最远处，互相避让用。
     let reach: Float
 
@@ -200,6 +202,7 @@ final class Actor {
         size = max(extents.x, extents.y, extents.z)
         wide = max(extents.x, extents.z)
         height = extents.y
+        aside = bounds.isEmpty ? 0 : bounds.center.z
         let low = bounds.isEmpty ? SIMD3<Float>(repeating: -0.25) : bounds.min, high = bounds.isEmpty ? SIMD3<Float>(repeating: 0.25) : bounds.max
         let farX = max(-low.x, high.x), farZ = max(-low.z, high.z)
         reach = (farX * farX + farZ * farZ).squareRoot()

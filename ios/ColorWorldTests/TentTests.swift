@@ -24,7 +24,7 @@ final class TentTests: XCTestCase {
     /// 藏着时鼻尖也在帘子后面；露的时候一次比一次多，可是从不整个出来。
     func testHidesAndPeeks() throws {
         let tent = try park().tent, door = SIMD3<Float>(tent.door[0], tent.door[1], tent.door[2])
-        for long: Float in [0.3, 0.7, 1.2] {
+        for long: Float in [0.3, 0.7, 1.2, 1.54] {
             func nose(_ share: Float) -> Float { simd_dot(tent.spot(share: share, long: long) - door, tent.out) + long / 2 }
             XCTAssertLessThan(nose(0), 0)
             var last: Float = 0

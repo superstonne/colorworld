@@ -75,6 +75,17 @@ struct Doing: Decodable, Equatable {
         return spots.lazy.compactMap(\.mistake).first
     }
 
+    /// 小鸟在旁边的空中绕的圈：离 from 多高、多远。
+    static func circle(over from: [Float], floor: Float, radius: Float = 0.6, high: Float = 1.7) -> [SIMD3<Float>] {
+        (0..<8).map { i in
+            let t = Float(i) / 8 * 2 * .pi
+            return SIMD3<Float>(from[0] + cos(t) * radius, floor + high, from[1] + sin(t) * radius)
+        }
+    }
+
+    /// 这回请不请本来就会的（小鸟去飞、小鱼去游）：头一回请，以后轮着来，别的也有机会。
+    static func isOwnTurn(_ visits: Int) -> Bool { visits % 2 == 0 }
+
     /// 水里绕圈的路，从离 start 最近的地方开始。大的转小圈，不会伸出池子。
     static func ring(_ center: SIMD3<Float>, _ loop: [Float], body: Float, start: SIMD2<Float>, laps: Int = 12) -> [SIMD3<Float>] {
         let k = max(0.35, 1 - max(0, body - 0.15) * 2.5), a = loop[0] * k, b = loop[1] * k, n = 12

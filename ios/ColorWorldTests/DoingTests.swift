@@ -1,3 +1,4 @@
+import simd
 import XCTest
 @testable import ColorWorld
 
@@ -51,6 +52,18 @@ final class DoingTests: XCTestCase {
         }
         XCTAssertLessThan(try XCTUnwrap(small.first).x, 2.3)
         XCTAssertLessThan(big.map { abs($0.x - 3) }.max() ?? 1, small.map { abs($0.x - 3) }.max() ?? 0)
+    }
+
+    /// 小鸟绕的圈在旁边的空中，头一回请本来就会的，第二回换别的。
+    func testBirdsCircleInTheAir() {
+        let ring = Doing.circle(over: [1, 2], floor: 0.01)
+        XCTAssertEqual(ring.count, 8)
+        for p in ring {
+            XCTAssertEqual(simd_distance(SIMD2(p.x, p.z), [1, 2]), 0.6, accuracy: 0.001)
+            XCTAssertGreaterThan(p.y, 1.5)
+        }
+        XCTAssertTrue(Doing.isOwnTurn(0))
+        XCTAssertFalse(Doing.isOwnTurn(1))
     }
 
     func testWhatIsSaid() {
