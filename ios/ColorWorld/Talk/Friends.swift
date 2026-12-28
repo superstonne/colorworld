@@ -34,9 +34,14 @@ struct Friends: Decodable {
     static let acts = ["jump", "run", "walk", "fly", "swim", "dance", "spin", "sleep"]
 
     /// 它真的会、画面里也演得出来的。
-    static func able(_ element: WorldPack.Element, commands: [Command]) -> [String] {
-        let cannot = element.cannot ?? []
-        return commands.filter { acts.contains($0.id) && !cannot.contains($0.id) && ($0.fits(element.behavior) || element.can?.contains($0.id) == true) }.map(\.id)
+    /// 卡片上写了不会的也不算：小蛇在地上走来走去，可它没有脚，不说自己会跑。
+    static func able(_ element: WorldPack.Element, card: Card? = nil, commands: [Command]) -> [String] {
+        let cannot = element.cannot ?? card?.cannot ?? []
+        return commands.filter { c -> Bool in
+            guard acts.contains(c.id) else { return false }
+            if element.can?.contains(c.id) == true { return true }
+            return c.fits(element.behavior) && !cannot.contains(c.id)
+        }.map(\.id)
     }
 
     func unable(_ element: WorldPack.Element, able: [String]) -> [String] {
