@@ -184,9 +184,9 @@ final class StoryTests: XCTestCase {
         let from = leap[0].vec2, to = leap[1].vec2, room = fish.reach + duck.reach
         world.stories.isOn = false
         func put(_ actor: Actor, _ at: SIMD2<Float>) { actor.entity.position = SIMD3<Float>(at.x, actor.home.y, at.y) }
-        /// 跳一次，再看两秒。返回跳没跳起来、落下以后两只离得最近多少米。
-        func jump(to: SIMD2<Float>, _ note: String) -> (isUp: Bool, near: Float) {
-            var isDone = false, isUp = false, near = Float.infinity, time: Float = 0, after: Float = 0
+        /// 跳一次，再看两秒。返回跳没跳起来、刚落下时离多远、落下以后两只离得最近多少米。
+        func jump(to: SIMD2<Float>, _ note: String) -> (isUp: Bool, first: Float, near: Float) {
+            var isDone = false, isUp = false, first = Float.infinity, near = Float.infinity, time: Float = 0, after: Float = 0
             let role = Role(actor: fish, stories: world.stories, haste: 2)
             fish.enterStage(role)
             role.then(.leap(to: to) { _ in isDone = true }, .until(always: true) { _ in false })
@@ -195,12 +195,14 @@ final class StoryTests: XCTestCase {
                 time += Self.step
                 if role.isLeaping { isUp = true }
                 guard isDone else { continue }
+                let far = Geo.distance(fish.spot, duck.spot)
+                if after == 0 { first = far }
                 after += Self.step
-                near = min(near, Geo.distance(fish.spot, duck.spot))
+                near = min(near, far)
             }
             XCTAssertTrue(isDone, "\(note)：一直等着，故事卡住了")
             role.dismiss()
-            return (isUp, near)
+            return (isUp, first, near)
         }
 
         // 小鸭子正演着别的，一直停在落点上
@@ -237,7 +239,10 @@ final class StoryTests: XCTestCase {
         cross.then(.until(always: true) { _ in fish.script?.isLeaping == true }, .go(from - side), .until(always: true) { _ in false })
         let crossed = jump(to: from, "穿过落点")
         XCTAssertTrue(crossed.isUp)
-        XCTAssertGreaterThan(crossed.near, room, "跳在半空时小鸭子游到落点上了")
+        // 落下的那一刻，平时该留的空也要在：没占住落点的话，这时已经叠上好几厘米
+        XCTAssertGreaterThan(crossed.first, room + Presence.gap - 0.001, "跳在半空时小鸭子游到落点上了")
+        // 落稳以后，小鸭子一直没走近（Role.tight）就可以贴着过去，但不能比平时的 Role.still 更近
+        XCTAssertGreaterThan(crossed.near, (room + Presence.gap) * Role.still - 0.001, "落下以后小鸭子挤到小鱼身上了")
         cross.dismiss()
     }
 
