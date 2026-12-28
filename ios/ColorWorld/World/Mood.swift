@@ -22,8 +22,10 @@ final class Mood {
 
     // MARK: 主角脚下的柔光
 
-    /// scale 是身体的几倍大；least 是在画面上至少多大（点）；pulse 秒呼吸一次，只轻轻地亮暗一点，不然看着像底座在闪；lift 离地多高（米）。
-    private static let scale: Float = 2, least: Float = 96, alpha: Float = 0.9, pulse: Float = 4, lift: Float = 0.06
+    /// scale 是身体的几倍大；least 是在画面上至少多大（点）；pulse 秒呼吸一次，只轻轻地亮暗一点，不然看着像底座在闪。
+    private static let scale: Float = 2, least: Float = 96, alpha: Float = 0.9, pulse: Float = 4
+    /// 平铺的光离地多高（米）。比它低的脚会被光盖住，描边发黄发毛，所以只比小路高一点点。
+    static let lift: Float = 0.024
     /// 正在请孩子涂某一个时，别的只剩几成亮。
     private static let others: Float = 0.3
     private var glows: [String: Entity] = [:]
@@ -45,6 +47,7 @@ final class Mood {
         let glow = ModelEntity(mesh: isAir ? .generatePlane(width: 1, height: 1) : .generatePlane(width: 1, depth: 1), materials: [material])
         glow.name = "shadow_glow"
         glow.components.set(OpacityComponent(opacity: 0))
+        if !isAir { glow.components.set(Toon.sheetOrder(1)) }      // 和脚下的影子片几乎一样高，先后写死
         root.addChild(glow)
         glows[id] = glow
     }

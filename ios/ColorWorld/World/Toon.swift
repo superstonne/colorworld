@@ -176,6 +176,10 @@ enum Toon {
     /// 这一片抬过了。换颜色、换贴图会再走一遍 dull，不能越抬越高。不看材质的 writesDepth 猜，读进来时它不一定是 true。
     struct Lifted: Component {}
 
+    /// 脚下的薄片谁先画：影子片 0，柔光 1。不写死就按离镜头远近排，两片差不多高，镜头一转先后会换，看着像在闪。
+    private static let sheets = ModelSortGroup(depthPass: nil)
+    static func sheetOrder(_ order: Int32) -> ModelSortGroupComponent { ModelSortGroupComponent(group: sheets, order: order) }
+
     /// 影子是铺在地上的半透明薄片。原来的材质会反光，全透明的地方也映着天光，草地像蒙了层灰、薄片边上露锯齿：把反光全关掉。
     /// 几张薄片叠在一起，都不往深度里写：不然谁先画谁挡住别人，镜头一转先后就换，脚下一圈跟着闪。
     /// 脚下的那片再抬高一点：模型里它离地上的大片影子只有 1 毫米，远一点就分不清谁在上面，走上小路还会埋进去。
@@ -199,6 +203,7 @@ enum Toon {
                 // 模型里影子片的上一层是转过 90 度的，它自己的 y 是世界里的前后，所以按世界的上下抬
                 entity.setPosition(entity.position(relativeTo: nil) + [0, footLift, 0], relativeTo: nil)
                 entity.components.set(Lifted())
+                entity.components.set(sheetOrder(0))
             }
         }
         for child in entity.children { dull(child) }

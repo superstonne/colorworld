@@ -104,7 +104,7 @@ export const RULES = {
   // 天空只褪掉这么多颜色，留一点淡淡的蓝，不阴沉
   skyQuiet: 0.62,
   // 没涂的主角身后的柔光：是身体的几倍大、在画面上至少多大（点）、多亮、多久呼吸一次（秒）
-  glow: { scale: 2, least: 96, alpha: 0.9, pulse: 2.6, lift: 0.03, color: [1, 0.94, 0.66], others: 0.3 },
+  glow: { scale: 2, least: 96, alpha: 0.9, pulse: 2.6, lift: 0.024, color: [1, 0.94, 0.66], others: 0.3 },
   // Relay：涂好一个带出下一个（relay.js）。reach：颜色散开几米；speed：每秒散多远；soak：一滴晕开几秒；drops：几滴；
   // orb：光点每秒飞几米；wait：下一个原地等多久；visit：多近的动物会自己走过来；haste：带路时最多快几倍，trek：想在几秒里走到；
   // chapter：涂好几个就歇一口气，看看整个世界；breath：歇几秒才请下一个；linger：有故事的两个（兔子和花）近看几秒再退远；

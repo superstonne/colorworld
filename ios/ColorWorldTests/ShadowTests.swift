@@ -39,6 +39,7 @@ final class ShadowTests: XCTestCase {
                     let name = "\(pack.id)/\(element.id)", y = sheet.visualBounds(relativeTo: nil).center.y
                     XCTAssertEqual(y - old, Toon.footLift, accuracy: 0.0005, "\(name) 没抬高")
                     XCTAssertFalse(writes(sheet), name)
+                    XCTAssertEqual(sheet.components[ModelSortGroupComponent.self]?.order, 0, "\(name) 和柔光的先后没写死")
                     // 平地上的才比：坡上和水里的，影子片本来就不和它平行
                     let near = low.filter { hypot($0.x - home[0], $0.z - home[2]) < 0.3 && abs($0.y - home[1]) < 0.006 }
                     for p in near { XCTAssertGreaterThan(home[1] + y * Float(element.scale ?? 1) - p.y, 0.01, name) }
@@ -58,5 +59,12 @@ final class ShadowTests: XCTestCase {
     /// 没涂时脚下的柔光：几团在同一高度，叠在一起也不互相切掉。
     func testGlowsDoNotCutEachOther() throws {
         XCTAssertFalse(try XCTUnwrap(Mood.light(.white)).writesDepth)
+        let root = Entity(), mood = Mood()
+        mood.lightUp("rabbit", isAir: false, in: root)
+        let glow = try XCTUnwrap(root.children.first)
+        XCTAssertEqual(glow.components[ModelSortGroupComponent.self]?.order, 1)
+        // 再高就会盖住脚底的描边，再低就埋进小路和影子片里
+        XCTAssertGreaterThan(Mood.lift, Toon.footLift)
+        XCTAssertLessThan(Mood.lift, 0.03)
     }
 }
