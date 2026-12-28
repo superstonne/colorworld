@@ -184,7 +184,8 @@ final class MoviePlay: ObservableObject {
     /// 台上演的、要她猜的，看客不挡着。
     private func clearStage(_ movie: Movie, _ teller: Role) {
         let at = movie.at.vec3
-        show.keepClear([-0.7, 0, 0.7].map { at + SIMD3<Float>($0, 0.3, 0) }, keeping: teller)
+        let sides: [Float] = [-0.7, 0, 0.7]
+        show.keepClear(sides.map { at + SIMD3<Float>($0, 0.3, 0) }, keeping: teller)
     }
 
     private func play(_ movie: Movie, _ now: Int, in world: World3D) async {
