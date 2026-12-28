@@ -6,7 +6,8 @@ import { chromium } from 'playwright-core'
 import { APP } from '../test/play.mjs'
 let h = fs.readFileSync(path.join(APP, '../ios/ColorWorld/World/CoatShared.h'), 'utf8').replace(/\r/g, '')
 h = h.slice(h.indexOf('static float3 coatSun'), h.lastIndexOf('#endif'))
-h = h.replace(/thread float4 &/g, 'inout vec4 ').replace(/params\.material_constants\(\)\.opacity_threshold\(\)/g, '(0.25 + 5.0 / 256.0)')
+if (!/if \(gap\) \{ discard_fragment\(\); \}/.test(h)) throw new Error('镂空的地方要 discard_fragment，只写透明会露出 3D 画面后面的蓝色')
+h = h.replace(/discard_fragment\(\);/g, '').replace(/thread float4 &/g, 'inout vec4 ').replace(/params\.material_constants\(\)\.opacity_threshold\(\)/g, '(0.25 + 5.0 / 256.0)')
 h = h.replace(/realitykit::surface_parameters params/g, 'int params').replace(/params\.geometry\(\)\.(\w+)\(\)/g, 'g_$1').replace(/params\.surface\(\)\.set_(\w+)\(/g, 's_$1(')
   .replace(/params\.textures\(\)\.base_color\(\)\.sample\(s, (.*), level\(0\.0\)\)\.rgb/g, 'near6($1)').replace(/constexpr sampler[^\n]*\n/g, '\n').replace(/\bstatic /g, '').replace(/(\d)h\b/g, '$1')
   .replace(/\b(half|float)([234])\b/g, 'vec$2').replace(/\bhalf\b/g, 'float').replace(/\bfmod\b/g, 'mod').replace(/\batan2\b/g, 'atan').replace(/pow\(max\(near, 0\.0\), 1\.0 \/ 2\.2\)/g, 'pow(max(near, 0.0), vec3(1.0 / 2.2))')

@@ -44,7 +44,7 @@ enum Toon {
             case .eye: return "eyeGeometry"
             }
         }
-        /// 一片毛上画着好几根，中间要镂空：着色器写 0 的地方不画，写 1 的画，门槛取中间哪个数都一样。
+        /// 一片毛上画着好几根，中间要镂空：着色器把空的地方丢掉，别处都写 1，门槛取 0 和 1 中间哪个数都一样。
         /// 正好用它带上身上穿着哪几类衣服，压在底下的毛不画，不会从衣服里戳出来（CoatShared.h 的 furThread）。
         static func threshold(worn: Set<Wear.Slot> = []) -> Float {
             let bits = Wear.Slot.allCases.enumerated().reduce(0) { $0 + (worn.contains($1.element) ? 1 << $1.offset : 0) }

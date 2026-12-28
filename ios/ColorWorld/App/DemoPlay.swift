@@ -822,6 +822,14 @@ extension Demo {
             world.setCamera(yaw: world.yaw + 1.1, pitch: world.pitch, distance: world.distance)
             await wait(3)
         }
+        // 毛改用半透明那一路再看两只，和上面比：只有上面还漏底色时才需要换成这一种
+        for one in animals.prefix(2) {
+            if let entity = world.model(of: one.id) {
+                Lush.change(entity) { m in if Toon.coat(of: m) == .fur { m.blending = .transparent(opacity: .init(scale: 1, texture: nil)) } }
+            }
+            world.ceremonyView(one.id)
+            await wait(5)
+        }
         guard let first = animals.first else { return }
         model.open(first)
         await wait(8)

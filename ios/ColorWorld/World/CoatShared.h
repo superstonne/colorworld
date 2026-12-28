@@ -69,12 +69,13 @@ static float3 furLit(realitykit::surface_parameters params, float3 lit, float3 o
     return lit;
 }
 
-/// 这一点要不要镂空；要就把透明写好，后面不用算了。材质的 opacityThreshold 在 0.25 到 0.5 之间（Toon.swift 的 threshold）。
+/// 这一点要不要镂空；要就整个丢掉，后面不用算了。材质的 opacityThreshold 在 0.25 到 0.5 之间（Toon.swift 的 threshold）。
+/// 不能只写透明：不透明的材质照样会把这一点画上去，3D 画面就在那里开了个洞，露出垫在下面的夜空蓝（苹果的着色器文档也要自己 discard）。
 static bool furGap(realitykit::surface_parameters params, float2 strand)
 {
     bool gap = strand.x < 0.5;
-    params.surface().set_opacity(gap ? 0.0h : 1.0h);
-    if (gap) { params.surface().set_base_color(half3(0.0)); params.surface().set_emissive_color(half3(0.0)); }
+    if (gap) { discard_fragment(); }
+    params.surface().set_opacity(1.0h);
     return gap;
 }
 
