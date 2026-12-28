@@ -18,6 +18,8 @@ final class WearStore {
     struct Closet: Codable, Equatable {
         var prints: [String: [Print]]?
         var outfits: [String: Wear.Outfit]?
+        /// 又改过、还没点「画好了」的衣服：点了就收一版新的，哪怕是下次打开才点。
+        var edited: [String]?
     }
 
     private let root: URL
@@ -36,7 +38,7 @@ final class WearStore {
 
     func closet(_ world: String) -> Closet {
         if let closet = known[world] { return closet }
-        let closet = (try? Data(contentsOf: file(world))).flatMap { try? JSONDecoder().decode(Closet.self, from: $0) } ?? Closet()
+        let closet = SavedFile.read(Closet.self, at: file(world)) ?? Closet()
         known[world] = closet
         return closet
     }
@@ -51,12 +53,22 @@ final class WearStore {
         let new = Print(id: UUID().uuidString, color: color), url = file(world, garment, new.id)
         var closet = self.closet(world)
         closet.prints = (closet.prints ?? [:]).merging([garment: [new] + prints(of: garment, in: world)]) { $1 }
+        closet.edited?.removeAll { $0 == garment }
         queue.async {
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? UIImage(cgImage: image).pngData()?.write(to: url, options: .atomic)
         }
         save(closet, world)
         return new
+    }
+
+    func isEdited(_ garment: String, in world: String) -> Bool { closet(world).edited?.contains(garment) == true }
+
+    func edit(_ garment: String, in world: String) {
+        guard !isEdited(garment, in: world) else { return }
+        var closet = self.closet(world)
+        closet.edited = (closet.edited ?? []) + [garment]
+        save(closet, world)
     }
 
     func wear(_ outfit: Wear.Outfit, by who: String, in world: String) {

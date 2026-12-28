@@ -119,6 +119,8 @@ struct IslandSave: Codable, Equatable {
     var ground: String?
     /// 每种最近画的是哪张，下次打开还拿着它。
     var latest: [String: String]?
+    /// 正画着、还没收起画板的那张：退出去了，下次打开接着收好。
+    var unfinished: IslandSkin?
 
     init() {}
 
@@ -132,8 +134,9 @@ struct IslandSave: Codable, Equatable {
         return hands
     }
 
-    init(grid: IslandGrid, skins: [IslandSkin], ground: String?, strange: [Item], latest: [String: String]? = nil) {
+    init(grid: IslandGrid, skins: [IslandSkin], ground: String?, strange: [Item], latest: [String: String]? = nil, unfinished: IslandSkin? = nil) {
         self.latest = latest
+        self.unfinished = unfinished
         pieces = grid.pieces.map { Item(at: $0.key, kind: $0.value.kind.rawValue, turn: $0.value.turn, skin: $0.value.skin, thing: $0.value.thing) }
             .sorted { ($0.at.y, $0.at.z, $0.at.x) < ($1.at.y, $1.at.z, $1.at.x) } + strange
         self.skins = skins

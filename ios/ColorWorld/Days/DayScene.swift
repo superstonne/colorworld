@@ -95,9 +95,15 @@ final class DayScene {
     /// 刚打开世界，幕布还盖着：以前的都已经在那儿了。
     func fill() {
         let old = store.gallery(in: world.pack.id)
-        for gift in old.filter({ $0.kind == .flower }).prefix(Self.mostFlowers) + old.filter(\.isFriend).prefix(Self.mostFriends) {
-            guard let shape = content.shape(gift.form), let spot = gift.at?.vec2,
+        for one in old.filter({ $0.kind == .flower }).prefix(Self.mostFlowers) + old.filter(\.isFriend).prefix(Self.mostFriends) {
+            var gift = one
+            // 打开的那一下就退出去了，还没来得及记住住在哪：现在找一处
+            guard let shape = content.shape(gift.form), let spot = gift.at?.vec2 ?? plot(for: gift, besides: nil) ?? content.porch[world.pack.id]?.vec2,
                   let toy = DayDress.toy(shape, wearing: store.picture(of: gift)?.cgImage, size: size(of: gift), isLush: world.lush != nil) else { continue }
+            if gift.at == nil {
+                gift.at = [spot.x, spot.y]
+                store.keep(gift)
+            }
             // 花先是她上次看到的大小，等一下当着她的面长
             place(DayThing(gift: gift, toy: toy, size: size(of: gift), at: stand(at: spot), scale: gift.kind == .flower ? DayGift.sizes[min(gift.seen ?? 0, DayGift.sizes.count - 1)] : 1))
         }

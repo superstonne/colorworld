@@ -77,7 +77,8 @@ final class MoviePlay: ObservableObject {
         if show.isOn { return element.id == by ? show.quit() : false }
         guard element.id == movie.by || element.id == movie.forget, show.isFree, model.quest == nil, model.passage == nil, world.movie != nil,
               model.awakeIDs.contains(element.id), show.free(in: world).contains(movie.who), model.awakeIDs.contains(movie.who) else { return false }
-        guard hasEnough(from: world.pack) else { return false }
+        // 猜名字全靠听，朗读关着时不玩；放电影照样能挑
+        guard element.id == movie.by || model.voiceOn, hasEnough(from: world.pack) else { return false }
         model.worldTouched()
         let isMovie = element.id == movie.by
         show.begin(in: world) { [weak self] now in

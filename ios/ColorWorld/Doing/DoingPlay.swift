@@ -81,7 +81,7 @@ final class DoingPlay {
             return false
         }
         guard show.isOn else {
-            guard show.isFree, model.quest == nil, model.passage == nil, !ready(in: world).isEmpty else { return false }
+            guard show.isFree, model.quest == nil, model.passage == nil, !ready(in: world).isEmpty || native(spot, in: world) != nil else { return false }
             model.worldTouched()
             guests = []
             wanted = nil
@@ -119,7 +119,7 @@ final class DoingPlay {
             return (id, Geo.distance(actor.spot, from) + (spot.fits == nil || spot.holds(actor.body) ? 0 : 100))
         }
         // 小鸟去飞、小鱼去游：本来就会的
-        let own = world.actors.first { model.awakeIDs.contains($0.key) && Self.isOwn(spot.act, $0.value) && world.canCome($0.key, flying: true) }?.key
+        let own = native(spot, in: world)
         let count = visits[spot.by, default: 0], walker = near.min(by: { $0.far < $1.far })?.id
         if let who = Doing.isOwnTurn(count) ? own ?? walker : walker ?? own, let role = show.call(who, in: world, flying: who == own) {
             visits[spot.by] = count + 1
@@ -134,6 +134,11 @@ final class DoingPlay {
             put(guest, in: world)
         }
         model.sound.tone(784, 0.12, volume: 0.1)
+    }
+
+    /// 本来就会这一样、现在能来的。
+    private func native(_ spot: Doing.Spot, in world: World3D) -> String? {
+        world.actors.first { model.awakeIDs.contains($0.key) && Self.isOwn(spot.act, $0.value) && world.canCome($0.key, flying: true) }?.key
     }
 
     private static func isOwn(_ act: Doing.Act, _ actor: Actor) -> Bool { act == .fly && actor.medium == .air || act == .swim && actor.medium == .water }

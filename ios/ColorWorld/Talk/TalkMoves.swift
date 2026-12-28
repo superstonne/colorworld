@@ -88,7 +88,7 @@ extension Step {
             let actor = role.actor, from = role.memo.from ?? actor.entity.position, k = role.memo.time / 0.6
             role.memo.from = from
             // 半路收场：落完这一下再走，不在半空中断掉
-            if role.isMissing, role.memo.index == 0 { role.memo.index = max(1, Int(k.rounded(.up))) }
+            if role.isMissing || role.memo.isCut, role.memo.index == 0 { role.memo.index = max(1, Int(k.rounded(.up))) }
             role.isLeaping = k < Float(role.memo.index > 0 ? min(role.memo.index, times) : times)
             actor.stand(dt: dt)
             let share = k - k.rounded(.down)
@@ -113,7 +113,7 @@ extension Step {
         Step { role, dt, _ in
             let actor = role.actor, t = role.memo.time, from = role.memo.from ?? actor.entity.position
             role.memo.from = from
-            if role.isMissing, role.memo.index == 0 { role.memo.index = max(1, Int((t / 0.45).rounded(.up))) }
+            if role.isMissing || role.memo.isCut, role.memo.index == 0 { role.memo.index = max(1, Int((t / 0.45).rounded(.up))) }
             role.isLeaping = t < (role.memo.index > 0 ? min(Float(role.memo.index) * 0.45, seconds) : seconds)
             actor.stand(dt: dt)
             let beat = sin(t * 2 * .pi / 0.9)

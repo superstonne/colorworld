@@ -728,6 +728,11 @@ final class World3D {
         sparkle(at: middle(of: id), size: min(length(of: id), 1), colors: relay.inks(of: id))
     }
 
+    /// 等她久了，指给她看是哪一个：小动物蹦一下，别的闪一下。
+    func beckon(_ id: String) {
+        if let actor = actors[id] { actor.hopForJoy() } else { glitter(id) }
+    }
+
     /// 让一片光一直朝着镜头，见 Facing。拿走了的下一帧自己清掉。
     func keepFacing(_ entity: Entity) { facing.add(entity) }
 

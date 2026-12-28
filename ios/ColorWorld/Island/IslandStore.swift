@@ -41,6 +41,9 @@ final class IslandStore {
         arts.flush()
     }
 
+    /// 每画一步先存笔迹；整张花纹等收起画板时再做。
+    func draft(_ skin: String, engine: PaperEngine) { arts.save(world: "skins", element: skin, engine: engine) }
+
     /// 花纹那一块正方形，缩成 side 像素。
     func picture(_ skin: String, square: [Double], side: Int) -> CGImage? {
         arts.texture(world: "skins", element: skin).flatMap { Self.cut($0, square: square, side: side) }

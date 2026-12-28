@@ -56,6 +56,8 @@ final class CropStore {
     func save(_ crop: Crop, engine: PaperEngine, done: Bool = false) {
         if !all(in: crop.world).contains(where: { $0.id == crop.id }) { keep(crop) }
         arts.save(world: crop.world, element: crop.id, engine: engine, awake: done ? true : nil, texture: done ? engine.textureImage(scale: 1) : nil)
+        // 画写到盘上了，才能记「画好了」
+        if done { arts.flush() }
     }
 
     func picture(of crop: Crop) -> UIImage? {

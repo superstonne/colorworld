@@ -131,7 +131,7 @@ final class TalkDirector: ObservableObject {
     // MARK: 什么时候玩
 
     /// 有没有涂好的、现在有空的动物可以说话。
-    private var canTalk: Bool { isFree && model?.voiceOn == true && !speakers.isEmpty }
+    private var canTalk: Bool { isFree && model?.voiceOn == true }
 
     private func refreshOffers() {
         guard isFree else { return }      // 忙着的时候按钮本来就不在
@@ -140,11 +140,19 @@ final class TalkDirector: ObservableObject {
         if talks != offersTalk { offersTalk = talks }
         if teaches != offersTeach { offersTeach = teaches }
     }
+    /// 这里最后说的一句。
+    private var lastLine: String?
     private var isFree: Bool { !isActive && model?.isFreeToTalk == true }
 
     private var speakers: [Actor] {
         guard let world = model?.world else { return [] }
         return world.actors.values.filter { $0.canPlay() }.sorted { $0.element.id < $1.element.id }
+    }
+
+    /// 她自己点了按钮：正飞着的、正招手的也请过来，不能点了没反应。
+    private var comers: [Actor] {
+        guard let world = model?.world else { return [] }
+        return world.actors.values.filter { world.canCome($0.element.id, flying: true) }.sorted { $0.element.id < $1.element.id }
     }
 
     /// 隔一阵邀请一次，两个玩法轮着来。她不理就自己收场，不记录、不催。
@@ -175,7 +183,7 @@ final class TalkDirector: ObservableObject {
         guard isActive else { return }
         run?.cancel()
         model?.world?.relay.hands = true      // 她去做别的了，镜头听她的
-        model?.hushRole()
+        hushTalk()
         finish()
     }
 
@@ -229,6 +237,7 @@ final class TalkDirector: ObservableObject {
 
     /// 这两个玩法里所有的话都从这里说。英文总是先说，中文按家长选的中文帮助补；头像、嘴、气泡跟着说话的人换。
     private func speak(_ en: String, as who: Speaker, key: String, chinese: String? = nil, told: String? = nil, symbols: [String]) {
+        lastLine = en
         model?.say(en, symbols: symbols, word: key, chinese: chinese, told: told, waits: false, as: who)
     }
 
@@ -348,10 +357,12 @@ extension TalkDirector {
     func talk(only one: String? = nil, command wanted: String? = nil, chat kind: Chat.Kind? = nil, isHers: Bool = false) -> Bool {
         guard canTalk, let model, let world = model.world, let content else { return false }
         self.isHers = isHers
+        let ready = speakers, here = ready.isEmpty && isHers ? comers : ready
+        guard !here.isEmpty else { return false }
         // 口令和「有理由开口」的三种轮着来
         if one == nil, wanted == nil {
             talks += 1
-            if kind != nil || talks % 2 == 0, startChat(kind, in: world) { return true }
+            if kind != nil || talks % 2 == 0, !ready.isEmpty, startChat(kind, in: world) { return true }
         }
         let turns = store.record.turns
         // 只算这个世界里有动物会做的口令，别的世界的不挡路
@@ -359,7 +370,7 @@ extension TalkDirector {
         // 「走到树那儿」排在最后，别的都玩过了才来
         let all = content.commands + (Friends.bundled?.goals(in: world.pack.id) ?? [])
         let open = TalkPlan.open(all.filter { c in behaviors.contains { c.fits($0) } }, turns: turns)
-        let able = speakers.filter { one == nil || $0.element.id == one }
+        let able = here.filter { one == nil || $0.element.id == one }
         let others = able.filter { $0.element.id != lastWho }
         guard let actor = (others.isEmpty ? able : others).randomElement(),
               case let near = open.filter({ $0.to == nil || Command.Move.way(to: $0.to ?? "", for: actor, in: world) != nil }),
@@ -457,8 +468,14 @@ extension TalkDirector {
     func leave() {
         guard isActive else { return }
         run?.cancel()
-        model?.hushRole()
+        hushTalk()
         finish()
+    }
+    /// 主播正念着这里的题，也跟着停；别的玩法刚开口说的不动它。
+    private func hushTalk() {
+        if let lastLine { model?.hushHost(saying: lastLine) }
+        lastLine = nil
+        model?.hushRole()
     }
     /// 再听一遍。
     func again() { if turn?.phase == .listening || turn?.phase == .waiting { isAgain = true } }
