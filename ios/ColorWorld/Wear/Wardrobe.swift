@@ -223,7 +223,7 @@ final class Wardrobe: ObservableObject {
     /// 走过去、转一圈换上、一问一答。哪一步被打断都直接换好。
     private func perform(_ element: WorldPack.Element, piece: Wear.Outfit.Piece, by who: String, show: Int, in world: World3D) async {
         var waited = 0.0
-        while !(model.may(.wear) && world.actors[who]?.canPlay() == true) {
+        while !(model.may(.wear) && world.canCome(who)) {
             try? await Task.sleep(nanoseconds: 200_000_000)
             waited += 0.2
             guard !Task.isCancelled, self.world === world, waited < Self.patience else { return }
@@ -233,6 +233,7 @@ final class Wardrobe: ObservableObject {
         let role = Role(actor: actor, stories: world.stories, haste: walk.map { Nearby.haste(for: $0) } ?? 2), there = TalkCue(), turn = TalkCue(), done = TalkCue()
         self.role = role
         isBusy = true
+        world.stories.breakUp()
         actor.enterStage(role)
         if let fit = world.pack.shop?.fit {
             if !world.isHeld {

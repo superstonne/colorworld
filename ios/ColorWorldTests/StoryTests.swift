@@ -105,6 +105,26 @@ final class StoryTests: XCTestCase {
 
     private func run(_ world: World3D, _ seconds: Float) { for _ in 0..<Int(seconds / Self.step) { world.update(dt: Self.step) } }
 
+    /// 自己在演小故事的，她点了玩的也请得动；请走以后小故事自己散场，不会一直等它。
+    func testAStoryLetsItsActorsGo() async throws {
+        let world = try await load()
+        XCTAssertTrue(begin(.hello, in: world))
+        let role = try XCTUnwrap(world.stories.roles.first { !$0.isGone && !$0.isAway && !$0.isLeaping }), actor = role.actor
+        run(world, 1)
+        XCTAssertFalse(actor.canPlay())
+        XCTAssertTrue(world.canCome(actor.element.id))
+        world.stories.breakUp()
+        let mine = Role(actor: actor, stories: world.stories, haste: 2)
+        actor.enterStage(mine)
+        mine.then(.until(always: true) { _ in false })
+        XCTAssertTrue(role.isOver)
+        run(world, 5)
+        XCTAssertFalse(world.stories.isPlaying)
+        XCTAssertFalse(mine.isGone)
+        XCTAssertFalse(world.canCome(actor.element.id), "已经在玩法里的不再借")
+        mine.dismiss()
+    }
+
     private func begin(_ kind: StoryPlan.Kind, in world: World3D) -> Bool {
         for _ in 0..<3600 {
             if world.stories.start(kind) { return true }

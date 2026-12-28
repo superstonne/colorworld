@@ -24,8 +24,22 @@ final class StageShow {
     /// 什么时候开始的。
     private var began = Date.distantPast
     private var back: CameraPose?
-    /// 正等小动物走过来的是第几段。
+    /// 正等小动物走过来的是第几段；正等哪只。
     private var waiting: Int?
+    private weak var comer: Role?
+    private var kind = Waiting.coming
+    /// 催过了，从什么时候算。
+    private var hurried: Date?
+    /// 还没说过话。
+    private var isOpening = false
+    /// 招呼的那一声还没说完：不算开口。
+    private var isCalling = false
+    private var watcher: Task<Void, Never>?
+    /// 谁来是个秘密（猜帐篷里是谁）：等的时候不让它自己出声。
+    var isSecret = false
+
+    /// 等的是什么：走过来的，太久了可以停在半路接着演；非走到不可的（吃东西、骑上去），只应声不催；正在演的，不打扰。
+    enum Waiting { case coming, exact, acting }
 
     init(_ mine: Turns.Busy, model: AppModel) {
         self.mine = mine
@@ -45,11 +59,49 @@ final class StageShow {
         let now = number
         began = Date()
         isOn = true
+        isOpening = true
+        isCalling = false
+        // 一点就有反应：先响一声，正演着的小故事让出来
+        model.sound.tone(880, 0.1, volume: 0.1)
+        world.stories.breakUp()
+        watcher = Task { [weak self] in await self?.watch(now) }
         task = Task { [weak self] in
             await act(now)
             guard let self, self.number == now else { return }
             self.end()
         }
+    }
+
+    /// 没人说话太久了：先招呼一声，再催走着的。演的那边什么都不用管。
+    private func watch(_ now: Int) async {
+        // 一开始别人的话还没说完的，不算它开口
+        var quiet = Quiet(), last = Date(), isOthers = model.voice.isBusy
+        while await pause(0.1, now) {
+            let time = Date(), dt = time.timeIntervalSince(last), isTalking = model.voice.isBusy
+            last = time
+            if !isTalking {
+                isCalling = false
+                isOthers = false
+            } else if !isCalling, !isOthers {
+                isOpening = false
+            }
+            switch quiet.step(dt, isTalking: isTalking, isWaiting: waiting == now ? kind != .acting : isOpening) {
+            case .call: hail()
+            case .hurry where waiting == now && kind == .exact: hail()
+            case .hurry:
+                hurried = Date()
+                for role in roles where !role.isGone { role.memo.isHurried = true }
+            case nil: break
+            }
+        }
+    }
+
+    /// 走过来的那只应一声。
+    private func hail() {
+        let role = [comer].compactMap { $0 }.first { !$0.isGone } ?? roles.first { !$0.isGone }
+        let who = isSecret ? nil : role?.actor.element, line = who == nil ? Coming.secret : Coming.me
+        isCalling = true
+        model.say(line.en, word: line.key, chinese: line.zh, told: who.map { line.told(by: $0.chinese) }, waits: false, as: who.map { .role($0.id) } ?? .host)
     }
 
     /// 她去做别的了：马上让开，镜头听她的。
@@ -74,6 +126,11 @@ final class StageShow {
         number += 1
         task?.cancel()
         task = nil
+        watcher?.cancel()
+        watcher = nil
+        isSecret = false
+        comer = nil
+        hurried = nil
         roles.forEach { $0.dismiss() }
         roles = []
         isOn = false
@@ -85,8 +142,8 @@ final class StageShow {
 
     // MARK: 请上台
 
-    /// 哪些小动物现在能来：涂好的、会走路的、没在忙。
-    func free(in world: World3D) -> [String] { world.wishes.walkers.filter { world.actors[$0]?.canPlay() == true } }
+    /// 哪些小动物现在能来：涂好的、会走路的、没在忙。自己在演小故事的也能请过来。
+    func free(in world: World3D) -> [String] { world.wishes.walkers.filter { world.canCome($0) } }
 
     /// 这几只按好不好请排好：近的先来。过不去的在最后。
     func nearest(_ ids: [String], to spot: [Float], in world: World3D, last: String? = nil) -> [String] {
@@ -97,12 +154,29 @@ final class StageShow {
     /// 请它来。之后要做什么用 role.then 接着写。
     /// flying：正飞着、正游着的也请。to：要去的地方，离得远的走快一点，不让她干等。
     func call(_ who: String, in world: World3D, haste: Float = 2, flying: Bool = false, to spot: [Float]? = nil) -> Role? {
-        guard let actor = world.actors[who], actor.canPlay(flying: flying) else { return nil }
+        guard let actor = world.actors[who], world.canCome(who, flying: flying) else { return nil }
         let quick = spot.flatMap { actor.seconds(to: SIMD2($0[0], $0[1])) }.map { Nearby.haste(for: $0) } ?? haste
         let role = Role(actor: actor, stories: world.stories, haste: max(haste, quick))
         actor.enterStage(role)
         roles.append(role)
+        // 头一个来的先叫一声
+        if roles.count == 1, !isSecret { world.relay.play?(who, 0.22, 0) }
         return role
+    }
+
+    /// 几只一起请，各去离自己近的位置，不从镜头前面穿来穿去。返回的次序和 spots 一样；steps 是走到以后做什么。
+    func gather(_ ids: [String], at spots: [[Float]], in world: World3D, _ steps: (Int, TalkCue) -> [Step]) -> [(role: Role, cue: TalkCue, place: Int)] {
+        var from: [String: SIMD2<Float>] = [:]
+        for id in ids { from[id] = world.actors[id]?.spot }
+        var all: [(role: Role, cue: TalkCue, place: Int)] = []
+        for (k, id) in Nearby.seats(from, at: spots.map { SIMD2<Float>($0[0], $0[1]) }).enumerated() {
+            guard let id, let role = call(id, in: world, to: spots[k]) else { continue }
+            let cue = TalkCue()
+            role.then(.go(SIMD2<Float>(spots[k][0], spots[k][1]), within: Self.walk))
+            steps(k, cue).forEach { role.then($0) }
+            all.append((role: role, cue: cue, place: k))
+        }
+        return all
     }
 
     // MARK: 镜头
@@ -146,10 +220,11 @@ final class StageShow {
     /// 走过来最多几秒，到时候还没到就在原地停下接着演：`.go(spot, within: StageShow.walk)`。
     nonisolated static let walk: Float = 10
 
-    /// 等它走到 spot。半路上停下来的也算到了，镜头把它收进来，不对着空地说话。收场了、它走了才返回 false。
+    /// 等它走到 spot。半路上停下来的、等太久还没到的也算到了，镜头把它收进来，不对着空地说话。收场了、它走了才返回 false。
     func arrived(_ cue: TalkCue, _ role: Role, _ show: Int, at spot: [Float], view: [SIMD3<Float>]) async -> Bool {
         // 走完还要转过身来
-        guard await wait(for: cue, role, show, most: Double(Self.walk) * 1.5 + 6) else { return false }
+        _ = await wait(for: cue, role, show, most: Double(Self.walk) * 1.5 + 6)
+        guard isGoing(show), !role.isGone else { return false }
         if Geo.distance(role.actor.spot, SIMD2(spot[0], spot[1])) > 0.8 {
             let at = role.actor.entity.position
             look(at: view + [at, at + SIMD3<Float>(0, role.actor.height, 0)])
@@ -157,15 +232,29 @@ final class StageShow {
         return true
     }
 
-    /// 等一个信号，最多几秒。没等到、它走了，返回 false。
-    func wait(for cue: TalkCue, _ role: Role, _ show: Int, most: Double = 6) async -> Bool {
-        var waited = 0.0
+    /// 等一个信号，最多几秒。没等到、它走了，返回 false。安静太久会先招呼、再催它，见 watch。
+    func wait(for cue: TalkCue, _ role: Role, _ show: Int, most: Double = 6, _ kind: Waiting = .coming) async -> Bool {
+        _ = await wait(for: [(role: role, cue: cue, place: 0)], show, most: most, kind)
+        return cue.isGiven && isGoing(show)
+    }
+
+    /// 等大家都到。走了的不等。都到了返回 true。
+    func wait(for all: [(role: Role, cue: TalkCue, place: Int)], _ show: Int, most: Double, _ kind: Waiting = .coming) async -> Bool {
+        let start = Date()
+        self.kind = kind
         waiting = show
-        defer { if waiting == show { waiting = nil } }
-        while !cue.isGiven {
-            guard await pause(0.05, show), !role.isGone, waited < most else { return false }
-            waited += 0.05
+        hurried = nil
+        defer {
+            if waiting == show {
+                waiting = nil
+                comer = nil
+            }
         }
-        return true
+        while let next = all.first(where: { !$0.cue.isGiven && !$0.role.isGone }) {
+            comer = next.role
+            guard await pause(0.05, show), Date().timeIntervalSince(start) < most else { return false }
+            if let hurried, Date().timeIntervalSince(hurried) > Quiet.turn { return false }
+        }
+        return isGoing(show) && all.allSatisfy { $0.cue.isGiven }
     }
 }

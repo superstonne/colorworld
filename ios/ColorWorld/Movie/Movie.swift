@@ -4,6 +4,9 @@ import Foundation
 /// 还有「帮它记起来」：它忘了名字，猜一个问她是不是。
 /// 点哪个开始、在哪演写在内容包的 movie 里，没有就没有。和界面无关，可以单独测试。
 struct Movie: Decodable, Equatable {
+    /// 不当主角的："It's a mother!"、"A blue mother!" 没有人这么说。
+    static let family: Set<String> = ["mother", "father"]
+
     /// 点哪个放电影；点哪个玩「记起来」；谁来讲。
     let by: String
     let forget: String

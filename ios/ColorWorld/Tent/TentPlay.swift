@@ -103,15 +103,21 @@ final class TentPlay: ObservableObject {
         var hidden: [Hiding] = []
         let door = SIMD3<Float>(tent.door[0], tent.door[1], tent.door[2]), front = SIMD2<Float>(tent.front[0], tent.front[1])
         show.look(at: [door, door + SIMD3(0, 1.6, 0), SIMD3(front.x - 0.9, door.y, front.y), SIMD3(front.x + 0.9, door.y, front.y)])
+        show.isSecret = true
         // 先都过来排着，一只进去了下一只再上前
         let roles = ids.compactMap { show.call($0, in: world, haste: 2.4, to: tent.front) }
-        for (k, role) in roles.enumerated().dropFirst() { role.then(.go(SIMD2(tent.line[k - 1][0], tent.line[k - 1][1])), .face(front), .until(always: true) { _ in false }) }
+        for (k, role) in roles.enumerated().dropFirst() { role.then(.go(SIMD2(tent.line[k - 1][0], tent.line[k - 1][1]), within: StageShow.walk), .face(front), .until(always: true) { _ in false }) }
         for role in roles {
             let there = TalkCue(), hiding = Hiding(tent, actor: role.actor, place: hidden.count)
             role.restart()
             role.then(.go(front, within: StageShow.walk), .face(SIMD2(door.x, door.z)), .run { _ in there.isGiven = true }, hiding.step)
-            guard await show.wait(for: there, role, now, most: Double(StageShow.walk) * 1.5 + 6) else {
-                guard show.isGoing(now) else { return }
+            // 出来以后回自己家那边，不在门口乱走、蹭着旁边的滑梯
+            let home = SIMD2<Float>(role.actor.home.x, role.actor.home.z)
+            role.then(.go(home, within: StageShow.walk), .face(nil))
+            _ = await show.wait(for: there, role, now, most: Double(StageShow.walk) * 1.5 + 6)
+            guard show.isGoing(now) else { return }
+            // 慢了一点的接着走进去，走了的才不等
+            guard !role.isGone else {
                 role.dismiss()
                 continue
             }

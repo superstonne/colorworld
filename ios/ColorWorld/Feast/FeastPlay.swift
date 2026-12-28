@@ -121,14 +121,13 @@ final class FeastPlay: ObservableObject {
         let box = world.box(feast.by), table = box.center, floor = world.actors[guests[0]]?.home.y ?? 0
         let seats = feast.seats.map { SIMD3<Float>($0[0], floor, $0[1]) }
         show.look(at: seats.map { $0 + SIMD3(0, 1.5, 0) } + [table - SIMD3(box.extents.x / 2, 0, 0), table + SIMD3(box.extents.x / 2, 0, 0)])
-        let there = TalkCue()
-        var roles: [Role] = []
-        for (k, id) in guests.enumerated() {
-            guard let role = show.call(id, in: world, haste: 2.2) else { continue }
-            role.then(.go(SIMD2(seats[k].x, seats[k].z)), .face(SIMD2(table.x, table.z)), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
-            roles.append(role)
+        let seated = show.gather(guests, at: feast.seats, in: world) { _, cue in
+            [.face(SIMD2(table.x, table.z)), .run { _ in cue.isGiven = true }, .until(always: true) { _ in false }]
         }
-        guard let first = roles.first, await show.wait(for: there, first, now, most: Self.walk) || show.isGoing(now) else { return }
+        let roles = seated.map { $0.role }
+        guard let first = seated.first else { return }
+        _ = await show.wait(for: first.cue, first.role, now, most: Self.walk)
+        guard show.isGoing(now) else { return }
         // 做水果要一会儿，趁它们走过来时做；一次一样，不卡
         var dishes: [Dish] = []
         for fruit in feast.fruits {
