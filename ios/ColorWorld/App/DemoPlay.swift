@@ -286,6 +286,8 @@ extension Demo {
                 for _ in 0..<40 where play.choices.isEmpty { await wait(0.5) }
                 await wait(1.2)
                 play.pick(use)
+                // 选完按钮过一下才收起来：先等它收，不然会当成又在问，坐还没开始就停了
+                for _ in 0..<20 where !play.choices.isEmpty { await wait(0.1) }
                 for _ in 0..<120 where play.choices.isEmpty && play.isBusy { await wait(0.5) }
                 return play.isBusy
             }
