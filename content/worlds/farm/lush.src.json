@@ -24,12 +24,13 @@
     "fence": "wood",
     "mud": "soil",
     "carrots": "none",
-    "corn": "leaf"
+    "corn": "leaf",
+    "bench": "wood"
   },
   "water": ["pond"],
   "ground": ["grass", "path", "pond", "mud"],
   "snug": true,
-  "clear": ["path", "pond", "mud", "carrots", "barn", "windmill", "tractor", "hay", "milk", "eggs"],
+  "clear": ["bench1", "bench2", "path", "pond", "mud", "carrots", "barn", "windmill", "tractor", "hay", "milk", "eggs"],
   "sky": "sky",
   "sea": "cloudsea",
   "shore": 0.16,
@@ -46,6 +47,13 @@
     "tractor": 0.12,
     "milk": 0.12,
     "eggs": 0.12,
+    "beans": 0.12,
+    "onion": 0.12,
+    "potato": 0.12,
+    "pineapple": 0.12,
+    "mango": 0.12,
+    "lemon": 0.12,
+    "grapes": 0.12,
     "actors": 0.12
   },
   "walk": {
@@ -105,6 +113,15 @@
     "tuft3": ["#8fd14f", "#8fd14f"],
     "cloud1": ["#ffffff"],
     "cloud2": ["#ffffff"],
-    "cloud3": ["#ff8fa3"]
+    "cloud3": ["#ff8fa3"],
+    "bench1": ["#fff3a3", "#a2845e"],
+    "beans": ["#8fd14f", "#8fd14f", "#8fd14f", "#8fd14f", "#8fd14f"],
+    "onion": ["#c9b6f2", "#a259e6", "#8fd14f"],
+    "potato": ["#a2845e", "#ffd60a", "#a2845e"],
+    "bench2": ["#fff3a3", "#a2845e"],
+    "pineapple": ["#ff9f0a", "#8fd14f", "#8fd14f"],
+    "mango": ["#ffd60a", "#ff3b30", "#8fd14f", "#a2845e"],
+    "lemon": ["#ffd60a", "#ffffff", "#ffd60a", "#8fd14f", "#a2845e"],
+    "grapes": ["#a259e6", "#c9b6f2", "#8fd14f", "#a2845e"]
   }
 }
