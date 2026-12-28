@@ -71,7 +71,7 @@ struct WorldView: View {
 }
 
 /// 透明的一层，只收触摸。
-private struct TouchLayer: UIViewRepresentable {
+struct TouchLayer: UIViewRepresentable {
     let action: @MainActor (Fingers.Action) -> Void
     let onHold: @MainActor (CGPoint?) -> Void
 
@@ -83,7 +83,7 @@ private struct TouchLayer: UIViewRepresentable {
 }
 
 /// 把 UIKit 的触摸交给 Fingers，长按的 1 秒在这里数。
-private final class TouchView: UIView {
+final class TouchView: UIView {
     var action: @MainActor (Fingers.Action) -> Void
     private var fingers = Fingers()
     private var holding: Task<Void, Never>?

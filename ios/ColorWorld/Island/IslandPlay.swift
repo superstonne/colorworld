@@ -1,0 +1,612 @@
+import RealityKit
+import SwiftUI
+import UIKit
+
+/// 正在涂小岛上的哪张花纹。
+struct IslandPaint: Equatable {
+    /// 种类的名字；地面是 ground。
+    let kind: String
+    let skin: String
+    /// 画好了给哪几块换上；空的就只是拿在手里，接着往岛上放。
+    var cells: [IslandCell] = []
+}
+
+/// 我的小岛：一块空地，她想盖什么盖什么。放和拿走的规则在 IslandGrid，画面在 IslandScene，存档在 IslandSave。
+/// 这里管手里拿着什么、花纹、存档、小动物说什么。
+@MainActor
+final class IslandPlay: ObservableObject {
+    enum Tool { case build, take, brush }
+
+    /// 从别的世界带来的一样。
+    struct Thing: Identifiable {
+        /// "世界/元素"。
+        let id: String
+        let word: String
+        let zh: String
+        let size: Float
+        let color: String?
+        let picture: UIImage
+    }
+
+    let content: IslandContent
+    let scene: IslandScene
+    private weak var app: AppModel?
+    private let store: IslandStore
+
+    @Published private(set) var tool = Tool.build
+    @Published private(set) var kind = IslandKind.block
+    /// 手里拿着的花纹，每种各记各的；nil 是白的。
+    @Published private(set) var held: [IslandKind: String] = [:]
+    @Published private(set) var thing: String?
+    @Published private(set) var things: [Thing] = []
+    @Published private(set) var skins: [IslandSkin] = []
+    /// 小图：种类的名字是白的那张，花纹的编号是她画的。
+    @Published private(set) var pictures: [String: UIImage] = [:]
+    @Published private(set) var isPeeking = false
+    @Published private(set) var canUndo = false
+    @Published private(set) var isEmpty = true
+    @Published private(set) var wish: IslandWish?
+    /// 正在要东西的是谁。
+    private(set) var asker: IslandWalker?
+    private var groundSkin: String?
+    private var past: [IslandGrid] = []
+    private var strange: [IslandSave.Item] = []
+    private var isClosed = false
+    /// 多久以后再开口要；要了多久了；上次念名字过了多久。
+    private var untilWish: Float = 25
+    private var wishAge: Float = 0
+    private var quiet: Float = 99
+    private var clock = IslandClock()
+
+    init(content: IslandContent, app: AppModel, works: ArtStore) {
+        self.content = content
+        self.app = app
+        store = IslandStore(works: works)
+        let save = store.load(), found = save.unpack(into: content.grid)
+        scene = IslandScene(content: content, grid: content.grid)
+        skins = save.skins ?? []
+        groundSkin = save.ground
+        strange = found.strange
+        isEmpty = found.grid.pieces.isEmpty
+        scene.show(found.grid, isQuiet: true)
+        scene.onFrame = { [weak self] dt in self?.tick(dt) }
+    }
+
+    // MARK: 打开
+
+    /// 画纸、小动物、带来的东西一样一样准备，不让画面卡住。
+    func open() async {
+        func breathe() async { try? await Task.sleep(nanoseconds: 16_000_000) }
+        await breathe()
+        // 先是岛上正用着的
+        let used = Set(scene.grid.pieces.values.map { IslandScene.Look(kind: $0.kind, skin: $0.skin) })
+        for kind in content.kinds {
+            guard !isClosed else { return }
+            dressBlank(kind)
+            await breathe()
+        }
+        dressGround()
+        for skin in skins {
+            guard !isClosed, let kind = IslandKind(rawValue: skin.kind) else { continue }
+            if let image = store.picture(skin.id, square: content.square, side: 160) { pictures[skin.id] = UIImage(cgImage: image) }
+            if used.contains(IslandScene.Look(kind: kind, skin: skin.id)) { dress(kind, skin.id) }
+            await breathe()
+        }
+        findThings()
+        for key in Set(scene.grid.pieces.values.compactMap(\.thing)) {
+            guard !isClosed else { return }
+            makeMold(key)
+            await breathe()
+        }
+        scene.show(scene.grid, isQuiet: true)
+        await invite()
+        guard !isClosed, let app else { return }
+        if isEmpty {
+            let hello = content.lines.hello
+            app.say(hello.en, chinese: hello.zh)
+        }
+    }
+
+    /// 宇宙盖上来了：先歇着，马上又进来就接着动。
+    func rest() {
+        scene.isResting = true
+        save()
+    }
+    func wake() { scene.isResting = false }
+
+    /// 画板整个盖住了：岛不画也不动，手指底下的线才跟得上。
+    func cover(_ on: Bool) {
+        scene.root.isEnabled = !on
+        scene.isResting = on
+    }
+
+    func close() {
+        guard !isClosed else { return }
+        isClosed = true
+        save()
+        store.flush()
+        scene.onFrame = nil
+        scene.isResting = true
+    }
+
+    /// 作品清空了：不再存。
+    func forget() {
+        isClosed = true
+        store.flush()
+        scene.onFrame = nil
+        scene.isResting = true
+    }
+
+    // MARK: 花纹
+
+    private func paper(_ kind: String) -> Sheet? { content.food(kind).flatMap { Food.sheet($0) } }
+
+    /// 白的那张，只在第一次做，之后一直留着小的。
+    private static var blanks: [String: CGImage] = [:]
+
+    private func blank(_ kind: String) -> CGImage? {
+        if let known = Self.blanks[kind] { return known }
+        guard let sheet = paper(kind) else { return nil }
+        let isGround = kind == "ground"
+        let engine = PaperEngine(artID: "island-blank", sheet: sheet, fills: isGround ? ["2": content.ground.color] : [:])
+        let ink = isGround ? UIColor(hex: content.ground.line) : Toy.warm
+        let image = engine.textureImage(scale: 1, ink: ink).flatMap { IslandStore.cut($0, square: content.square, side: 512) }
+        Self.blanks[kind] = image
+        return image
+    }
+
+    private func dressBlank(_ kind: IslandKind) {
+        guard let image = blank(kind.rawValue) else { return }
+        scene.dress(IslandScene.Look(kind: kind, skin: nil), with: image)
+        pictures[kind.rawValue] = UIImage(cgImage: image)
+    }
+
+    private func dressGround() {
+        let mine = groundSkin.flatMap { store.picture($0, square: content.square, side: 512) }
+        if let image = mine ?? blank("ground") { scene.dressGround(with: image) }
+    }
+
+    private func dress(_ kind: IslandKind, _ skin: String) {
+        guard let image = store.picture(skin, square: content.square, side: 512) else { return }
+        scene.dress(IslandScene.Look(kind: kind, skin: skin), with: image)
+    }
+
+    func skins(for kind: IslandKind) -> [IslandSkin] { skins.filter { $0.kind == kind.rawValue } }
+
+    /// 花纹还放得下新的吗。
+    func hasRoomForSkin(_ kind: IslandKind) -> Bool { skins(for: kind).count < content.mostSkins || spare(kind) != nil }
+
+    /// 岛上没用着的一张：满了的时候让位给新的。画还存着，只是不再摆出来。
+    private func spare(_ kind: IslandKind) -> IslandSkin? {
+        let used = Set(scene.grid.pieces.values.compactMap(\.skin))
+        return skins(for: kind).first { !used.contains($0.id) }
+    }
+
+    /// 画一张新花纹。cells 是画好以后换上的。
+    func paintNew(_ kind: IslandKind, for cells: [IslandCell] = []) {
+        guard kind != .thing, hasRoomForSkin(kind) else { return }
+        paint(IslandPaint(kind: kind.rawValue, skin: String(UUID().uuidString.prefix(8)), cells: cells))
+    }
+
+    private func paint(_ paint: IslandPaint) {
+        guard let app, let sheet = paper(paint.kind) else { return }
+        app.paint(paint, engine: store.open(paint.skin, sheet: sheet))
+    }
+
+    /// 画板收起来了，画好了还是半路退出来都一样：画过的就留着、换上。
+    func painted(_ paint: IslandPaint, engine: PaperEngine) {
+        let isNew = !skins.contains { $0.id == paint.skin } && groundSkin != paint.skin
+        if isNew, engine.isBlank { return }
+        store.save(paint.skin, engine: engine)
+        if paint.kind == "ground" {
+            groundSkin = paint.skin
+            dressGround()
+            return save()
+        }
+        guard let kind = IslandKind(rawValue: paint.kind) else { return }
+        let skin = IslandSkin(id: paint.skin, kind: paint.kind, color: engine.mainColor())
+        if let i = skins.firstIndex(where: { $0.id == skin.id }) {
+            skins[i] = skin
+        } else {
+            if skins(for: kind).count >= content.mostSkins, let old = spare(kind) {
+                skins.removeAll { $0.id == old.id }
+                pictures[old.id] = nil
+            }
+            skins.append(skin)
+        }
+        if let image = store.picture(skin.id, square: content.square, side: 160) { pictures[skin.id] = UIImage(cgImage: image) }
+        dress(kind, skin.id)
+        held[kind] = skin.id
+        if !paint.cells.isEmpty {
+            var grid = scene.grid
+            for c in paint.cells where grid[c]?.kind == kind { grid.wear(skin.id, at: c) }
+            change(to: grid)
+        } else {
+            self.kind = kind
+            tool = .build
+        }
+        save()
+        name(kind, color: Voice.english(skin.color))
+    }
+
+    // MARK: 从别的世界带来的
+
+    /// 她在别的世界涂过的树、花这些。
+    private func findThings() {
+        guard let app else { return }
+        var found: [Thing] = []
+        for one in content.things {
+            for pack in app.packs {
+                guard let element = pack.elements.first(where: { $0.word == one.word && $0.kind == .scenery && !$0.isMany && !$0.isBackdrop && app.store.art(world: pack.id, element: $0.id)?.isAwake == true }),
+                      let image = app.store.thumbnail(world: pack.id, element: element.id, most: 240) else { continue }
+                found.append(Thing(id: pack.id + "/" + element.id, word: one.word, zh: element.chinese, size: one.size,
+                                   color: Voice.english(app.store.art(world: pack.id, element: element.id)?.mainColor), picture: UIImage(cgImage: image)))
+                if found.count >= Self.mostKept { break }
+            }
+            if found.count >= Self.mostKept { break }
+        }
+        things = found
+    }
+    private static let mostKept = 12
+
+    private func makeMold(_ key: String) {
+        guard !scene.hasMold(key), let app else { return }
+        let parts = key.split(separator: "/").map(String.init)
+        guard parts.count == 2, let pack = app.packs.first(where: { $0.id == parts[0] }), let element = pack.element(parts[1]), let sheet = pack.sheet(for: element) else { return }
+        let size = content.things.first { $0.word == element.word }?.size ?? 0.7
+        let engine = app.store.open(world: pack.id, element: element.id, sheet: sheet)
+        guard let mask = Toy.mask(of: engine), let puff = Puff.make(mask: mask, size: size, skip: Toy.skip(sheet))?.thinned(by: 3.2),
+              let image = engine.textureImage(scale: 0.6), let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return }
+        var shape = MeshDescriptor(name: "thing")
+        shape.positions = MeshBuffer(puff.positions)
+        shape.normals = MeshBuffer(puff.normals)
+        shape.textureCoordinates = MeshBuffer(puff.uvs)
+        shape.primitives = .triangles(puff.indices)
+        guard let mesh = try? MeshResource.generate(from: [shape]) else { return }
+        scene.addMold(key, ModelEntity(mesh: mesh, materials: [Toon.material(replacing: PhysicallyBasedMaterial(), texture: texture)]))
+    }
+
+    // MARK: 小动物
+
+    /// 请几只来住：她涂过的先来。
+    private func invite() async {
+        guard let app else { return }
+        var list: [(pack: WorldPack, element: WorldPack.Element, isAwake: Bool)] = []
+        for key in content.animals {
+            let parts = key.split(separator: "/").map(String.init)
+            guard parts.count == 2, let pack = app.packs.first(where: { $0.id == parts[0] }), let element = pack.element(parts[1]) else { continue }
+            list.append((pack, element, app.store.art(world: pack.id, element: element.id)?.isAwake == true))
+        }
+        let order = list.filter(\.isAwake) + list.filter { !$0.isAwake }
+        for one in order.prefix(content.guests) {
+            guard !isClosed, let file = one.element.file, let model = try? await Entity(contentsOf: one.pack.model(file, isFine: false)), !isClosed else { continue }
+            Toon.apply(to: model)
+            let taken = Set(scene.walkers.flatMap(\.claims))
+            let corner = [IslandCell(2, 0, 8), IslandCell(5, 0, 8), IslandCell(8, 0, 7)][scene.walkers.count % 3]
+            guard let start = scene.grid.refuge(near: corner, besides: taken),
+                  let walker = IslandWalker(element: one.element, model: model, id: one.element.id, at: start, in: scene.grid) else { continue }
+            let mine = one.isAwake ? app.store.thumbnail(world: one.pack.id, element: one.element.id, most: 1024) : nil
+            let picture = mine ?? one.pack.sheet(for: one.element).flatMap { PaperEngine(artID: "blank", sheet: $0).textureImage(scale: 1) }
+            if let picture {
+                if let texture = try? TextureResource.generate(from: picture, options: .init(semantic: .color)) { walker.wear(texture) }
+                let look = Cast.load(one.pack.url("cast.json"))?.roles[one.element.id] ?? Cast.Role()
+                app.join(walker.id, picture: UIImage(cgImage: picture), look: look)
+            }
+            scene.welcome(walker)
+            try? await Task.sleep(nanoseconds: 60_000_000)
+        }
+    }
+
+    // MARK: 按钮
+
+    func choose(_ kind: IslandKind) {
+        let again = self.kind == kind && tool == .build
+        self.kind = kind
+        tool = .build
+        if kind == .thing, thing == nil { thing = things.first?.id }
+        app?.sound.tone(700, 0.08, volume: 0.08)
+        if kind != .thing { name(kind, color: color(of: held[kind]), again: again) } else { nameThing() }
+    }
+
+    func hold(_ skin: String?, of kind: IslandKind) {
+        held[kind] = skin
+        tool = .build
+        if let skin, !scene.isDressed(IslandScene.Look(kind: kind, skin: skin)) { dress(kind, skin) }
+        app?.sound.tone(760, 0.08, volume: 0.08)
+        name(kind, color: color(of: skin))
+    }
+
+    func hold(thing id: String) {
+        thing = id
+        kind = .thing
+        tool = .build
+        app?.sound.tone(760, 0.08, volume: 0.08)
+        nameThing()
+    }
+
+    /// 锤子和画笔：再点一次就放下，回到搭建。
+    func toggle(_ wanted: Tool) {
+        tool = tool == wanted ? .build : wanted
+        app?.sound.tone(tool == .build ? 620 : 520, 0.09, volume: 0.09)
+    }
+
+    func peek() {
+        isPeeking.toggle()
+        scene.isPeeking = isPeeking
+        app?.sound.tone(isPeeking ? 880 : 660, 0.12, volume: 0.08)
+    }
+
+    func undo() {
+        guard let last = past.popLast() else { return }
+        canUndo = !past.isEmpty
+        app?.sound.tone(560, 0.14, volume: 0.09, slide: 380)
+        scene.show(last)
+        isEmpty = last.pieces.isEmpty
+        save()
+    }
+
+    // MARK: 点岛上
+
+    func tapped(at point: SIMD2<Float>) {
+        if tool != .take, let walker = scene.walker(at: point) { return greet(walker) }
+        guard let hit = scene.hit(at: point) else { return }
+        switch tool {
+        case .build: build(at: hit)
+        case .take: take(hit)
+        case .brush: brush(hit)
+        }
+    }
+
+    /// 按住一会儿，和拿着画笔点一下一样。
+    func pressed(at point: SIMD2<Float>) {
+        if let hit = scene.hit(at: point) { brush(hit) }
+    }
+
+    func canPaint(at point: SIMD2<Float>) -> Bool {
+        guard let hit = scene.hit(at: point) else { return false }
+        return hit.cell.map { scene.grid[$0]?.kind != .thing } ?? true
+    }
+
+    private func nope() { app?.sound.tone(330, 0.12, volume: 0.07, slide: 300) }
+
+    private func build(at hit: IslandHit) {
+        let grid = scene.grid, cells = grid.spots(for: kind, at: hit)
+        guard !cells.isEmpty else { return nope() }
+        guard grid.room(for: kind) >= cells.count else {
+            nope()
+            let full = content.lines.full
+            if quiet > 5 { app?.say(full.en, chinese: full.zh) }
+            quiet = 0
+            return
+        }
+        if kind == .thing {
+            guard let thing else { return nope() }
+            makeMold(thing)
+        } else if let skin = held[kind], !scene.isDressed(IslandScene.Look(kind: kind, skin: skin)) {
+            dress(kind, skin)
+        }
+        var new = grid
+        for c in cells {
+            new.put(IslandPiece(kind: kind, turn: new.turn(for: kind, at: c, away: scene.away), skin: kind == .thing ? nil : held[kind], thing: kind == .thing ? thing : nil), at: c)
+        }
+        let homes = grid.rooms().count
+        change(to: new)
+        app?.sound.tone(420 + Double(cells[0].y) * 70, 0.12, volume: 0.13, slide: 520 + Double(cells[0].y) * 70)
+        if new.rooms().count > homes { return housed(new, near: cells[0]) }
+        placed()
+    }
+
+    private func take(_ hit: IslandHit) {
+        guard let c = hit.cell else { return nope() }
+        var new = scene.grid
+        for one in new.whole(c) { new.take(one) }
+        change(to: new)
+        app?.sound.tone(480, 0.12, volume: 0.1, slide: 300)
+    }
+
+    private func brush(_ hit: IslandHit) {
+        guard let c = hit.cell, let piece = scene.grid[c] else { return paint(IslandPaint(kind: "ground", skin: groundSkin ?? "ground")) }
+        guard piece.kind != .thing else { return nope() }
+        app?.sound.tone(660, 0.12, volume: 0.1)
+        if let skin = piece.skin { return paint(IslandPaint(kind: piece.kind.rawValue, skin: skin)) }
+        let cells = scene.grid.alike(c)
+        if hasRoomForSkin(piece.kind) { return paintNew(piece.kind, for: cells) }
+        // 花纹放满了，岛上又都用着：换上手里这张
+        guard let skin = held[piece.kind] ?? skins(for: piece.kind).last?.id else { return }
+        var new = scene.grid
+        for one in cells { new.wear(skin, at: one) }
+        change(to: new)
+    }
+
+    private func change(to grid: IslandGrid) {
+        guard grid != scene.grid else { return }
+        past = past.suffix(29) + [scene.grid]
+        canUndo = true
+        scene.show(grid)
+        isEmpty = grid.pieces.isEmpty
+        save()
+    }
+
+    private func save() {
+        store.keep(IslandSave(grid: scene.grid, skins: skins, ground: groundSkin, strange: strange))
+    }
+
+    // MARK: 说话
+
+    private func color(of skin: String?) -> String? {
+        skin.flatMap { id in skins.first { $0.id == id } }.flatMap { Voice.english($0.color) }
+    }
+
+    private func heard(_ word: String) -> Int { app?.book.words[word]?.heard ?? 0 }
+
+    /// 念手里的东西："A blue door!"
+    private func name(_ kind: IslandKind, color: String?, again: Bool = false) {
+        guard let app, let piece = content.piece(kind) else { return }
+        say(piece.word, piece.zh, isMany: piece.isMany, color: color, picture: held[kind].flatMap { pictures[$0] } ?? pictures[kind.rawValue], again: again, app)
+    }
+
+    private func nameThing() {
+        guard let app, let one = things.first(where: { $0.id == thing }) else { return }
+        say(one.word, one.zh, isMany: false, color: one.color, picture: one.picture, again: false, app)
+    }
+
+    private func say(_ word: String, _ zh: String, isMany: Bool, color: String?, picture: UIImage?, again: Bool, _ app: AppModel) {
+        let phrase = IslandWish.phrase(word, isMany: isMany, color: color)
+        app.say(phrase.capitalizedFirst + "!", picture: picture, word: word, chinese: IslandWish.chinese(zh, color: color), again: again, waits: false)
+        app.book.heard(word, in: "island")
+        if let color { app.book.heard(Ladder.color(color), in: "island") }
+        quiet = 0
+    }
+
+    private func greet(_ walker: IslandWalker) {
+        walker.face(for: 2.4, with: "happy")
+        app?.sound.tone(880, 0.1, volume: 0.09)
+        if wish != nil, asker === walker { return ask(walker) }
+        app?.say(IslandWish.phrase(walker.word, isMany: false, color: nil).capitalizedFirst + "!", word: walker.word, chinese: walker.name, waits: false)
+        app?.book.heard(walker.word, in: "island")
+        quiet = 0
+    }
+
+    /// 刚放的那样，词和颜色。
+    private var inHand: (word: String, color: String?)? {
+        if kind == .thing { return things.first { $0.id == thing }.map { ($0.word, $0.color) } }
+        return content.piece(kind).map { ($0.word, color(of: held[kind])) }
+    }
+
+    /// 放好一样：正好是它要的就谢谢她；不是就什么也不说，不算错。
+    private func placed() {
+        guard var now = wish, let asker, let put = inHand, now.got(put.word, color: put.color) else { return }
+        wish = now
+        guard now.isGranted else { return }
+        let words = content.lines.thanks.filled(now.phrase, now.chinese, who: asker.name)
+        asker.face(for: 3.5, with: "happy")
+        endWish()
+        app?.sound.right()
+        app?.say(words.en, chinese: words.zh, told: words.told, as: .role(asker.id))
+    }
+
+    /// 盖好了一间房子：最近的小动物夸一句，然后进去看看。
+    private func housed(_ grid: IslandGrid, near c: IslandCell) {
+        let at = grid.floor(c)
+        guard let app, let room = grid.rooms().min(by: { a, b in Self.far(a, at, grid) < Self.far(b, at, grid) }),
+              let walker = scene.walkers.min(by: { simd_distance($0.holder.position, at) < simd_distance($1.holder.position, at) }) else { return placed() }
+        // 用得最多的颜色，教过的大小
+        var count: [String: Int] = [:]
+        for w in room.walls { if let en = color(of: grid[w]?.skin) { count[en, default: 0] += 1 } }
+        let tint = count.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key, big = room.inside.count >= 9 ? "big" : "small"
+        let size = heard(Ladder.size(big)) > 0 ? big : nil, house = content.house
+        let words = content.lines.house.filled(IslandWish.phrase(house.word, isMany: false, color: tint, size: size),
+                                               IslandWish.chinese(house.zh, color: tint, size: size), who: walker.name)
+        endWish()
+        walker.face(for: 2.6, with: "happy")
+        app.sparkle()
+        app.sound.right()
+        app.say(words.en, word: house.word, chinese: words.zh, told: words.told, waits: false, as: .role(walker.id))
+        app.book.heard(house.word, in: "island")
+        Task { [weak self, weak walker] in
+            try? await Task.sleep(nanoseconds: 2_800_000_000)
+            guard let self, let walker, !self.isClosed else { return }
+            self.send(walker, to: room)
+        }
+    }
+
+    private static func far(_ room: IslandGrid.Room, _ at: SIMD3<Float>, _ grid: IslandGrid) -> Float {
+        room.inside.map { simd_distance(grid.floor($0), at) }.min() ?? .infinity
+    }
+
+    /// 去这间屋里睡一觉。
+    @discardableResult
+    func send(_ walker: IslandWalker, to room: IslandGrid.Room) -> Bool {
+        let open = scene.grid.reach(from: walker.cell)
+        guard let bed = room.inside.filter({ open[$0] != nil && scene.grid[$0] == nil }).max(by: { ($0.z, $0.x) < ($1.z, $1.x) }) else { return false }
+        walker.go(IslandPlan(aim: .sleep, goal: bed), grid: scene.grid)
+        return true
+    }
+
+    // MARK: 请她放东西
+
+    private var nouns: [IslandWish.Noun] {
+        content.pieces.filter { $0.asked == true }.map { IslandWish.Noun(word: $0.word, zh: $0.zh, isMany: $0.isMany) }
+            + things.map { IslandWish.Noun(word: $0.word, zh: $0.zh, hasColor: false) }
+    }
+
+    private func tick(_ dt: Float) {
+        quiet += dt
+        clock.add(dt)
+        if wish != nil {
+            wishAge += dt
+            if wishAge > 45 { endWish() }       // 她在忙别的，就算了
+            return
+        }
+        untilWish -= dt
+        guard untilWish <= 0, !isEmpty, let app, app.isIslandClear else { return }
+        makeWish()
+    }
+
+    /// 演示录像也从这里叫。
+    func makeWish() {
+        untilWish = 8
+        guard let walker = scene.walkers.filter({ !$0.isAsleep }).randomElement(),
+              let new = IslandWish.make(nouns, heard: heard, dice: (.random(in: 0..<1), .random(in: 0..<1), .random(in: 0..<1))) else { return }
+        asker = walker
+        wishAge = 0
+        wish = new
+        ask(walker)
+    }
+
+    private func ask(_ walker: IslandWalker) {
+        guard let app, let wish else { return }
+        let line = wish.count > 1 || wish.isMany && wish.color == nil ? content.lines.count : content.lines.ask
+        let words = line.filled(wish.phrase, wish.chinese, who: walker.name)
+        walker.face(for: 4, with: "talk")
+        app.say(words.en, picture: wishPicture, chinese: words.zh, told: words.told, as: .role(walker.id))
+        app.book.heard(wish.word, in: "island-wish")
+        if let color = wish.color { app.book.heard(Ladder.color(color), in: "island-wish") }
+        if wish.count > 1 { app.book.heard(Ladder.number(wish.count), in: "island-wish") }
+    }
+
+    /// 泡泡里的小图和颜色。
+    var wishPicture: UIImage? {
+        guard let wish else { return nil }
+        if let piece = content.pieces.first(where: { $0.word == wish.word }) { return pictures[piece.kind] }
+        return things.first { $0.word == wish.word }?.picture
+    }
+    var wishColor: String? { wish?.color.flatMap(IslandWish.paint)?.hex }
+
+    func repeatWish() { if let asker { ask(asker) } }
+
+    private func endWish() {
+        wish = nil
+        asker = nil
+        untilWish = .random(in: 40...70)
+    }
+
+    // MARK: 演示和量快慢
+
+    /// 最近这段时间一帧要多久。
+    var pace: String { clock.text }
+    func resetPace() { clock = IslandClock() }
+
+    /// 直接换成一整座岛（演示录像用），能撤销。
+    func demo(_ grid: IslandGrid) { change(to: grid) }
+}
+
+/// 数一数每帧花多久。
+struct IslandClock {
+    private var frames = 0
+    private var sum: Float = 0
+    private var worst: Float = 0
+    private var slow = 0
+
+    mutating func add(_ dt: Float) {
+        frames += 1
+        sum += dt
+        worst = max(worst, dt)
+        if dt > 1 / 25 { slow += 1 }
+    }
+
+    var text: String {
+        guard frames > 0, sum > 0 else { return "没有画面" }
+        return "每秒 \(Int((Float(frames) / sum).rounded())) 帧，最慢一帧 \(Int(worst * 1000)) 毫秒，\(frames) 帧里慢的 \(slow) 帧"
+    }
+}

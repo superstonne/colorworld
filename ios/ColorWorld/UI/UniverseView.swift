@@ -82,6 +82,7 @@ struct UniverseView: View {
                     ForEach(Self.planets, id: \.level) { p in
                         planet(p, invited: p.level == invited, in: geo.size)
                     }
+                    if let mine = UniverseMap.mine { island(mine, in: geo.size) }
                 }
                 chrome
             }
@@ -195,6 +196,32 @@ struct UniverseView: View {
         .position(x: size.width * at.x, y: size.height * at.y)
         // 能进的岛在上面：挨在一起时点到的是它
         .zIndex(open ? 1 : 0)
+    }
+
+    /// 她自己的小岛：没有等级，也没有锁。
+    private func island(_ mine: UniverseMap.Mine, in size: CGSize) -> some View {
+        let at = mine.spot, width = 176 * u
+        return PressButton(name: mine.name, action: { model.openIsland(at: UnitPoint(x: at.x, y: at.y)) }) {
+            VStack(spacing: -26 * u) {
+                Group {
+                    if let image = Art.image(mine.art) { Image(uiImage: image).resizable().scaledToFit() } else { Circle().fill(Color.white.opacity(0.3)) }
+                }
+                .frame(width: width, height: width * 0.92)
+                .background { IslandGlow(size: width) }
+                Text(mine.name)
+                    .font(.system(size: 16 * u, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16 * u)
+                    .padding(.vertical, 8 * u)
+                    .background(Capsule().fill(Color.hex("#e0793a").opacity(0.9)))
+                    .overlay(Capsule().stroke(Color.white.opacity(0.6), lineWidth: 1.5 * u))
+            }
+            .modifier(Floating(isOn: true, seconds: 1.7))
+        }
+        .popIn(order: Self.hasLaunched ? 0 : Self.planets.count + 5, isOn: !Self.hasLaunched)
+        .demoFrame("planet:mine")
+        .position(x: size.width * at.x, y: size.height * at.y)
+        .zIndex(1)
     }
 
     /// 小岛下面的名字牌：英文名 + Lv。当前世界是金色牌子，其他是紫色；没解锁的上面挂一把小锁。

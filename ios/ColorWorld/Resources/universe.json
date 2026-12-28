@@ -9,5 +9,6 @@
     {"level": 7, "art": "island-forest", "name": "Forest of Life", "at": [0.51, 0.21]},
     {"level": 8, "art": "island-seaside", "name": "Seaside Town", "at": [0.56, 0.8]},
     {"level": 9, "art": "island-stars", "name": "Star Adventure", "at": [0.75, 0.28]}
-  ]
+  ],
+  "mine": {"art": "island-mine", "name": "My Island", "at": [0.91, 0.44]}
 }
