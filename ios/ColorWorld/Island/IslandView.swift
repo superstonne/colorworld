@@ -50,7 +50,7 @@ private struct IslandStage: View {
             ZStack { if let held { HoldRing(point: held).transition(.scale(scale: 1.2).combined(with: .opacity)) } }
                 .animation(.easeOut(duration: 0.18), value: held)
         }
-        .overlay { TouchLayer(action: act, onHold: hold) }
+        .overlay { TouchLayer(action: act, onHold: hold, twists: true) }
     }
 
     private func act(_ action: Fingers.Action) {
@@ -59,6 +59,7 @@ private struct IslandStage: View {
         case .grab: scene.grab()
         case .drag(let dx, let dy, let dt): scene.drag(dx: dx, dy: dy, dt: dt)
         case .pinch(let factor, let from, let to): scene.pinch(by: factor, from: from, to: to)
+        case .twist(let angle): scene.twist(by: angle)
         case .release(let still): scene.release(still: still)
         case .tap(let at): play.tapped(at: at)
         case .longPress(let at): play.pressed(at: at)
@@ -190,6 +191,8 @@ private struct IslandControls: View {
                     .opacity(play.canUndo ? 1 : 0.4)
                     .disabled(!play.canUndo)
                     .demoFrame("island-undo")
+                RoundButton(name: "转到另一边看", symbol: "rotate.3d", action: play.scene.walkAround)
+                    .demoFrame("island-around")
                 RoundButton(name: play.isPeeking ? "盖上屋顶" : "看看屋里", symbol: play.isPeeking ? "eye.slash.fill" : "eye.fill", action: play.peek)
                     .demoFrame("island-peek")
             }

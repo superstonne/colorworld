@@ -75,6 +75,16 @@ struct IslandGrid: Equatable {
         self.mostThings = mostThings
     }
 
+    /// 最早的小岛一边 10 格。岛大了以后往四周各多出这么多格；存档的坐标一直照最早那座数，盖好的东西就还在原地（见 IslandSave）。
+    var margin: Int { (size - 10) / 2 }
+
+    /// 整个挪几格，录像用。
+    func moved(by n: Int) -> IslandGrid {
+        var g = self
+        g.pieces = pieces.reduce(into: [:]) { $0[IslandCell($1.key.x + n, $1.key.y, $1.key.z + n)] = $1.value }
+        return g
+    }
+
     subscript(_ c: IslandCell) -> IslandPiece? { pieces[c] }
 
     func holds(_ c: IslandCell) -> Bool {
@@ -198,7 +208,7 @@ struct IslandGrid: Equatable {
     // MARK: 屋顶
 
     /// 屋子最大多少格，屋顶才一次盖好。
-    static let largest = 49
+    static let largest = 144
 
     /// 在 c（一堵墙的顶上）盖屋顶：墙要是围成一圈，整间一起盖；没围起来就只盖这一格。
     func roof(over c: IslandCell) -> [IslandCell] {

@@ -344,7 +344,7 @@ final class IslandPlay: ObservableObject {
             guard !isClosed, let file = one.element.file, let model = try? await Entity(contentsOf: one.pack.model(file, isFine: false)), !isClosed else { continue }
             Toon.apply(to: model)
             let taken = Set(scene.walkers.flatMap(\.claims))
-            let corner = [IslandCell(2, 0, 8), IslandCell(5, 0, 8), IslandCell(8, 0, 7)][scene.walkers.count % 3]
+            let m = scene.grid.margin, corner = [IslandCell(m + 2, 0, m + 8), IslandCell(m + 5, 0, m + 8), IslandCell(m + 8, 0, m + 7)][scene.walkers.count % 3]
             guard let start = scene.grid.refuge(near: corner, besides: taken),
                   let walker = IslandWalker(element: one.element, model: model, id: one.element.id, at: start, in: scene.grid) else { continue }
             let mine = one.isAwake ? app.store.thumbnail(world: one.pack.id, element: one.element.id, most: 1024) : nil

@@ -1,8 +1,8 @@
 {
-  "size": 10,
-  "height": 5,
-  "most": 300,
-  "mostThings": 16,
+  "size": 24,
+  "height": 8,
+  "most": 1500,
+  "mostThings": 48,
   "mostSkins": 5,
   "square": [230, 30, 1140],
   "ground": {

@@ -242,6 +242,20 @@ final class HandTests: XCTestCase {
         XCTAssertEqual(f.end(finger(2, 400, 300), time: 0.4), [.release(still: true)])
     }
 
+    /// 小岛上两根手指拧着转；平常的世界不转。
+    func testTwoFingersTwistOnlyWhereAllowed() {
+        for isOn in [false, true] {
+            var f = Fingers()
+            f.twists = isOn
+            _ = f.begin(finger(1, 100, 100), time: 0)
+            _ = f.begin(finger(2, 300, 100), time: 0)
+            let done = f.move([finger(1, 200, 0), finger(2, 200, 200)], time: 0.1)
+            XCTAssertEqual(done.count, isOn ? 2 : 1)
+            guard isOn, case .twist(let angle) = done[1] else { continue }
+            XCTAssertEqual(angle, .pi / 2, accuracy: 0.001)
+        }
+    }
+
     func testLongPress() {
         var f = Fingers()
         _ = f.begin(finger(1, 100, 100), time: 0)

@@ -79,6 +79,9 @@ extension Demo {
                 return nil
             }
             await wait(6)
+            // 下面的格子照中间那块 10×10 数
+            let m = play.content.grid.margin
+            func cell(_ x: Int, _ y: Int, _ z: Int) -> IslandCell { IslandCell(x + m, y, z + m) }
             log("空的小岛，\(play.scene.walkers.count) 只小动物，内存 \(LushGate.megabytes()) 兆")
 
             /// 照着孩子那样点：算出那一格在屏幕哪里，真的点下去。
@@ -90,12 +93,12 @@ extension Demo {
             }
             play.choose(.block)
             await wait(1.5)
-            for c in [IslandCell(2, 0, 6), IslandCell(3, 0, 6), IslandCell(4, 0, 6)] { await tap(c) }
-            await tap(IslandCell(3, 0, 6), top: true)
+            for c in [cell(2, 0, 6), cell(3, 0, 6), cell(4, 0, 6)] { await tap(c) }
+            await tap(cell(3, 0, 6), top: true)
             log("点了四下，放了 \(play.scene.grid.pieces.count) 块")
             play.toggle(.take)
             await wait(1)
-            await tap(IslandCell(3, 1, 6), top: true)
+            await tap(cell(3, 1, 6), top: true)
             play.toggle(.take)
             log("锤子敲掉一块，剩 \(play.scene.grid.pieces.count) 块")
             play.undo()
@@ -105,7 +108,7 @@ extension Demo {
             // 楼梯自己朝着旁边那块；再点一下、点浮着的按钮，各转一格，按四下回到原来
             play.choose(.stairs)
             await wait(1)
-            let step = IslandCell(5, 0, 6)
+            let step = cell(5, 0, 6)
             await tap(step)
             let first = play.scene.grid[step]?.turn
             await wait(0.8)
@@ -130,13 +133,21 @@ extension Demo {
             log("画了 \(play.skins.count) 张花纹，内存 \(LushGate.megabytes()) 兆")
 
             let skins = play.held
-            play.demo(.sample(play.content.grid, skins: skins))
+            play.demo(IslandGrid.sample(play.content.grid, skins: skins).moved(by: m))
             await wait(3)
             log("盖好房子：屋子 \(play.scene.grid.rooms().count) 间")
+            // 缩到头看整座岛，绕到另一边，再凑到很近
+            play.scene.look(at: play.scene.overview, seconds: 1.5)
+            await wait(3)
+            log("缩到头：离 \(Int(play.scene.driver.pose.distance)) 米，岛一边 \(play.scene.grid.size) 格")
+            play.scene.walkAround()
+            await wait(2)
+            play.scene.look(at: CameraPose(target: SIMD3(-1.5, 0.6, 1), distance: 2.5, pitch: -0.35, yaw: 0.2), seconds: 1.5)
+            await wait(3)
             play.scene.look(at: CameraPose(target: SIMD3(-1.5, 0.6, 1), distance: 10, pitch: -0.55, yaw: 0.2), seconds: 2)
             await wait(2)
             if let room = play.scene.grid.rooms().first, let first = play.scene.walkers.first { log("请\(first.word)进屋：\(play.send(first, to: room))") }
-            if play.scene.walkers.count > 1 { play.scene.walkers[1].go(IslandPlan(aim: .look, goal: IslandCell(8, 2, 3)), grid: play.scene.grid) }
+            if play.scene.walkers.count > 1 { play.scene.walkers[1].go(IslandPlan(aim: .look, goal: cell(8, 2, 3)), grid: play.scene.grid) }
             await wait(14)
             play.peek()
             log("掀开屋顶，屋里睡着的：\(play.scene.walkers.filter(\.isAsleep).map(\.word))，站得最高的在第 \(play.scene.walkers.map(\.cell.y).max() ?? 0) 层")
@@ -150,10 +161,10 @@ extension Demo {
                 await wait(5)
                 play.hold(thing: first.id)
                 await wait(2)
-                await tap(IslandCell(8, 0, 8))
+                await tap(cell(8, 0, 8))
                 log("放了一个，还差 \(play.wish.map { "\($0.left)" } ?? "（已经算完成了，不对）")")
                 await wait(5)
-                await tap(IslandCell(7, 0, 8))
+                await tap(cell(7, 0, 8))
                 log("放了两个，\(play.wish == nil ? "谢谢她了" : "还没算完成，不对")，岛上有 \(play.scene.grid.pieces.values.filter { $0.kind == .thing }.count) 个")
                 await wait(5)
             }
@@ -178,6 +189,8 @@ extension Demo {
                 again.scene.look(at: CameraPose(target: SIMD3(0, 0.6, 0), distance: 14, pitch: -0.6, yaw: yaw), seconds: 3)
                 await wait(3.2)
             }
+            again.scene.look(at: again.scene.overview, seconds: 1.5)
+            await wait(4)
             log("\(name) \(grid.pieces.count) 块：\(again.pace)，内存 \(LushGate.megabytes()) 兆")
         }
         again.lower(to: .bare)

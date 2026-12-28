@@ -104,6 +104,7 @@ struct IslandSkin: Codable, Equatable {
 }
 
 /// 存下来的小岛。以后加的字段都要是可选的，旧存档才读得出来。
+/// 坐标照最早那座 10 格的岛数，多出来的地方是负数和 10 以上：岛再变大，旧的房子也不会挪地方。
 struct IslandSave: Codable, Equatable {
     struct Item: Codable, Equatable {
         var at: IslandCell
@@ -137,7 +138,8 @@ struct IslandSave: Codable, Equatable {
     init(grid: IslandGrid, skins: [IslandSkin], ground: String?, strange: [Item], latest: [String: String]? = nil, unfinished: IslandSkin? = nil) {
         self.latest = latest
         self.unfinished = unfinished
-        pieces = grid.pieces.map { Item(at: $0.key, kind: $0.value.kind.rawValue, turn: $0.value.turn, skin: $0.value.skin, thing: $0.value.thing) }
+        let m = grid.margin
+        pieces = grid.pieces.map { Item(at: IslandCell($0.key.x - m, $0.key.y, $0.key.z - m), kind: $0.value.kind.rawValue, turn: $0.value.turn, skin: $0.value.skin, thing: $0.value.thing) }
             .sorted { ($0.at.y, $0.at.z, $0.at.x) < ($1.at.y, $1.at.z, $1.at.x) } + strange
         self.skins = skins
         self.ground = ground
@@ -146,17 +148,18 @@ struct IslandSave: Codable, Equatable {
     /// 摆回岛上。不认得的（以后的版本放的）原样还回来，下次存的时候带上，不弄丢。
     func unpack(into empty: IslandGrid) -> (grid: IslandGrid, strange: [Item]) {
         var grid = empty, strange: [Item] = []
-        let known = Set((skins ?? []).map(\.id))
+        let known = Set((skins ?? []).map(\.id)), m = empty.margin
+        func place(_ item: Item) -> IslandCell { IslandCell(item.at.x + m, item.at.y, item.at.z + m) }
         for item in pieces {
             guard let kind = IslandKind(rawValue: item.kind), kind != .thing || item.thing != nil else {
                 strange.append(item)
                 continue
             }
             let piece = IslandPiece(kind: kind, turn: ((item.turn ?? 0) % 4 + 4) % 4, skin: item.skin.flatMap { known.contains($0) ? $0 : nil }, thing: item.thing)
-            if !grid.put(piece, at: item.at) { strange.append(item) }
+            if !grid.put(piece, at: place(item)) { strange.append(item) }
         }
         // 放的时候门会跟着墙转；存的是什么样就什么样
-        for item in pieces where grid[item.at]?.kind.rawValue == item.kind { grid.turn(item.at, to: ((item.turn ?? 0) % 4 + 4) % 4) }
+        for item in pieces where grid[place(item)]?.kind.rawValue == item.kind { grid.turn(place(item), to: ((item.turn ?? 0) % 4 + 4) % 4) }
         return (grid, strange)
     }
 }

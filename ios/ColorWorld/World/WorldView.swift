@@ -51,6 +51,8 @@ struct WorldView: View {
             world.drag(dx: dx, dy: dy, dt: dt)
         case .pinch(let factor, let from, let to):
             world.pinch(by: factor, from: Self.point(from), to: Self.point(to))
+        case .twist:
+            break       // 世界里双指只放大缩小
         case .release(let still):
             world.release(still: still)
         case .tap(let at):
@@ -74,8 +76,14 @@ struct WorldView: View {
 struct TouchLayer: UIViewRepresentable {
     let action: @MainActor (Fingers.Action) -> Void
     let onHold: @MainActor (CGPoint?) -> Void
+    /// 两根手指能拧着转（我的小岛）。
+    var twists = false
 
-    func makeUIView(context: Context) -> TouchView { TouchView(action: action, onHold: onHold) }
+    func makeUIView(context: Context) -> TouchView {
+        let view = TouchView(action: action, onHold: onHold)
+        view.twists = twists
+        return view
+    }
     func updateUIView(_ view: TouchView, context: Context) {
         view.action = action
         view.onHold = onHold
@@ -86,6 +94,10 @@ struct TouchLayer: UIViewRepresentable {
 final class TouchView: UIView {
     var action: @MainActor (Fingers.Action) -> Void
     private var fingers = Fingers()
+    var twists: Bool {
+        get { fingers.twists }
+        set { fingers.twists = newValue }
+    }
     private var holding: Task<Void, Never>?
     /// 光圈正亮着。
     private var isHolding = false
