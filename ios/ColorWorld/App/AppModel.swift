@@ -43,6 +43,8 @@ final class AppModel: ObservableObject {
     private(set) lazy var feast = FeastPlay(model: self)
     /// 要她帮忙的小故事（Tale/）。
     private(set) lazy var tale = TalePlay(model: self)
+    /// 一起收拾（Tidy/）。
+    private(set) lazy var tidy = TidyPlay(model: self)
 
     @Published private(set) var world: World3D?
     @Published private(set) var loadError: String?
@@ -485,7 +487,7 @@ final class AppModel: ObservableObject {
             if world.hint != nil, !progress.isUnlocked(next.id) { return World3D.doorID }
         }
         // 门口的惊喜在招手，或者小动物正说着话：小手先不指别的
-        if days.isBusy || days.isPointing || days.isWindingDown || gardener.isBusy || spring.isBusy || mirror.isBusy || parade.isBusy || doing.isBusy || tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy { return nil }
+        if days.isBusy || days.isPointing || days.isWindingDown || gardener.isBusy || spring.isBusy || mirror.isBusy || parade.isBusy || doing.isBusy || tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy { return nil }
         return created == 0 ? world?.invited : world?.hint
     }
 
@@ -502,7 +504,7 @@ final class AppModel: ObservableObject {
             return
         }
         // 小动物正在各处玩：没点中什么，接着玩
-        if doing.isBusy || tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy { return ripple(at: point) }
+        if doing.isBusy || tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy { return ripple(at: point) }
         hidePen()
         if board == nil { ripple(at: point) }
         guard board == nil, quest == nil, !awakening, !isDelivering, let sky = pack?.sky else { return }
@@ -607,7 +609,7 @@ final class AppModel: ObservableObject {
         // 台上有别的事：没涂的那个先不招手，免得两边一起叫她
         world.relay.isStageTaken = { [weak self] in
             guard let self else { return false }
-            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking, .wear, .garden, .spring, .mirror, .parade, .doing, .tent, .welcome, .patrol, .feast, .tale])
+            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking, .wear, .garden, .spring, .mirror, .parade, .doing, .tent, .welcome, .patrol, .feast, .tale, .tidy])
         }
         world.wishes.onEvent = { [weak self, weak world] event in
             guard let self, let world, self.world === world else { return }
@@ -647,6 +649,7 @@ final class AppModel: ObservableObject {
         patrol.enter(world)
         feast.enter(world)
         tale.enter(world)
+        tidy.enter(world)
         mirror.enter(world)
         parade.enter(world)
         Task { [weak self] in
@@ -784,12 +787,12 @@ final class AppModel: ObservableObject {
             touched(element, at: point, in: world)
             return
         }
-        if quest == nil, !isDelivering, !world.isDoor(entity), let element = world.element(for: entity), spring.tapped(element) || tent.tapped(element) || welcome.tapped(element) || patrol.tapped(element) || feast.tapped(element) || tale.tapped(element) || doing.tapped(element) {
+        if quest == nil, !isDelivering, !world.isDoor(entity), let element = world.element(for: entity), spring.tapped(element) || tent.tapped(element) || welcome.tapped(element) || patrol.tapped(element) || feast.tapped(element) || tale.tapped(element) || tidy.tapped(element) || doing.tapped(element) {
             touched(element, at: point, in: world)
             return
         }
-        // 正猜帐篷里是谁、正迎接客人、潜水艇正巡游、正开水果宴、正演小故事：点到别的只弹一下
-        if tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy {
+        // 正猜帐篷里是谁、正迎接客人、潜水艇正巡游、正开水果宴、正演小故事、正收拾：点到别的只弹一下
+        if tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy {
             if let element = world.element(for: entity) { touched(element, at: point, in: world) }
             return
         }
@@ -1686,6 +1689,7 @@ final class AppModel: ObservableObject {
         add(.patrol, patrol.isBusy)
         add(.feast, feast.isBusy)
         add(.tale, tale.isBusy)
+        add(.tidy, tidy.isBusy)
         return now
     }
 
@@ -1717,6 +1721,7 @@ final class AppModel: ObservableObject {
         patrol.stop()
         feast.stop()
         tale.stop()
+        tidy.stop()
         mirror.stop()
         parade.stop()
         if quest?.kind == .task { leaveQuest() }
@@ -2384,6 +2389,7 @@ final class AppModel: ObservableObject {
             patrol.leave()
             feast.leave()
             tale.leave()
+            tidy.leave()
             mirror.leave()
             parade.leave()
             kids.leave()
@@ -2432,6 +2438,7 @@ final class AppModel: ObservableObject {
         patrol.leave()
         feast.leave()
         tale.leave()
+        tidy.leave()
         mirror.leave()
         parade.leave()
         store.clearAll()

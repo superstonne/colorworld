@@ -216,6 +216,7 @@ enum Demo {
         if let chosen = model.packs.first(where: { names.contains($0.id) }) { return chosen }
         if screen == "shop" { return model.packs.first { $0.shop != nil } }
         if screen == "wear" { return model.packs.first { $0.shop != nil } }
+        if screen == "tidy" { return model.packs.first { $0.tidy != nil } }
         if screen == "tale" { return model.packs.first { $0.tale?.cheer != nil } }
         if screen == "seek" { return model.packs.first { $0.tale?.seek != nil } }
         if screen == "feast" { return model.packs.first { $0.feast != nil } }
@@ -358,6 +359,9 @@ enum Demo {
         case "wear":
             // 试穿：兔子把九件衣服一件件换上
             Demo.wear(model)
+        case "tidy":
+            // 一起收拾：文具乱飞，找到，听一句放哪里
+            Demo.tidy(model)
         case "tale", "seek":
             // 要她帮忙的小故事：tale 是躲起来难过的，seek 是找妈妈
             Demo.tale(model)

@@ -51,6 +51,8 @@ struct WorldPack: Decodable {
     let feast: Feast?
     /// 要她帮忙的小故事（Tale/）。没写就没有。
     let tale: Tale?
+    /// 一起收拾（Tidy/）。没写就没有。
+    let tidy: Tidy?
     var heroes: [Element] { heroIDs.compactMap(element) }
     func isHero(_ id: String) -> Bool { heroIDs.contains(id) }
 
@@ -198,7 +200,7 @@ struct WorldPack: Decodable {
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, mirror, parade, doing, tent, welcome, patrol, feast, tale, heroIDs = "heroes" }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, mirror, parade, doing, tent, welcome, patrol, feast, tale, tidy, heroIDs = "heroes" }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -230,6 +232,7 @@ struct WorldPack: Decodable {
         patrol = try c.decodeIfPresent(Patrol.self, forKey: .patrol)
         feast = try c.decodeIfPresent(Feast.self, forKey: .feast)
         tale = try c.decodeIfPresent(Tale.self, forKey: .tale)
+        tidy = try c.decodeIfPresent(Tidy.self, forKey: .tidy)
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 
@@ -262,6 +265,13 @@ struct WorldPack: Decodable {
         if let mistake = garden?.mistake { try fail("garden：\(mistake)") }
         if let mistake = mirror?.mistake { try fail("mirror：\(mistake)") }
         if let mistake = parade?.mistake { try fail("parade：\(mistake)") }
+        if let tidy {
+            if let mistake = tidy.mistake { try fail("tidy：\(mistake)") }
+            for id in [tidy.by] + tidy.things + tidy.spots.map({ $0.by }) + tidy.homes.map({ $0.by }) where element(id)?.kind != .scenery || element(id)?.spoken == nil {
+                try fail("tidy 里写的 \(id) 要是不会动的、念得出来的元素")
+            }
+            if let teacher = tidy.teacher, element(teacher)?.kind != .actor { try fail("tidy 的 teacher 写的 \(teacher) 要是会动的") }
+        }
         if let tale {
             if let mistake = tale.mistake { try fail("tale：\(mistake)") }
             guard element(tale.by)?.kind == .scenery else { try fail("tale 的 by 写的 \(tale.by) 要是不会动的元素") }

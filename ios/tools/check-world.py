@@ -127,6 +127,7 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
     check_patrol(src, elements, r)
     check_feast(src, elements, r)
     check_tale(src, elements, r)
+    check_tidy(src, elements, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
     for other in src.get("borrow", []):
@@ -414,6 +415,26 @@ def check_tent(src: dict, elements: dict, r: Report) -> None:
         return
     if tent.get("by") not in elements:
         r.bad(f"tent 的 by 写的 {tent.get('by')!r} 没有这个元素")
+
+
+def check_tidy(src: dict, elements: dict, r: Report) -> None:
+    """一起收拾（tidy）：东西飞到哪、收到哪。见 Tidy.swift。"""
+    tidy = src.get("tidy")
+    if tidy is None:
+        return
+    keys = ("things", "spots", "homes")
+    if not isinstance(tidy, dict) or not all(isinstance(tidy.get(k), list) and tidy[k] for k in keys):
+        r.bad('tidy 要写成 {"by": 元素 id, "things": [元素 id], "spots": [{"how", "by", "at"}], "homes": [{"how", "by", "at": [三处]}]}')
+        return
+    for eid in [tidy.get("by"), *tidy["things"], *(s.get("by") for s in tidy["spots"] + tidy["homes"])] + ([tidy["teacher"]] if "teacher" in tidy else []):
+        if eid not in elements:
+            r.bad(f"tidy 里写的 {eid!r} 没有这个元素")
+        elif not elements[eid].get("word") and not elements[eid].get("say"):
+            r.bad(f"tidy 里的 {eid} 没有英文，念不出来")
+    if len({(s.get("how"), s.get("by")) for s in tidy["spots"]}) < 4 or not all(s.get("how") in WHERE and numbers(s.get("at"), 3) for s in tidy["spots"]):
+        r.bad(f"tidy 的 spots 至少 4 处，说法不重复，how 只能是 {'、'.join(WHERE)}，at 写 [x, y, z]")
+    if not all(h.get("how") in WHERE and isinstance(h.get("at"), list) and len(h["at"]) >= 3 and all(numbers(p, 3) for p in h["at"]) for h in tidy["homes"]):
+        r.bad("tidy 的 homes 每处至少写 3 个 [x, y, z]")
 
 
 def check_tale(src: dict, elements: dict, r: Report) -> None:
@@ -1042,7 +1063,7 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             old.append(e["id"])
     if old:
         r.bad(f"内容包里的名字、词或类型是旧的（{'、'.join(old[:6])}{'……' if len(old) > 6 else ''}）：{words}")
-    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent", "welcome", "patrol", "feast", "tale"):
+    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent", "welcome", "patrol", "feast", "tale", "tidy"):
         if world.get(key) != src.get(key):
             r.bad(f"内容包里的 {key} 是旧的：{words}")
     for key in ("name", "en", "level", "heroes", "first", "leads"):

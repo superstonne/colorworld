@@ -599,6 +599,29 @@ def tale(pack: dict, out: Lines) -> None:
             out.zh("host", f"{name(e)}说：我是{name(e)}！")
 
 
+def tidy(pack: dict, out: Lines) -> None:
+    """一起收拾（Tidy.swift 的 Classroom）。"""
+    one = pack.get("tidy")
+    if not one:
+        return
+    named = {e["id"]: e for e in pack["elements"]}
+    name = lambda i: named[i].get("zh") or named[i]["name"]
+    word = lambda i: named[i].get("word") or named[i]["say"]
+    side = {"in": "里面", "on": "上面", "under": "下面"}
+    asks = [("Oh no! What a mess!", "哎呀！好乱呀！"), ("Thank you!", "谢谢你！")]
+    asks += [(f"Where is the {word(i)}?", f"{name(i)}在哪里呀？") for i in one["things"]]
+    asks += [(f"Put it {h['how']} the {word(h['by'])}, please!", f"请把它放到{name(h['by'])}{side[h['how']]}！") for h in one["homes"]]
+    tells = [("All done! Hooray!", "收拾好啦！太棒啦！")]
+    tells += [(f"It's {s['how']} the {word(s['by'])}!", f"在{name(s['by'])}{side[s['how']]}！") for s in one["spots"]]
+    tells += [(f"It's {article(word(i))}!", f"是{name(i)}！") for i in [*one["things"], *{s["by"]: 0 for s in one["spots"]}]]
+    for en, zh in asks + tells:
+        out.add("host", en)
+        out.zh("host", zh)
+    if one.get("teacher"):
+        for en, _ in asks:
+            out.add(one["teacher"], en)
+
+
 FEELS = {"happy": ("很开心", "开心。"), "sad": ("有点难过", "难过。"), "fine": ("挺好的", "挺好的。")}
 
 
@@ -704,6 +727,7 @@ def world(world_id: str, out: Lines) -> None:
     patrol(pack, out)
     feast(pack, out)
     tale(pack, out)
+    tidy(pack, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:

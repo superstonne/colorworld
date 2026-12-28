@@ -9,6 +9,7 @@
  "leads": {},
  "patrol": {"by": "submarine", "stops": [[-1.2, 2.8, 0.6], [1.2, 2.7, 0.9]]},
  "tale": {"by": "shell", "who": "turtle_small", "seek": {"goal": "turtle_big", "call": "mommy", "zh": "妈妈"}},
+ "tidy": {"by": "table", "teacher": "octopus", "things": ["pencil", "crayon", "pen", "book", "ruler"], "spots": [{"how": "on", "by": "table", "at": [-0.6, 0.78, 5.4]}, {"how": "under", "by": "table", "at": [-0.36, 0.0, 5.36]}, {"how": "on", "by": "chair", "at": [-2.18, 0.72, 5.08]}, {"how": "under", "by": "chair", "at": [-2.18, 0.0, 5.26]}, {"how": "in", "by": "bag", "at": [2.6, 0.34, 4.95]}, {"how": "in", "by": "bin", "at": [0.77, 0.42, 5.12]}], "homes": [{"how": "in", "by": "bag", "at": [[2.05, 0.34, 4.95], [2.33, 0.34, 5.05], [2.6, 0.34, 4.95]]}, {"how": "on", "by": "table", "at": [[-0.95, 0.78, 5.4], [0.2, 0.78, 5.4], [-0.2, 0.78, 5.4]]}]},
  "elements": {
   "sky": {"name": "海水", "word": "water", "zh": "水"},
   "cloud_base": {"name": "云朵", "word": "cloud"},
