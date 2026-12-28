@@ -1802,5 +1802,14 @@
     0.9
    ]
   ]
+ },
+ "tale": {
+  "by": "shell",
+  "who": "turtle_small",
+  "seek": {
+   "goal": "turtle_big",
+   "call": "mommy",
+   "zh": "妈妈"
+  }
  }
 }

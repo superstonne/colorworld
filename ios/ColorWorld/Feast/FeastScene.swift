@@ -62,20 +62,27 @@ final class FeastScene {
     /// 盖子拿走，一个变成好几个，分给客人。
     func open() { goal = 2 }
 
+    /// 不上桌，从一处飞给一只吃。
+    func send(_ toy: Entity, from: SIMD3<Float>, to actor: Actor) { serve(toy, from: from, to: actor, late: 0) }
+
     func share(_ toy: Entity, among actors: [Actor]) {
         guard !actors.isEmpty else { return }
         // 说的是好几个，来一位客人也要看见三个
         for k in 0..<max(3, actors.count) {
-            let actor = actors[k % actors.count], piece = Piece(), ahead = actor.upright.act(SIMD3<Float>(1, 0, 0))
-            piece.holder.addChild(toy.clone(recursive: true))
-            piece.from = plate + SIMD3(0, 0.1, 0)
-            piece.to = actor.entity.position + ahead * actor.size * 0.4 + SIMD3(0, actor.height * 0.45, 0)
-            piece.big = 0.62
-            piece.long = 0.9 + Float(k) * 0.25
-            piece.arc = 0.6
-            piece.isEaten = true
-            add(piece)
+            serve(toy, from: plate + SIMD3(0, 0.1, 0), to: actors[k % actors.count], late: Float(k) * 0.25)
         }
+    }
+
+    private func serve(_ toy: Entity, from: SIMD3<Float>, to actor: Actor, late: Float) {
+        let piece = Piece(), ahead = actor.upright.act(SIMD3<Float>(1, 0, 0))
+        piece.holder.addChild(toy.clone(recursive: true))
+        piece.from = from
+        piece.to = actor.entity.position + ahead * actor.size * 0.4 + SIMD3(0, actor.height * 0.45, 0)
+        piece.big = 0.62
+        piece.long = 0.9 + late
+        piece.arc = 0.6
+        piece.isEaten = true
+        add(piece)
     }
 
     private func add(_ piece: Piece) {

@@ -235,6 +235,10 @@ class NewWorld(unittest.TestCase):
         self.source(lambda d: d.update(feast={"by": "nothing", "seats": [[0, 0]], "plates": ["tree1"], "fruits": [{"word": "apple", "colors": ["#ffffff"]}, {"word": "stone"}]}))
         self.finds("内容包里的 feast 是旧的", "'nothing' 没有这个元素", "至少 3 样", "'stone' 不在 wishes.json 里", "块数一样多")
 
+    def test_tale(self):
+        self.source(lambda d: d.update(tale={"by": "nothing", "who": "tree1", "cheer": {"hide": [0, 0], "front": [0, 0], "friends": [], "likes": "stone"}}))
+        self.finds("内容包里的 tale 是旧的", "'nothing' 没有这个元素", "friends 至少一处", "'stone' 要在 feast")
+
     def test_lesson_needs_gems(self):
         self.world(lambda d: d.update(gems=[]))
         self.finds("lesson 要用魔法宝石，可是没有 gems")

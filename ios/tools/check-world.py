@@ -126,6 +126,7 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
     check_welcome(src, elements, r)
     check_patrol(src, elements, r)
     check_feast(src, elements, r)
+    check_tale(src, elements, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
     for other in src.get("borrow", []):
@@ -413,6 +414,28 @@ def check_tent(src: dict, elements: dict, r: Report) -> None:
         return
     if tent.get("by") not in elements:
         r.bad(f"tent 的 by 写的 {tent.get('by')!r} 没有这个元素")
+
+
+def check_tale(src: dict, elements: dict, r: Report) -> None:
+    """要她帮忙的小故事（tale）：找妈妈、躲起来难过。见 Tale.swift。"""
+    tale = src.get("tale")
+    if tale is None:
+        return
+    seek, cheer = (tale.get("seek"), tale.get("cheer")) if isinstance(tale, dict) else (None, None)
+    if (seek is None) == (cheer is None):
+        r.bad('tale 要写成 {"by": 元素 id, "who": 谁难过}，再写 seek 和 cheer 里的一个')
+        return
+    for eid in [tale.get("by"), tale.get("who")] + ([seek.get("goal")] if seek else []):
+        if eid not in elements:
+            r.bad(f"tale 里写的 {eid!r} 没有这个元素")
+    if seek and not (seek.get("call") and seek.get("zh")):
+        r.bad("tale 的 seek 要写 call 和 zh，管它叫什么")
+    if cheer:
+        friends = cheer.get("friends")
+        if not numbers(cheer.get("hide"), 2) or not numbers(cheer.get("front"), 2) or not isinstance(friends, list) or not friends or not all(numbers(p, 2) for p in friends):
+            r.bad("tale 的 cheer：hide、front 写 [x, z]，friends 至少一处 [x, z]")
+        if cheer.get("likes") not in [f.get("word") for f in (src.get("feast") or {}).get("fruits", []) if "by" not in f]:
+            r.bad(f"tale 的 likes 写的 {cheer.get('likes')!r} 要在 feast 的 fruits 里，不能靠元素")
 
 
 def check_feast(src: dict, elements: dict, r: Report) -> None:
@@ -912,6 +935,8 @@ def check_nav(world: dict, elements: list[dict], r: Report) -> None:
     big = [("doing 的 " + str(one.get("by")), [one.get("from")] + (one.get("way") or [])) for one in doing.get("spots") or []]
     welcome = world.get("welcome") if isinstance(world.get("welcome"), dict) else {}
     feast = world.get("feast") if isinstance(world.get("feast"), dict) else {}
+    cheer = (world.get("tale") or {}).get("cheer") or {}
+    big += [("tale", [cheer.get("hide"), cheer.get("front")] + (cheer.get("friends") or []) if cheer else [])]
     big += [("feast", feast.get("seats") or [])]
     big += [("welcome", [welcome.get("at"), welcome.get("greeter")] + (welcome.get("party") or []))]
     big += [("tent", [tent.get("front")] + (tent.get("line") or []))]
@@ -1017,7 +1042,7 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             old.append(e["id"])
     if old:
         r.bad(f"内容包里的名字、词或类型是旧的（{'、'.join(old[:6])}{'……' if len(old) > 6 else ''}）：{words}")
-    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent", "welcome", "patrol", "feast"):
+    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent", "welcome", "patrol", "feast", "tale"):
         if world.get(key) != src.get(key):
             r.bad(f"内容包里的 {key} 是旧的：{words}")
     for key in ("name", "en", "level", "heroes", "first", "leads"):

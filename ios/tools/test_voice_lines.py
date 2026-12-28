@@ -124,6 +124,15 @@ class VoiceLines(unittest.TestCase):
         for want in [("host", "It's a pear!"), ("host", "They are grapes!"), ("host", "They are strawberries! Yummy!"), ("knight", "Yummy! Thank you!")]:
             self.assertIn(want, texts)
 
+    def test_tale_lines(self):
+        for world, wants in (("ocean", [("turtle_small", "Where is my mommy?"), ("turtle_big", "I'm here!"), ("whale", "I'm a whale!")]),
+                             ("castle", [("dragon", "I like strawberries!"), ("host", "Where is the dragon?")])):
+            out = tool.Lines()
+            tool.world(world, out)
+            texts = {(x["who"], x["text"]) for x in out.all.values()}
+            for want in wants:
+                self.assertIn(want, texts)
+
     def test_pants_are_always_many(self):
         self.assertEqual(tool.describe("pants", "red"), "Red pants!")
         self.assertEqual(tool.thats("shorts"), "Those are shorts!")

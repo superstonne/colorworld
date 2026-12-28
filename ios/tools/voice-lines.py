@@ -567,6 +567,38 @@ def feast(pack: dict, out: Lines) -> None:
     out.zh("host", "真好吃！谢谢你！")
 
 
+def tale(pack: dict, out: Lines) -> None:
+    """要她帮忙的小故事（Tale.swift 的 Telling）。"""
+    one = pack.get("tale")
+    if not one:
+        return
+    named = {e["id"]: e for e in pack["elements"]}
+    name = lambda e: e.get("zh") or e["name"]
+    who = named[one["who"]]
+    out.add(one["who"], "I'm sad!")
+    out.zh("host", f"{name(who)}说：我有点难过。")
+    if "seek" in one:
+        seek = one["seek"]
+        out.add(one["who"], f"Where is my {seek['call']}?")
+        out.zh("host", f"{name(who)}问：我的{seek['zh']}在哪里呀？")
+        out.add(one["who"], f"{capital(seek['call'])}! I'm happy!")
+        out.zh("host", f"{name(who)}说：{seek['zh']}！我好开心！")
+        out.add(seek["goal"], "I'm here!")
+        out.zh("host", f"{name(named[seek['goal']])}说：我在这里！")
+    else:
+        likes = one["cheer"]["likes"]
+        zh = {f["word"]: f["zh"] for f in json.loads((ROOT / "ios/ColorWorld/Resources/wishes.json").read_text(encoding="utf-8"))["foods"]}[likes]
+        out.add(one["who"], f"I like {plural(likes)}!")
+        out.zh("host", f"{name(who)}说：我喜欢{zh}！")
+        for en, told in ((f"Where is the {who['word']}?", f"{name(who)}在哪里呀？"), (f"Here is the {who['word']}!", f"{name(who)}在这里！")):
+            out.add("host", en)
+            out.zh("host", told)
+    for e in pack["elements"]:
+        if e["kind"] == "actor" and e.get("word"):
+            out.add(e["id"], f"I'm {article(e['word'])}!")
+            out.zh("host", f"{name(e)}说：我是{name(e)}！")
+
+
 FEELS = {"happy": ("很开心", "开心。"), "sad": ("有点难过", "难过。"), "fine": ("挺好的", "挺好的。")}
 
 
@@ -671,6 +703,7 @@ def world(world_id: str, out: Lines) -> None:
     welcome(pack, out)
     patrol(pack, out)
     feast(pack, out)
+    tale(pack, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:
