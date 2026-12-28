@@ -22,12 +22,13 @@
   },
   "made": {
     "table": "wood",
-    "chair": "wood"
+    "chair": "wood",
+    "rack": "wood"
   },
   "water": ["pond"],
   "ground": ["grass", "sand", "path", "pond"],
   "snug": true,
-  "clear": ["path", "pond", "sand1", "lighthouse", "school", "house", "shop", "umbrella", "table", "chair", "palm1", "palm2", "shells3", "shells2"],
+  "clear": ["rack", "path", "pond", "sand1", "lighthouse", "school", "house", "shop", "umbrella", "table", "chair", "palm1", "palm2", "shells3", "shells2"],
   "sky": "sky",
   "sea": "cloudsea",
   "shore": 0.16,
@@ -51,6 +52,16 @@
     "hat": 0.12,
     "book": 0.12,
     "shoes": 0.12,
+    "rack": 0.12,
+    "tshirt": 0.12,
+    "sweater": 0.12,
+    "dress": 0.12,
+    "skirt": 0.12,
+    "shorts": 0.12,
+    "pants": 0.12,
+    "cap": 0.12,
+    "socks": 0.12,
+    "rabbit": 0.12,
     "shells": 0.12
   },
   "walk": {
@@ -112,6 +123,15 @@
     "mother": ["#a2845e", "#ffd9b8", "#ff6fae", "#ffffff", "#ff8fa3", "#ff3b30", "#ffd9b8", "#ffd9b8"],
     "father": ["#ff9f0a", "#ffd9b8", "#8fd14f", "#0a84ff", "#8fd14f", "#a2845e", "#ffd9b8", "#ff9f0a"],
     "doctor": ["#ffffff", "#ffd9b8", "#a259e6", "#0a84ff", "#ff3b30", "#5ac8fa", "#5ac8fa", "#ffd9b8", "#ffd60a"],
-    "teacher": ["#ffd60a", "#ffd9b8", "#a259e6", "#5ac8fa", "#ff9f0a", "#a259e6", "#a259e6", "#ffd9b8", "#ffd9b8"]
+    "teacher": ["#ffd60a", "#ffd9b8", "#a259e6", "#5ac8fa", "#ff9f0a", "#a259e6", "#a259e6", "#ffd9b8", "#ffd9b8"],
+    "rack": ["#fff3a3", "#a2845e", "#fff3a3", "#ff9f0a"],
+    "tshirt": ["#ff3b30", "#ffffff", "#ffd60a"],
+    "sweater": ["#a259e6", "#ffd60a", "#c9b6f2"],
+    "dress": ["#ff8fa3", "#ff6fae", "#ffffff"],
+    "skirt": ["#ff9f0a", "#ffd60a"],
+    "shorts": ["#5ac8fa", "#ffd60a", "#ffffff"],
+    "pants": ["#5ac8fa", "#a2845e", "#ffffff"],
+    "cap": ["#8fd14f", "#ffd60a", "#ff3b30"],
+    "socks": ["#ffffff", "#5ac8fa", "#ff6fae"]
   }
 }
