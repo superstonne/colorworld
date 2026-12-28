@@ -52,10 +52,7 @@ final class SpringPlay {
     func tapped(_ element: WorldPack.Element) -> Bool {
         guard let world, model.world === world, let spring = world.pack.spring else { return false }
         if element.id == spring.by {
-            if show.isOn {
-                show.stop()
-                return false
-            }
+            if show.isOn { return show.quit() }
             guard show.isFree, model.quest == nil, model.passage == nil, model.awakeIDs.contains(element.id), !things(in: world).isEmpty else { return false }
             model.worldTouched()
             start(spring, in: world)

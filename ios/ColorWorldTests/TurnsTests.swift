@@ -248,4 +248,10 @@ final class TurnsTests: XCTestCase {
         run(world, 12)
         XCTAssertEqual(world.hint, "rabbit")
     }
+
+    /// 开场时手快多点了一下，不算不玩了；过一会儿再点才算。
+    func testDoubleTapDoesNotEndTheShow() {
+        XCTAssertTrue(StageShow.isDoubleTap(after: 0.3))
+        XCTAssertFalse(StageShow.isDoubleTap(after: 5))
+    }
 }

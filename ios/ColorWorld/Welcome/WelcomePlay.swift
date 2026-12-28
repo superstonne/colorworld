@@ -69,10 +69,7 @@ final class WelcomePlay: ObservableObject {
     /// 点了城堡就开始。再点一次是不玩了，照平常那样冒出小画笔。
     func tapped(_ element: WorldPack.Element) -> Bool {
         guard let world, model.world === world, let welcome = world.pack.welcome, element.id == welcome.by else { return false }
-        if show.isOn {
-            show.stop()
-            return false
-        }
+        if show.isOn { return show.quit() }
         guard show.isFree, model.quest == nil, model.passage == nil, model.awakeIDs.contains(element.id) else { return false }
         let all = show.free(in: world).filter { model.awakeIDs.contains($0) }
         // 只有迎客的那一只：它自己来当客人

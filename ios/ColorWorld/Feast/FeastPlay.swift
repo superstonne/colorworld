@@ -67,10 +67,7 @@ final class FeastPlay: ObservableObject {
     /// 点了宴会桌就开始。再点一次是不玩了，照平常那样冒出小画笔。
     func tapped(_ element: WorldPack.Element) -> Bool {
         guard let world, model.world === world, let feast = world.pack.feast, element.id == feast.by else { return false }
-        if show.isOn {
-            show.stop()
-            return false
-        }
+        if show.isOn { return show.quit() }
         let guests = show.free(in: world).filter { model.awakeIDs.contains($0) }.shuffled().prefix(feast.seats.count)
         guard show.isFree, model.quest == nil, model.passage == nil, world.feast != nil, model.awakeIDs.contains(element.id), !guests.isEmpty else { return false }
         model.worldTouched()

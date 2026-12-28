@@ -21,6 +21,8 @@ final class StageShow {
     private let mine: Turns.Busy
     private var task: Task<Void, Never>?
     private var number = 0
+    /// 什么时候开始的。
+    private var began = Date.distantPast
     private var back: CameraPose?
 
     init(_ mine: Turns.Busy, model: AppModel) {
@@ -37,6 +39,7 @@ final class StageShow {
         self.world = world
         number += 1
         let now = number
+        began = Date()
         isOn = true
         task = Task { [weak self] in
             await act(now)
@@ -50,6 +53,17 @@ final class StageShow {
         guard isOn else { return }
         end(goesBack: false)
     }
+
+    /// 又点了一次开始的那样东西：是不玩了。刚开始就连着点的，是手快多点了一下，不算。
+    /// 返回 true 是这一下当没点；false 是收场了，照平常那样处理。
+    func quit() -> Bool {
+        guard isOn else { return false }
+        if Self.isDoubleTap(after: Date().timeIntervalSince(began)) { return true }
+        stop()
+        return false
+    }
+
+    nonisolated static func isDoubleTap(after seconds: Double) -> Bool { seconds < 2.5 }
 
     private func end(goesBack: Bool = true) {
         number += 1

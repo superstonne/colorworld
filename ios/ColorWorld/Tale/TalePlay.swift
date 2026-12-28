@@ -58,10 +58,7 @@ final class TalePlay: ObservableObject {
             return answer(element, isIt: isIt, in: world)
         }
         guard element.id == tale.by else { return false }
-        if show.isOn {
-            show.stop()
-            return false
-        }
+        if show.isOn { return show.quit() }
         guard show.isFree, model.quest == nil, model.passage == nil, model.awakeIDs.contains(element.id) else { return false }
         let ready = world.actors.filter { model.awakeIDs.contains($0.key) && $0.value.canPlay(flying: tale.seek != nil) }.map { $0.key }.sorted()
         guard ready.contains(tale.who) else { return false }
