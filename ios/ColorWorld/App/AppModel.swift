@@ -107,6 +107,10 @@ final class AppModel: ObservableObject {
     @Published var storiesOn = UserDefaults.standard.object(forKey: "storiesOn") == nil ? !Demo.isOn : UserDefaults.standard.bool(forKey: "storiesOn") {
         didSet { UserDefaults.standard.set(storiesOn, forKey: "storiesOn"); world?.stories.isOn = storiesOn }
     }
+    /// 课堂上学到第几单元，家长填的，没填是 nil。只有打开了聊天才会跟着聊天发出去。
+    @Published var unit: Int? = UserDefaults.standard.object(forKey: "unit") as? Int {
+        didSet { UserDefaults.standard.set(unit, forKey: "unit") }
+    }
     /// 休息提醒：0 是关，否则是分钟。
     @Published var restMinutes = UserDefaults.standard.integer(forKey: "restMinutes") {
         didSet { UserDefaults.standard.set(restMinutes, forKey: "restMinutes"); playedSeconds = 0 }

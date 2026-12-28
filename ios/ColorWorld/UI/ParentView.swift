@@ -37,6 +37,10 @@ struct ParentView: View {
                     }
                 }
                 Section {
+                    Picker("学到第几单元", selection: $model.unit) {
+                        Text("没填").tag(Int?.none)
+                        ForEach(1...16, id: \.self) { Text("第 \($0) 单元").tag(Int?.some($0)) }
+                    }
                     Toggle("音效", isOn: $model.soundOn)
                     Toggle("朗读", isOn: $model.voiceOn)
                     Picker("中文帮助", selection: $model.chineseHelp) {
@@ -63,7 +67,7 @@ struct ParentView: View {
                 } header: {
                     Text("设置")
                 } footer: {
-                    Text("中文帮助：英文总是先说。「需要时说」是新词头两次跟着说中文，之后孩子没反应、点错或再点一下时才说。守护者挑战的题目里不说中文。\n涂色时陪她说英语：涂有些小动物时，隔十几秒说一句她正在涂的，例如 “Two blue ears!”。她动笔时不说，不等说完就接着涂的话会越说越少。\n动物小故事：涂好的动物会自己排队过桥、玩水、打盹、互相问好。")
+                    Text("学到第几单元：小动物陪她聊天时，多用课堂上学过的词。打开聊天后，这个数字会跟着发出去。\n中文帮助：英文总是先说。「需要时说」是新词头两次跟着说中文，之后孩子没反应、点错或再点一下时才说。守护者挑战的题目里不说中文。\n涂色时陪她说英语：涂有些小动物时，隔十几秒说一句她正在涂的，例如 “Two blue ears!”。她动笔时不说，不等说完就接着涂的话会越说越少。\n动物小故事：涂好的动物会自己排队过桥、玩水、打盹、互相问好。")
                 }
                 DaySection(days: model.days, light: model.days.light) { model.showParent = false }
                 Section {
