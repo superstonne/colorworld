@@ -148,7 +148,7 @@ final class TalePlay: ObservableObject {
     private func comfort(_ who: String, _ cheer: Tale.Cheer, _ friends: [String], _ now: Int, in world: World3D) async {
         guard let sad = show.call(who, in: world, haste: 2), let element = world.pack.element(who), let word = element.spoken else { return }
         let there = TalkCue(), front = SIMD2(cheer.front[0], cheer.front[1]), floor = sad.actor.home.y
-        sad.then(.go(SIMD2(cheer.hide[0], cheer.hide[1])), .face(nil), .run { _ in there.isGiven = true }, gloom)
+        sad.then(.go(SIMD2(cheer.hide[0], cheer.hide[1])), .face(nil), .run { _ in there.isGiven = true }, .gloom)
         for (k, id) in friends.enumerated() {
             show.call(id, in: world, haste: 2)?.then(.go(SIMD2(cheer.friends[k][0], cheer.friends[k][1])), .face(SIMD2(cheer.hide[0], cheer.hide[1])), .until(always: true) { _ in false })
         }
@@ -161,7 +161,7 @@ final class TalePlay: ObservableObject {
         say(Lookout.here(word, element.chinese))
         let out = TalkCue()
         sad.restart()
-        sad.then(.run { $0.actor.lean(toward: 0, limit: .infinity) }, .go(front), .face(nil), .run { _ in out.isGiven = true }, gloom)
+        sad.then(.run { $0.actor.lean(toward: 0, limit: .infinity) }, .go(front), .face(nil), .run { _ in out.isGiven = true }, .gloom)
         guard await show.wait(for: out, sad, now, most: Self.walk) else { return }
         for one in show.roles where one !== sad && !one.isGone {
             one.restart()
@@ -181,15 +181,6 @@ final class TalePlay: ObservableObject {
         say(Telling.better, as: who, symbols: ["heart.fill"])
         for one in show.roles where one !== sad && !one.isGone { one.actor.hopForJoy() }
         _ = await show.calm(1.5, now)
-    }
-
-    /// 低着头站着。
-    private var gloom: Step {
-        Step { role, dt, _ in
-            role.actor.stand(dt: dt)
-            role.actor.lean(toward: -0.17, limit: dt * 0.6)
-            return false
-        }
     }
 
     /// 摆出三样，等她挑到它喜欢的。

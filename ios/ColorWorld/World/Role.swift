@@ -148,6 +148,15 @@ struct Step {
         }
     }
 
+    /// 难过：低着头一直站着，等人来。
+    static var gloom: Step {
+        Step { role, dt, _ in
+            role.actor.stand(dt: dt)
+            role.actor.lean(toward: -0.17, limit: dt * 0.6)
+            return false
+        }
+    }
+
     static func run(_ body: @escaping @MainActor (Role) -> Void) -> Step {
         Step { role, _, _ in
             body(role)

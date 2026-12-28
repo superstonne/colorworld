@@ -599,6 +599,40 @@ def tale(pack: dict, out: Lines) -> None:
             out.zh("host", f"{name(e)}说：我是{name(e)}！")
 
 
+def toys(pack: dict, out: Lines) -> None:
+    """玩具房（Toys.swift 的 Playroom）。"""
+    one = pack.get("toys")
+    if not one:
+        return
+    named = {e["id"]: e for e in pack["elements"]}
+    name = lambda i: named[i].get("zh") or named[i]["name"]
+    word = lambda i: named[i].get("word") or named[i]["say"]
+    who = [e["id"] for e in pack["elements"] if e["kind"] == "actor" and e.get("behavior") == "walk"]
+    units, numbers = measures(), counting()[0]
+    tells = [("What do you have?", "你有什么呀？"), ("Let's play!", "一起玩吧！"), ("How are you?", "你今天怎么样呀？")]
+    for i in one["things"]:
+        tells += [(f"You have {article(word(i))}! Wow!", f"你有{name(i)}！哇！"), (f"Who has the {word(i)}?", f"{name(i)}在谁那里呀？"), (f"It's {article(word(i))}!", f"是{name(i)}！")]
+        for a in who:
+            out.add(a, f"I have {article(word(i))}!")
+            out.zh("host", f"{name(a)}说：我有{name(i)}！")
+    for i in (one.get("cup") or {}).get("things", []):
+        unit = units.get(word(i), "个")
+        tells += [(f"How many {plural(word(i))} are there?", f"一共有几{unit}{name(i)}呀？"), (f"It's {article(word(i))}!", f"是{name(i)}！")]
+        for n in (2, 3, 4, 5):
+            some = "一两三四五"[n - 1] + unit + name(i)
+            for a in who:
+                out.add(a, f"{capital(numbers[n - 1])} {plural(word(i))}, please!")
+                out.add(a, f"I have {numbers[n - 1]} {plural(word(i))}!")
+                out.zh("host", f"{name(a)}想要{some}！")
+                out.zh("host", f"{name(a)}说：我有{some}！")
+    if one.get("gift"):
+        out.add(one["gift"]["who"], "I don't have a toy.")
+        out.zh("host", f"{name(one['gift']['who'])}说：我没有玩具。")
+    for en, zh in tells:
+        out.add("host", en)
+        out.zh("host", zh)
+
+
 def tidy(pack: dict, out: Lines) -> None:
     """一起收拾（Tidy.swift 的 Classroom）。"""
     one = pack.get("tidy")
@@ -728,6 +762,7 @@ def world(world_id: str, out: Lines) -> None:
     feast(pack, out)
     tale(pack, out)
     tidy(pack, out)
+    toys(pack, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:

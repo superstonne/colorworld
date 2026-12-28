@@ -1,0 +1,131 @@
+{
+  "about": "实景（草、小花、树叶、水、云）种在哪些东西上。改完跑 playground/tools/bake-lush.mjs toyroom toyroom-v1。每一项是什么意思见 docs/NEW-WORLD.md。",
+  "seed": 97,
+  "grass": {
+    "on": ["grass1", "grass2", "grass3"],
+    "each": 420,
+    "edge": 0.6,
+    "tall": [0.07, 0.21]
+  },
+  "limit": 604000,
+  "patches": 28,
+  "round": ["sun"],
+  "soft": ["cloud"],
+  "bloom": {
+    "like": ["flower1", "flower2", "flower3", "flower4"],
+    "each": 80
+  },
+  "leaf": {
+    "on": ["bigtree", "tree1", "tree2"],
+    "each": 240,
+    "size": [0.08, 0.17]
+  },
+  "made": {
+    "shelf": "wood",
+    "drawing_table": "wood",
+    "treehouse": "none",
+    "easel": "none",
+    "mat": "none"
+  },
+  "water": ["pond"],
+  "ground": ["grass", "path", "pond", "mat"],
+  "snug": true,
+  "clear": ["path", "pond", "mat", "plate1", "plate2", "teapot", "shelf", "treehouse", "drawing_table", "easel", "blocks"],
+  "sky": "sky",
+  "sea": "cloudsea",
+  "shore": 0.16,
+  "grain": {
+    "usual": 0.3,
+    "grass": 0.6,
+    "path": 0.4,
+    "sun": 0.12,
+    "cloud": 0.12,
+    "cloud_base": 0.12,
+    "actors": 0.12,
+    "tree": 0.6,
+    "bigtree": 0.6,
+    "treehouse": 0.12,
+    "shelf": 0.12,
+    "ball": 0.12,
+    "car": 0.12,
+    "puzzle": 0.12,
+    "game": 0.12,
+    "book": 0.12,
+    "blocks": 0.12,
+    "cup": 0.12,
+    "pencil": 0.12,
+    "crayon": 0.12,
+    "ruler": 0.12,
+    "mat": 0.12,
+    "plate": 0.12,
+    "teapot": 0.12,
+    "easel": 0.12
+  },
+  "walk": {
+    "target": [-0.6, 0.75, 0.9],
+    "distance": 5.0,
+    "pitch": -0.13,
+    "yaw": 0.05
+  },
+  "demoViews": {
+    "water": {
+      "target": [4.4, 0.3, 1.6],
+      "distance": 5,
+      "pitch": -0.42,
+      "yaw": 0
+    },
+    "shelf": {
+      "target": [-4.2, 0.75, 0.9],
+      "distance": 4.6,
+      "pitch": -0.3,
+      "yaw": 0
+    }
+  },
+  "demoColors": {
+    "grass1": ["#8fd14f"],
+    "grass3": ["#8fd14f"],
+    "grass2": ["#8fd14f"],
+    "cloud_base": ["#ffffff"],
+    "path": ["#fff3a3", "#ff9f0a", "#ff8fa3", "#ffd60a", "#5ac8fa", "#ff9f0a", "#c9b6f2", "#ffd60a", "#ff8fa3", "#5ac8fa"],
+    "pond": ["#5ac8fa"],
+    "bigtree": ["#8fd14f", "#a2845e"],
+    "treehouse": ["#5ac8fa", "#a2845e", "#ff6fae", "#a2845e", "#ffd60a", "#ff9f0a", "#ff3b30", "#ff9f0a", "#fff3a3", "#ffd60a"],
+    "tree1": ["#5ac8fa", "#a2845e"],
+    "tree2": ["#34c759", "#a2845e"],
+    "shelf": ["#fff3a3", "#ffd60a", "#ff9f0a"],
+    "ball": ["#ff3b30", "#ffffff", "#5ac8fa"],
+    "game": ["#a259e6", "#8fd14f", "#ffd60a", "#a259e6", "#ffffff", "#5ac8fa", "#ff3b30"],
+    "car": ["#ff3b30", "#0a84ff", "#ff3b30", "#5ac8fa", "#ffd60a", "#ffd60a"],
+    "book": ["#5ac8fa", "#0a84ff", "#ffd60a", "#ffffff"],
+    "puzzle": ["#ff8fa3", "#5ac8fa", "#8fd14f", "#ff9f0a", "#a2845e", "#ffd60a", "#ffd60a", "#ffd60a", "#ffd60a"],
+    "blocks": ["#ff3b30", "#ff9f0a", "#5ac8fa", "#8fd14f", "#ff3b30", "#ffd60a", "#ffffff"],
+    "drawing_table": ["#fff3a3", "#a2845e"],
+    "cup": ["#5ac8fa", "#5ac8fa", "#ffd60a"],
+    "pencil": ["#ffd60a", "#5ac8fa", "#ff8fa3", "#fff3a3", "#0a84ff"],
+    "crayon": ["#ff9f0a", "#ff3b30"],
+    "ruler": ["#8fd14f"],
+    "mat": ["#ffffff", "#ff3b30"],
+    "plate1": ["#5ac8fa", "#ffffff"],
+    "plate2": ["#ff8fa3", "#ffffff"],
+    "teapot": ["#c9b6f2", "#ffd60a", "#a259e6", "#a259e6", "#a259e6", "#a259e6", "#ffd60a"],
+    "easel": ["#ffffff", "#ff9f0a", "#a2845e", "#ffd60a"],
+    "flower1": ["#a259e6", "#8fd14f", "#ff8fa3", "#8fd14f", "#ffd60a", "#ff9f0a"],
+    "flower2": ["#ff3b30", "#8fd14f", "#8fd14f", "#ffd60a", "#ffd60a", "#ff9f0a"],
+    "flower3": ["#8fd14f", "#5ac8fa", "#8fd14f", "#ffffff", "#ffd60a", "#ffd60a"],
+    "flower4": ["#ff9f0a", "#8fd14f", "#ff6fae", "#8fd14f", "#ffd60a", "#ffd60a"],
+    "tuft1": ["#5ac8fa", "#8fd14f"],
+    "tuft2": ["#8fd14f", "#5ac8fa"],
+    "tuft3": ["#8fd14f", "#8fd14f"],
+    "sun": ["#ffd60a", "#ff9f0a", "#ff9f0a", "#ff9f0a"],
+    "cloud1": ["#ffffff"],
+    "cloud2": ["#ffffff"],
+    "cloud3": ["#ff8fa3"],
+    "teddy_bear": ["#a2845e", "#a2845e", "#a2845e", "#fff3a3", "#a2845e", "#a2845e", "#fff3a3", "#ff3b30", "#ff8fa3", "#ff8fa3", "#ffd60a"],
+    "doll": ["#ffd9b8", "#ff8fa3", "#ff3b30", "#ff3b30", "#ff6fae", "#ffd9b8", "#ff3b30", "#5ac8fa", "#ffffff", "#ff6fae", "#ffd60a", "#ffffff"],
+    "robot": ["#d8f4ff", "#5ac8fa", "#5ac8fa", "#5a7cf0", "#8fa5c8", "#ff9f0a", "#ff9f0a", "#fff3a3", "#ff9f0a", "#ff3b30", "#ff6fae", "#ffd60a", "#ff3b30", "#34c759"],
+    "rabbit": ["#c9b6f2", "#c9b6f2", "#ff8fa3", "#ff8fa3", "#c9b6f2", "#c9b6f2", "#c9b6f2"]
+  },
+  "like": {
+    "bigtree": "tree"
+  }
+}
