@@ -90,7 +90,7 @@ struct Hand {
     /// 看着全景的程度：1 是全景（拖动 = 转），0 是凑近了（拖动 = 挪）。
     var whole: Float { Self.smooth(distance / home.distance, Self.wholeRange) }
     /// 看着的地方能离岛中心多远：缩到全景时是 0。
-    var reach: Float { Self.farthest * (1 - Self.smooth(distance / home.distance, Self.centreRange)) }
+    var reach: Float { rules.scope.roam * (1 - Self.smooth(distance / home.distance, Self.centreRange)) }
 
     /// 不管障碍物时镜头该在哪。
     var wish: CameraPose {
@@ -125,7 +125,7 @@ struct Hand {
         slide += (step / t - slide) * k
     }
 
-    /// 直接转一个角度，只有演示录像用。
+    /// 直接转一个角度：小岛上两根手指拧着转，还有演示录像。
     mutating func turn(by radians: Float) {
         guard radians.isFinite else { return }
         yaw += radians
@@ -312,6 +312,8 @@ struct Fingers {
         case grab
         case drag(dx: Float, dy: Float, dt: Float)
         case pinch(factor: Float, from: SIMD2<Float>, to: SIMD2<Float>)
+        /// 两根手指拧了多少弧度，顺时针是正的。twists 开着才有。
+        case twist(Float)
         case release(still: Bool)
         case tap(SIMD2<Float>)
         case longPress(SIMD2<Float>)
@@ -341,10 +343,12 @@ struct Fingers {
     /// 停了这么多秒才松手，就不再滑。
     static let pause: Double = 0.08
 
+    /// 两根手指能不能拧着转。平常的世界双指只放大缩小。
+    var twists = false
     private var phase = Phase.idle
     /// 按着的手指，按先后排，最多两根。
     private var down: [Finger] = []
-    private var pair: (mid: SIMD2<Float>, apart: Float)?
+    private var pair: (mid: SIMD2<Float>, apart: Float, angle: Float)?
     private var last: Double = 0
 
     init() {}
@@ -388,7 +392,10 @@ struct Fingers {
         case .pinching:
             guard let before = pair, let after = measure() else { return [] }
             pair = after
-            return [.pinch(factor: after.apart / before.apart, from: before.mid, to: after.mid)]
+            let pinch = Action.pinch(factor: after.apart / before.apart, from: before.mid, to: after.mid)
+            // 两根手指贴得很近时角度乱跳，不算
+            guard twists, min(before.apart, after.apart) > 40 else { return [pinch] }
+            return [pinch, .twist(Geo.difference(before.angle, after.angle))]
         case .pressed(let from):
             guard Self.length(now - from) >= Self.slop else { return [] }
             // 从这里开始跟手，前面攒的 12 点不一下跳过去
@@ -442,10 +449,10 @@ struct Fingers {
     }
 
     /// 两根手指的中点和距离；只剩一根时是 nil。
-    private func measure() -> (mid: SIMD2<Float>, apart: Float)? {
+    private func measure() -> (mid: SIMD2<Float>, apart: Float, angle: Float)? {
         guard down.count == 2 else { return nil }
         let a = down[0].at, b = down[1].at
-        return ((a + b) / 2, max(Self.length(a - b), 1))
+        return ((a + b) / 2, max(Self.length(a - b), 1), atan2(b.y - a.y, b.x - a.x))
     }
 
     private static func length(_ v: SIMD2<Float>) -> Float { (v * v).sum().squareRoot() }

@@ -48,6 +48,9 @@ final class IslandPlay: ObservableObject {
     @Published private(set) var wish: IslandWish?
     /// 正在要东西的是谁。
     private(set) var asker: IslandWalker?
+    /// 刚放下、还能转方向的那块：上面浮着一个转圈的按钮，过几秒收起来。
+    @Published private(set) var turning: IslandCell?
+    private var turningAge: Float = 0
     private var groundSkin: String?
     /// 画板上正画着的那张。
     private var unfinished: IslandSkin?
@@ -88,6 +91,7 @@ final class IslandPlay: ObservableObject {
     func open() async {
         func breathe() async { try? await Task.sleep(nanoseconds: 16_000_000) }
         await breathe()
+        app?.sound.prepare(Self.noises)
         // 先是岛上正用着的
         let used = Set(scene.grid.pieces.values.map { IslandScene.Look(kind: $0.kind, skin: $0.skin) })
         for kind in content.kinds {
@@ -99,7 +103,7 @@ final class IslandPlay: ObservableObject {
         dressGround()
         for skin in skins {
             guard !isClosed, let kind = IslandKind(rawValue: skin.kind) else { continue }
-            if let image = store.picture(skin.id, square: content.square, side: 160) { pictures[skin.id] = UIImage(cgImage: image) }
+            if let image = store.picture(skin.id, square: content.square, side: 256) { pictures[skin.id] = icon(kind, image) }
             if used.contains(IslandScene.Look(kind: kind, skin: skin.id)) { dress(kind, skin.id) }
             await breathe()
         }
@@ -171,8 +175,11 @@ final class IslandPlay: ObservableObject {
     private func dressBlank(_ kind: IslandKind) {
         guard let image = blank(kind.rawValue) else { return }
         scene.dress(IslandScene.Look(kind: kind, skin: nil), with: image)
-        pictures[kind.rawValue] = UIImage(cgImage: image)
+        pictures[kind.rawValue] = icon(kind, image)
     }
+
+    /// 托盘里的小图：真实的样子，包着这张花纹。
+    private func icon(_ kind: IslandKind, _ image: CGImage) -> UIImage { UIImage(cgImage: IslandIcon.draw(kind, picture: image) ?? image) }
 
     private func dressGround() {
         let mine = groundSkin.flatMap { store.picture($0, square: content.square, side: 512) }
@@ -277,7 +284,7 @@ final class IslandPlay: ObservableObject {
             if skins(for: kind).count >= content.mostSkins, let old = spare(kind) { retire(old) }
             skins.append(skin)
         }
-        if let image = store.picture(skin.id, square: content.square, side: 160) { pictures[skin.id] = UIImage(cgImage: image) }
+        if let image = store.picture(skin.id, square: content.square, side: 256) { pictures[skin.id] = icon(kind, image) }
         dress(kind, skin.id)
         held[kind] = skin.id
         latest[paint.kind] = skin.id
@@ -339,7 +346,7 @@ final class IslandPlay: ObservableObject {
             guard !isClosed, let file = one.element.file, let model = try? await Entity(contentsOf: fur ?? one.pack.model(file, isFine: false)), !isClosed else { continue }
             Toon.apply(to: model, hasFur: fur != nil)
             let taken = Set(scene.walkers.flatMap(\.claims))
-            let corner = [IslandCell(2, 0, 8), IslandCell(5, 0, 8), IslandCell(8, 0, 7)][scene.walkers.count % 3]
+            let m = scene.grid.margin, corner = [IslandCell(m + 2, 0, m + 8), IslandCell(m + 5, 0, m + 8), IslandCell(m + 8, 0, m + 7)][scene.walkers.count % 3]
             guard let start = scene.grid.refuge(near: corner, besides: taken),
                   let walker = IslandWalker(element: one.element, model: model, id: one.element.id, at: start, in: scene.grid) else { continue }
             let mine = one.isAwake ? app.store.thumbnail(world: one.pack.id, element: one.element.id, most: 1024) : nil
@@ -390,6 +397,7 @@ final class IslandPlay: ObservableObject {
     /// 锤子和画笔：再点一次就放下，回到搭建。
     func toggle(_ wanted: Tool) {
         tool = tool == wanted ? .build : wanted
+        turning = nil
         app?.sound.tone(tool == .build ? 620 : 520, 0.09, volume: 0.09)
     }
 
@@ -402,7 +410,7 @@ final class IslandPlay: ObservableObject {
     func undo() {
         guard let last = past.popLast() else { return }
         canUndo = !past.isEmpty
-        app?.sound.tone(560, 0.14, volume: 0.09, slide: 380)
+        app?.sound.play("island-pop", volume: 0.6)
         scene.show(last)
         isEmpty = last.pieces.isEmpty
         recount()
@@ -415,10 +423,32 @@ final class IslandPlay: ObservableObject {
         if tool != .take, let walker = scene.walker(at: point) { return greet(walker) }
         guard let hit = scene.hit(at: point) else { return }
         switch tool {
-        case .build: build(at: hit)
+        case .build: if let c = hit.cell, canTurn(c, hit) { turn(c) } else { build(at: hit) }
         case .take: take(hit)
         case .brush: brush(hit)
         }
+    }
+
+    /// 点有方向的东西就是转它。点门的顶上、拿着屋顶点门，还是盖上去。
+    private func canTurn(_ c: IslandCell, _ hit: IslandHit) -> Bool {
+        guard scene.grid.turned(c) != nil else { return false }
+        return scene.grid[c]?.kind != .door || !hit.isTop && kind != .roof
+    }
+
+    /// 转一格。能一直点下去，转一圈就回来了。
+    func turn(_ c: IslandCell) {
+        guard let to = scene.grid.turned(c) else { return }
+        var new = scene.grid
+        new.turn(c, to: to)
+        change(to: new)
+        offerTurn(c)
+        app?.sound.play("island-turn", volume: 0.9)
+    }
+
+    private func offerTurn(_ c: IslandCell) {
+        turningAge = 0
+        let one = scene.grid.turned(c) == nil ? nil : c
+        if turning != one { turning = one }
     }
 
     /// 按住一会儿，和拿着画笔点一下一样。
@@ -455,7 +485,8 @@ final class IslandPlay: ObservableObject {
         }
         let homes = grid.rooms().count
         change(to: new)
-        app?.sound.tone(420 + Double(cells[0].y) * 70, 0.12, volume: 0.13, slide: 520 + Double(cells[0].y) * 70)
+        offerTurn(cells[0])
+        app?.sound.play(noise(cells), volume: 0.9)
         if new.rooms().count > homes { return housed(new, near: cells[0]) }
         placed(at: cells[0])
     }
@@ -465,8 +496,16 @@ final class IslandPlay: ObservableObject {
         var new = scene.grid
         for one in new.whole(c) { new.take(one) }
         change(to: new)
-        app?.sound.tone(480, 0.12, volume: 0.1, slide: 300)
+        app?.sound.play("island-break", volume: 0.9)
     }
+
+    /// 放下时的声音：越高的一层越高；整片屋顶是一串；摆东西是啵的一下。
+    private func noise(_ cells: [IslandCell]) -> String {
+        if kind == .thing { return "island-pop" }
+        return kind == .roof && cells.count > 1 ? "island-roof" : "island-put\(min(cells[0].y, 3) + 1)"
+    }
+    /// 见 ios/tools/island/sounds.py。
+    static let noises = ["put1", "put2", "put3", "put4", "roof", "break", "turn", "pop"].map { "island-" + $0 }
 
     private func brush(_ hit: IslandHit) {
         guard let c = hit.cell, let piece = scene.grid[c] else { return paint(IslandPaint(kind: "ground", skin: groundSkin ?? "ground")) }
@@ -494,6 +533,7 @@ final class IslandPlay: ObservableObject {
 
     /// 拿走了的不算给过它。
     private func recount() {
+        if let c = turning, scene.grid.turned(c) == nil { turning = nil }
         guard var now = wish else { return }
         now.keep { scene.grid[$0] != nil }
         if now != wish { wish = now }
@@ -624,6 +664,10 @@ final class IslandPlay: ObservableObject {
     private func tick(_ dt: Float) {
         quiet += dt
         clock.add(dt, work: scene.work)
+        if turning != nil {
+            turningAge += dt
+            if turningAge > 5 { turning = nil }
+        }
         // 演示时不自己降，每次量的才能比；录像最后会专门降下来量
         if !Demo.isOn, ease.add(dt) { lower(to: ease.level) }
         if wish != nil {

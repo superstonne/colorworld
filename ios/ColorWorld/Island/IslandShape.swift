@@ -196,6 +196,16 @@ struct IslandShape {
         return s
     }()
 
+    /// 绕着原点转 angle（弧度），再挪到 at。
+    func swung(_ angle: Float, at: SIMD3<Float>) -> IslandShape {
+        let c = cos(angle), s = sin(angle)
+        func turn(_ p: SIMD3<Float>) -> SIMD3<Float> { SIMD3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c) }
+        var other = self
+        other.positions = positions.map { turn($0) + at }
+        other.normals = normals.map(turn)
+        return other
+    }
+
     /// 四级台阶，往 +x 上去。整张画从最下面一级铺到最上面。
     private mutating func stairs(_ at: SIMD3<Float>, turn: Int) {
         var s = IslandShape()
@@ -238,9 +248,21 @@ struct IslandShape {
                    [SIMD2(u.0, 0.97), SIMD2(u.1, 0.97), SIMD2(u.1, 1), SIMD2(u.0, 1)], out: SIMD3(0, 1, 0))
             s.quad([SIMD3(1, 0.02, 0.5 - half), SIMD3(1, 0.02, 0.5 + half), SIMD3(1, tall, 0.5 + half), SIMD3(1, tall, 0.5 - half)],
                    [SIMD2(u.1, 0), SIMD2(u.1, 0), SIMD2(u.1, 1), SIMD2(u.1, 1)], out: SIMD3(1, 0, 0))
+            // 每条木板一个尖头，一看就是栅栏。颜色接着画最上面那一条
+            for i in 0..<2 {
+                let a = 0.5 + Float(i) * 0.25 + 0.02, b = a + 0.21, q = (a + b) / 2, top = tall + 0.14
+                func on(_ x: Float, _ v: Float) -> SIMD2<Float> { SIMD2(isRight ? x : 1 - x, v) }
+                for z in [0.5 - half, 0.5 + half] {
+                    s.quad([SIMD3(a, tall, z), SIMD3(b, tall, z), SIMD3(q, top, z)], [on(a, 0.94), on(b, 0.94), on(q, 0.99)], out: SIMD3(0, 0, z - 0.5))
+                }
+                for (x, side) in [(a, Float(-1)), (b, Float(1))] {
+                    s.quad([SIMD3(x, tall, 0.5 - half), SIMD3(x, tall, 0.5 + half), SIMD3(q, top, 0.5 + half), SIMD3(q, top, 0.5 - half)],
+                           [on(x, 0.94), on(x, 0.94), on(q, 0.99), on(q, 0.99)], out: SIMD3(side, 0.7, 0))
+                }
+            }
             add(s, at: at, turn: way)
         }
-        box(at + SIMD3(0.43, 0, 0.43), at + SIMD3(0.57, tall + 0.08, 0.57))
+        box(at + SIMD3(0.43, 0, 0.43), at + SIMD3(0.57, tall + 0.2, 0.57))
     }
 
     // MARK: 屋顶

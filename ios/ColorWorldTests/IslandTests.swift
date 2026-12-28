@@ -30,6 +30,11 @@ final class IslandTests: XCTestCase {
         }
     }
 
+    func testEveryNoiseIsInTheApp() {
+        let sound = Sound()
+        for name in IslandPlay.noises { XCTAssertTrue(sound.has(name), "没有声音 \(name)") }
+    }
+
     // MARK: 放和拿
 
     func testPutAndTake() {
@@ -66,6 +71,50 @@ final class IslandTests: XCTestCase {
         g.put(IslandPiece(kind: .block), at: IslandCell(4, 0, 4))
         XCTAssertEqual(g.turn(for: .stairs, at: IslandCell(5, 0, 4), away: 0), 2)
         XCTAssertEqual(g.turn(for: .stairs, at: IslandCell(4, 0, 3), away: 0), 1)
+    }
+
+    /// 楼梯接着往上、并排，都朝着同一边。
+    func testStairsFollowTheStairsBeforeThem() {
+        var g = empty
+        g.put(IslandPiece(kind: .stairs, turn: 0), at: IslandCell(3, 0, 4))
+        g.put(IslandPiece(kind: .block), at: IslandCell(4, 0, 4))
+        XCTAssertEqual(g.turn(for: .stairs, at: IslandCell(4, 1, 4), away: 3), 0, "没接着往上")
+        XCTAssertEqual(g.turn(for: .stairs, at: IslandCell(3, 0, 5), away: 3), 0, "没并排")
+    }
+
+    /// 有方向的都转得动，转一圈回到原来；没有方向的点了照样往上放。
+    func testThingsWithADirectionTurn() {
+        let c = IslandCell(4, 0, 4)
+        for kind in [IslandKind.stairs, .door, .fence, .thing] {
+            var g = empty
+            g.put(IslandPiece(kind: kind, turn: 2, thing: kind == .thing ? "a/b" : nil), at: c)
+            var seen: Set<Int> = []
+            for _ in 0..<4 {
+                guard let to = g.turned(c) else { return XCTFail("\(kind) 转不动") }
+                g.turn(c, to: to)
+                seen.insert(to)
+            }
+            XCTAssertEqual(seen.count, 4)
+            XCTAssertEqual(g[c]?.turn, 2)
+        }
+        for kind in [IslandKind.block, .window, .roof] {
+            var g = empty
+            g.put(IslandPiece(kind: kind), at: c)
+            XCTAssertNil(g.turned(c))
+        }
+    }
+
+    /// 墙上的门只换一边开，不会横过来堵住；旁边再放东西也不转回去。
+    func testADoorInAWallKeepsItsWayThrough() throws {
+        var g = house
+        let door = IslandCell(3, 0, 5)
+        let old = try XCTUnwrap(g[door]?.turn), to = try XCTUnwrap(g.turned(door))
+        XCTAssertNotEqual(to, old)
+        g.turn(door, to: to)
+        XCTAssertNotNil(g.path(from: IslandCell(3, 0, 7), to: IslandCell(3, 0, 3)), "门堵住了")
+        g.take(IslandCell(2, 0, 5))
+        g.put(IslandPiece(kind: .block), at: IslandCell(2, 0, 5))
+        XCTAssertEqual(g[door]?.turn, to)
     }
 
     /// 四面墙围好，点一下就盖好整片屋顶；拿走也是一整片。
@@ -175,9 +224,30 @@ final class IslandTests: XCTestCase {
         }
     }
 
+    /// 托盘里的小图：每种都画得出来、互相不一样，她涂的颜色看得见。
+    func testTrayIconsShowTheRealThing() throws {
+        var seen: [Data] = []
+        for kind in content.kinds {
+            let picture = try XCTUnwrap(engine(kind.rawValue, "#ff3b30").textureImage(scale: 1, ink: Toy.warm).flatMap { IslandStore.cut($0, square: content.square, side: 256) })
+            let icon = try XCTUnwrap(IslandIcon.draw(kind, picture: picture), kind.rawValue)
+            let data = try XCTUnwrap(icon.dataProvider?.data) as Data
+            var filled = 0, red = 0
+            for i in stride(from: 0, to: data.count, by: 4) where data[i + 3] > 200 {
+                filled += 1
+                if Int(data[i]) > Int(data[i + 1]) * 2 { red += 1 }
+            }
+            XCTAssertGreaterThan(filled, icon.width * icon.height / 5, "\(kind) 太小")
+            XCTAssertLessThan(filled, icon.width * icon.height * 9 / 10, "\(kind) 看不出形状")
+            if ["block", "door", "window", "roof", "stairs", "fence"].contains(kind.rawValue) { XCTAssertGreaterThan(red, filled / 40, "\(kind) 没有她涂的颜色") }
+            XCTAssertFalse(seen.contains(data))
+            seen.append(data)
+        }
+        XCTAssertNil(IslandIcon.draw(.thing, picture: try XCTUnwrap(IslandStore.cut(try XCTUnwrap(engine("block", "#ff3b30").textureImage(scale: 1)), square: content.square, side: 64))))
+    }
+
     func testShapesAreSound() {
         let g = IslandGrid.full(empty), all = IslandShape.make(Array(g.pieces.keys), in: g)
-        XCTAssertLessThan(all.indices.count / 3, 60_000, "放满时面太多，旧 iPad 吃不消")
+        XCTAssertLessThan(all.indices.count / 3, 150_000, "放满时面太多")
         XCTAssertEqual(all.positions.count, all.uvs.count)
         XCTAssertEqual(all.positions.count, all.normals.count)
         XCTAssertTrue(all.indices.allSatisfy { Int($0) < all.positions.count })
@@ -201,6 +271,72 @@ final class IslandTests: XCTestCase {
         XCTAssertEqual(found.strange, strange, "不认得的东西弄丢了")
         XCTAssertEqual(back.skins, [skin])
         XCTAssertEqual(back.ground, "g1")
+    }
+
+    /// 岛从 10 格变大以后：旧存档里的东西一样不少，都还在原来的地方、原来的方向，花纹也在。
+    func testABiggerIslandKeepsEverythingWhereItWas() throws {
+        let small = IslandGrid(size: 10, height: 5, most: 300, mostThings: 16)
+        XCTAssertGreaterThan(empty.size, small.size)
+        XCTAssertEqual((empty.size - small.size) % 2, 0, "多出来的要两边一样多，不然会挪半格")
+        XCTAssertGreaterThanOrEqual(empty.height, small.height)
+        XCTAssertGreaterThanOrEqual(empty.most, small.most)
+        XCTAssertGreaterThanOrEqual(empty.mostThings, small.mostThings)
+        let skins = [IslandSkin(id: "a", kind: "block"), IslandSkin(id: "d", kind: "door")]
+        var things = IslandGrid.sample(small, skins: [.block: "a", .door: "d"])
+        for x in 0..<10 { XCTAssertTrue(things.put(IslandPiece(kind: .thing, turn: x % 4, thing: "forest/tree1"), at: IslandCell(x, 0, 9))) }
+        for old in [things, IslandGrid.full(small, skins: [.block: "a", .door: "d"])] {
+            // 旧版本写的就是格子自己的坐标
+            var save = IslandSave()
+            save.skins = skins
+            save.pieces = old.pieces.map { IslandSave.Item(at: $0.key, kind: $0.value.kind.rawValue, turn: $0.value.turn, skin: $0.value.skin, thing: $0.value.thing) }
+            let read = try JSONDecoder().decode(IslandSave.self, from: JSONEncoder().encode(save)), found = read.unpack(into: empty)
+            XCTAssertTrue(found.strange.isEmpty)
+            XCTAssertEqual(found.grid.pieces.count, old.pieces.count)
+            let m = empty.margin
+            for (c, piece) in old.pieces {
+                let now = IslandCell(c.x + m, c.y, c.z + m)
+                XCTAssertEqual(found.grid[now], piece)
+                XCTAssertEqual(found.grid.floor(now), old.floor(c), "挪了地方")
+            }
+            // 再存、再读还是一样，坐标没有越存越偏
+            let again = IslandSave(grid: found.grid, skins: skins, ground: nil, strange: found.strange)
+            XCTAssertEqual(Set(again.pieces.map(\.at)), Set(save.pieces.map(\.at)))
+            XCTAssertEqual(again.unpack(into: empty).grid, found.grid)
+        }
+    }
+
+    /// 新多出来的地方也放得了、存得下。
+    func testTheNewLandIsSavedToo() throws {
+        var g = empty
+        for c in [IslandCell(0, 0, 0), IslandCell(g.size - 1, 0, g.size - 1), IslandCell(0, 0, g.size - 1)] { XCTAssertTrue(g.put(IslandPiece(kind: .stairs, turn: 3), at: c)) }
+        let save = IslandSave(grid: g, skins: [], ground: nil, strange: [])
+        XCTAssertEqual(try JSONDecoder().decode(IslandSave.self, from: JSONEncoder().encode(save)).unpack(into: empty).grid, g)
+    }
+
+    /// 缩到头看得见整座岛，也凑得近；四个角都走得到。
+    func testTheWholeIslandFitsAndEveryCornerIsReachable() throws {
+        try XCTSkipIf(World3D.unsupportedSimulator)
+        let scene = IslandScene(content: content, grid: empty)
+        scene.viewSize = CGSize(width: 1180, height: 820)
+        let middle = SIMD2<Float>(590, 410)
+        func pinch(_ factor: Float, _ times: Int) {
+            scene.grab()
+            for _ in 0..<times { scene.pinch(by: factor, from: middle, to: middle) }
+            scene.release(still: true)
+            for _ in 0..<120 { scene.update(dt: 1 / 60) }
+        }
+        pinch(0.8, 20)
+        let n = empty.size - 1
+        for c in [IslandCell(0, 0, 0), IslandCell(n, 0, 0), IslandCell(0, 0, n), IslandCell(n, 0, n)] {
+            let p = try XCTUnwrap(scene.screen(empty.floor(c)))
+            XCTAssertTrue(p.x > 0 && p.x < 1180 && p.y > 0 && p.y < 820, "缩到头还看不到 \(c)：\(p)")
+        }
+        pinch(1.3, 20)
+        XCTAssertLessThan(scene.driver.pose.distance, 1.5)
+        for corner in [SIMD3<Float>(-11, 0, -11), SIMD3<Float>(11, 0, 11)] {
+            scene.look(at: CameraPose(target: corner * (Float(empty.size) / 24), distance: 8, pitch: -0.6, yaw: 0.5), seconds: 0)
+            XCTAssertEqual(scene.driver.pose.target.x, corner.x * (Float(empty.size) / 24), accuracy: 0.01)
+        }
     }
 
     func testAnOldOrEmptySaveStillOpens() throws {

@@ -11,6 +11,15 @@ struct CameraRules {
     var width: Float = 1180
     var height: Float = 820
     let halfView: Float
+    /// 能走多远、看多远。平常的世界都用默认的；我的小岛大得多，另外给。
+    struct Scope {
+        var farthest = CameraRules.distances.upperBound
+        var reach = CameraRules.reach
+        var top = CameraRules.heights.upperBound
+        /// 凑近时最远能看到离中心几米的地方。
+        var roam = Hand.farthest
+    }
+    var scope = Scope()
 
     /// 最近能看清 0.2 米的青蛙，最远看得到整座岛。
     static let distances: ClosedRange<Float> = 1.2...26
@@ -29,11 +38,11 @@ struct CameraRules {
         guard p.target.x.isFinite, p.target.y.isFinite, p.target.z.isFinite, p.distance.isFinite, p.pitch.isFinite, p.yaw.isFinite else { return home }
         func ground(_ x: Float, _ z: Float) -> Float { field?.ground(x: x, z: z) ?? 0 }
         var q = p
-        q.distance = min(max(p.distance, Self.distances.lowerBound), Self.distances.upperBound)
+        q.distance = min(max(p.distance, Self.distances.lowerBound), scope.farthest)
         q.pitch = min(max(p.pitch, Self.pitches.lowerBound), Self.pitches.upperBound)
-        q.target.x = min(max(p.target.x, -Self.reach), Self.reach)
-        q.target.z = min(max(p.target.z, -Self.reach), Self.reach)
-        q.target.y = min(max(p.target.y, max(ground(q.target.x, q.target.z), Self.heights.lowerBound)), Self.heights.upperBound)
+        q.target.x = min(max(p.target.x, -scope.reach), scope.reach)
+        q.target.z = min(max(p.target.z, -scope.reach), scope.reach)
+        q.target.y = min(max(p.target.y, max(ground(q.target.x, q.target.z), Self.heights.lowerBound)), scope.top)
         // 镜头贴着地面时先抬高俯角，还不够再整个抬高
         for _ in 0..<4 {
             let e = q.eye, need = ground(e.x, e.z) + Self.above
@@ -47,10 +56,10 @@ struct CameraRules {
 
     func isNormal(_ p: CameraPose, on field: CameraField?) -> Bool {
         let e = p.eye, slack: Float = 0.03
-        return p.distance >= Self.distances.lowerBound - 0.001 && p.distance <= Self.distances.upperBound + 0.001
+        return p.distance >= Self.distances.lowerBound - 0.001 && p.distance <= scope.farthest + 0.001
             && p.pitch >= Self.pitches.lowerBound - 0.003 && p.pitch <= Self.pitches.upperBound + 0.003
-            && abs(p.target.x) <= Self.reach + slack && abs(p.target.z) <= Self.reach + slack
-            && p.target.y >= Self.heights.lowerBound - slack && p.target.y <= Self.heights.upperBound + slack
+            && abs(p.target.x) <= scope.reach + slack && abs(p.target.z) <= scope.reach + slack
+            && p.target.y >= Self.heights.lowerBound - slack && p.target.y <= scope.top + slack
             && e.y >= (field?.ground(x: e.x, z: e.z) ?? 0) + Self.above - slack
     }
 
@@ -81,7 +90,7 @@ struct CameraRules {
         let from = p.eye, dir = ray(through: finger, from: p)
         guard abs(dir.y) > 0.02 else { return nil }
         let t = (y - from.y) / dir.y
-        return t > 0 && t < 40 ? from + dir * t : nil
+        return t > 0 && t < max(40, scope.farthest * 2) ? from + dir * t : nil
     }
 
     /// 手指真正碰到的东西有多高：沿着手指的方向往前走，碰到表面为止；什么也没碰到（天空）时是 nil。
@@ -184,7 +193,7 @@ struct CameraDriver {
         if hand.isHeld { hand.pinch(by: factor, from: from, to: to, level: level) }
     }
 
-    /// 直接转一个角度，只有演示录像用。
+    /// 直接转一个角度：小岛上两根手指拧着转，还有演示录像。
     mutating func turn(by radians: Float) {
         if hand.isHeld { hand.turn(by: radians) }
     }

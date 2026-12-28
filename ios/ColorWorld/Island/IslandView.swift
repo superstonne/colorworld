@@ -9,11 +9,13 @@ struct IslandView: View {
         ZStack {
             LinearGradient(colors: [.hex("#8fd3ff"), .hex("#cdeeff"), .hex("#fff3dc")], startPoint: .top, endPoint: .bottom)
             IslandStage(play: play, scene: play.scene)
+            if let c = play.turning { IslandTurner(play: play, scene: play.scene, cell: c).id(c).transition(.scale.combined(with: .opacity)) }
             if let wish = play.wish { IslandBubble(play: play, scene: play.scene).id(wish.id).transition(.opacity) }
             if !Demo.isShot { IslandControls(play: play) }
         }
         .ignoresSafeArea()
         .animation(Ease.fade, value: play.wish)
+        .animation(Ease.pop, value: play.turning)
     }
 }
 
@@ -48,7 +50,7 @@ private struct IslandStage: View {
             ZStack { if let held { HoldRing(point: held).transition(.scale(scale: 1.2).combined(with: .opacity)) } }
                 .animation(.easeOut(duration: 0.18), value: held)
         }
-        .overlay { TouchLayer(action: act, onHold: hold) }
+        .overlay { TouchLayer(action: act, onHold: hold, twists: true) }
     }
 
     private func act(_ action: Fingers.Action) {
@@ -57,6 +59,7 @@ private struct IslandStage: View {
         case .grab: scene.grab()
         case .drag(let dx, let dy, let dt): scene.drag(dx: dx, dy: dy, dt: dt)
         case .pinch(let factor, let from, let to): scene.pinch(by: factor, from: from, to: to)
+        case .twist(let angle): scene.twist(by: angle)
         case .release(let still): scene.release(still: still)
         case .tap(let at): play.tapped(at: at)
         case .longPress(let at): play.pressed(at: at)
@@ -66,6 +69,41 @@ private struct IslandStage: View {
     private func hold(_ at: CGPoint?) {
         guard let at else { return held = nil }
         if play.canPaint(at: SIMD2(Float(at.x), Float(at.y))) { held = at }
+    }
+}
+
+/// 刚放下的楼梯、门上面浮着的转圈按钮：点它，或者点那样东西自己，都转一格。
+private struct IslandTurner: View {
+    @Environment(\.unit) private var u
+    let play: IslandPlay
+    let scene: IslandScene
+    let cell: IslandCell
+    @State private var spins = 0.0
+
+    var body: some View {
+        let size = max(80 * u, 64)
+        TimelineView(.animation) { _ in
+            if let p = scene.screen(scene.grid.floor(cell) + SIMD3(0, 1.1, 0)) {
+                PressButton(name: "转个方向", action: turn) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: size * 0.46, weight: .heavy))
+                        .foregroundStyle(Color.white)
+                        .rotationEffect(.degrees(spins * 90))
+                        .frame(width: size, height: size)
+                        .background(Circle().fill(Color.hex("#2fb5a0")))
+                        .overlay(Circle().stroke(Color.white, lineWidth: 5 * u))
+                        .shadow(color: .black.opacity(0.22), radius: 10 * u, y: 4 * u)
+                        .contentShape(Circle())
+                }
+                .demoFrame("island-turn")
+                .position(x: CGFloat(p.x), y: max(CGFloat(p.y) - size * 0.6, size))
+            }
+        }
+    }
+
+    private func turn() {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { spins += 1 }
+        play.turn(cell)
     }
 }
 
@@ -99,7 +137,7 @@ private struct IslandBubble: View {
         let shape = RoundedRectangle(cornerRadius: side * 0.3, style: .continuous)
         return VStack(spacing: side * 0.05) {
             if let picture = play.wishPicture {
-                Image(uiImage: picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: side * 0.1, style: .continuous))
+                Image(uiImage: picture).resizable().scaledToFit()
             }
             if let wish = play.wish, wish.count > 1 {
                 HStack(spacing: side * 0.05) {
@@ -153,6 +191,8 @@ private struct IslandControls: View {
                     .opacity(play.canUndo ? 1 : 0.4)
                     .disabled(!play.canUndo)
                     .demoFrame("island-undo")
+                RoundButton(name: "转到另一边看", symbol: "rotate.3d", action: play.scene.walkAround)
+                    .demoFrame("island-around")
                 RoundButton(name: play.isPeeking ? "盖上屋顶" : "看看屋里", symbol: play.isPeeking ? "eye.slash.fill" : "eye.fill", action: play.peek)
                     .demoFrame("island-peek")
             }
@@ -199,8 +239,7 @@ private struct IslandControls: View {
                 Image(systemName: symbol).font(.system(size: size * 0.36, weight: .bold)).foregroundStyle(Style.ink.opacity(0.5))
             }
         }
-        .frame(width: size * 0.74, height: size * 0.74)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.1, style: .continuous))
+        .frame(width: size * 0.86, height: size * 0.86)
         .frame(width: size, height: size)
         .background(shape.fill(Color.white))
         .overlay(shape.stroke(isOn ? Style.accent : Color.clear, lineWidth: 5 * u))
@@ -210,7 +249,7 @@ private struct IslandControls: View {
 
     /// 放什么。
     private var kindRow: some View {
-        let size = max(84 * u, 64), isBuilding = play.tool == .build
+        let size = max(96 * u, 72), isBuilding = play.tool == .build
         return HStack(spacing: 10 * u) {
             ForEach(play.content.kinds, id: \.self) { kind in
                 PressButton(name: play.content.piece(kind)?.zh ?? "", isSelected: isBuilding && play.kind == kind, action: { play.choose(kind) }) {
@@ -232,7 +271,7 @@ private struct IslandControls: View {
 
     /// 这种东西有哪些花纹：白的、她画过的，最后一个是画一张新的。
     private var skinRow: some View {
-        let size = max(62 * u, 54), kind = play.kind
+        let size = max(76 * u, 62), kind = play.kind
         return HStack(spacing: 8 * u) {
             PressButton(name: "白的", isSelected: play.held[kind] == nil, action: { play.hold(nil, of: kind) }) {
                 tile(play.pictures[kind.rawValue], size: size, isOn: play.held[kind] == nil)

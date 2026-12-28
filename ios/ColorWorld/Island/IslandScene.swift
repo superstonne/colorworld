@@ -1,13 +1,26 @@
 import RealityKit
 import UIKit
 
-/// 小岛的 3D 画面。方块按「种类 + 花纹」合成一个个大网格，三百块也只画几十次。
+/// 小岛的 3D 画面。方块按「种类 + 花纹」合成一个个大网格，一千多块也只画几十次。
 @MainActor
 final class IslandScene {
     /// 同一种、同一张花纹的画在一起。
     struct Look: Hashable {
         let kind: IslandKind
         let skin: String?
+    }
+
+    /// 岛分成 8×8 格的几片，各是一个网格：动一块只重做那一片，岛再大也不卡。
+    private struct Patch: Hashable {
+        static let wide = 8
+        let look: Look
+        let x: Int, z: Int
+
+        init(_ c: IslandCell, _ piece: IslandPiece) {
+            look = Look(kind: piece.kind, skin: piece.skin)
+            x = c.x / Self.wide
+            z = c.z / Self.wide
+        }
     }
 
     let root = Entity()
@@ -27,7 +40,7 @@ final class IslandScene {
     private(set) var driver: CameraDriver
     private let around = Surroundings(field: nil)
     /// 掀开屋顶看里面。
-    var isPeeking = false { didSet { for (look, entity) in groups where look.kind == .roof { entity.isEnabled = !isPeeking } } }
+    var isPeeking = false { didSet { for (patch, entity) in groups where patch.look.kind == .roof { entity.isEnabled = !isPeeking } } }
     /// 机器吃力时去掉云和影子。
     var isBare = false {
         didSet {
@@ -43,7 +56,7 @@ final class IslandScene {
     var isResting = false
 
     private let board = Entity()
-    private var groups: [Look: ModelEntity] = [:]
+    private var groups: [Patch: ModelEntity] = [:]
     private var leaves: [IslandCell: Leaf] = [:]
     private var toys: [IslandCell: Entity] = [:]
     private var pops: [Pop] = []
@@ -66,15 +79,22 @@ final class IslandScene {
         let cells: Set<IslandCell>
         let entity: Entity
         let isIn: Bool
+        /// 转方向的：从转过来以前的角度转到现在，不缩放。
+        var spin: Float = 0
         var time: Float = 0
     }
 
-    static let home = CameraPose(target: SIMD3(0, 0.35, 0), distance: 16, pitch: -0.72, yaw: 0.5)
+    /// 缩到头：整座岛都在画面里。
+    private static func home(_ size: Int) -> CameraPose { CameraPose(target: SIMD3(0, 0.35, 0), distance: Float(size) * 1.95, pitch: -0.72, yaw: 0.5) }
+    /// 刚打开时离多近。
+    private static let close: Float = 15
 
     init(content: IslandContent, grid: IslandGrid) {
         self.content = content
         self.grid = grid
-        driver = CameraDriver(rules: CameraRules(home: Self.home, halfView: 20 * .pi / 180))
+        var rules = CameraRules(home: Self.home(grid.size), halfView: 20 * .pi / 180)
+        rules.scope = CameraRules.Scope(farthest: rules.home.distance * 1.2, reach: Float(grid.size) / 2 + 1, top: Float(grid.height) + 0.5, roam: Float(grid.size) / 2)
+        driver = CameraDriver(rules: rules)
         // 这里没有提前算好的光：到处都晒得到太阳，永远是白天
         LightVolume.use(URL(fileURLWithPath: "/island-has-no-light.png"))
         LightVolume.shine(night: 0, glow: 0)
@@ -88,6 +108,11 @@ final class IslandScene {
         key.look(at: .zero, from: [-6, 12, 8], relativeTo: nil)
         root.addChild(key)
         makeLand()
+        // 一打开就在她盖的东西跟前
+        let built = grid.pieces.keys.map { grid.floor($0) }
+        let middle: SIMD3<Float> = built.isEmpty ? .zero : built.reduce(SIMD3<Float>.zero, +) / Float(built.count)
+        driver.fly(to: CameraPose(target: SIMD3(middle.x, 0.35, middle.z), distance: Self.close, pitch: rules.rig.pitch(at: Self.close), yaw: rules.home.yaw),
+                   duration: 0, slack: 100, around: around)
         placeCamera()
     }
 
@@ -155,14 +180,17 @@ final class IslandScene {
         }
         let edge = half + Self.rim
         band([(half * 0.98, -0.012), (edge, -0.02), (edge + 0.1, -0.16), (edge - 0.02, -0.42)], "#a9d67c")
-        band([(edge - 0.06, -0.36), (edge - 0.5, -1.0), (edge - 1.7, -1.9), (edge - 3.4, -2.7), (0.4, -3.2)], "#dcc3a1")
+        // 岛大了，底下的石头跟着厚
+        let k = half / 5, deep = 1 + (k - 1) * 0.6
+        band([(edge - 0.06, -0.36), (edge - 0.5 * k, -1.0 * deep), (edge - 1.7 * k, -1.9 * deep), (edge - 3.4 * k, -2.7 * deep), (0.4, -3.2 * deep)], "#dcc3a1")
 
+        let cloud = 1 + (k - 1) * 0.5
         // 几朵云，摆在旁边和下面
         for (x, y, z, s) in [(-9.5, -1.8, -4.0, 1.0), (8.8, -2.6, -6.5, 1.3), (-7.5, -3.6, 6.0, 0.9), (9.5, -3.2, 4.5, 1.1)] as [(Float, Float, Float, Float)] {
             for (dx, r) in [(-0.95, 0.65), (0, 1.0), (1.0, 0.7)] as [(Float, Float)] {
-                let puff = ModelEntity(mesh: .generateSphere(radius: r * s), materials: [Self.plain("#ffffff")])
+                let puff = ModelEntity(mesh: .generateSphere(radius: r * s * cloud), materials: [Self.plain("#ffffff")])
                 puff.scale = SIMD3(1, 0.72, 1)
-                puff.position = SIMD3(x + dx * s, y, z)
+                puff.position = SIMD3(x * k + dx * s * cloud, y * deep, z * k)
                 sky.addChild(puff)
             }
         }
@@ -178,7 +206,7 @@ final class IslandScene {
         guard let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return }
         pictures[look] = texture
         let material = [Toon.material(replacing: PhysicallyBasedMaterial(), texture: texture)]
-        groups[look]?.model?.materials = material
+        for (patch, entity) in groups where patch.look == look { entity.model?.materials = material }
         guard look.kind == .door else { return }
         for leaf in leaves.values where leaf.skin == look.skin { (leaf.hinge.children.first as? ModelEntity)?.model?.materials = material }
     }
@@ -216,21 +244,29 @@ final class IslandScene {
         if !isQuiet {
             if !gone.isEmpty { pop(gone, in: old, isIn: false) }
             if !added.isEmpty { pop(added, in: new, isIn: true) }
+            for c in changed where !added.contains(c) && !gone.contains(c) {
+                guard let a = old[c]?.turn, let b = new[c]?.turn, a != b else { continue }
+                let step = ((b - a) % 4 + 4) % 4
+                pop([c], in: new, isIn: true, spin: Float(step == 3 ? -1 : step) * .pi / 2)
+            }
         }
-        var looks: Set<Look> = []
+        var patches: Set<Patch> = []
         for c in isQuiet ? Set(new.pieces.keys) : changed {
-            for piece in [old[c], new[c]].compactMap({ $0 }) { looks.insert(Look(kind: piece.kind, skin: piece.skin)) }
+            for piece in [old[c], new[c]].compactMap({ $0 }) { patches.insert(Patch(c, piece)) }
+            guard !isQuiet else { continue }
             // 旁边的屋顶、栅栏、墙的样子也跟着变；屋顶隔一格也看
             for dx in -2...2 {
                 for dy in -1...1 {
                     for dz in -2...2 {
-                        guard let p = new[IslandCell(c.x + dx, c.y + dy, c.z + dz)] else { continue }
-                        looks.insert(Look(kind: p.kind, skin: p.skin))
+                        let n = IslandCell(c.x + dx, c.y + dy, c.z + dz)
+                        if let p = new[n] { patches.insert(Patch(n, p)) }
                     }
                 }
             }
         }
-        looks.forEach(rebuild)
+        // 正在动的那些只找一遍
+        let hidden = popping
+        for patch in patches { rebuild(patch, hidden) }
         hang()
         placeToys()
         isShadeStale = true
@@ -242,20 +278,28 @@ final class IslandScene {
 
     private var popping: Set<IslandCell> { pops.reduce(into: []) { if $1.isIn { $0.formUnion($1.cells) } } }
 
-    private func rebuild(_ look: Look) {
+    private func rebuild(_ patch: Patch, _ hidden: Set<IslandCell>) {
+        let look = patch.look, wide = Patch.wide
         guard look.kind != .thing else { return }
-        let hidden = popping
-        let cells = grid.pieces.filter { $0.value.kind == look.kind && $0.value.skin == look.skin && !hidden.contains($0.key) }.keys
-        guard !cells.isEmpty, let mesh = Self.mesh(IslandShape.make(Array(cells), in: grid)) else {
-            groups.removeValue(forKey: look)?.removeFromParent()
+        var cells: [IslandCell] = []
+        for y in 0..<grid.height {
+            for z in (patch.z * wide)..<((patch.z + 1) * wide) {
+                for x in (patch.x * wide)..<((patch.x + 1) * wide) {
+                    let c = IslandCell(x, y, z)
+                    if let p = grid[c], p.kind == look.kind, p.skin == look.skin, !hidden.contains(c) { cells.append(c) }
+                }
+            }
+        }
+        guard !cells.isEmpty, let mesh = Self.mesh(IslandShape.make(cells, in: grid)) else {
+            groups.removeValue(forKey: patch)?.removeFromParent()
             return
         }
-        if let entity = groups[look] {
+        if let entity = groups[patch] {
             entity.model?.mesh = mesh
         } else {
             let entity = ModelEntity(mesh: mesh, materials: [material(look)])
             entity.isEnabled = !(isPeeking && look.kind == .roof)
-            groups[look] = entity
+            groups[patch] = entity
             board.addChild(entity)
         }
     }
@@ -288,21 +332,32 @@ final class IslandScene {
             toy.removeFromParent()
             toys[c] = nil
         }
+        // 转了方向的转过去
+        for (c, toy) in toys {
+            guard let piece = grid[c] else { continue }
+            let want = Self.front(piece.turn)
+            guard abs(simd_dot(toy.orientation.vector, want.vector)) < 0.9999 else { continue }
+            toy.move(to: Transform(scale: toy.scale, rotation: want, translation: grid.floor(c)), relativeTo: board, duration: 0.25, timingFunction: .easeOut)
+        }
         for (c, piece) in grid.pieces where piece.kind == .thing && toys[c] == nil {
             guard let thing = piece.thing, let mold = molds[thing] else { continue }
             let toy = mold.clone(recursive: true)
             toy.name = thing
             toy.position = grid.floor(c)
-            // 正面朝着放下它时孩子站的那边
-            let away = IslandCell.ways[piece.turn % 4]
-            toy.orientation = simd_quatf(angle: atan2(-Float(away.x), -Float(away.z)), axis: [0, 1, 0])
+            toy.orientation = Self.front(piece.turn)
             toys[c] = toy
             board.addChild(toy)
         }
     }
 
+    /// 带来的东西正面朝着放下它时孩子站的那边。
+    private static func front(_ turn: Int) -> simd_quatf {
+        let away = IslandCell.ways[turn % 4]
+        return simd_quatf(angle: atan2(-Float(away.x), -Float(away.z)), axis: [0, 1, 0])
+    }
+
     /// 单独做一份会动的，动完了再并进大网格。
-    private func pop(_ cells: Set<IslandCell>, in grid: IslandGrid, isIn: Bool) {
+    private func pop(_ cells: Set<IslandCell>, in grid: IslandGrid, isIn: Bool, spin: Float = 0) {
         let solid = cells.filter { grid[$0]?.kind != .thing }
         guard !solid.isEmpty else { return }
         let middle = solid.reduce(SIMD3<Float>.zero) { $0 + grid.floor($1) } / Float(solid.count)
@@ -314,9 +369,14 @@ final class IslandScene {
             entity.position = -middle
             holder.addChild(entity)
         }
-        if isIn { holder.scale = SIMD3(repeating: 0.3) }
+        if spin != 0 {
+            holder.orientation = simd_quatf(angle: spin, axis: [0, 1, 0])
+            // 连着点：上一次还没转完的不要了
+            for old in pops where old.cells == solid { old.entity.removeFromParent() }
+            pops.removeAll { $0.cells == solid }
+        } else if isIn { holder.scale = SIMD3(repeating: 0.3) }
         board.addChild(holder)
-        pops.append(Pop(cells: solid, entity: holder, isIn: isIn))
+        pops.append(Pop(cells: solid, entity: holder, isIn: isIn, spin: spin))
     }
 
     private func stepPops(_ dt: Float) {
@@ -327,17 +387,20 @@ final class IslandScene {
             let t = min(pops[i].time, 1)
             // 冲过头一点再弹回来
             let s = pops[i].isIn ? 1 + 2.7 * pow(t - 1, 3) + 1.7 * pow(t - 1, 2) : 1 - t * t
-            pops[i].entity.scale = SIMD3(repeating: max(s, 0.02))
+            if pops[i].spin != 0 {
+                pops[i].entity.orientation = simd_quatf(angle: pops[i].spin * (1 - s), axis: [0, 1, 0])
+            } else { pops[i].entity.scale = SIMD3(repeating: max(s, 0.02)) }
             if t >= 1 { done.append(pops[i]) }
         }
         guard !done.isEmpty else { return }
         pops.removeAll { $0.time >= 1 }
-        var looks: Set<Look> = []
+        var patches: Set<Patch> = []
         for pop in done {
             pop.entity.removeFromParent()
-            for c in pop.cells { if pop.isIn, let p = grid[c] { looks.insert(Look(kind: p.kind, skin: p.skin)) } }
+            for c in pop.cells { if pop.isIn, let p = grid[c] { patches.insert(Patch(c, p)) } }
         }
-        looks.forEach(rebuild)
+        let hidden = popping
+        for patch in patches { rebuild(patch, hidden) }
     }
 
     // MARK: 影子
@@ -347,7 +410,7 @@ final class IslandScene {
         isShadeStale = false
         shade.isEnabled = !grid.pieces.isEmpty && !isBare
         guard !isBare else { return }
-        let side = 512, wide = CGFloat(grid.size) + CGFloat(Self.rim) * 2, k = CGFloat(side) / wide
+        let side = grid.size > 12 ? 1024 : 512, wide = CGFloat(grid.size) + CGFloat(Self.rim) * 2, k = CGFloat(side) / wide
         guard !grid.pieces.isEmpty, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
@@ -363,13 +426,10 @@ final class IslandScene {
                 return [at(low.x + x, low.z + z), at(high.x + x, low.z + z), at(high.x + x, high.z + z), at(low.x + x, high.z + z)]
             }
             let a = slid(low.y), b = slid(high.y)
-            var shapes: [[CGPoint]] = [a, b]
-            for k in 0..<4 { shapes.append([a[k], a[(k + 1) % 4], b[(k + 1) % 4], b[k]]) }
-            for shape in shapes {
-                context.addLines(between: shape)
-                context.closePath()
-                context.fillPath()
-            }
+            // 底和顶都是正方形，顶往 +x、-z 挪：外面一圈正好是六个角，画一笔就够
+            context.addLines(between: [a[0], b[0], b[1], b[2], a[2], a[3]])
+            context.closePath()
+            context.fillPath()
         }
         guard let image = context.makeImage(), let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return }
         var material = UnlitMaterial(applyPostProcessToneMap: false)
@@ -390,6 +450,13 @@ final class IslandScene {
     func grab() { driver.grab(around: around) }
     func drag(dx: Float, dy: Float, dt: Float) { driver.drag(dx: dx, dy: dy, dt: dt) }
     func pinch(by factor: Float, from: SIMD2<Float>, to: SIMD2<Float>) { driver.pinch(by: factor, from: from, to: to, level: 0.5) }
+    func twist(by angle: Float) { driver.turn(by: angle) }
+    /// 绕到另一边看：每点一下转四分之一圈。
+    func walkAround() {
+        var pose = driver.destination
+        pose.yaw += .pi / 2
+        driver.fly(to: pose, duration: 0.7, slack: 100, around: around)
+    }
     func release(still: Bool) { driver.release(still: still) }
 
     /// 从孩子这边往里看，最接近哪个方向（IslandCell.ways）。
@@ -425,6 +492,9 @@ final class IslandScene {
         let k = Float(viewSize.height) / 2 / tan(driver.rules.halfView) / deep
         return SIMD2(Float(viewSize.width) / 2 + simd_dot(v, right) * k, Float(viewSize.height) / 2 - simd_dot(v, up) * k)
     }
+
+    /// 整座岛都看得见的地方。
+    var overview: CameraPose { driver.rules.home }
 
     /// 演示录像用：镜头飞过去。
     func look(at pose: CameraPose, seconds: Float) { driver.fly(to: pose, duration: seconds, slack: 100, around: around) }

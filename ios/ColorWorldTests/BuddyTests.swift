@@ -1,3 +1,4 @@
+import AVFoundation
 import RealityKit
 import simd
 import XCTest
@@ -206,6 +207,24 @@ final class BuddyTests: XCTestCase {
         XCTAssertNil(buddy.trouble)
         await buddy.join(second)
         XCTAssertEqual(PretendRelay.asked, 3, "配上了就不再试")
+    }
+
+    /// 叫醒中转：只发一次 hello，不成也不出声；没配对就不发。
+    func testWakingTheRelay() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PretendRelay.self]
+        let link = BuddyLink(keychain: false, session: URLSession(configuration: config))
+        PretendRelay.asked = 0
+        XCTAssertNil(link.wake())
+        PretendRelay.status = 200
+        try await link.pair(address: "https://relay.example.com", code: "ABCDEF23")
+        for (n, status) in [200, 429, 500, nil].enumerated() {
+            PretendRelay.status = status
+            await link.wake()?.value
+            XCTAssertEqual(PretendRelay.asked, n + 2)
+            XCTAssertEqual(PretendRelay.path, "/hello")
+        }
+        XCTAssertNotNil(link.pass, "没叫醒，配对还在")
     }
 
     func testNothingIsSentBeforePairing() async {
@@ -482,15 +501,42 @@ final class BuddyTests: XCTestCase {
             XCTAssertEqual(buddy.stage, .ready)
             XCTAssertEqual(asks.count, count)
         }
+        // 不用按：听到她开口、停下来，就自己去问；没听出字，请她再说一次
+        let talk = Array(repeating: Float(0.001), count: 5) + Array(repeating: Float(0.05), count: 8) + Array(repeating: Float(0.001), count: 30)
+        let asked = asks.count
+        XCTAssertTrue(buddy.isOpen, "轮到她说了，没自己开始听")
+        buddy.pretendEars(hearing: "小猫", levels: talk)
+        await pass(5) { asks.count > asked }
+        XCTAssertEqual(asks.last?.heard, "小猫")
+        XCTAssertFalse(buddy.isOpen, "它想的时候、说的时候不收音")
+        await pass(5) { buddy.stage == .ready }
+        buddy.pretendEars(levels: talk)
+        await pass(3) { buddy.stage == .speaking }
+        await pass(8) { buddy.stage == .ready }
+        XCTAssertEqual(asks.count, asked + 1)
+        XCTAssertTrue(buddy.isOpen)
+        // 自动听到一半按住了：停多久都等她松手，只问一次
+        buddy.pretendEars(hearing: "小狗", levels: talk + Array(repeating: Float(0.001), count: 60))
+        await pass(3) { buddy.stage == .hearing }
+        buddy.press()
+        await pass(2)
+        XCTAssertEqual(buddy.stage, .hearing, "按着的时候，停顿不能算说完")
+        XCTAssertEqual(asks.count, asked + 1)
+        buddy.release()
+        await pass(3) { asks.count > asked + 1 }
+        await pass(5) { buddy.stage == .ready }
+        XCTAssertEqual(asks.count, asked + 2)
+        XCTAssertEqual(asks.last?.heard, "小狗")
         buddy.pretendEars(hearing: "我们来玩吧")
         next.over = true
         buddy.press()
         await pass(0.6)
         buddy.release()
         await pass(5) { !buddy.isActive }
-        XCTAssertEqual(events(), [.open, .silence, .tap, .tap, .tap, .tap, .say, .silence, .say])
+        XCTAssertEqual(events(), [.open, .silence, .tap, .tap, .tap, .tap, .say, .silence, .say, .say, .say])
         XCTAssertEqual(asks.last?.heard, "我们来玩吧")
         XCTAssertFalse(buddy.isActive, "聊完了没收场")
+        XCTAssertFalse(buddy.isOpen, "收场了麦克风还开着")
         XCTAssertNotNil(buddy.store.record.learned)
         buddy.forget()
         XCTAssertNil(buddy.store.record.learned, "清空时练习记录也清掉")
@@ -515,6 +561,79 @@ final class BuddyTests: XCTestCase {
         XCTAssertNil(buddy.deaf, "听到了就不再提醒")
     }
 
+    /// 只看响度，判断她开口、说完。
+    func testGate() {
+        /// 一段段放：(响度, 几秒)。返回第几秒开口、第几秒算说完。
+        func play(_ parts: [(Float, Double)], _ gate: inout BuddyGate) -> (began: Double?, ended: Double?) {
+            var time = 0.0, began: Double?
+            for (loud, seconds) in parts {
+                for _ in 0..<Int((seconds / 0.02).rounded()) {
+                    time += 0.02
+                    switch gate.hear(loud, 0.02) {
+                    case .none, .paused, .resumed: break
+                    case .began: began = time
+                    case .ended: return (began, time)
+                    }
+                }
+            }
+            return (began, nil)
+        }
+        var gate = BuddyGate()
+        XCTAssertNil(play([(0.001, 30)], &gate).began, "没人说话")
+        gate = BuddyGate()
+        XCTAssertNil(play([(0.001, 1), (0.3, 0.1), (0.001, 3)], &gate).began, "关门声不算")
+        gate = BuddyGate()
+        let slow = play([(0.001, 1), (0.03, 0.8), (0.001, 1.3), (0.03, 0.8), (0.001, 5)], &gate)
+        XCTAssertEqual(slow.began ?? 0, 1.2, accuracy: 0.1)
+        XCTAssertEqual(slow.ended ?? 0, 3.9 + BuddyGate.pause, accuracy: 0.15, "句子中间停一下，不能抢话")
+        gate = BuddyGate()
+        let short = play([(0.001, 1), (0.03, 0.3), (0.001, 5)], &gate)
+        XCTAssertEqual(short.ended ?? 0, 1.3 + BuddyGate.longPause, accuracy: 0.15, "才说了一点点，多等一会儿")
+        gate = BuddyGate()
+        XCTAssertNotNil(play([(0.001, 1), (0.008, 0.6), (0.001, 5)], &gate).ended, "小声说也听得到")
+        gate = BuddyGate()
+        let fan = play([(0.05, 30)], &gate)
+        XCTAssertNotNil(fan.began)
+        XCTAssertLessThan(fan.ended ?? 99, BuddyGate.longest + 1, "一直吵也会停")
+        gate = BuddyGate(floor: gate.floor)
+        XCTAssertNil(play([(0.05, 20)], &gate).began, "吵惯了就不再乱接")
+        gate = BuddyGate()
+        var chatter: [(Float, Double)] = [(0.001, 1)]
+        for _ in 0..<60 { chatter += [(0.05, 0.5), (0.001, 0.3)] }
+        XCTAssertEqual(play(chatter, &gate).ended ?? 0, 1 + BuddyGate.longest, accuracy: 0.3, "说个不停，到时间就先答")
+        XCTAssertTrue(gate.isTooLong)
+        // 停一下就先认；又接着说，先认的要作废，不能算说完
+        gate = BuddyGate()
+        var events: [BuddyGate.Event] = []
+        for (loud, count) in [(Float(0.001), 50), (Float(0.03), 40), (Float(0.001), 50), (Float(0.03), 40), (Float(0.001), 100)] {
+            for _ in 0..<count where events.last != .ended {
+                let event = gate.hear(loud, 0.02)
+                if event != .none { events.append(event) }
+            }
+        }
+        XCTAssertEqual(events, [.began, .paused, .resumed, .paused, .ended])
+    }
+
+    /// 录音一段段接起来，换成听写要的格式，长短不变、声音还在。
+    func testTapeIsJoined() throws {
+        let from = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1))
+        let to = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true))
+        var tape: [AVAudioPCMBuffer] = []
+        for n in 0..<50 {
+            let one = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: from, frameCapacity: 960)), samples = try XCTUnwrap(one.floatChannelData?[0])
+            one.frameLength = 960
+            for i in 0..<960 {
+                let turn: Float = Float(n * 960 + i) * 440 / 48000
+                samples[i] = 0.5 * sin(turn * 2 * Float.pi)
+            }
+            tape.append(one)
+        }
+        let whole = try XCTUnwrap(BuddyDictation.join(tape, as: to)), samples = try XCTUnwrap(whole.int16ChannelData?[0])
+        XCTAssertEqual(Double(whole.frameLength), 16000, accuracy: 200)
+        XCTAssertGreaterThan((0..<Int(whole.frameLength)).map { abs(Int(samples[$0])) }.max() ?? 0, 12000)
+        XCTAssertNil(BuddyDictation.join([], as: to))
+    }
+
     /// 没说话和听写坏了要分得开；听出一种语言就能用；记录里不写她说的话。
     func testHearingFaults() {
         let closed = HearingFault(domain: "kLSRErrorDomain", code: 201), silent = HearingFault(domain: "kAFAssistantErrorDomain", code: 1110)
@@ -537,12 +656,14 @@ final class BuddyTests: XCTestCase {
 private final class PretendRelay: URLProtocol {
     static var status: Int?
     static var asked = 0
+    static var path: String?
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
     override func startLoading() {
         Self.asked += 1
+        Self.path = request.url?.path
         guard let status = Self.status, let url = request.url,
               let reply = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else {
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
