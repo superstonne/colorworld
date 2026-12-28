@@ -299,7 +299,7 @@ final class Gardener: ObservableObject {
         let spot = scene.garden.guest, basket = scene.garden.basket
         var asked: Set<String> = [], waited = 0.0
         while asked.count < 3 {
-            let free = world.wishes.walkers.filter { !asked.contains($0) && world.actors[$0]?.canPlay() == true }
+            let free = world.wishes.walkers.filter { !asked.contains($0) && world.canCome($0) }
             let near = Nearby.order(world.walks(free, to: SIMD2(spot[0], spot[1])), last: lastGuest)
             guard let who = near.first ?? free.first, let actor = world.actors[who] else {
                 // 都在忙：等几秒

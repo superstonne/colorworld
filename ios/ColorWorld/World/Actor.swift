@@ -1386,8 +1386,11 @@ final class Actor {
 /// 演小故事时借出身体：怎么站、怎么走、怎么睡。演什么、什么时候演不归这里管。
 extension Actor {
     /// 手上没有要紧事，可以来演。flying：会飞的正飞着、正停在半空也行。
-    func canPlay(flying: Bool = false) -> Bool {
-        guard awake, script == nil, !inCeremony, !opening, !isAnswering else { return false }
+    func canPlay(flying: Bool = false) -> Bool { script == nil && !isAnswering && isReady(flying: flying) }
+
+    /// 身体腾得出来；不管是不是正在演小故事、正在回应她。
+    func isReady(flying: Bool) -> Bool {
+        guard awake, !inCeremony, !opening else { return false }
         guard leap == nil, hail == nil, guide == nil, happyAtHome == nil else { return false }
         return squeeze <= 0 && (medium == .air && flying || hover <= 0 && (medium != .air || isPerched))
     }

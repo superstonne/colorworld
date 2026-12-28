@@ -261,7 +261,7 @@ final class DrawPlay: ObservableObject {
             here.append((eater, role))
         }
         show.look(at: table.eaters.map { scene.floor($0.spot) } + [middle + SIMD3<Float>(0, lift + toy.height, 0)])
-        for one in here { _ = await show.wait(for: one.eater.isThere, one.role, now, most: Self.walk) }
+        for one in here { _ = await show.wait(for: one.eater.isThere, one.role, now, most: Self.walk, .exact) }
         guard show.isGoing(now) else { return }
         here.removeAll { !$0.eater.isThere.isGiven || $0.role.isGone }
         guard !here.isEmpty else { return }
@@ -325,14 +325,14 @@ final class DrawPlay: ObservableObject {
             one.then(.go(seat), Watcher(toy).step)
         }
         show.look(at: lap.points.enumerated().filter { $0.offset % 8 == 0 }.map { scene.floor($0.element) } + [scene.floor(lap.center) + SIMD3<Float>(0, 1, 0)])
-        guard await show.wait(for: there, role, now, most: Self.walk) else { return false }
+        guard await show.wait(for: there, role, now, most: Self.walk, .exact) else { return false }
         while toy.isMoving { guard await show.pause(0.1, now) else { return false } }
         toy.line(up: lap)
         toy.onLand = { [weak self] k in self?.model.sound.tone(Self.tune[k % Self.tune.count], 0.1, volume: 0.09) }
         ready.isGiven = true
         guard await show.pause(0.5, now) else { return false }
         say(Drawing.go, as: who)
-        guard await show.wait(for: riding.isBack, role, now, most: 60) else { return false }
+        guard await show.wait(for: riding.isBack, role, now, most: 60, .acting) else { return false }
         scene.sparkle(toy, size: 0.8)
         role.actor.hopForJoy()
         say(Drawing.thanks, as: who, symbols: ["heart.fill"])

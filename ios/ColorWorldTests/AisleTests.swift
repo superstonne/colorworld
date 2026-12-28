@@ -53,6 +53,51 @@ final class AisleTests: XCTestCase {
         }
     }
 
+    // MARK: 不让她干等
+
+    /// 一直没人说话、谁也走不到：几秒内先招呼一声，再催，到能开口为止不超过 10 秒。
+    func testNobodyWaitsInSilence() {
+        var quiet = Quiet(), called: Double?, hurried: Double?
+        for k in 1...200 {
+            switch quiet.step(0.1, isTalking: false, isWaiting: true) {
+            case .call: called = called ?? Double(k) * 0.1
+            case .hurry: hurried = hurried ?? Double(k) * 0.1
+            case nil: break
+            }
+        }
+        XCTAssertLessThanOrEqual(called ?? .infinity, 3)
+        XCTAssertLessThanOrEqual((hurried ?? .infinity) + Quiet.turn, 10.2)
+    }
+
+    /// 等她点、有人在说话的时候都不催。
+    func testNoHurryWhileTalkingOrChoosing() {
+        var quiet = Quiet()
+        for _ in 0..<300 { XCTAssertNil(quiet.step(0.1, isTalking: true, isWaiting: true)) }
+        for _ in 0..<300 { XCTAssertNil(quiet.step(0.1, isTalking: false, isWaiting: false)) }
+    }
+
+    /// 各去离自己近的位置，不交叉着走。
+    func testEveryoneTakesTheNearSeat() {
+        let places: [SIMD2<Float>] = [SIMD2<Float>(-2, 0), SIMD2<Float>(0, 0), SIMD2<Float>(2, 0)]
+        XCTAssertEqual(Nearby.seats(["a": SIMD2<Float>(3, 1), "b": SIMD2<Float>(-3, 1), "c": SIMD2<Float>(0, 1)], at: places), ["b", "c", "a"])
+        XCTAssertEqual(Nearby.seats(["a": SIMD2<Float>(3, 1)], at: places), [nil, nil, "a"])
+        XCTAssertEqual(Nearby.seats([:], at: places), [nil, nil, nil])
+    }
+
+    /// 催了就停在半路，接着做后面的。
+    func testAHurriedGuestStopsAndSpeaks() async throws {
+        let pack = try XCTUnwrap(WorldPack.bundled().first { $0.garden != nil }), garden = try XCTUnwrap(pack.garden), world = try await load(pack)
+        let pig = try XCTUnwrap(world.actors["pig"]), role = Role(actor: pig, stories: world.stories, haste: 1), there = TalkCue()
+        pig.enterStage(role)
+        role.then(.go(SIMD2(garden.guest[0], garden.guest[1]), within: StageShow.walk), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
+        for _ in 0..<30 { pig.update(dt: 1 / 60, among: []) }
+        XCTAssertFalse(there.isGiven)
+        role.memo.isHurried = true
+        for _ in 0..<10 { pig.update(dt: 1 / 60, among: []) }
+        XCTAssertTrue(there.isGiven)
+        role.dismiss()
+    }
+
     // MARK: 店里
 
     func testTheShopShowsMoreThanTheAnswer() {

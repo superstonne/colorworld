@@ -97,7 +97,7 @@ final class TalePlay: ObservableObject {
             show.begin(in: world) { [weak self] now in await self?.perform(plot, who, here, now, in: world) }
             return true
         }
-        let ready = world.actors.filter { model.awakeIDs.contains($0.key) && $0.value.canPlay(flying: tale.seek != nil) }.map { $0.key }.sorted()
+        let ready = world.actors.filter { model.awakeIDs.contains($0.key) && world.canCome($0.key, flying: tale.seek != nil) }.map { $0.key }.sorted()
         guard ready.contains(tale.who) else { return false }
         if let seek = tale.seek {
             guard ready.contains(seek.goal), ready.count >= 3 else { return false }
@@ -197,7 +197,7 @@ final class TalePlay: ObservableObject {
         let gap = (small.actor.size + big.actor.size) / 2 + 0.2
         let spot = Tale.beside(big.actor.home, from: small.actor.home, gap: gap), there = TalkCue()
         small.restart()
-        small.then(small.actor.medium == .air ? .fly { _ in spot } : .go(SIMD2(spot.x, spot.z)))
+        small.then(small.actor.medium == .air ? .fly { _ in spot } : .go(SIMD2(spot.x, spot.z), within: StageShow.walk))
         small.then(.face(SIMD2(big.actor.home.x, big.actor.home.z)), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
         big.restart()
         big.then(.face(SIMD2(small.actor.home.x, small.actor.home.z)), .until(always: true) { _ in false })
@@ -214,12 +214,12 @@ final class TalePlay: ObservableObject {
     // MARK: 躲起来难过
 
     private func comfort(_ who: String, _ cheer: Tale.Cheer, _ friends: [String], _ now: Int, in world: World3D) async {
+        // 正要藏起来，不自己喊
+        show.isSecret = true
         guard let sad = show.call(who, in: world, to: cheer.hide), let element = world.pack.element(who), let word = element.spoken else { return }
         let there = TalkCue(), front = SIMD2(cheer.front[0], cheer.front[1]), floor = sad.actor.home.y
         sad.then(.go(SIMD2(cheer.hide[0], cheer.hide[1]), within: StageShow.walk), .face(nil), .run { _ in there.isGiven = true }, .gloom)
-        for (k, id) in friends.enumerated() {
-            show.call(id, in: world, haste: 2)?.then(.go(SIMD2(cheer.friends[k][0], cheer.friends[k][1])), .face(SIMD2(cheer.hide[0], cheer.hide[1])), .until(always: true) { _ in false })
-        }
+        _ = show.gather(friends, at: cheer.friends, in: world) { _, _ in [.face(SIMD2(cheer.hide[0], cheer.hide[1])), .until(always: true) { _ in false }] }
         let all = ([cheer.hide, cheer.front] + cheer.friends).map { SIMD3<Float>($0[0], floor, $0[1]) }
         let view = all + all.map { $0 + SIMD3<Float>(0, 1.5, 0) }
         show.look(at: view)
@@ -228,6 +228,7 @@ final class TalePlay: ObservableObject {
         say(ask, symbols: ["magnifyingglass"])
         guard await waitForTap(on: who, now, in: world, again: { [weak self] in self?.say(ask, symbols: ["magnifyingglass"]) }) else { return }
         say(Lookout.here(word, element.chinese))
+        show.isSecret = false
         let out = TalkCue()
         sad.restart()
         sad.then(.run { $0.actor.lean(toward: 0, limit: .infinity) }, .go(front, within: StageShow.walk), .face(nil), .run { _ in out.isGiven = true }, .gloom)

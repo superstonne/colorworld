@@ -147,16 +147,16 @@ final class ToysPlay: ObservableObject {
         var toys = await dishes(things, now, in: world)
         guard toys.count >= 2, show.isGoing(now) else { return }
         // 至少留一样给她拿
-        let count = min(friends.count, plan.spots.count, toys.count - 1), there = TalkCue()
-        var owners: [(role: Role, toy: FeastPlay.Dish)] = []
+        let count = min(friends.count, plan.spots.count, toys.count - 1)
         look(at: Array(plan.spots) + [plan.mine], in: world)
-        for k in 0..<count {
-            guard let role = show.call(friends[k], in: world, haste: 2) else { continue }
-            role.then(.go(SIMD2(plan.spots[k][0], plan.spots[k][1])), .face(nil), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
-            owners.append((role: role, toy: toys.removeFirst()))
+        let seated = show.gather(Array(friends.prefix(count)), at: Array(plan.spots.prefix(count)), in: world) { _, cue in
+            [.face(nil), .run { _ in cue.isGiven = true }, .until(always: true) { _ in false }]
         }
-        guard let first = owners.first else { return }
-        _ = await show.wait(for: there, first.role, now, most: Self.walk)
+        var owners: [(role: Role, toy: FeastPlay.Dish)] = []
+        for one in seated { owners.append((role: one.role, toy: toys.removeFirst())) }
+        guard !owners.isEmpty else { return }
+        // 大家都站好、转过来了再开口
+        _ = await show.wait(for: seated, now, most: Self.walk)
         guard show.isGoing(now) else { return }
         for one in owners where !one.role.isGone {
             say(Playroom.what)
@@ -246,9 +246,16 @@ final class ToysPlay: ObservableObject {
 
     private func comfort(_ plan: Toys.Gift, _ friends: [String], _ things: [String], _ now: Int, in world: World3D) async {
         var toys = await dishes(things, now, in: world)
+        // 它正难过，走过来时不喊
+        show.isSecret = true
         guard toys.count >= 2, show.isGoing(now), let sad = show.call(plan.who, in: world, to: plan.at) else { return }
         let there = TalkCue(), at = SIMD2<Float>(plan.at[0], plan.at[1])
         sad.then(.go(at, within: StageShow.walk), .face(nil), .run { _ in there.isGiven = true }, .gloom)
+        // 朋友一起过来站在旁边，说到谁谁就拿出来
+        let count = min(friends.count, plan.friends.count, 2, toys.count - 1)
+        let near = show.gather(Array(friends.prefix(count)), at: Array(plan.friends.prefix(count)), in: world) { _, cue in
+            [.face(at), .run { _ in cue.isGiven = true }, .until(always: true) { _ in false }]
+        }
         look(at: [plan.at] + plan.friends, in: world)
         guard await show.arrived(there, sad, now, at: plan.at, view: ([plan.at] + plan.friends).map { spot($0, in: world) }) else { return }
         say(Greeting.how)
@@ -260,18 +267,17 @@ final class ToysPlay: ObservableObject {
         // 摆在它前面，她那样放正中
         let floor = sad.actor.home.y
         let places = [SIMD3<Float>(at.x - 0.75, floor, at.y + 0.55), SIMD3<Float>(at.x + 0.75, floor, at.y + 0.55)]
-        for k in 0..<min(friends.count, plan.friends.count, places.count, toys.count - 1) {
-            guard let friend = show.call(friends[k], in: world, haste: 2) else { continue }
-            let come = TalkCue(), toy = toys.removeFirst()
-            friend.then(.go(SIMD2(plan.friends[k][0], plan.friends[k][1])), .face(at), .run { _ in come.isGiven = true }, .until(always: true) { _ in false })
-            let hasCome = await show.wait(for: come, friend, now, most: Self.walk)
+        show.isSecret = false
+        for one in near {
+            _ = await show.wait(for: one.cue, one.role, now, most: Self.walk)
             guard show.isGoing(now), !sad.isGone else { return }
-            // 走不过来的不等它
-            guard hasCome else { continue }
-            await tell(friend, toy, in: world, now)
+            // 没走到的在半路上也拿出来，玩具自己飞过去
+            guard !one.role.isGone else { continue }
+            let toy = toys.removeFirst()
+            await tell(one.role, toy, in: world, now)
             guard await show.calm(0.3, now) else { return }
-            say(Greeting.here, as: friends[k])
-            world.toys?.give(toy.fruit.by ?? toy.id, to: places[k])
+            say(Greeting.here, as: name(one.role))
+            world.toys?.give(toy.fruit.by ?? toy.id, to: places[one.place])
             guard await show.calm(0.7, now) else { return }
         }
         say(Playroom.what, symbols: ["questionmark"])
@@ -312,7 +318,7 @@ final class ToysPlay: ObservableObject {
             world.toys?.pop(id, toy, from: plan.by, to: front)
         } else if let role = show.call(id, in: world, haste: 2.4) {
             // 画的是小伙伴：它自己跑过来
-            role.then(.go(SIMD2(front.x, front.z)), .face(nil), .hop(aloud: true), .until(always: true) { _ in false })
+            role.then(.go(SIMD2(front.x, front.z), within: StageShow.walk), .face(nil), .hop(aloud: true), .until(always: true) { _ in false })
         }
         model.sound.tone(1047, 0.25, volume: 0.14)
         _ = await show.calm(3, now)

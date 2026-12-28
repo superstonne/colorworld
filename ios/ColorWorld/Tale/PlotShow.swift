@@ -7,7 +7,7 @@ extension TalePlay {
     func ready(for plot: Plot, in world: World3D) -> Set<String>? {
         let here = Set(plot.cast.keys.filter { id -> Bool in
             guard let actor = world.actors[id], model.awakeIDs.contains(id) else { return false }
-            return actor.canPlay(flying: actor.medium != .land)
+            return world.canCome(id, flying: actor.medium != .land)
         })
         guard plot.needs.allSatisfy({ here.contains($0) || plot.cast[$0] == nil && model.awakeIDs.contains($0) }) else { return nil }
         // 每一幕要点的，至少有一个在

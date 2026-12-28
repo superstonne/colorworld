@@ -19,7 +19,7 @@ extension TalePlay {
     static let great = Wish.Line(en: "Great!", zh: "真棒！", retold: "{}说：真棒！", key: "tale:great")
 
     func startSkills(in world: World3D) -> Bool {
-        let here = world.actors.filter { model.awakeIDs.contains($0.key) && $0.value.canPlay(flying: $0.value.medium != .land) }.map { $0.key }.sorted()
+        let here = world.actors.filter { model.awakeIDs.contains($0.key) && world.canCome($0.key, flying: $0.value.medium != .land) }.map { $0.key }.sorted()
         let animals = here.compactMap { world.pack.element($0) }.filter { $0.can != nil }
         let all = Self.skills(of: animals, among: Command.all)
         guard animals.count >= Self.crowd, !all.isEmpty else { return false }
