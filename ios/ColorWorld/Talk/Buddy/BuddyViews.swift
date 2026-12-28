@@ -87,11 +87,11 @@ struct BuddySettings: View {
 
     var body: some View {
         Section {
-            Toggle("和兔子聊天（要联网）", isOn: Binding(get: { buddy.isOn }, set: { buddy.setOn($0) }))
+            Toggle("和小伙伴聊天（要联网）", isOn: Binding(get: { buddy.isOn }, set: { buddy.setOn($0) }))
             if let trouble = buddy.trouble { Text(trouble).font(.footnote).foregroundStyle(.orange) }
             if buddy.isOn {
                 if buddy.isPaired {
-                    Picker("兔子的声音", selection: $buddy.style) {
+                    Picker("小伙伴的声音", selection: $buddy.style) {
                         Text("原来的").tag("now")
                         Text("活泼一点").tag("warm")
                         Text("很有激情").tag("lively")
@@ -124,12 +124,12 @@ struct BuddySettings: View {
                 }
             }
             if !store.record.cares.isEmpty { Button("提醒都看过了") { store.change { $0.cares = [] } } }
-            NavigationLink("兔子记得她的事（\(store.record.notes.count)）") { BuddyNotes(store: store) }
+            NavigationLink("小伙伴记得她的事（\(store.record.notes.count)）") { BuddyNotes(store: store) }
             NavigationLink("最近聊的话（\(store.record.rounds.count)）") { BuddyRounds(store: store) }
         } header: {
-            Text("和兔子聊天")
+            Text("和小伙伴聊天")
         } footer: {
-            Text("默认关着。打开以后，点森林里涂好的兔子，就能按住说话和它聊天。\n录音只在这台 iPad 上变成文字，用完就丢，不上传。变成的文字、兔子记得她的事、世界里涂了什么，会经过中转发到阿里云，由 DeepSeek 想怎么回答；中转不保存。中转如果放在 Cloudflare，文字也会经过 Cloudflare。名字、电话、住址、学校会尽量遮掉，但不能保证每次都遮得到。\n聊过的话和小笔记只存在这台 iPad 里，可以在上面删掉。连不上时兔子会睡着，涂色和别的玩法照常。")
+            Text("默认关着。打开以后，点任何一个涂好的、会动的角色，就能按住说话和它聊天。换一个角色，它也记得刚才聊过什么。云、房子这些不会聊。\n录音只在这台 iPad 上变成文字，用完就丢，不上传。变成的文字、小伙伴记得她的事、世界里涂了什么，会经过中转发到阿里云，由 DeepSeek 想怎么回答；中转不保存。中转如果放在 Cloudflare，文字也会经过 Cloudflare。名字、电话、住址、学校会尽量遮掉，但不能保证每次都遮得到。\n聊过的话和小笔记只存在这台 iPad 里，可以在上面删掉。连不上时它会睡着，涂色和别的玩法照常。")
         }
     }
 
@@ -152,7 +152,7 @@ private struct BuddyNotes: View {
                 .onDelete { at in store.change { $0.notes.remove(atOffsets: at) } }
             if !store.record.notes.isEmpty { Button("全部清空", role: .destructive) { store.change { $0.notes = [] } } }
         }
-        .navigationTitle("兔子记得她的事")
+        .navigationTitle("小伙伴记得她的事")
         .toolbar { EditButton() }
     }
 }
@@ -166,7 +166,7 @@ private struct BuddyRounds: View {
             ForEach(Array(store.record.rounds.enumerated().reversed()), id: \.offset) { _, round in
                 VStack(alignment: .leading, spacing: 4) {
                     Text("她：" + round.she)
-                    Text("兔子：" + round.rabbit.map(\.text).joined(separator: " ")).foregroundStyle(.secondary)
+                    Text((round.who ?? "兔子") + "：" + round.rabbit.map(\.text).joined(separator: " ")).foregroundStyle(.secondary)
                 }
             }
             if !store.record.rounds.isEmpty { Button("全部清空", role: .destructive) { store.change { $0.rounds = [] } } }
@@ -188,7 +188,7 @@ private struct BuddyEarTest: View {
                 Button(isOpen ? "说完了" : isBusy ? "正在听写……" : "开始说") { toggle() }.disabled(isBusy)
                 ForEach(lines, id: \.self) { Text($0) }
             } footer: {
-                Text("全程不联网，可以先打开飞行模式再试。让孩子各说几句：只说中文、只说英语、中英文混着说。「用的是」那一行就是兔子会收到的话。")
+                Text("全程不联网，可以先打开飞行模式再试。让孩子各说几句：只说中文、只说英语、中英文混着说。「用的是」那一行就是小伙伴会收到的话。")
             }
         }
         .navigationTitle("试一试离线听写")

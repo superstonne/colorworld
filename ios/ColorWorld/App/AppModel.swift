@@ -596,7 +596,7 @@ final class AppModel: ObservableObject {
         }
         world.stories.isSomeoneWaiting = { [weak self] in
             guard let self else { return .no }
-            // 挑战要用所有动物、她点了兔子要聊天，马上散；惊喜等着来，演一会儿再散
+            // 挑战要用所有动物、她点了谁要聊天，马上散；惊喜等着来，演一会儿再散
             return self.quest?.kind == .challenge || self.buddy.isComing ? .now : self.days.isNext ? .soon : .no
         }
         world.gate.onLit = { [weak self] k in
@@ -607,7 +607,7 @@ final class AppModel: ObservableObject {
         let isFirstVisit = !hasArt(in: pack.id)
         voice.cast = Cast.bundled.adding(Cast.load(pack.url("cast.json")))
         guests = [:]
-        world.talk.mouth = { [weak self] in self?.voice.mouth ?? 0 }
+        world.talk.mouth = { [weak self] in self.map { max($0.voice.mouth, $0.buddy.mouth) } ?? 0 }
         self.world = world
         updateCreated()
         days.enter(world)
@@ -790,12 +790,12 @@ final class AppModel: ObservableObject {
         cancelOpening()
         let saved = store.art(world: world.pack.id, element: element.id)
         let awake = saved?.isAwake == true
-        // 涂好的兔子会聊天：点它就开始。拿着画笔、长按照样能重新涂
+        // 涂好的角色会聊天（家长打开了才有）：点它就开始。拿着画笔、长按照样能重新涂
         if awake, buddy.start(element, in: world) { return }
         // 正在请她涂的那个也直接进画板
         let hero = world.pack.isHero(element.id) || world.invited == element.id
-        // 涂好的草地、沙地：小人走过去，不冒小画笔，也不一直念名字。想换颜色还是长按
-        if awake, element.isBackdrop, element.place == .ground, let point, kids.walk(to: point) {
+        // 涂好的草地、沙地：最近的小动物走过去，不冒小画笔，也不一直念名字。想换颜色还是长按
+        if awake, element.isBackdrop, element.place == .ground, let point, callOver(to: point, in: world) {
             focused = nil
             ripple(at: point)
             return
@@ -807,8 +807,8 @@ final class AppModel: ObservableObject {
         // 草地、树这些不是主角的：镜头不动，手指旁边冒出小画笔，点它才进画板
         if !awake, !hero {
             focused = nil
-            // 没涂的地面：小画笔照旧，小人也走过去
-            if element.isBackdrop, element.place == .ground, let point { kids.walk(to: point) }
+            // 没涂的地面：小画笔照旧，小动物也走过去
+            if element.isBackdrop, element.place == .ground, let point { callOver(to: point, in: world) }
             showPen(for: element, at: point ?? world.circle(around: element.id)?.center ?? CGPoint(x: world.viewSize.width / 2, y: world.viewSize.height / 2), again: again)
             return
         }
@@ -826,17 +826,24 @@ final class AppModel: ObservableObject {
         sound.tone(880, 0.1, volume: 0.1)
         if !isAsked, !(awake && showsAct(element, in: world)) { world.greet(element.id) }
         // 涂好的留在原地招呼她，镜头不动；旁边冒出小画笔，想换颜色就点它
-        // 正问着「它会不会」时镜头要凑过去，小画笔不冒，小人也不过来挡着
+        // 正问着「它会不会」时镜头要凑过去，小画笔不冒
         if isAsked { return }
         if awake {
             showPen(for: element, at: beside(element, point), says: false)
             wardrobe.tapped(element)
-            kids.visit(element, at: point)
         } else {
             world.focus(on: element, close: false)
         }
         // 还没涂过的：念完名字停一下，自己进画板
         if !awake { openSoon(element) }
+    }
+
+    /// 点了空地：最近的小动物走过去。台上有别的事、没有谁过得去就返回 false。
+    @discardableResult
+    private func callOver(to point: CGPoint, in world: World3D) -> Bool {
+        guard may(.ask), let seen = world.sight(at: point) else { return false }
+        let at = world.eye + world.way(through: point) * seen.far
+        return PlayScene.call(to: SIMD2(at.x, at.z), in: world) != nil
     }
 
     private var actorTaps = 0
@@ -907,8 +914,8 @@ final class AppModel: ObservableObject {
         let isFlying = actor.medium == .air && !actor.isPerched
         // 别的都站住，不从镜头前走过
         world.isHushed = true
-        // 凑近看它。她正按着屏幕、小人正听她的走着，镜头就不动
-        if !world.isHeld, world.kid?.isFree ?? true {
+        // 凑近看它。她正按着屏幕，镜头就不动
+        if !world.isHeld {
             now.back = comingBack?.to ?? world.destination
             world.relay.hands = false
             world.lookAtWisher(element.id, at: isFlying ? actor.home : nil)

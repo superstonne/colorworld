@@ -90,6 +90,8 @@ final class World3D {
     var clothes: [String: Clothes] = [:]
     /// 孩子自己操控的小人（Kid/），没有就是 nil。
     var kid: Kid?
+    /// 她点空地叫过去的那只（PlayScene.call）。
+    weak var called: Role?
     /// 正在请孩子涂的那个。
     private(set) var invited: String?
     /// 正在醒来的背景，之前就是白的（请她涂的那个）或者看得见她的颜色（画过、涂好过），颜色直接换上，不从灰色里回来。

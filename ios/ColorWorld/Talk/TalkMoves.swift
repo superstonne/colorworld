@@ -4,11 +4,14 @@ import simd
 /// 听到口令以后怎么动。借小故事的办法一步步做（Role.swift），不改 Actor。
 extension Command.Move {
     @MainActor
-    func steps(for actor: Actor, in world: World3D) -> [Step] {
+    func steps(for actor: Actor, in world: World3D, to goal: String? = nil) -> [Step] {
         switch self {
         case .hop: return [.hop(aloud: true)]
-        // 这两个只有小人会（KidTalk.swift）
-        case .sit, .go: return Command.Move.jump.steps(for: actor, in: world)
+        // 坐下没有小动物会
+        case .sit: return Command.Move.jump.steps(for: actor, in: world)
+        case .go:
+            guard let there = goal.flatMap({ Self.way(to: $0, for: actor, in: world) }) else { return Command.Move.jump.steps(for: actor, in: world) }
+            return [.go(there), .face(nil), .hop(aloud: true)]
         case .jump: return [.bounce(3, high: max(0.35, actor.height * 0.55)), .hop(aloud: true)]
         case .spin: return [.whirl(2, seconds: 1.8), .hop(aloud: true)]
         case .dance: return [.sway(2.7), .whirl(1, seconds: 0.8), .hop(aloud: true)]
@@ -41,6 +44,14 @@ extension Command.Move {
         }
     }
 
+    /// 走到世界里的一样东西旁边，站在哪。隔着河过不去、它不会走路就是 nil。
+    @MainActor
+    static func way(to id: String, for actor: Actor, in world: World3D) -> SIMD2<Float>? {
+        guard world.entities[id] != nil else { return nil }
+        let there = world.middle(of: id)
+        return actor.footing(near: SIMD2(there.x, there.z), within: 1.6)
+    }
+
     /// 跑和走各快几倍。课上就是要分清 run 和 walk，差得少了看不出来。
     static let dash: Float = 2.8, stroll: Float = 1
 
@@ -52,8 +63,11 @@ extension Command.Move {
 
     /// 做的时候会到哪几处，镜头要都收进画面。原地做的是空的。和 steps 在同一刻问，答案才一样。
     @MainActor
-    func places(for actor: Actor, in world: World3D) -> [SIMD3<Float>] {
+    func places(for actor: Actor, in world: World3D, to goal: String? = nil) -> [SIMD3<Float>] {
         switch self {
+        case .go:
+            let here = actor.entity.position
+            return goal.flatMap { Self.way(to: $0, for: actor, in: world) }.map { [here, SIMD3($0.x, here.y, $0.y)] } ?? []
         case .run, .walk: return actor.landings(right: world.right).first.map { [actor.entity.position, $0] } ?? []
         case .fly:
             let (from, up, over) = Self.loop(actor, right: world.right)

@@ -67,8 +67,8 @@ extension Demo {
             while !model.worldVisible { await wait(0.2) }
             paintAll(model)
             await wait(6)
-            guard let world = model.world, let pack = model.pack, let place = BuddyPlace.bundled,
-                  let rabbit = world.entities[place.element], let cat = pack.element("cat"), let catBody = world.entities[cat.id] else { return }
+            guard let world = model.world, let pack = model.pack,
+                  let rabbit = world.entities["rabbit"], let cat = pack.element("cat"), let catBody = world.entities[cat.id] else { return }
             model.tapped(rabbit)
             await wait(12)
             model.buddy.pretendOffline()
@@ -108,6 +108,51 @@ extension Demo {
                 await wait(14)
             }
         }
+    }
+
+    /// 录像用：八只小动物挨个聊，一只换到下一只不先点返回；每只说两次，边说边做动作。聊完点几处空地，最近的走过去。
+    @MainActor
+    static func chats(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            paintAll(model)
+            await wait(6)
+            guard let world = model.world, let pack = model.pack else { return }
+            model.buddy.pretendChat()
+            for one in pack.elements where one.kind == .actor {
+                guard let body = world.entities[one.id] else { continue }
+                for _ in 0..<12 {
+                    if model.buddy.who != one.id, !model.buddy.isComing { model.tapped(body) }
+                    await wait(1.5)
+                    if model.buddy.who == one.id { break }
+                }
+                DemoLog.step("点了\(one.chinese)，在聊的是 \(model.buddy.who ?? "没有")")
+                guard model.buddy.who == one.id else { continue }
+                await wait(2)
+                for _ in 0..<2 {
+                    model.buddy.press()
+                    await wait(1)
+                    model.buddy.release()
+                    await wait(8)
+                }
+            }
+            model.buddy.leave()
+            await wait(3)
+            for spot in [SIMD2<Float>(-2.5, 1.2), SIMD2(0.2, 1.2), SIMD2(4.6, 0.2)] {
+                DemoLog.step("叫到 \(spot)：\(PlayScene.call(to: spot, in: world) ?? "没有谁过得去")")
+                await wait(10)
+            }
+        }
+    }
+
+    /// 一段没有声音的录音，演示聊天时当成它在说话。
+    static func silence(seconds: Int) -> Data {
+        let rate = 8000, count = rate * seconds
+        func bytes(_ v: Int, _ size: Int) -> Data { Data((0..<size).map { UInt8((v >> (8 * $0)) & 255) }) }
+        let parts: [Data] = [Data("RIFF".utf8), bytes(36 + count * 2, 4), Data("WAVEfmt ".utf8), bytes(16, 4), bytes(1, 2), bytes(1, 2),
+                             bytes(rate, 4), bytes(rate * 2, 4), bytes(2, 2), bytes(16, 2), Data("data".utf8), bytes(count * 2, 4), Data(count: count * 2)]
+        return parts.reduce(into: Data()) { $0.append($1) }
     }
 
     /// 截图用：feedwhat 它自己说想吃什么，feedwho 听给谁，feed 两样一起听，whojump 看谁在跳。

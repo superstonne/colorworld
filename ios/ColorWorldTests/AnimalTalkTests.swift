@@ -73,6 +73,19 @@ final class AnimalTalkTests: XCTestCase {
         }
     }
 
+    /// 走到树、走到房子：森林里地上走的，至少有一只过得去；水里、天上的不去。
+    func testWalkersReachTheTree() async throws {
+        let pack = try forest(), root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let world = World3D(pack: pack, store: ArtStore(root: root))
+        try await world.load()
+        for goal in try XCTUnwrap(Friends.bundled).goals(in: "forest") {
+            let to = try XCTUnwrap(goal.to), able = world.actors.values.filter { Command.Move.way(to: to, for: $0, in: world) != nil }.map(\.element.id)
+            print("走得到 \(to)：\(able.sorted())")
+            XCTAssertFalse(able.isEmpty, to)
+            XCTAssertTrue(Set(able).isDisjoint(with: ["fish", "duck", "bird", "butterfly", "frog"]))
+        }
+    }
+
     /// 谁走到镜头前面算挡着。
     func testWhoIsInTheWay() {
         let eye = SIMD3<Float>(0, 1, 3), bird = SIMD3<Float>(0, 0.4, 0)

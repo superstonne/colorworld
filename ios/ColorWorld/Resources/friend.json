@@ -1,1 +1,49 @@
-{"world": "forest", "element": "rabbit"}
+{
+ "cards": {
+  "rabbit": {"name": "Bunny", "likes": {"en": "carrot", "zh": "胡萝卜"}},
+  "cat": {"likes": {"en": "fish", "zh": "小鱼"}, "cannot": ["fly"]},
+  "dog": {"likes": {"en": "apple", "zh": "苹果"}, "cannot": ["fly"]},
+  "bird": {"likes": {"en": "apple", "zh": "苹果"}, "cannot": ["swim"]},
+  "fish": {"likes": {"en": "grass", "zh": "水草"}, "cannot": ["fly", "run", "walk"]},
+  "duck": {"likes": {"en": "grass", "zh": "小草"}},
+  "frog": {"likes": {"en": "leaf", "zh": "叶子"}, "cannot": ["fly"]},
+  "butterfly": {"likes": {"en": "flower", "zh": "花"}, "cannot": ["swim"]},
+  "princess": {"likes": {"en": "cake", "zh": "蛋糕"}, "cannot": ["fly"], "note": "你住在城堡里"},
+  "knight": {"likes": {"en": "apple", "zh": "苹果"}, "cannot": ["fly"], "note": "你守护城堡，从不打架"},
+  "dragon": {"likes": {"en": "banana", "zh": "香蕉"}, "note": "你是一只友好的小龙，不喷火吓人"},
+  "swan": {"likes": {"en": "grass", "zh": "水草"}},
+  "unicorn": {"likes": {"en": "apple", "zh": "苹果"}, "cannot": ["fly"]},
+  "cow": {"likes": {"en": "grass", "zh": "小草"}, "cannot": ["fly"]},
+  "pig": {"likes": {"en": "apple", "zh": "苹果"}, "cannot": ["fly"]},
+  "sheep": {"likes": {"en": "grass", "zh": "小草"}, "cannot": ["fly"]},
+  "horse": {"likes": {"en": "carrot", "zh": "胡萝卜"}, "cannot": ["fly"]},
+  "chicken": {"likes": {"en": "corn", "zh": "玉米"}, "cannot": ["swim"]},
+  "whale": {"cannot": ["fly", "run", "walk"]},
+  "dolphin": {"likes": {"en": "fish", "zh": "小鱼"}, "cannot": ["fly", "run", "walk"]},
+  "shark": {"cannot": ["fly", "run", "walk"], "note": "你很友好，不咬人"},
+  "octopus": {"cannot": ["fly", "run"]},
+  "turtle": {"likes": {"en": "grass", "zh": "水草"}, "cannot": ["fly", "run"]},
+  "elephant": {"likes": {"en": "banana", "zh": "香蕉"}, "cannot": ["fly"]},
+  "lion": {"cannot": ["fly"], "note": "你很友好，不咬人"},
+  "bear": {"likes": {"en": "honey", "zh": "蜂蜜"}, "cannot": ["fly"]},
+  "mother": {"likes": {"en": "apple", "zh": "苹果"}, "cannot": ["fly"], "note": "你是镇上的一位妈妈，不是她的妈妈"},
+  "father": {"likes": {"en": "bread", "zh": "面包"}, "cannot": ["fly"], "note": "你是镇上的一位爸爸，不是她的爸爸"},
+  "doctor": {"likes": {"en": "orange", "zh": "橙子"}, "cannot": ["fly"], "note": "你是镇上的医生，不看病、不说用什么药；她不舒服就请她告诉爸爸妈妈"},
+  "teacher": {"likes": {"en": "apple", "zh": "苹果"}, "cannot": ["fly"], "note": "你是镇上的老师，不考她"},
+  "astronaut": {"likes": {"en": "bread", "zh": "面包"}, "cannot": ["fly"], "note": "你坐火箭来到星星上"},
+  "robot": {"cannot": ["fly"], "note": "你是友好的机器人，不吃东西"},
+  "alien": {"cannot": ["fly"], "note": "你是友好的外星人"},
+  "owl": {"cannot": ["swim"]}
+ },
+ "goals": {
+  "forest": [
+   {"id": "go-tree", "say": "Go to the tree", "zh": "走到树那儿", "move": "go", "to": "tree1", "for": ["walk"], "hears": ["go to the tree", "tree", "trees", "three", "free", "chree"]},
+   {"id": "go-house", "say": "Go to the house", "zh": "走到房子那儿", "move": "go", "to": "cottage", "for": ["walk"], "hears": ["go to the house", "house", "home", "horse", "how"]}
+  ],
+  "rainbow": [{"id": "go-tree", "say": "Go to the tree", "zh": "走到树那儿", "move": "go", "to": "tree_big", "for": ["walk"], "hears": ["go to the tree", "tree", "trees", "three", "free", "chree"]}],
+  "farm": [{"id": "go-tree", "say": "Go to the tree", "zh": "走到树那儿", "move": "go", "to": "tree1", "for": ["walk"], "hears": ["go to the tree", "tree", "trees", "three", "free", "chree"]}],
+  "park": [{"id": "go-tree", "say": "Go to the tree", "zh": "走到树那儿", "move": "go", "to": "tree1", "for": ["walk"], "hears": ["go to the tree", "tree", "trees", "three", "free", "chree"]}],
+  "seaside": [{"id": "go-tree", "say": "Go to the tree", "zh": "走到树那儿", "move": "go", "to": "palm1", "for": ["walk"], "hears": ["go to the tree", "tree", "trees", "three", "free", "chree"]}],
+  "stars": [{"id": "go-tree", "say": "Go to the tree", "zh": "走到树那儿", "move": "go", "to": "tree1", "for": ["walk"], "hears": ["go to the tree", "tree", "trees", "three", "free", "chree"]}]
+ }
+}

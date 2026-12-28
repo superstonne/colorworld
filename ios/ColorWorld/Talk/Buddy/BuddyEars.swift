@@ -82,7 +82,7 @@ final class BuddyEars: BuddyHearing {
         self.engine = nil
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
-        // 还回去：兔子的声音和音乐用原来的方式放
+        // 还回去：小伙伴的声音和音乐用原来的方式放
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: .mixWithOthers)
     }
 

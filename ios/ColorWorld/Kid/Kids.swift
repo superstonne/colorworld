@@ -10,14 +10,9 @@ final class Kids: ObservableObject {
     private static let beside: Float = 0.42, menuTime = 6.0, settling = 2.0
     private static let ground: Float = 0.011
 
-    /// 家长的开关。演示和截图时默认没有它，-demo kid… 那几个画面才来。
-    @Published var isOn = Demo.isOn ? Demo.screen?.hasPrefix("kid") == true : UserDefaults.standard.object(forKey: "kidOn") as? Bool ?? true {
-        didSet {
-            guard isOn != oldValue else { return }
-            if !Demo.isOn { UserDefaults.standard.set(isOn, forKey: "kidOn") }
-            if isOn { if let world = model.world { enter(world) } } else { sayGoodbye() }
-        }
-    }
+    /// 小人不再出来了（2026-12-28）：话由每只会动的小动物自己说，空地由它们走过去。
+    /// 她打扮好的样子都还存着，存档照样读得出来，所以画、换装和存档的代码留着。
+    let isOn = false
     /// 头顶上的几个动作按钮亮着。
     @Published private(set) var isMenuOpen = false
     /// 已经在世界里了。
@@ -110,12 +105,6 @@ final class Kids: ObservableObject {
         world = nil
         kid = nil
         isHere = false
-    }
-
-    /// 家长关掉了：缩小走掉，不是突然没了。
-    private func sayGoodbye() {
-        if let kid, let world { world.shrinkAway(kid.holder) }
-        leave()
     }
 
     func forget() {

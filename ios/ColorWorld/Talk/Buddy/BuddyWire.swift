@@ -2,7 +2,7 @@ import Foundation
 
 /// 和中转来往的内容，还有几条能单独测试的小规则。只有文字和世界状态，没有录音，也没有名字、设备信息。
 enum BuddyWire {
-    /// 兔子说的一段：英文或中文。
+    /// 小伙伴说的一段：英文或中文。
     struct Line: Codable, Equatable {
         var en: String?
         var zh: String?
@@ -13,6 +13,30 @@ enum BuddyWire {
     struct Round: Codable, Equatable {
         var she: String
         var rabbit: [Line]
+        /// 谁说的（中文名）、边说边做了什么。以前存下来的没有，那时只有兔子。
+        var who: String?
+        var act: String?
+    }
+
+    /// 现在说话的是谁。人设、难度和记忆大家共用，只有这一张不一样。
+    struct Who: Codable, Equatable {
+        var en: String
+        var zh: String
+        var name: String?
+        var color: String
+        var note: String?
+        var can: [String]
+        var cannot: [String]
+        var likes: Friends.Food?
+        /// 走得到的地方，英文词。
+        var places: [String]
+        var wears: [Wear.Worn] = []
+    }
+
+    /// 边说边做：move 是动作，to 是走去哪（英文词）。
+    struct Action: Codable, Equatable {
+        var move: String
+        var to: String?
     }
 
     /// 聊天的记忆。每次带过去、再带回来，中转不留。
@@ -46,10 +70,14 @@ enum BuddyWire {
         var style: String
         var scene: Scene
         var memory: Memory
+        var who: Who
+        /// 学到第几单元，家长填的。没填就用中转里记的。
+        var unit: Int?
     }
 
     struct Answer: Decodable {
         var say: [Line]
+        var action: Action?
         var audio: String?
         var gentle: Bool
         /// 要给家长看的提醒，只有哪一类，没有原话。
@@ -57,7 +85,7 @@ enum BuddyWire {
         var memory: Memory
     }
 
-    /// 世界里有什么：涂好的排前面，同一个词只说一次，最多 14 样，说多了兔子抓不住重点。
+    /// 世界里有什么：涂好的排前面，同一个词只说一次，最多 14 样，说多了它抓不住重点。
     static func things(_ elements: [WorldPack.Element], color: (String) -> String?) -> [Thing] {
         var seen = Set<String>()
         let all = elements.compactMap { e in e.word.map { Thing(en: $0, zh: e.chinese, color: color(e.id) ?? "") } }
@@ -84,22 +112,11 @@ enum BuddyWire {
         return en.sure >= 0.6 && en.sure > zh.sure + 0.15 ? en.text : zh.text
     }
 
-    /// 兔子边说边做什么。只用它已经会的动作；她难过时安安静静的。
-    static func move(for say: [Line], gentle: Bool) -> Command.Move? {
-        if gentle { return nil }
-        let words = Set(say.compactMap(\.en).joined(separator: " ").lowercased().split { !$0.isLetter }.map(String.init))
-        func has(_ any: String...) -> Bool { any.contains(where: words.contains) }
-        if has("jump", "jumping") { return .jump }
-        if has("dance", "dancing") { return .dance }
-        if has("sleepy", "sleep", "sleeping", "night") { return .sleep }
-        return .hop
+    /// 边说边做什么：中转给的只当建议，它真的会、这会儿做得到才做。她难过时安安静静的。
+    /// places 是走得到的地方：英文词 → 世界里的元素 id。
+    static func move(_ action: Action?, gentle: Bool, able: [String], places: [String: String]) -> (move: Command.Move, to: String?)? {
+        guard !gentle, let action, let move = Command.Move(rawValue: action.move) else { return nil }
+        if move == .go { return action.to.flatMap { places[$0] }.map { (move, $0) } }
+        return able.contains(action.move) ? (move, nil) : nil
     }
-}
-
-/// 哪个世界里的哪一只会聊天。写在 Resources/friend.json，代码里不写死。
-struct BuddyPlace: Decodable {
-    let world: String
-    let element: String
-    static let bundled: BuddyPlace? = Bundle.main.url(forResource: "friend", withExtension: "json")
-        .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(BuddyPlace.self, from: $0) }
 }
