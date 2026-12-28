@@ -675,6 +675,12 @@ final class LanguageTests: XCTestCase {
         XCTAssertEqual(Voice.article("unicorn"), "a unicorn")
         XCTAssertEqual(Voice.article("apple"), "an apple")
         XCTAssertEqual(Voice.article("milk"), "some milk")
+        XCTAssertEqual(Voice.article("green grass"), "green grass")
+        XCTAssertEqual(Count.thats("water"), "That's water!")
+        XCTAssertEqual(Voice.article("sky"), "the sky")
+        XCTAssertEqual(Count.thats("bubbles"), "Those are bubbles!")
+        XCTAssertEqual(Count.plural("steps"), "steps")
+        XCTAssertEqual(Voice.article("blue sky"), "a blue sky")
     }
 
     /// 10 分钟最多 3 题；过一会儿自己恢复，不用重开 App。

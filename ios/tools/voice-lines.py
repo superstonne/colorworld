@@ -33,9 +33,11 @@ def number(text: str, language: str, slow: bool = False) -> str:
 
 
 UNCOUNTED = {"milk", "corn", "hay", "mud"}      # 和 Voice.uncounted 一样
+PLAIN = {"grass", "water", "sand", "snow", "seaweed", "coral", "bunting", "treasure"}      # 和 Voice.plain 一样
+ONLY = {"sky", "sun", "moon"}      # 和 Voice.only 一样
 
 
-PAIRS = {"pants", "shorts"}      # 和 Count.pairs 一样：一件也当成好几个说
+PAIRS = {"pants", "shorts", "blocks", "bubbles", "lights", "steps"}      # 和 Count.pairs 一样：一件也当成好几个说
 
 
 def is_pair(phrase: str) -> bool:
@@ -44,6 +46,10 @@ def is_pair(phrase: str) -> bool:
 
 def article(phrase: str) -> str:
     if is_pair(phrase):
+        return phrase
+    if phrase in ONLY:
+        return "the " + phrase
+    if phrase.split(" ")[-1] in PLAIN:
         return phrase
     if phrase.split(" ")[-1] in UNCOUNTED:
         return "some " + phrase

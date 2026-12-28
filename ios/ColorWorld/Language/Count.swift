@@ -11,13 +11,13 @@ enum Count {
         "table": "张", "ball": "个", "hat": "顶", "umbrella": "把", "horse": "匹", "cow": "头", "pig": "头", "sheep": "只", "plane": "架", "car": "辆", "train": "列", "bus": "辆", "banana": "根", "carrot": "根", "t-shirt": "件", "sweater": "件", "dress": "条", "skirt": "条", "pants": "条", "shorts": "条", "cap": "顶", "sock": "只", "shoe": "只", "cake": "块", "chair": "把", "gift": "份",
     ]
     private static let irregular = [
-        "fish": "fish", "sheep": "sheep", "leaf": "leaves", "mouse": "mice", "goose": "geese", "child": "children", "foot": "feet", "tooth": "teeth", "man": "men", "woman": "women", "snowman": "snowmen",
+        "fish": "fish", "sheep": "sheep", "leaf": "leaves", "mouse": "mice", "goose": "geese", "child": "children", "foot": "feet", "tooth": "teeth", "man": "men", "woman": "women", "snowman": "snowmen", "blocks": "blocks", "bubbles": "bubbles", "lights": "lights", "steps": "steps",
         "goldfish": "goldfish", "starfish": "starfish", "jellyfish": "jellyfish", "deer": "deer", "wolf": "wolves", "scarf": "scarves", "knife": "knives",
         "pants": "pants", "shorts": "shorts", "shelf": "shelves", "tomato": "tomatoes", "potato": "potatoes",
     ]
 
     /// 一件也当成好几个说的："red pants"、"Where are the shorts?"
-    static let pairs: Set<String> = ["pants", "shorts"]
+    static let pairs: Set<String> = ["pants", "shorts", "blocks", "bubbles", "lights", "steps"]
     static func isPair(_ phrase: String) -> Bool { phrase.split(separator: " ").last.map { pairs.contains(String($0)) } ?? false }
 
     /// 3 → "three"。只教 1 到 10。
