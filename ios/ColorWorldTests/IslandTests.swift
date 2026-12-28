@@ -1,0 +1,287 @@
+import RealityKit
+import XCTest
+@testable import ColorWorld
+
+@MainActor
+final class IslandTests: XCTestCase {
+    private var content: IslandContent!
+
+    override func setUp() async throws { content = try XCTUnwrap(IslandContent.bundled) }
+
+    private var empty: IslandGrid { content.grid }
+    private var house: IslandGrid { .sample(content.grid) }
+
+    private func temporary() -> ArtStore { ArtStore(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)) }
+
+    // MARK: 内容
+
+    func testEveryPieceHasARuleAndAPaper() throws {
+        XCTAssertEqual(Set(content.kinds), Set(IslandKind.allCases).subtracting([.thing]))
+        for name in content.pieces.map(\.kind) + ["ground"] {
+            let food = try XCTUnwrap(content.food(name)), sheet = try XCTUnwrap(Food.sheet(food), name)
+            XCTAssertFalse(sheet.inside.isEmpty, "\(name) 没有能涂的地方")
+        }
+        let packs = WorldPack.bundled()
+        for key in content.animals {
+            let parts = key.split(separator: "/").map(String.init)
+            let element = packs.first { $0.id == parts[0] }?.element(parts[1])
+            XCTAssertNotNil(element?.file, "没有这只小动物：\(key)")
+            XCTAssertNotNil(element?.spoken, key)
+        }
+    }
+
+    // MARK: 放和拿
+
+    func testPutAndTake() {
+        var g = empty
+        let c = IslandCell(4, 0, 4)
+        XCTAssertTrue(g.put(IslandPiece(kind: .block), at: c))
+        XCTAssertFalse(g.put(IslandPiece(kind: .block), at: c), "同一格放了两块")
+        XCTAssertFalse(g.put(IslandPiece(kind: .block), at: IslandCell(-1, 0, 0)))
+        XCTAssertFalse(g.put(IslandPiece(kind: .block), at: IslandCell(0, g.height, 0)))
+        XCTAssertNotNil(g.take(c))
+        XCTAssertEqual(g, empty)
+    }
+
+    func testTheIslandFillsUpAndStops() {
+        let g = IslandGrid.full(empty)
+        XCTAssertEqual(g.pieces.count, content.most, "演示用的满岛没有放满")
+        var more = g
+        for y in 0..<g.height { for x in 0..<g.size { for z in 0..<g.size { XCTAssertFalse(more.put(IslandPiece(kind: .block), at: IslandCell(x, y, z))) } } }
+        XCTAssertEqual(more, g)
+    }
+
+    /// 门装在墙上，自己转到能穿过墙的方向。
+    func testDoorsTurnToGoThroughTheWall() {
+        var g = empty
+        g.put(IslandPiece(kind: .door, turn: 0), at: IslandCell(4, 0, 4))
+        g.put(IslandPiece(kind: .block), at: IslandCell(3, 0, 4))
+        XCTAssertEqual(g[IslandCell(4, 0, 4)]?.turn, 1)
+        XCTAssertEqual(g.turn(for: .door, at: IslandCell(2, 0, 4), away: 0), 1)
+    }
+
+    /// 楼梯靠着平台，朝平台上去。
+    func testStairsClimbOntoWhatIsBesideThem() {
+        var g = empty
+        g.put(IslandPiece(kind: .block), at: IslandCell(4, 0, 4))
+        XCTAssertEqual(g.turn(for: .stairs, at: IslandCell(5, 0, 4), away: 0), 2)
+        XCTAssertEqual(g.turn(for: .stairs, at: IslandCell(4, 0, 3), away: 0), 1)
+    }
+
+    /// 四面墙围好，点一下就盖好整片屋顶；拿走也是一整片。
+    func testOneTapRoofsTheWholeRoom() {
+        let g = house, roofs = g.pieces.filter { $0.value.kind == .roof }
+        XCTAssertEqual(roofs.count, 25)
+        XCTAssertEqual(g.whole(IslandCell(3, 1, 3)).count, 25)
+        XCTAssertEqual(g.rooms().count, 1)
+        XCTAssertEqual(g.rooms().first?.inside.count, 9)
+        var open = g
+        open.take(IslandCell(2, 0, 1))
+        XCTAssertTrue(open.rooms().isEmpty, "墙破了个洞还算屋子")
+    }
+
+    // MARK: 手指
+
+    func testTappingTheGroundAndTheTopOfABlock() throws {
+        var g = empty
+        let c = IslandCell(4, 0, 6), eye = SIMD3<Float>(3, 9, 12)
+        func tap(_ p: SIMD3<Float>) throws -> IslandHit { try XCTUnwrap(g.hit(from: eye, along: p - eye)) }
+        XCTAssertEqual(try tap(g.floor(c)).beside, c)
+        g.put(IslandPiece(kind: .block), at: c)
+        let top = try tap(g.floor(c) + SIMD3(0, 1, 0))
+        XCTAssertEqual(top.cell, c)
+        XCTAssertEqual(top.beside, c.above)
+        XCTAssertTrue(top.isTop)
+        XCTAssertNil(g.hit(from: eye, along: SIMD3(0, 1, 0)))
+    }
+
+    /// 画面上的位置和手指的方向是一对反着的算法，对不上就会点歪。
+    func testTheScreenAndTheFingerAgree() throws {
+        try XCTSkipIf(World3D.unsupportedSimulator)
+        let scene = IslandScene(content: content, grid: empty)
+        scene.viewSize = CGSize(width: 1180, height: 820)
+        for c in [IslandCell(0, 0, 0), IslandCell(9, 0, 9), IslandCell(4, 0, 5), IslandCell(0, 0, 9)] {
+            let p = try XCTUnwrap(scene.screen(scene.grid.floor(c)))
+            XCTAssertEqual(scene.hit(at: p)?.beside, c)
+        }
+    }
+
+    // MARK: 走路
+
+    /// 走到哪一步都不在墙里，门只能顺着穿，楼梯只能顺着上下。
+    func testAnimalsNeverWalkThroughWalls() {
+        for g in [house, IslandGrid.full(empty)] {
+            for start in [IslandCell(3, 0, 6), IslandCell(9, 0, 9)] where g.canStand(start) {
+                for c in g.reach(from: start).keys {
+                    let kind = g[c]?.kind
+                    XCTAssertTrue(kind == nil || kind == .door || kind == .stairs, "站在 \(String(describing: kind)) 里")
+                    for n in g.steps(from: c) {
+                        XCTAssertTrue(g.steps(from: n).contains(c), "过得去回不来：\(c) → \(n)")
+                        XCTAssertEqual(abs(c.x - n.x) + abs(c.z - n.z), 1, "斜着走会穿墙角")
+                        for t in stride(from: Float(0), through: 1, by: 0.1) {
+                            let p = IslandPlan.spot(from: c, to: n, t, in: g) + SIMD3(Float(g.size) / 2, 0.3, Float(g.size) / 2)
+                            let on = IslandCell(Int(p.x), Int(p.y), Int(p.z))
+                            XCTAssertFalse(g[on]?.kind.isFull == true, "从 \(c) 到 \(n) 时身子在墙里")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testAnimalsEnterTheHouseAndClimbTheStairs() throws {
+        let g = house, start = IslandCell(3, 0, 7), bed = IslandCell(3, 0, 3)
+        let way = try XCTUnwrap(g.path(from: start, to: bed))
+        XCTAssertTrue(way.contains(IslandCell(3, 0, 5)), "没从门进")
+        XCTAssertNotNil(g.path(from: start, to: IslandCell(8, 2, 3)), "上不了两层楼")
+        XCTAssertEqual(IslandPlan.make(in: g, from: start, taken: [], dice: (0, 0.5))?.aim, .sleep)
+        XCTAssertEqual(IslandPlan.make(in: g, from: start, taken: [], dice: (0.6, 0))?.goal.y, 2)
+    }
+
+    /// 她把方块放在小动物站的地方：有别处可以站。
+    func testAnimalsHopAwayWhenTheirSpotIsTaken() throws {
+        var g = empty
+        let c = IslandCell(4, 0, 4)
+        g.put(IslandPiece(kind: .block), at: c)
+        let to = try XCTUnwrap(g.refuge(near: c, besides: [c.next(0)]))
+        XCTAssertTrue(g.canStand(to))
+        XCTAssertNotEqual(to, c.next(0))
+    }
+
+    // MARK: 形状
+
+    /// 每样东西都至少有一处把整张画露全：她画的一笔不少。
+    func testEveryPieceShowsTheWholePicture() {
+        for kind in IslandKind.allCases where kind != .thing {
+            var g = empty
+            let c = IslandCell(4, 0, 4)
+            g.put(IslandPiece(kind: kind), at: c)
+            let shape = kind == .door ? IslandShape.leaf : IslandShape.make([c], in: g)
+            XCTAssertFalse(shape.isEmpty)
+            // 把每个三角形铺到画上，数哪些格子盖得到
+            let n = 40
+            var seen = Set<Int>()
+            for t in stride(from: 0, to: shape.indices.count, by: 3) {
+                let p = (0..<3).map { shape.uvs[Int(shape.indices[t + $0])] }
+                func side(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ q: SIMD2<Float>) -> Float { (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x) }
+                guard abs(side(p[0], p[1], p[2])) > 1e-6 else { continue }
+                for i in 0..<(n * n) where !seen.contains(i) {
+                    let q = SIMD2((Float(i % n) + 0.5) / Float(n), (Float(i / n) + 0.5) / Float(n))
+                    let s = [side(p[0], p[1], q), side(p[1], p[2], q), side(p[2], p[0], q)]
+                    if s.allSatisfy({ $0 >= -1e-5 }) || s.allSatisfy({ $0 <= 1e-5 }) { seen.insert(i) }
+                }
+            }
+            XCTAssertEqual(seen.count, n * n, "\(kind.rawValue) 只露出了画的一部分")
+        }
+    }
+
+    func testShapesAreSound() {
+        let g = IslandGrid.full(empty), all = IslandShape.make(Array(g.pieces.keys), in: g)
+        XCTAssertLessThan(all.indices.count / 3, 60_000, "放满时面太多，旧 iPad 吃不消")
+        XCTAssertEqual(all.positions.count, all.uvs.count)
+        XCTAssertEqual(all.positions.count, all.normals.count)
+        XCTAssertTrue(all.indices.allSatisfy { Int($0) < all.positions.count })
+        for i in all.positions.indices {
+            let p = all.positions[i], n = all.normals[i]
+            XCTAssertTrue(p.x.isFinite && p.y.isFinite && p.z.isFinite && p.y >= -0.001)
+            XCTAssertEqual((n * n).sum(), 1, accuracy: 0.02)
+        }
+    }
+
+    // MARK: 存档
+
+    func testTheIslandIsSavedAsItWas() throws {
+        let works = temporary(), store = IslandStore(works: works), skin = IslandSkin(id: "a1", kind: "door", color: "#0a84ff")
+        let g = IslandGrid.sample(empty, skins: [.door: "a1"])
+        let strange = [IslandSave.Item(at: IslandCell(0, 4, 0), kind: "rocket")]
+        store.keep(IslandSave(grid: g, skins: [skin], ground: "g1", strange: strange))
+        store.flush()
+        let back = IslandStore(works: works).load(), found = back.unpack(into: empty)
+        XCTAssertEqual(found.grid, g)
+        XCTAssertEqual(found.strange, strange, "不认得的东西弄丢了")
+        XCTAssertEqual(back.skins, [skin])
+        XCTAssertEqual(back.ground, "g1")
+    }
+
+    func testAnOldOrEmptySaveStillOpens() throws {
+        let old = try JSONDecoder().decode(IslandSave.self, from: Data(#"{"pieces": [{"at": [1, 0, 2], "kind": "block"}]}"#.utf8))
+        XCTAssertEqual(old.unpack(into: empty).grid.pieces.count, 1)
+        XCTAssertTrue(IslandStore(works: temporary()).load().pieces.isEmpty)
+    }
+
+    /// 画过的花纹存得下、读得回，每一笔都在。
+    func testASkinKeepsHerPainting() throws {
+        let store = IslandStore(works: temporary()), food = try XCTUnwrap(content.food("block")), sheet = try XCTUnwrap(Food.sheet(food))
+        let engine = store.open("s1", sheet: sheet)
+        Demo.paint(engine, colors: ["#0a84ff"], scribble: true)
+        store.save("s1", engine: engine)
+        XCTAssertNotNil(store.picture("s1", square: content.square, side: 128))
+        XCTAssertFalse(store.open("s1", sheet: sheet).isBlank)
+        XCTAssertEqual(engine.mainColor(), "#0a84ff")
+    }
+
+    // MARK: 请她放东西
+
+    private let nouns = [IslandWish.Noun(word: "door", zh: "门"), IslandWish.Noun(word: "stairs", zh: "楼梯", isMany: true),
+                         IslandWish.Noun(word: "tree", zh: "树", hasColor: false)]
+
+    func testAnimalsOnlyAskWithWordsSheHasHeard() {
+        XCTAssertNil(IslandWish.make(nouns, heard: { _ in 0 }, dice: (0.5, 0.5, 0.5)))
+        let known: Set<String> = ["door", "color:blue"]
+        for a in stride(from: Float(0), to: 1, by: 0.1) {
+            for b in stride(from: Float(0), to: 1, by: 0.1) {
+                let wish = IslandWish.make(nouns, heard: { known.contains($0) ? 1 : 0 }, dice: (a, b, a))
+                XCTAssertEqual(wish?.word, "door")
+                XCTAssertEqual(wish?.count, 1)
+                if b >= 0.35 { XCTAssertEqual(wish?.color, "blue") }
+            }
+        }
+    }
+
+    func testWhatTheySay() {
+        XCTAssertEqual(IslandWish.phrase("door", isMany: false, color: "blue"), "a blue door")
+        XCTAssertEqual(IslandWish.phrase("stairs", isMany: true, color: "red"), "red stairs")
+        XCTAssertEqual(IslandWish.phrase("house", isMany: false, color: "orange"), "an orange house")
+        XCTAssertEqual(IslandWish.phrase("window", isMany: false, color: nil, count: 3), "three windows")
+        XCTAssertEqual(content.lines.ask.filled("a blue door", "蓝色的门", who: "兔子").en, "I want a blue door, please!")
+    }
+
+    /// 别的东西、别的颜色不算数，也不算错；够数了才谢谢她。
+    func testAWishIsGrantedByWhatItAskedFor() {
+        var wish = IslandWish(word: "door", zh: "门", isMany: false, color: "blue")
+        XCTAssertFalse(wish.got("window", color: "blue"))
+        XCTAssertFalse(wish.got("door", color: "red"))
+        XCTAssertTrue(wish.got("door", color: "blue"))
+        XCTAssertTrue(wish.isGranted)
+        var many = IslandWish(word: "tree", zh: "树", isMany: false, count: 2)
+        XCTAssertTrue(many.got("tree", color: "green"))
+        XCTAssertFalse(many.isGranted)
+        XCTAssertTrue(many.got("tree", color: nil))
+        XCTAssertTrue(many.isGranted)
+    }
+
+    // MARK: 放掉
+
+    /// 离开小岛以后整座岛都放掉，不占着内存。
+    func testTheIslandIsFreedAfterLeaving() async throws {
+        try XCTSkipIf(World3D.unsupportedSimulator)
+        weak var play: IslandPlay?
+        weak var scene: IslandScene?
+        let works = temporary(), folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let model = AppModel(store: works, book: LanguageBook(file: folder.appendingPathComponent("book.json")), packs: WorldPack.bundled(),
+                             progressFile: folder.appendingPathComponent("progress.json"))
+        do {
+            let made = IslandPlay(content: content, app: model, works: works)
+            await made.open()
+            XCTAssertGreaterThan(made.scene.walkers.count, 0, "没有小动物来")
+            made.demo(house)
+            for _ in 0..<40 { made.scene.update(dt: 0.05) }
+            made.close()
+            play = made
+            scene = made.scene
+        }
+        for _ in 0..<40 where play != nil || scene != nil { try await Task.sleep(nanoseconds: 250_000_000) }
+        XCTAssertNil(play)
+        XCTAssertNil(scene)
+    }
+}

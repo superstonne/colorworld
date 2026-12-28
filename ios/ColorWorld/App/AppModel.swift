@@ -69,6 +69,7 @@ final class AppModel: ObservableObject {
                 boardLingers = boardSettled || boardLingers
                 boardSettled = false
                 world?.rest(false)
+                island?.cover(false)
                 // 镜头转回来以后要过几帧才画出世界，这时底色先垫着，不露出最下面的夜空蓝
                 worldRest = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -81,6 +82,7 @@ final class AppModel: ObservableObject {
                 try? await Task.sleep(nanoseconds: 1_100_000_000)
                 guard let self, !Task.isCancelled, self.board != nil else { return }
                 self.world?.rest(true)
+                self.island?.cover(true)
                 withAnimation(Ease.fade) { self.boardSettled = true }
             }
         }
@@ -230,9 +232,11 @@ final class AppModel: ObservableObject {
         var crop: Crop?
         /// 正在白纸上随便画的。
         var drawn: Drawn?
+        /// 正在画的小岛花纹。
+        var island: IslandPaint?
         /// 正在给小人涂色、挑发型和衣服。
         var isKid = false
-        var id: String { element?.id ?? wish?.id ?? gift?.id ?? crop?.id ?? drawn?.id ?? (isKid ? "kid" : "") }
+        var id: String { element?.id ?? wish?.id ?? gift?.id ?? crop?.id ?? drawn?.id ?? island.map { "island-" + $0.skin } ?? (isKid ? "kid" : "") }
     }
 
     /// 小动物正在许的愿。
@@ -724,7 +728,7 @@ final class AppModel: ObservableObject {
     func prepare(_ pack: WorldPack? = nil) {
         // 和小手指着的是同一座：新开的、还没画过的；都画过了就是最近去过的
         let wanted = pack ?? packs.last { progress.isUnlocked($0.id) && !hasArt(in: $0.id) } ?? packs.first { $0.id == progress.progress.current } ?? packs.first
-        guard world == nil, loading == nil, preparing == nil, let wanted, progress.isUnlocked(wanted.id),
+        guard world == nil, island == nil, loading == nil, preparing == nil, let wanted, progress.isUnlocked(wanted.id),
               MTLCreateSystemDefaultDevice() != nil, !World3D.unsupportedSimulator else { return }
         preparing = (wanted.id, load(wanted))
     }
@@ -1366,6 +1370,7 @@ final class AppModel: ObservableObject {
         if board?.element != nil { world?.leaveBoard() }
         if let board, let gift = board.gift { days.paused(gift, engine: board.engine) }
         if let board, board.isKid { kids.paused(board.engine) }
+        if let board, let paint = board.island { island?.painted(paint, engine: board.engine) }
         let wasForWish = board?.wish != nil
         withAnimation(Ease.page) { board = nil }
         // 没画完：它还在那儿等着，画过的留着下次接着画
@@ -1377,6 +1382,12 @@ final class AppModel: ObservableObject {
 
     /// 画好了：存起来，回到世界活过来。
     func finishBoard() {
+        if let board, let paint = board.island {
+            sparkles = UUID()
+            withAnimation(Ease.page) { self.board = nil }
+            island?.painted(paint, engine: board.engine)
+            return
+        }
         guard let board, let world else { return }
         if board.isKid {
             sparkles = UUID()
@@ -2459,6 +2470,7 @@ final class AppModel: ObservableObject {
         makeWay()
         universeSpot = .center      // 现在的世界摆在正中间
         withAnimation(Ease.page) { showUniverse = true }
+        leaveIsland()
     }
 
     /// 打开「我的创作」。spot 是按钮在画面的哪里，从那里长出来，关上时缩回去。
@@ -2477,6 +2489,7 @@ final class AppModel: ObservableObject {
         guard progress.isUnlocked(pack.id), loading == nil else { return }
         // 还没画过的世界是新的，跟着说一次中文名
         newWorld = nil
+        closeIsland()
         // 正说着话的小动物先放走：旧世界马上就没了，晚一步它找不到自己的世界
         if pack.id != self.pack?.id {
             talk.cancel()
@@ -2484,34 +2497,7 @@ final class AppModel: ObservableObject {
         }
         say(pack.en + "!", chinese: chineseHelp == .always || !hasArt(in: pack.id) ? pack.name : nil)
         if pack.id != self.pack?.id {
-            quest = nil
-            board = nil
-            clearWish()
-            days.leave()
-            wardrobe.leave()
-            gardener.leave()
-            spring.leave()
-            doing.leave()
-            tent.leave()
-            welcome.leave()
-            patrol.leave()
-            feast.leave()
-            tale.leave()
-            tidy.leave()
-            toys.leave()
-            movie.leave()
-            draws.leave()
-            mirror.leave()
-            parade.leave()
-            kids.leave()
-            pen = nil
-            lit = nil
-            loadError = nil
-            worldVisible = false
-            worldTouchable = false
-            world = nil
-            awakeIDs = []
-            created = 0
+            leaveWorld()
             loading = pack
             Task {
                 // 先飞起来再开始加载，不然主线程一忙，飞的那一下会卡住
@@ -2530,9 +2516,109 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// 现在的世界收干净：放掉它占的内存。
+    private func leaveWorld() {
+        quest = nil
+        board = nil
+        clearWish()
+        days.leave()
+        wardrobe.leave()
+        gardener.leave()
+        spring.leave()
+        doing.leave()
+        tent.leave()
+        welcome.leave()
+        patrol.leave()
+        feast.leave()
+        tale.leave()
+        tidy.leave()
+        toys.leave()
+        movie.leave()
+        draws.leave()
+        mirror.leave()
+        parade.leave()
+        kids.leave()
+        pen = nil
+        lit = nil
+        loadError = nil
+        worldVisible = false
+        worldTouchable = false
+        world = nil
+        awakeIDs = []
+        created = 0
+    }
+
+    // MARK: 我的小岛
+
+    /// 她自己的小岛，不排在课程里，一开始就能去。开着的时候没有别的世界，不占两份内存。
+    @Published private(set) var island: IslandPlay?
+    private var islandLeaving: Task<Void, Never>?
+
+    /// 小动物现在能不能开口要东西。
+    var isIslandClear: Bool { board == nil && !showUniverse && !showCreations && !showParent && !resting && !isTalking }
+
+    func openIsland(at spot: UnitPoint = .center) {
+        guard loading == nil, let content = IslandContent.bundled, !World3D.unsupportedSimulator else { return }
+        islandLeaving?.cancel()
+        newWorld = nil
+        universeSpot = spot
+        if let island {
+            island.wake()
+        } else {
+            talk.cancel()
+            buddy.cancel()
+            leaveWorld()
+            let play = IslandPlay(content: content, app: self, works: store)
+            island = play
+            Task { [weak self] in
+                await self?.dropPrepared()
+                await play.open()
+            }
+        }
+        sound.startMusic("forest-music")
+        Task { [weak self] in
+            // 等一帧：让宇宙先知道朝哪座岛放大
+            try? await Task.sleep(nanoseconds: 34_000_000)
+            guard let self else { return }
+            withAnimation(Ease.page) { self.showUniverse = false }
+        }
+    }
+
+    /// 回到宇宙：等宇宙盖好了再放掉小岛。
+    private func leaveIsland() {
+        guard let island else { return }
+        island.rest()
+        islandLeaving?.cancel()
+        islandLeaving = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard let self, !Task.isCancelled, self.showUniverse else { return }
+            self.closeIsland()
+        }
+    }
+
+    private func closeIsland() {
+        islandLeaving?.cancel()
+        island?.close()
+        island = nil
+    }
+
+    /// 给小岛上的花纹、地面涂色。
+    func paint(_ paint: IslandPaint, engine: PaperEngine) {
+        guard board == nil, island != nil else { return }
+        voice.cancelLater()
+        hushRole()
+        boardSpot = .center
+        withAnimation(Ease.page) { board = Board(element: nil, engine: engine, island: paint) }
+    }
+
+    func sparkle() { sparkles = UUID() }
+
     /// 家长区：重置全部进度和作品（第一个世界保留解锁）。
     func resetEverything() {
         talk.cancel()
+        islandLeaving?.cancel()
+        island?.forget()
+        island = nil
         talk.store.reset()
         buddy.forget()
         hushRole()

@@ -59,7 +59,12 @@ struct RootView: View {
                     .ignoresSafeArea()
                 }
                 // 世界还没画出第一帧时盖着加载画面：朝着她点的那座小岛飞过去，飞到了就穿进去
-                if model.loadError == nil, !model.worldVisible, !model.showUniverse {
+                if let island = model.island {
+                    IslandView(play: island)
+                        .allowsHitTesting(model.board == nil && !model.showUniverse && !model.showCreations)
+                        .transition(.opacity)
+                }
+                if model.loadError == nil, !model.worldVisible, !model.showUniverse, model.island == nil {
                     LoadingView(pack: model.loading, onTap: model.playedWhileWaiting)
                         .ignoresSafeArea()
                         .transition(.asymmetric(insertion: .opacity, removal: .dive(at: .center)))
@@ -150,6 +155,7 @@ struct RootView: View {
                 }
                 Demo.beforeWorld(model)
                 if Demo.screen == "universe" { return }
+                if Demo.screen == "island" { return await Demo.island(model) }
                 if model.world == nil, let first = Demo.firstPack(model) { await model.enter(first) }
                 Demo.afterLaunch(model)
                 if Demo.screen == "tour" { await Demo.tour(model) }
@@ -250,7 +256,7 @@ enum Demo {
             model.showUniverse = true
         case "parent":
             model.showParent = true
-        case "child":
+        case "child", "island":
             DemoLog.setUp(packs: model.packs)
         default:
             break

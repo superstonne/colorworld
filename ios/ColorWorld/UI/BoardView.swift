@@ -33,7 +33,7 @@ struct BoardView: View {
             ZStack {
                 // 刚打开时看得到后面模糊的世界，随后变成一层柔和的底色：不用一直算模糊，画起来才跟手。
                 // 世界的镜头转去拍预览以后，这层撤掉，底色由 RootView 垫在预览后面
-                if !model.boardSettled {
+                if !model.boardSettled || board.island != nil {
                     Rectangle().fill(.ultraThinMaterial).ignoresSafeArea().transition(.opacity)
                     Self.backdrop.ignoresSafeArea().opacity(covered ? 1 : 0).transition(.opacity)
                 }
@@ -132,7 +132,7 @@ struct BoardView: View {
             RoundButton(name: "回到世界", symbol: "chevron.backward", size: 68, tint: Style.violet, action: model.closeBoard)
             Spacer()
             // 白纸上画之前不知道是什么形状，没有预览
-            if !engine.sheet.brushOnly { ring.padding(.trailing, 20 * u) }
+            if !engine.sheet.brushOnly, board.island == nil { ring.padding(.trailing, 20 * u) }
             RoundButton(name: "撤销", symbol: "arrow.uturn.backward", size: 68, tint: Style.violet, turns: undos, action: undo)
                 .opacity(blank ? 0.4 : 1)
                 .animation(Ease.quick, value: blank)
