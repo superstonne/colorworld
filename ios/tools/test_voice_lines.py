@@ -49,6 +49,22 @@ class VoiceLines(unittest.TestCase):
         for never in ("Can the fish jump?", "It can swim. What is it?", "It has one tail."):
             self.assertNotIn(("host", never), texts)
 
+    def test_shop_lines(self):
+        out = tool.Lines()
+        tool.world("seaside", out)
+        texts = {(x["who"], x["text"]) for x in out.all.values()}
+        for want in [("mother", "A red hat, please!"), ("doctor", "Two blue shoes, please!"), ("host", "Yes! Two blue shoes!"), ("host", "我想要两只蓝色的鞋子！"),
+                     ("host", "我想要红色的帽子！"), ("father", "Where is my hat?"), ("teacher", "Where are my shoes?"), ("host", "Yes! They're under the umbrella!"),
+                     ("host", "Yes! It's under the tree!"), ("mother", "Thank you!")]:
+            self.assertIn(want, texts)
+
+    def test_pants_are_always_many(self):
+        self.assertEqual(tool.describe("pants", "red"), "Red pants!")
+        self.assertEqual(tool.thats("shorts"), "Those are shorts!")
+        self.assertEqual(tool.plural("pants"), "pants")
+        self.assertEqual(tool.plural("t-shirt"), "t-shirts")
+        self.assertEqual(tool.measures()["t-shirt"], "件")
+
     def test_daily_lines(self):
         self.assertEqual(set(tool.day_lines()), {"arrives", "grows", "thanks", "planted", "sleepy", "night"})
         both = tool.Lines()

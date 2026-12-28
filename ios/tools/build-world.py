@@ -16,6 +16,7 @@
 用法：python ios/tools/build-world.py forest
       python ios/tools/build-world.py forest --words            只更新名字、词和类型，不用 Blender 交付物
       python ios/tools/build-world.py forest --cast             只更新说话人（cast.json：脸、嘴、声音）
+      python ios/tools/build-world.py seaside --wear            只更新小动物穿的衣服（content/worlds/<id>/wear/，见 docs/WEAR.md）
       python ios/tools/build-world.py forest --mouths           给已经打好的包补上会张嘴的下巴（cast.json 里写了 jaw 的，见 mouths.py）
       python ios/tools/build-world.py forest --export export_v2   用第 2 版交付物（manifest.json 在 export_v2 里面）
       python ios/tools/build-world.py forest --bases    只从已有的 scene.usdz 重新取 base.png，不用 Blender 交付物
@@ -42,7 +43,7 @@ FINE_FILES = {"scene.usdz", "lush.json", "lush.bin", "lush-form.bin", "lush-demo
 ROOT = Path(__file__).resolve().parents[2]
 W, H = 1600, 1200
 MIN_REGION = 80
-EXTRA_WORDS = ("zh", "size", "also", "count", "where", "can", "cannot", "body")  # world.src.json 里不一定写的词，见 docs/CONTENT.md
+EXTRA_WORDS = ("zh", "size", "also", "count", "where", "can", "cannot", "body", "wear", "lost")  # world.src.json 里不一定写的词，见 docs/CONTENT.md
 TRAITS = ("place", "backdrop", "tone", "isSpread", "earnsColors", "visitSound")  # 从 content/types.json 来，world.src.json 里写了的优先
 
 
@@ -241,6 +242,7 @@ def build(world_id: str, export_name: str = "export") -> Path:
     (out / "world.json").write_text(json.dumps(world, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     add_mouths(world_id)
     bases(world_id)
+    wear(world_id)
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) / 1e6
     print(f"完成：{len(elements)} 个元素，内容包 {size:.1f} MB → {out}")
     if skipped:
@@ -251,8 +253,8 @@ def build(world_id: str, export_name: str = "export") -> Path:
 
 
 def headline(world: dict, src: dict) -> None:
-    """名牌上的图标、教哪几级和怎么开门；没写就用 App 里默认的。"""
-    for key in ("symbol", "lesson"):
+    """名牌上的图标、教哪几级和怎么开门，没写就用 App 里默认的；服装店，没写就没有。"""
+    for key in ("symbol", "lesson", "shop"):
         world.pop(key, None)
         if key in src:
             world[key] = src[key]
@@ -264,6 +266,21 @@ def stories(world_id: str) -> None:
     if source.exists():
         shutil.copy2(source, ROOT / "ios" / "ColorWorld" / "Resources" / "worlds" / world_id / "stories.json")
         print(f"  {world_id} 的小故事")
+
+
+def wear(world_id: str) -> None:
+    """小动物穿的衣服（docs/WEAR.md）：wear/<动物>/<衣服>.usdz 照原样放进包里。来源里没有的，包里也去掉。"""
+    source = ROOT / "content" / "worlds" / world_id / "wear"
+    target = ROOT / "ios" / "ColorWorld" / "Resources" / "worlds" / world_id / "wear"
+    if target.exists():
+        shutil.rmtree(target)
+    models = sorted(source.glob("*/*.usdz"))
+    for file in models:
+        to = target / file.relative_to(source)
+        to.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(file, to)
+    if models:
+        print(f"  {world_id} 的衣服 {len(models)} 件")
 
 
 def cast(world_id: str) -> None:
@@ -341,6 +358,10 @@ if __name__ == "__main__":
     if "--stories" in args:
         args.remove("--stories")
         stories(args[0] if args else "forest")
+        sys.exit()
+    if "--wear" in args:
+        args.remove("--wear")
+        wear(args[0] if args else "forest")
         sys.exit()
     if "--cast" in args:
         args.remove("--cast")

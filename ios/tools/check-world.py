@@ -37,6 +37,7 @@ MOTIONS = {"flow", "sway", "bloom", "drift", "glow", "twinkle", "spin", "whirl",
 BEHAVIORS = {"walk", "hop", "fly", "swim", "float", "dive"}                                 # Actor
 PLACES = {"sky", "aloft", "far", "ground", "water", "land"}                         # WorldPack.Element.Place
 RUNGS = ("word", "act", "size", "color", "give", "shape", "pair", "trio", "number", "place")   # Ladder.Rung
+SLOTS = ("top", "bottom", "whole", "head", "socks", "shoes")                         # Wear.Slot
 GEM_RUNGS = {"shape", "pair", "trio"}
 WHERE = ("in", "on", "under")                                                       # Count.places
 OPENS, ASKS = {"heroesAwake", "mastered"}, {"heroNames", "gems"}                    # DoorRule
@@ -115,6 +116,7 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
     check_sizes(elements, r)
     check_animals(elements, r)
     check_groups(elements, r)
+    check_shop(src, elements, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
     for other in src.get("borrow", []):
@@ -134,7 +136,7 @@ def check_words(eid: str, info: dict, r: Report) -> None:
         r.note(f"{eid}：word 和 say 都写了，只会用 word")
     for key in ("word", "say", "also"):
         text = info.get(key)
-        if text is not None and not re.fullmatch(r"[a-z]+( [a-z]+)*", str(text)):
+        if text is not None and not re.fullmatch(r"[a-z]+([ -][a-z]+)*", str(text)):
             r.bad(f"{eid}：{key} 写的 {text!r} 要是小写英文，不带冠词和标点")
         elif text and text.split()[0] in ("a", "an", "the"):
             r.bad(f"{eid}：{key} 写的 {text!r} 不要带冠词，App 自己会加")
@@ -236,6 +238,42 @@ def check_groups(elements: dict, r: Report) -> None:
     if nouns:
         units = voice_lines.measures()
         r.note("数字会这样念，不对就改 Count.swift：" + "、".join(f"{n} → {voice_lines.plural(n)}（{units.get(n, '个')}）" for n in nouns))
+
+
+def check_shop(src: dict, elements: dict, r: Report) -> None:
+    """能穿的（wear）、会被风吹跑的（lost）和服装店（shop）。见 Wear.swift、docs/WEAR.md。"""
+    for eid, info in elements.items():
+        if "wear" in info and info["wear"] not in SLOTS:
+            r.bad(f"{eid}：wear 写的 {info['wear']!r} 不认识，只能是 {'、'.join(SLOTS)}")
+        if ("wear" in info or "lost" in info) and not info.get("word"):
+            r.bad(f"{eid}：写了 wear、lost，要有 word")
+        if "lost" not in info:
+            continue
+        for spot in info["lost"] if isinstance(info["lost"], list) else [info["lost"]]:
+            if not isinstance(spot, dict) or spot.get("how") not in WHERE or not numbers(spot.get("at"), 3):
+                r.bad(f'{eid}：lost 要写成 [{{"how": "under", "by": "umbrella", "at": [x, y, z]}}]，how 只能是 {"、".join(WHERE)}')
+            elif spot.get("by") == eid or spot.get("by") not in elements:
+                r.bad(f"{eid}：lost 里的 {spot.get('by')!r} 不是别的东西的 id")
+            elif not elements[spot["by"]].get("word") and not elements[spot["by"]].get("say"):
+                r.bad(f"{eid}：lost 里的 {spot['by']} 没有英文，念不出来")
+    goods = {i["word"] for i in elements.values() if i.get("wear") and i.get("word")}
+    shop = src.get("shop")
+    if shop is None:
+        if goods:
+            r.note("有能穿的东西，没写 shop：客人不会来买，试穿时在原地换")
+        return
+    if not isinstance(shop, dict) or not numbers(shop.get("counter"), 2) or not numbers(shop.get("fit"), 2):
+        r.bad('shop 要写成 {"counter": [x, z], "fit": [x, z], "guests": [...]}')
+        return
+    if not isinstance(shop.get("guests"), list) or not shop["guests"]:
+        r.bad("shop 里没有 guests：谁来买")
+    for one in shop.get("guests") or []:
+        if one not in elements:
+            r.bad(f"shop 的 guests 里没有 {one!r} 这个元素")
+    if len(goods) < 2:
+        r.bad("有 shop，能穿的（wear）至少要两种不同的词，不然不用听就知道买哪件")
+    if not {"act", "give"} & set((src.get("lesson") or {}).get("rungs") or []):
+        r.bad("有 shop，lesson 的 rungs 里要有 act 或 give，不然轮不到店里的题")
 
 
 def check_heroes(src: dict, elements: dict, r: Report) -> None:
@@ -659,6 +697,13 @@ def check_nav(world: dict, elements: list[dict], r: Report) -> None:
         row = int((e["home"][2] - nav["origin"][1]) // nav["cell"])
         if not (0 <= row < len(grid) and 0 <= col < len(grid[0])) or grid[row][col] == "0":
             r.bad(f"{e['id']}：家不在能{'走' if e['behavior'] == 'walk' else '游'}的地方，它会卡住")
+    for key in ("counter", "fit"):
+        spot = (world.get("shop") or {}).get(key)
+        if not numbers(spot, 2):
+            continue
+        col, row = (int((spot[k] - nav["origin"][k]) // nav["cell"]) for k in (0, 1))
+        if not (0 <= row < len(grids[0]) and 0 <= col < len(grids[0][0])) or int(grids[0][row][col]) * nav["unit"] < 0.25:
+            r.bad(f"shop 的 {key} {spot} 离障碍不到 0.25 米，小动物站不过去")
 
 
 def check_lush(folder: Path, ids: set[str], r: Report) -> None:
@@ -736,14 +781,18 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             traits = types[kind]
         if e.get("kind") == "actor" and ("count" in info or "where" in info):
             r.bad(f"{e['id']}：会动的不能写 count、where，它会走开")
+        if e.get("kind") == "actor" and ("wear" in info or "lost" in info):
+            r.bad(f"{e['id']}：会动的不能写 wear、lost")
+        if isinstance(info.get("lost"), list) and moving & {str(s.get("by")) for s in info["lost"] if isinstance(s, dict)}:
+            r.bad(f"{e['id']}：lost 旁边的东西会动，它会走开")
         if isinstance(info.get("where"), dict) and moving & {str(by) for by in info["where"].values()}:
             r.bad(f"{e['id']}：where 右边的东西会动，它会走开")
-        want = {k: info.get(k, traits.get(k)) for k in ("name", "word", "say", "zh", "size", "also", "count", "where", "can", "cannot", "body", "place", "tone", "isSpread", "earnsColors", "visitSound")}
+        want = {k: info.get(k, traits.get(k)) for k in ("name", "word", "say", "zh", "size", "also", "count", "where", "can", "cannot", "body", "wear", "lost", "place", "tone", "isSpread", "earnsColors", "visitSound")}
         if any(e.get(k) != v for k, v in want.items()):
             old.append(e["id"])
     if old:
         r.bad(f"内容包里的名字、词或类型是旧的（{'、'.join(old[:6])}{'……' if len(old) > 6 else ''}）：{words}")
-    for key in ("symbol", "lesson"):
+    for key in ("symbol", "lesson", "shop"):
         if world.get(key) != src.get(key):
             r.bad(f"内容包里的 {key} 是旧的：{words}")
     for key in ("name", "en", "level", "heroes", "first", "leads"):

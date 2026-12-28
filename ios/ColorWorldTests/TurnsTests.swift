@@ -11,7 +11,7 @@ final class TurnsTests: XCTestCase {
 
     private let stage: [(name: String, busy: Busy)] = [
         ("看不到世界", .covered), ("门", .passage), ("画板", .board), ("活过来", .awakening), ("题目", .quest),
-        ("开口说", .talk), ("许愿", .wish), ("惊喜", .day), ("小人换装", .kid),
+        ("开口说", .talk), ("许愿", .wish), ("惊喜", .day), ("小人换装", .kid), ("小动物穿衣服", .wear),
     ]
 
     func testNothingStartsWhileTheStageIsTaken() {
@@ -32,7 +32,7 @@ final class TurnsTests: XCTestCase {
 
     /// 几样一起到点：谁先问到谁上台，后面的都得等。
     func testOnlyOneStartsWhenAllAreDue() {
-        let mine: [(play: Turns.Play, busy: Busy)] = [(.day, .day), (.door, .passage), (.task, .quest), (.wish, .wish), (.invitation, .talk), (.kid, .kid)]
+        let mine: [(play: Turns.Play, busy: Busy)] = [(.day, .day), (.door, .passage), (.task, .quest), (.wish, .wish), (.invitation, .talk), (.kid, .kid), (.wear, .wear)]
         for first in mine.indices {
             var now: Busy = [], started: [Turns.Play] = []
             for one in mine[first...] + mine[..<first] where Turns.may(one.play, now) {

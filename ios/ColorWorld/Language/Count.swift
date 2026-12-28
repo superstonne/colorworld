@@ -8,13 +8,17 @@ enum Count {
     private static let units = [
         "flower": "朵", "cloud": "朵", "tree": "棵", "star": "颗", "leaf": "片", "flag": "面", "kite": "只", "fish": "条", "boat": "条",
         "bird": "只", "duck": "只", "rabbit": "只", "cat": "只", "dog": "只", "frog": "只", "butterfly": "只", "shell": "只", "book": "本",
-        "table": "张", "ball": "个", "hat": "顶", "umbrella": "把", "horse": "匹", "cow": "头", "pig": "头", "sheep": "只", "plane": "架", "car": "辆", "train": "列", "bus": "辆", "banana": "根", "carrot": "根", "cake": "块", "chair": "把", "gift": "份",
+        "table": "张", "ball": "个", "hat": "顶", "umbrella": "把", "horse": "匹", "cow": "头", "pig": "头", "sheep": "只", "plane": "架", "car": "辆", "train": "列", "bus": "辆", "banana": "根", "carrot": "根", "t-shirt": "件", "sweater": "件", "dress": "条", "skirt": "条", "pants": "条", "shorts": "条", "cap": "顶", "sock": "只", "shoe": "只", "cake": "块", "chair": "把", "gift": "份",
     ]
     private static let irregular = [
         "fish": "fish", "sheep": "sheep", "leaf": "leaves", "mouse": "mice", "goose": "geese", "child": "children", "foot": "feet", "tooth": "teeth", "man": "men", "woman": "women", "snowman": "snowmen",
         "goldfish": "goldfish", "starfish": "starfish", "jellyfish": "jellyfish", "deer": "deer", "wolf": "wolves", "scarf": "scarves", "knife": "knives",
-        "shelf": "shelves", "tomato": "tomatoes", "potato": "potatoes",
+        "pants": "pants", "shorts": "shorts", "shelf": "shelves", "tomato": "tomatoes", "potato": "potatoes",
     ]
+
+    /// 一件也当成好几个说的："red pants"、"Where are the shorts?"
+    static let pairs: Set<String> = ["pants", "shorts"]
+    static func isPair(_ phrase: String) -> Bool { phrase.split(separator: " ").last.map { pairs.contains(String($0)) } ?? false }
 
     /// 3 → "three"。只教 1 到 10。
     static func word(_ n: Int) -> String? { words.indices.contains(n - 1) ? words[n - 1] : nil }
@@ -40,6 +44,7 @@ enum Count {
     /// 点了别的时说它是什么："That's a duck!"；一组东西是 "That's three balloons!"。
     @MainActor
     static func thats(_ phrase: String) -> String {
+        if isPair(phrase) { return "Those are \(phrase)!" }
         let isCounted = phrase.split(separator: " ").first.map { number(String($0)) != nil } ?? false
         return "That's \(isCounted ? phrase : Voice.article(phrase))!"
     }

@@ -6,7 +6,7 @@
 
 | 元素 id | word | 穿在哪（slot） | 说明 |
 |---|---|---|---|
-| `tshirt` | T-shirt | top | |
+| `tshirt` | t-shirt | top | |
 | `sweater` | sweater | top | 长袖 |
 | `dress` | dress | whole | 占 top 和 bottom |
 | `skirt` | skirt | bottom | |
@@ -27,6 +27,26 @@
    - 一件不超过 2500 个三角形（算描边）。
 
 先做兔子（`forest/actors/rabbit.usdz`）。小猫、小鸭子以后先只做 `cap`。
+
+## 写进 world.src.json 的
+
+模型交付时把这几条加进 `content/worlds/seaside/world.src.json` 的 `elements`（`shoes` 已经有了），再重新打包。词都用小写，t-shirt 带连字符。
+
+```json
+"tshirt":  {"name": "短袖", "word": "t-shirt", "type": "thing", "wear": "top"},
+"sweater": {"name": "毛衣", "word": "sweater", "type": "thing", "wear": "top"},
+"dress":   {"name": "连衣裙", "word": "dress", "type": "thing", "wear": "whole"},
+"skirt":   {"name": "短裙", "word": "skirt", "type": "thing", "wear": "bottom"},
+"shorts":  {"name": "短裤", "word": "shorts", "type": "thing", "wear": "bottom"},
+"pants":   {"name": "裤子", "word": "pants", "type": "thing", "wear": "bottom"},
+"cap":     {"name": "棒球帽", "word": "cap", "type": "thing", "wear": "head"},
+"socks":   {"name": "袜子", "word": "sock", "count": 2, "type": "thing", "wear": "socks"}
+```
+
+- 只换穿着的模型时，放进 `content/worlds/<世界>/wear/<动物>/`，运行 `python ios/tools/build-world.py seaside --wear`。哪只动物有哪件的模型，哪只就会来穿，App 不用改。
+- `lost`：会被风吹跑的，写落在哪：`[{"how": "under", "by": "umbrella", "at": [x, y, z]}]`，`at` 是落下以后底面的中心。
+- `shop`：`counter` 客人站的地方，`fit` 试穿的地方，`guests` 谁来买。`python ios/tools/check-world.py seaside` 会查这几样。
+- App 里的分工：`Wear/Wear.swift` 换哪件、怎么说；`Clothes.swift` 衣服跟着动物动；`WearStore.swift` 衣柜存档；`Wardrobe.swift` 什么时候换、演给她看。
 
 ## 兔子的尺寸（米，静止姿势，面朝 +X）
 

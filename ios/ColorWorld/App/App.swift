@@ -71,6 +71,7 @@ struct RootView: View {
                 if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !Demo.isShot, let world = model.world {
                     TalkLayer(talk: model.talk, world: world).allowsHitTesting(model.worldTouchable).ignoresSafeArea()
                     BuddyLayer(buddy: model.buddy).ignoresSafeArea()
+                    if world.pack.shop != nil { WardrobeTray(wardrobe: model.wardrobe).allowsHitTesting(model.worldTouchable) }
                 }
                 if let quest = model.quest {
                     if let give = quest.current?.give { FeedTray(quest: quest, give: give).ignoresSafeArea().transition(.opacity) }
@@ -206,6 +207,7 @@ enum Demo {
     static func firstPack(_ model: AppModel) -> WorldPack? {
         let names = [UserDefaults.standard.string(forKey: "world"), visited] + lushWords.map(Optional.init)
         if let chosen = model.packs.first(where: { names.contains($0.id) }) { return chosen }
+        if screen == "shop" { return model.packs.first { $0.shop != nil } }
         return ["rainbow", "gems", "wishrainbow", "wishunicorn", "skycastle"].contains(screen ?? "") ? model.packs.first { !$0.gems.isEmpty } : model.packs.first
     }
 
@@ -331,6 +333,9 @@ enum Demo {
         case "animals":
             // 涂色时陪聊、「它会不会」：先慢慢涂兔子，再一只只问
             Demo.animals(model)
+        case "shop":
+            // 店里的玩法：客人来买、帮忙找被风吹跑的，小动物试穿
+            Demo.shop(model)
         case "rabbitoff":
             // 会聊天的兔子连不上时：关着时照旧，打开后它睡一会儿，涂色照常
             Demo.rabbitOff(model)
