@@ -4,7 +4,9 @@ import XCTest
 /// 有几幕的小故事：剧本写得对、站的地方走得到、少了谁跳过哪几幕、颜色怎么说进去。不加载模型，不用 GPU。
 @MainActor
 final class PlotTests: XCTestCase {
-    private func plots() -> [(pack: WorldPack, plot: Plot)] { WorldPack.bundled().compactMap { pack in pack.tale?.plot.map { (pack: pack, plot: $0) } } }
+    private func plots() -> [(pack: WorldPack, who: String, plot: Plot)] {
+        WorldPack.bundled().flatMap { pack in (pack.tale?.plots ?? []).map { (pack: pack, who: $0.who, plot: $0.plot) } }
+    }
 
     func testEveryPlotIsWellWritten() {
         XCTAssertEqual(Set(plots().map { $0.pack.id }), ["rainbow", "park", "farm", "forest", "seaside", "stars"])
@@ -28,9 +30,9 @@ final class PlotTests: XCTestCase {
     }
 
     /// 只有主角来了也演得完：台上的东西没断，也不会等她点一只没来的。
-    func testStillWorksWithOnlyTheMainOnes() throws {
+    func testStillWorksWithOnlyTheMainOnes() {
         for one in plots() {
-            let who = try XCTUnwrap(one.pack.tale).who, helper = one.pack.id == "forest" ? ["fish"] : []
+            let who = one.who, helper = one.plot.cast["fish"] == nil ? [] : ["fish"]
             let shots = one.plot.playable(by: Set([who] + helper))
             XCTAssertGreaterThan(shots.count, 3, one.pack.id)
             XCTAssertTrue(shots.allSatisfy { $0.who == nil || $0.who == who || $0.who == Plot.chosen }, one.pack.id)

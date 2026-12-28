@@ -578,6 +578,8 @@ def tale(pack: dict, out: Lines) -> None:
     who = named[one["who"]]
     if "skills" in one:
         skills(pack, out)
+    for more in one.get("more") or []:
+        plot(more, named, out)
     if "plot" in one:
         plot(one, named, out)
         return
@@ -653,8 +655,9 @@ def plot(one: dict, named: dict, out: Lines) -> None:
         if e["kind"] == "actor":
             out.add(e["id"], f"I'm {article(word)}!")
             out.zh("host", f"{name(e)}说：我是{name(e)}！")
-        out.add("host", f"It's {article(word)}.")
-        out.zh("host", f"是{name(e)}。")
+        size = e.get("size") if e.get("size") in ("big", "small") and not e.get("also") else None
+        out.add("host", f"It's {article(f'{size} {word}' if size else word)}.")
+        out.zh("host", f"是{ {'big': '大', 'small': '小'}.get(size, '')}{e.get('zh') or e['name']}。")
 
 
 def movie(pack: dict, out: Lines) -> None:

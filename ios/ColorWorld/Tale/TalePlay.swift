@@ -26,6 +26,8 @@ final class TalePlay: ObservableObject {
     private(set) var goals: Set<String> = []
     private(set) var chosen: String?
     var subject: String?
+    /// 点哪样东西开始的；再点它是不玩了。
+    private var door: String?
     private var isFound = false, hasMissed = false
     private var idle = 0.0, nudges = 0
 
@@ -78,17 +80,21 @@ final class TalePlay: ObservableObject {
         if show.isOn, !goals.isEmpty {
             if goals.contains(element.id) { return found(element.id) }
             // 点了开始的那样东西是不玩了；点到别的，只说那是什么
-            if element.id != tale.by { return passed(element, in: world) }
+            if element.id != door { return passed(element, in: world) }
         }
         let isSkills = element.id == tale.skills?.by
-        guard element.id == tale.by || isSkills else { return false }
-        if show.isOn { return show.quit() }
+        let extra = tale.plots.first { $0.by == element.id }
+        guard element.id == tale.by || isSkills || extra != nil else { return false }
+        // 正演着的时候点了别的故事的门：先演完这个
+        if show.isOn { return element.id == door ? show.quit() : false }
         guard show.isFree, model.quest == nil, model.passage == nil, model.awakeIDs.contains(element.id) else { return false }
+        door = element.id
         if isSkills { return startSkills(in: world) }
-        if let plot = tale.plot {
-            guard let here = ready(for: plot, in: world) else { return false }
+        if let extra {
+            let plot = extra.plot, who = extra.who
+            guard let here = self.ready(for: plot, in: world) else { return false }
             model.worldTouched()
-            show.begin(in: world) { [weak self] now in await self?.perform(plot, tale.who, here, now, in: world) }
+            show.begin(in: world) { [weak self] now in await self?.perform(plot, who, here, now, in: world) }
             return true
         }
         let ready = world.actors.filter { model.awakeIDs.contains($0.key) && $0.value.canPlay(flying: tale.seek != nil) }.map { $0.key }.sorted()
@@ -144,7 +150,9 @@ final class TalePlay: ObservableObject {
         if world.actors[element.id] != nil, model.awakeIDs.contains(element.id) {
             say(Telling.iAm(word, element.chinese), as: element.id)
         } else {
-            say(Telling.itIs(word, element.chinese))
+            // 大的小的分得开："It's a small planet."
+            let size = element.also == nil ? element.size : nil, zh = size.flatMap { Telling.sizes[$0] }
+            say(Telling.itIs(zh == nil ? word : "\(size ?? "") \(word)", (zh ?? "") + element.chinese, key: word))
         }
         return true
     }

@@ -21,6 +21,13 @@ struct Tale: Decodable, Equatable {
         let likes: String
     }
 
+    /// 同一个世界里再来一个有几幕的，点另一样东西开始。
+    struct Extra: Decodable, Equatable {
+        let by: String
+        let who: String
+        let plot: Plot
+    }
+
     struct Skills: Decodable, Equatable {
         let by: String
     }
@@ -34,11 +41,21 @@ struct Tale: Decodable, Equatable {
     let plot: Plot?
     /// 本领大集合（SkillShow.swift）：点哪个元素开始。和上面的故事各玩各的。
     var skills: Skills?
+    var more: [Extra]?
+
+    /// 所有有几幕的。
+    var plots: [Extra] { (plot.map { [Extra(by: by, who: who, plot: $0)] } ?? []) + (more ?? []) }
 
     var mistake: String? {
         if [seek != nil, cheer != nil, plot != nil].filter({ $0 }).count != 1 { return "seek、cheer、plot 写一个" }
-        if let plot, skills?.by != by { return plot.cast[who] == nil ? "plot 的 cast 里要有 who" : plot.mistake }
-        if skills?.by == by { return "skills 的 by 不能和故事的一样" }
+        var doors: [String] = [by]
+        if let one = skills?.by { doors.append(one) }
+        doors += (more ?? []).map { $0.by }
+        if Set(doors).count < doors.count { return "几个故事、skills 的 by 不能一样" }
+        for one in plots {
+            if one.plot.cast[one.who] == nil { return "\(one.by) 的 cast 里要有 who" }
+            if let mistake = one.plot.mistake { return mistake }
+        }
         if seek?.goal == who { return "seek 的 goal 不能是它自己" }
         guard let cheer else { return nil }
         return cheer.hide.count == 2 && cheer.front.count == 2 && !cheer.friends.isEmpty && cheer.friends.allSatisfy({ $0.count == 2 }) ? nil : "cheer 的 hide、front、friends 要写 [x, z]"
@@ -65,6 +82,7 @@ enum Telling {
     static func found(_ call: String, _ zh: String) -> Wish.Line { Wish.Line(en: "\(call.capitalizedFirst)! I'm happy!", zh: "\(zh)！我好开心！", retold: "{}说：\(zh)！我好开心！", key: Feel.happy.key) }
     /// 点到别的，它自己说自己是谁。
     static func iAm(_ word: String, _ zh: String) -> Wish.Line { Wish.Line(en: "I'm \(Voice.article(word))!", zh: "我是\(zh)！", retold: "{}说：我是\(zh)！", key: word) }
-    static func itIs(_ word: String, _ zh: String) -> Wish.Line { Wish.Line(en: "It's \(Voice.article(word)).", zh: "是\(zh)。", retold: "{}说：是\(zh)。", key: word) }
+    static let sizes = ["big": "大", "small": "小"]
+    static func itIs(_ word: String, _ zh: String, key: String) -> Wish.Line { Wish.Line(en: "It's \(Voice.article(word)).", zh: "是\(zh)。", retold: "{}说：是\(zh)。", key: key) }
     static func likes(_ word: String, _ zh: String) -> Wish.Line { Wish.Line(en: "I like \(Count.plural(word))!", zh: "我喜欢\(zh)！", retold: "{}说：我喜欢\(zh)！", key: word) }
 }

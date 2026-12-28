@@ -2315,6 +2315,160 @@
      }
     }
    ]
-  }
+  },
+  "more": [
+   {
+    "by": "tractor",
+    "who": "cow",
+    "plot": {
+     "cast": {
+      "cow": [
+       -0.3,
+       2.4
+      ]
+     },
+     "needs": [
+      "cow"
+     ],
+     "shots": [
+      {
+       "who": "cow",
+       "en": "Where is my carrot?",
+       "zh": "我的胡萝卜在哪里？",
+       "key": "carrot",
+       "act": {
+        "cow": "gloom"
+       }
+      },
+      {
+       "en": "It's under the tree!",
+       "zh": "在树下面！",
+       "key": "under",
+       "thing": {
+        "food": "carrot",
+        "colors": [
+         "#ff9500",
+         "#ffb340",
+         "#34c759",
+         "#4cd96b"
+        ],
+        "size": 0.6,
+        "at": [
+         4.7,
+         0.0,
+         1.0
+        ]
+       },
+       "tap": [
+        "thing"
+       ],
+       "look": [
+        [
+         -0.3,
+         0,
+         2.4
+        ],
+        [
+         4.7,
+         0,
+         1.0
+        ],
+        [
+         5.4,
+         2.6,
+         -0.4
+        ],
+        [
+         2.9,
+         1.6,
+         -1.6
+        ]
+       ]
+      },
+      {
+       "who": "cow",
+       "en": "My carrot! Thank you!",
+       "zh": "我的胡萝卜！谢谢你！",
+       "key": "tale:thanks",
+       "thing": {
+        "on": "cow"
+       },
+       "act": {
+        "cow": "hop"
+       }
+      },
+      {
+       "act": {
+        "cow": "eat"
+       }
+      },
+      {
+       "thing": {
+        "gone": true
+       }
+      },
+      {
+       "who": "cow",
+       "en": "Where is my lemon?",
+       "zh": "我的柠檬在哪里？",
+       "key": "lemon"
+      },
+      {
+       "en": "It's on the hay!",
+       "zh": "在干草上面！",
+       "key": "on",
+       "thing": {
+        "food": "lemon",
+        "colors": [
+         "#ffe45c",
+         "#8b5a2b",
+         "#34c759"
+        ],
+        "size": 0.55,
+        "at": [
+         2.9,
+         1.05,
+         -1.55
+        ]
+       },
+       "tap": [
+        "thing"
+       ]
+      },
+      {
+       "who": "cow",
+       "en": "My lemon! Thank you!",
+       "zh": "我的柠檬！谢谢你！",
+       "key": "tale:thanks",
+       "thing": {
+        "on": "cow"
+       },
+       "act": {
+        "cow": "whirl"
+       }
+      },
+      {
+       "act": {
+        "cow": "eat"
+       }
+      },
+      {
+       "thing": {
+        "gone": true
+       }
+      },
+      {
+       "who": "cow",
+       "en": "I'm happy!",
+       "zh": "我好开心！",
+       "key": "feel:happy",
+       "act": {
+        "cow": "hop"
+       }
+      }
+     ]
+    }
+   }
+  ]
  }
 }

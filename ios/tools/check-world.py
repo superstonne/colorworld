@@ -486,12 +486,21 @@ def check_tale(src: dict, elements: dict, r: Report) -> None:
             r.bad(f"tale 里写的 {eid!r} 没有这个元素")
     skills = tale.get("skills")
     if skills is not None:
-        if not isinstance(skills, dict) or skills.get("by") not in elements or skills.get("by") == tale.get("by"):
-            r.bad('tale 的 skills 要写成 {"by": 元素 id}，和故事的 by 不一样')
+        if not isinstance(skills, dict) or skills.get("by") not in elements:
+            r.bad('tale 的 skills 要写成 {"by": 元素 id}')
         if sum(1 for e in elements.values() if e.get("can")) < 3:
             r.bad("tale 的 skills：至少三只动物要写 can")
     if plot:
         check_plot(tale["who"], plot, elements, r)
+    for one in tale.get("more") or []:
+        if (elements.get(one.get("by")) or {}).get("kind", "scenery") != "scenery" or one.get("by") not in elements or not isinstance(one.get("plot"), dict):
+            r.bad('tale 的 more 每个要写 {"by": 不会动的元素, "who": 谁, "plot": …}')
+            continue
+        check_plot(one.get("who"), one["plot"], elements, r)
+    doors = [tale.get("by"), (skills or {}).get("by") if isinstance(skills, dict) else None, *(one.get("by") for one in tale.get("more") or [])]
+    doors = [d for d in doors if d]
+    if len(set(doors)) < len(doors):
+        r.bad("tale 里几个故事、skills 的 by 不能一样")
     if seek and not (seek.get("call") and seek.get("zh")):
         r.bad("tale 的 seek 要写 call 和 zh，管它叫什么")
     if cheer:
@@ -1045,9 +1054,9 @@ def check_nav(world: dict, elements: list[dict], r: Report) -> None:
     feast = world.get("feast") if isinstance(world.get("feast"), dict) else {}
     cheer = (world.get("tale") or {}).get("cheer") or {}
     big += [("tale", [cheer.get("hide"), cheer.get("front")] + (cheer.get("friends") or []) if cheer else [])]
-    plot = (world.get("tale") or {}).get("plot") or {}
+    plots = [one for one in ((world.get("tale") or {}).get("plot"), *(m.get("plot") for m in (world.get("tale") or {}).get("more") or [])) if one]
     walks = {e["id"] for e in elements if e.get("behavior") == "walk"}
-    big += [("tale 的 " + eid, [spot]) for eid, spot in [*(plot.get("cast") or {}).items(), *(p for s in plot.get("shots") or [] for p in (s.get("go") or {}).items())] if eid in walks]
+    big += [("tale 的 " + eid, [spot]) for plot in plots for eid, spot in [*(plot.get("cast") or {}).items(), *(p for s in plot.get("shots") or [] for p in (s.get("go") or {}).items())] if eid in walks]
     big += [("feast", feast.get("seats") or [])]
     big += [("welcome", [welcome.get("at"), welcome.get("greeter")] + (welcome.get("party") or []))]
     big += [("tent", [tent.get("front")] + (tent.get("line") or []))]

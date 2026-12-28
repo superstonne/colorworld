@@ -27,6 +27,8 @@ extension TalePlay {
         for id in here.sorted() {
             guard let spot = plot.cast[id], let role = show.call(id, in: world, flying: true, to: spot.count == 2 ? spot : nil) else { continue }
             let cue = TalkCue()
+            // 飞着的先飞下来停好
+            if role.actor.medium == .air, !role.actor.isPerched { role.then(.fly { $0.actor.home }, .run { $0.isAway = false }) }
             settle(role, to: spot, cue)
             cues.append((role: role, cue: cue))
         }

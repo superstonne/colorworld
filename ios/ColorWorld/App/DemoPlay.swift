@@ -371,8 +371,13 @@ extension Demo {
             await wait(3)
             paintAll(model)
             await wait(8)
-            guard let world = model.world, let by = skills ? world.pack.tale?.skills?.by : world.pack.tale?.by, let start = world.pack.element(by) else { return }
-            while !Task.isCancelled {
+            guard let world = model.world, let tale = world.pack.tale else { return }
+            // 一个世界里有几个故事的轮着演
+            let doors = skills ? [tale.skills?.by].compactMap { $0 } : [tale.by] + (tale.more ?? []).map { $0.by }
+            var turn = 0
+            while !Task.isCancelled, !doors.isEmpty {
+                guard let start = world.pack.element(doors[turn % doors.count]) else { return }
+                turn += 1
                 DemoLog.step("点开始：\(model.tale.tapped(start))")
                 while model.tale.isBusy {
                     await wait(0.3)

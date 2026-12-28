@@ -2224,6 +2224,199 @@
      ]
     }
    ]
-  }
+  },
+  "more": [
+   {
+    "by": "ufo",
+    "who": "alien",
+    "plot": {
+     "cast": {
+      "alien": [
+       1.5,
+       1.0
+      ],
+      "owl": []
+     },
+     "needs": [
+      "alien"
+     ],
+     "shots": [
+      {
+       "who": "alien",
+       "en": "I have an apple!",
+       "zh": "我有一个苹果！",
+       "key": "apple",
+       "thing": {
+        "food": "apple",
+        "colors": [
+         "#ff3b30",
+         "#8b5a2b",
+         "#34c759"
+        ],
+        "size": 0.6,
+        "on": "alien"
+       },
+       "act": {
+        "alien": "hop"
+       }
+      },
+      {
+       "en": "Put the apple on the big planet!",
+       "zh": "把苹果放到大行星上！",
+       "key": "planet",
+       "tap": [
+        "planet_big"
+       ],
+       "look": [
+        [
+         0.6,
+         0,
+         1.0
+        ],
+        [
+         2.2,
+         1.4,
+         1.0
+        ],
+        [
+         0.0,
+         3.6,
+         -14.6
+        ],
+        [
+         10.8,
+         2.9,
+         -14.6
+        ]
+       ]
+      },
+      {
+       "en": "It's on the big planet!",
+       "zh": "在大行星上了！",
+       "key": "on",
+       "thing": {
+        "at": [
+         10.7,
+         2.8,
+         -14.6
+        ]
+       }
+      },
+      {
+       "who": "alien",
+       "en": "I have an orange!",
+       "zh": "我有一个橙子！",
+       "key": "orange",
+       "thing": {
+        "food": "orange",
+        "colors": [
+         "#ff9500",
+         "#8b5a2b",
+         "#34c759"
+        ],
+        "size": 0.6,
+        "on": "alien"
+       }
+      },
+      {
+       "en": "Put the orange on the small planet!",
+       "zh": "把橙子放到小行星上！",
+       "key": "planet",
+       "tap": [
+        "planet_small"
+       ]
+      },
+      {
+       "en": "It's on the small planet!",
+       "zh": "在小行星上了！",
+       "key": "on",
+       "thing": {
+        "at": [
+         0.0,
+         3.5,
+         -14.6
+        ]
+       }
+      },
+      {
+       "who": "alien",
+       "en": "I have a cake!",
+       "zh": "我有一块蛋糕！",
+       "key": "cake",
+       "thing": {
+        "food": "cake",
+        "colors": [
+         "#ffd1dc",
+         "#ffffff",
+         "#ff9eb5",
+         "#ffd60a",
+         "#ff3b30",
+         "#ff9500"
+        ],
+        "size": 0.6,
+        "on": "alien"
+       },
+       "with": [
+        "owl"
+       ]
+      },
+      {
+       "en": "Give the cake to the owl!",
+       "zh": "把蛋糕给猫头鹰！",
+       "key": "cake",
+       "tap": [
+        "owl"
+       ],
+       "look": [
+        [
+         1.5,
+         1.4,
+         1.0
+        ],
+        [
+         -4.5,
+         0,
+         2.3
+        ],
+        [
+         -4.5,
+         1.8,
+         2.3
+        ]
+       ],
+       "with": [
+        "owl"
+       ]
+      },
+      {
+       "who": "owl",
+       "en": "Yummy! Thank you!",
+       "zh": "真好吃！谢谢你！",
+       "key": "tale:thanks",
+       "thing": {
+        "on": "owl"
+       },
+       "act": {
+        "owl": "hop"
+       }
+      },
+      {
+       "thing": {
+        "gone": true
+       }
+      },
+      {
+       "who": "alien",
+       "en": "Bye-bye!",
+       "zh": "再见！",
+       "key": "tale:bye",
+       "act": {
+        "alien": "whirl"
+       }
+      }
+     ]
+    }
+   }
+  ]
  }
 }
