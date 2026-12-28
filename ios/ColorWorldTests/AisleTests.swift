@@ -69,6 +69,15 @@ final class AisleTests: XCTestCase {
         XCTAssertLessThanOrEqual((hurried ?? .infinity) + Quiet.turn, 10.2)
     }
 
+    /// 只给了左右两个角，站在正中间的也算挡着。
+    func testTheMiddleIsKeptClearToo() {
+        let eye = SIMD3<Float>(0, 1.5, 8), corners = [SIMD3<Float>(-1.3, 0.3, 0), SIMD3<Float>(1.3, 0.3, 0)], front = SIMD2<Float>(0, 2)
+        XCTAssertFalse(Aisle.blocks(front, reach: 0.3, top: 1, eye: eye, spots: corners))
+        XCTAssertTrue(Aisle.blocks(front, reach: 0.3, top: 1, eye: eye, spots: Aisle.filled(corners)))
+        XCTAssertFalse(Aisle.blocks(SIMD2<Float>(3, 2), reach: 0.3, top: 1, eye: eye, spots: Aisle.filled(corners)))
+        XCTAssertEqual(Aisle.filled([eye]), [eye])
+    }
+
     /// 等她点、有人在说话的时候都不催。
     func testNoHurryWhileTalkingOrChoosing() {
         var quiet = Quiet()

@@ -28,6 +28,9 @@ final class StageShow {
     private var waiting: Int?
     private weak var comer: Role?
     private var kind = Waiting.coming
+    /// 不能挡着的几处；不用让的那只。
+    private var precious: [SIMD3<Float>] = []
+    private weak var speaker: Role?
     /// 催过了，从什么时候算。
     private var hurried: Date?
     /// 还没说过话。
@@ -79,6 +82,7 @@ final class StageShow {
         while await pause(0.1, now) {
             let time = Date(), dt = time.timeIntervalSince(last), isTalking = model.voice.isBusy
             last = time
+            clearView()
             if !isTalking {
                 isCalling = false
                 isOthers = false
@@ -131,6 +135,8 @@ final class StageShow {
         isSecret = false
         comer = nil
         hurried = nil
+        precious = []
+        speaker = nil
         roles.forEach { $0.dismiss() }
         roles = []
         isOn = false
@@ -187,7 +193,20 @@ final class StageShow {
         if back == nil { back = world.destination }
         world.relay.hands = false
         world.look(over: spots)
-        world.aisle.open(spots)
+        world.aisle.open(Aisle.filled(spots))
+    }
+
+    /// 她正要猜、要找、要数的东西：请上台的看客也不能挡着。挡着的放它走，旁边那条道会请它让开。keeping：正和她说话的那只，不动。
+    func keepClear(_ spots: [SIMD3<Float>], keeping: Role) {
+        precious = spots
+        speaker = keeping
+    }
+
+    private func clearView() {
+        guard let world, !precious.isEmpty else { return }
+        for role in roles where !role.isGone && role !== speaker && !role.isAway && !role.isLeaping && world.aisle.isBlocked(precious, by: role.actor) {
+            role.dismiss()
+        }
     }
 
     /// 回到开始之前的地方。她自己动过镜头、去做别的了，就不替她转。
