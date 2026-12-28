@@ -98,7 +98,7 @@ extension IslandGrid {
     static func box(_ kind: IslandKind) -> (low: SIMD3<Float>, high: SIMD3<Float>) {
         switch kind {
         case .roof: return (SIMD3(0, 0, 0), SIMD3(1, 0.7, 1))
-        case .fence: return (SIMD3(0, 0, 0), SIMD3(1, 0.6, 1))
+        case .fence: return (SIMD3(0, 0, 0), SIMD3(1, 0.7, 1))
         case .thing: return (SIMD3(0.12, 0, 0.12), SIMD3(0.88, 0.9, 0.88))
         default: return (SIMD3(0, 0, 0), SIMD3(1, 1, 1))
         }

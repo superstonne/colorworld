@@ -103,7 +103,7 @@ final class IslandPlay: ObservableObject {
         dressGround()
         for skin in skins {
             guard !isClosed, let kind = IslandKind(rawValue: skin.kind) else { continue }
-            if let image = store.picture(skin.id, square: content.square, side: 160) { pictures[skin.id] = UIImage(cgImage: image) }
+            if let image = store.picture(skin.id, square: content.square, side: 256) { pictures[skin.id] = icon(kind, image) }
             if used.contains(IslandScene.Look(kind: kind, skin: skin.id)) { dress(kind, skin.id) }
             await breathe()
         }
@@ -175,8 +175,11 @@ final class IslandPlay: ObservableObject {
     private func dressBlank(_ kind: IslandKind) {
         guard let image = blank(kind.rawValue) else { return }
         scene.dress(IslandScene.Look(kind: kind, skin: nil), with: image)
-        pictures[kind.rawValue] = UIImage(cgImage: image)
+        pictures[kind.rawValue] = icon(kind, image)
     }
+
+    /// 托盘里的小图：真实的样子，包着这张花纹。
+    private func icon(_ kind: IslandKind, _ image: CGImage) -> UIImage { UIImage(cgImage: IslandIcon.draw(kind, picture: image) ?? image) }
 
     private func dressGround() {
         let mine = groundSkin.flatMap { store.picture($0, square: content.square, side: 512) }
@@ -281,7 +284,7 @@ final class IslandPlay: ObservableObject {
             if skins(for: kind).count >= content.mostSkins, let old = spare(kind) { retire(old) }
             skins.append(skin)
         }
-        if let image = store.picture(skin.id, square: content.square, side: 160) { pictures[skin.id] = UIImage(cgImage: image) }
+        if let image = store.picture(skin.id, square: content.square, side: 256) { pictures[skin.id] = icon(kind, image) }
         dress(kind, skin.id)
         held[kind] = skin.id
         latest[paint.kind] = skin.id

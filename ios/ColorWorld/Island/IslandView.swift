@@ -136,7 +136,7 @@ private struct IslandBubble: View {
         let shape = RoundedRectangle(cornerRadius: side * 0.3, style: .continuous)
         return VStack(spacing: side * 0.05) {
             if let picture = play.wishPicture {
-                Image(uiImage: picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: side * 0.1, style: .continuous))
+                Image(uiImage: picture).resizable().scaledToFit()
             }
             if let wish = play.wish, wish.count > 1 {
                 HStack(spacing: side * 0.05) {
@@ -236,8 +236,7 @@ private struct IslandControls: View {
                 Image(systemName: symbol).font(.system(size: size * 0.36, weight: .bold)).foregroundStyle(Style.ink.opacity(0.5))
             }
         }
-        .frame(width: size * 0.74, height: size * 0.74)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.1, style: .continuous))
+        .frame(width: size * 0.86, height: size * 0.86)
         .frame(width: size, height: size)
         .background(shape.fill(Color.white))
         .overlay(shape.stroke(isOn ? Style.accent : Color.clear, lineWidth: 5 * u))
@@ -247,7 +246,7 @@ private struct IslandControls: View {
 
     /// 放什么。
     private var kindRow: some View {
-        let size = max(84 * u, 64), isBuilding = play.tool == .build
+        let size = max(96 * u, 72), isBuilding = play.tool == .build
         return HStack(spacing: 10 * u) {
             ForEach(play.content.kinds, id: \.self) { kind in
                 PressButton(name: play.content.piece(kind)?.zh ?? "", isSelected: isBuilding && play.kind == kind, action: { play.choose(kind) }) {
@@ -269,7 +268,7 @@ private struct IslandControls: View {
 
     /// 这种东西有哪些花纹：白的、她画过的，最后一个是画一张新的。
     private var skinRow: some View {
-        let size = max(62 * u, 54), kind = play.kind
+        let size = max(76 * u, 62), kind = play.kind
         return HStack(spacing: 8 * u) {
             PressButton(name: "白的", isSelected: play.held[kind] == nil, action: { play.hold(nil, of: kind) }) {
                 tile(play.pictures[kind.rawValue], size: size, isOn: play.held[kind] == nil)

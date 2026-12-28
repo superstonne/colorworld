@@ -224,6 +224,27 @@ final class IslandTests: XCTestCase {
         }
     }
 
+    /// 托盘里的小图：每种都画得出来、互相不一样，她涂的颜色看得见。
+    func testTrayIconsShowTheRealThing() throws {
+        var seen: [Data] = []
+        for kind in content.kinds {
+            let picture = try XCTUnwrap(engine(kind.rawValue, "#ff3b30").textureImage(scale: 1, ink: Toy.warm).flatMap { IslandStore.cut($0, square: content.square, side: 256) })
+            let icon = try XCTUnwrap(IslandIcon.draw(kind, picture: picture), kind.rawValue)
+            let data = try XCTUnwrap(icon.dataProvider?.data) as Data
+            var filled = 0, red = 0
+            for i in stride(from: 0, to: data.count, by: 4) where data[i + 3] > 200 {
+                filled += 1
+                if Int(data[i]) > Int(data[i + 1]) * 2 { red += 1 }
+            }
+            XCTAssertGreaterThan(filled, icon.width * icon.height / 5, "\(kind) 太小")
+            XCTAssertLessThan(filled, icon.width * icon.height * 9 / 10, "\(kind) 看不出形状")
+            if ["block", "door", "window", "roof", "stairs", "fence"].contains(kind.rawValue) { XCTAssertGreaterThan(red, filled / 40, "\(kind) 没有她涂的颜色") }
+            XCTAssertFalse(seen.contains(data))
+            seen.append(data)
+        }
+        XCTAssertNil(IslandIcon.draw(.thing, picture: try XCTUnwrap(IslandStore.cut(try XCTUnwrap(engine("block", "#ff3b30").textureImage(scale: 1)), square: content.square, side: 64))))
+    }
+
     func testShapesAreSound() {
         let g = IslandGrid.full(empty), all = IslandShape.make(Array(g.pieces.keys), in: g)
         XCTAssertLessThan(all.indices.count / 3, 60_000, "放满时面太多，旧 iPad 吃不消")
