@@ -479,6 +479,54 @@ def parade(pack: dict, out: Lines) -> None:
         out.add("host", capital(numbers[n]) + "!")
 
 
+DOING = {"swim": ("swimming", "游泳"), "sleep": ("sleeping", "睡觉"), "eat": ("eating", "吃东西"), "jump": ("jumping", "跳"),
+         "run": ("running", "跑"), "walk": ("walking", "走路"), "fly": ("flying", "飞")}
+
+
+def doing(pack: dict, out: Lines) -> None:
+    """它在做什么（Doing.swift 的 Playtime）。"""
+    if not pack.get("doing"):
+        return
+    out.add("host", "What is it doing?")
+    out.zh("host", "它在做什么呀？")
+    for spot in pack["doing"]["spots"]:
+        ing, zh = DOING[spot["act"]]
+        for en, told in ((f"It's {ing}!", f"它在{zh}！"), (f"It's {ing}. What is it?", f"它在{zh}，它是谁呀？")):
+            out.add("host", en)
+            out.zh("host", told)
+    for e in pack["elements"]:
+        if e["kind"] == "actor" and e.get("word"):
+            out.add("host", f"It's {article(e['word'])}!")
+            out.zh("host", f"是{e.get('zh') or e['name']}！")
+
+
+def tent(pack: dict, out: Lines) -> None:
+    """帐篷里是谁（Tent.swift 的 Guess）。"""
+    if not pack.get("tent"):
+        return
+    out.add("host", "What is it?")
+    out.zh("host", "它是谁呀？")
+    for n in range(3):
+        out.add("host", capital(counting()[0][n]) + "!")
+    for zh, en in palette():
+        if en and en != "white":
+            out.add("host", f"It's {en}!")
+            out.zh("host", f"是{zh}！")
+    for e in pack["elements"]:
+        if e["kind"] != "actor" or not e.get("word"):
+            continue
+        name = e.get("zh") or e["name"]
+        for en, zh in ((f"It's {article(e['word'])}!", f"是{name}！"), (thats(e["word"]), f"这是{name}。")):
+            out.add("host", en)
+            out.zh("host", zh)
+        for part in e.get("body") or []:
+            n = part.get("count", 1)
+            if part["word"] == "head":
+                continue
+            out.add("host", f"It has {counting()[0][n - 1] + ' ' + plural(part['word']) if n > 1 else article(part['word'])}!")
+            out.zh("host", f"它有{part['zh']}！")
+
+
 def world(world_id: str, out: Lines) -> None:
     pack = json.loads((APP / "Resources" / "worlds" / world_id / "world.json").read_text(encoding="utf-8"))
     colors = sorted({en for _, en in palette() if en})
@@ -548,6 +596,8 @@ def world(world_id: str, out: Lines) -> None:
     spring(pack, out)
     mirror(pack, out)
     parade(pack, out)
+    doing(pack, out)
+    tent(pack, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:
