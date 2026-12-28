@@ -83,6 +83,6 @@ enum Telling {
     /// 点到别的，它自己说自己是谁。
     static func iAm(_ word: String, _ zh: String) -> Wish.Line { Wish.Line(en: "I'm \(Voice.article(word))!", zh: "我是\(zh)！", retold: "{}说：我是\(zh)！", key: word) }
     static let sizes = ["big": "大", "small": "小"]
-    static func itIs(_ word: String, _ zh: String, key: String) -> Wish.Line { Wish.Line(en: "\(Voice.itIs(word)).", zh: "是\(zh)。", retold: "{}说：是\(zh)。", key: key) }
+    static func itIs(_ word: String, _ zh: String, key: String, isMany: Bool = false) -> Wish.Line { Wish.Line(en: "\(Voice.itIs(word, isMany: isMany)).", zh: "是\(zh)。", retold: "{}说：是\(zh)。", key: key) }
     static func likes(_ word: String, _ zh: String) -> Wish.Line { Wish.Line(en: "I like \(Count.plural(word))!", zh: "我喜欢\(zh)！", retold: "{}说：我喜欢\(zh)！", key: word) }
 }

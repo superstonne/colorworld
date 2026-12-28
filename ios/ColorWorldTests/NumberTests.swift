@@ -169,7 +169,12 @@ final class NumberTests: XCTestCase {
                        ["balloons", "leaves", "fish", "butterflies", "boys", "boxes", "ice creams"])
         XCTAssertEqual(Count.phrase(10, "star"), "ten stars")
         XCTAssertEqual(Count.phraseChinese(2, "flower", name: "花"), "两朵花")
-        XCTAssertEqual(Count.thats("three balloons"), "That's three balloons!")
+        XCTAssertEqual(Count.thats("three balloons"), "Those are three balloons!")
+        XCTAssertEqual(Count.thats("one balloon"), "That's one balloon!")
+        XCTAssertEqual(Count.thats("blue milk"), "That's blue milk!")
+        XCTAssertEqual(["ball", "apple", "milk", "sun", "blocks"].map { Voice.itIs($0) }, ["It's a ball", "It's an apple", "It's milk", "It's the sun", "They're blocks"])
+        XCTAssertEqual(Voice.itIs("fish", isMany: true), "They're fish")
+        XCTAssertEqual(Voice.itIs("balloon", isMany: true), "They're balloons")
         XCTAssertEqual(Count.thats("apple"), "That's an apple!")
     }
 }
