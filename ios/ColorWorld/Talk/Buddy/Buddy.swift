@@ -52,6 +52,8 @@ final class Buddy: ObservableObject {
     private var asking: BuddyWire.Event?, cut: BuddyWire.Event?
     /// 睡着了，等这个信号叫醒。
     private var nap: TalkCue?
+    /// 被叫出来做动作的那只。
+    private var guest: Role?
     /// 清空、关掉过几次：之前发出去还没回来的笔记就不要了。
     private var eras = 0
     /// 刚发生的事，说给它听一次；过几分钟就不算刚发生了。
@@ -185,6 +187,8 @@ final class Buddy: ObservableObject {
         role?.dismiss()
         role = nil
         nap = nil
+        guest?.dismiss()
+        guest = nil
         asking = nil
         cut = nil
         who = nil
@@ -357,7 +361,7 @@ final class Buddy: ObservableObject {
         if action?.move != .sleep { wake() }
         if let action { act(action.move, to: action.to) }
         guard !answer.gentle, nap == nil else { return }
-        if let word = answer.reveal { reveal(word) }
+        if let word = answer.reveal { reveal(word, doing: answer.show) }
         if let ready = answer.ready, able.contains(ready), let actor = role?.actor {
             queue([.face(nil), .bounce(1, high: max(0.1, actor.height * 0.15))])
         }
@@ -379,11 +383,16 @@ final class Buddy: ObservableObject {
     }
 
     /// 猜中了：转过去看着它，镜头把两个都收进来，它跳一下或者闪一下，再回来。
-    private func reveal(_ word: String) {
+    /// show：叫它做的动作。它会、又有空才做，不然照旧跳一下。
+    private func reveal(_ word: String, doing show: String?) {
         guard let model, let world = model.world, let who, let actor = world.actors[who] else { return }
         let all = world.pack.elements.filter { $0.word?.lowercased() == word.lowercased() && !$0.isBackdrop && world.entities[$0.id] != nil }
         guard let one = all.first(where: { model.awakeIDs.contains($0.id) && $0.id != who }) ?? all.first(where: { model.awakeIDs.contains($0.id) }) ?? all.first else { return }
         let id = one.id
+        if let show, let move = Command.Move(rawValue: show), let other = world.actors[id], isAble(one, show) {
+            if id == who { return act(move) }
+            if model.awakeIDs.contains(id), world.canCome(id, flying: true) { return call(other, id, to: move, in: world) }
+        }
         if id == who { return queue([.hop(aloud: true)]) }
         let isPainted = model.awakeIDs.contains(id), box = world.box(id), here = actor.entity.position
         let there = world.actors[id]?.entity.position ?? SIMD3<Float>(box.center.x, here.y, box.center.z)
@@ -402,6 +411,42 @@ final class Buddy: ObservableObject {
                .wait(1.8, always: true),
                .run { [weak world] _ in
                    guard let world, isNear else { return }
+                   world.lookAtWisher(who)
+               }])
+    }
+
+    private func isAble(_ element: WorldPack.Element, _ act: String) -> Bool {
+        Friends.able(element, card: element.word.flatMap { Friends.bundled?.cards[$0] }, commands: Command.all).contains(act)
+    }
+
+    /// 叫另一只做动作：它先站好，镜头转过来了再做；做完它接着过日子，镜头回来。
+    private func call(_ other: Actor, _ id: String, to move: Command.Move, in world: World3D) {
+        guard let who, let actor = world.actors[who] else { return }
+        guest?.dismiss()
+        // 正在飞的先回到落脚的地方，再从那里做
+        let isFlying = other.medium == .air && !other.isPerched, here = actor.entity.position
+        let there: SIMD3<Float> = isFlying ? other.home : other.entity.position
+        let ways: [SIMD3<Float>] = isFlying ? [there + SIMD3<Float>(0, 0.8, 0)] : move.places(for: other, in: world)
+        let helper = Role(actor: other, stories: world.stories, haste: 1.6), ready = TalkCue()
+        guest = helper
+        other.enterStage(helper)
+        other.surface()
+        if isFlying { helper.then(.fly { $0.actor.home }, .run { $0.isAway = false }) }
+        helper.then(.face(nil), .cue(ready), .run { [weak world] role in
+            guard let world else { return }
+            role.then(move.steps(for: role.actor, in: world))
+        })
+        queue([.face(SIMD2<Float>(there.x, there.z)),
+               .run { [weak world] _ in
+                   guard let world else { return }
+                   world.watch(who, over: [here, there] + ways)
+               },
+               .wait(0.9, always: true),
+               .run { _ in ready.isGiven = true },
+               // 最多看这么久，不让她干等
+               .until(always: true) { [weak helper] role in helper?.isGone != false || role.memo.time > 8 },
+               .run { [weak world] _ in
+                   guard let world else { return }
                    world.lookAtWisher(who)
                }])
     }
@@ -527,17 +572,21 @@ final class Buddy: ObservableObject {
         link.pretend = answer
     }
 
-    /// 演示用：它先开口、摆好准备的样子；她说一句就换一个它会的动作；等久了指一样东西给她看；说完第二句收场。
+    /// 演示用：它先开口、摆好准备的样子；她说一句就换一个它会的动作；等久了叫另一只跑一圈，或者指一样东西给她看；说完第二句收场。
     func pretendChat() {
         var round = 0, said = 0
         pretend { ask in
             guard ask.event == .say else {
                 if ask.event == .open { said = 0 }
                 let painted = ask.scene.things.filter { !$0.color.isEmpty && $0.en != ask.who.en }
-                let ready = ask.who.can.first, reveal = ask.event == .silence && !painted.isEmpty ? painted[round % painted.count].en : nil
-                DemoLog.step("\(ask.who.zh) \(ask.event.rawValue)：准备 \(ready ?? "")，指 \(reveal ?? "")")
+                // 头一只叫小狗、小猫去跑，后面的指东西
+                let runner = round == 0 ? painted.first { ["dog", "cat"].contains($0.en) }?.en : nil
+                let thing = painted.isEmpty ? nil : painted[round % painted.count].en
+                let ready = ask.event == .open ? ask.who.can.first : nil, reveal = ask.event == .silence ? runner ?? thing : nil
+                let show = reveal != nil && runner != nil ? "run" : nil
+                DemoLog.step("\(ask.who.zh) \(ask.event.rawValue)：准备 \(ready ?? "")，指 \(reveal ?? "")，叫它 \(show ?? "")")
                 return BuddyWire.Answer(say: [BuddyWire.Line(en: "I'm a \(ask.who.en)!")], audio: Demo.silence(seconds: 3).base64EncodedString(), gentle: false, care: [],
-                                        memory: ask.memory, record: ask.record, ready: ready, reveal: reveal, wait: ask.event == .open ? 2 : nil)
+                                        memory: ask.memory, record: ask.record, ready: ready, reveal: reveal, show: show, wait: ask.event == .open ? 2 : nil)
             }
             said += 1
             let able = ask.who.can, move = able.isEmpty ? "" : able[round % able.count], to = move == "go" ? ask.who.places.first : nil

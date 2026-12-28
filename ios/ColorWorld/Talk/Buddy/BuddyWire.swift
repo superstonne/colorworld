@@ -102,6 +102,8 @@ enum BuddyWire {
         var ready: String?
         /// 猜中了：世界里的这一样跳一下、闪一下。英文词。
         var reveal: String?
+        /// 猜中、叫出来的那只（reveal）做这个动作，不是正在说话的那只。
+        var show: String?
         /// 说完以后等几秒她还没出声，就再来问一次。没有就一直安静等她。
         var wait: Double?
         /// 这次聊完了，说完就收场。
@@ -174,7 +176,7 @@ extension BuddyWire.Memory {
 }
 
 extension BuddyWire.Answer {
-    enum CodingKeys: String, CodingKey { case say, action, audio, gentle, care, memory, record, ready, reveal, wait, over }
+    enum CodingKeys: String, CodingKey { case say, action, audio, gentle, care, memory, record, ready, reveal, show, wait, over }
 
     /// 只有说的话和记忆是必须的。
     init(from decoder: Decoder) throws {
@@ -188,6 +190,7 @@ extension BuddyWire.Answer {
                   record: try? all.decodeIfPresent(JSON.self, forKey: .record),
                   ready: try? all.decode(String.self, forKey: .ready),
                   reveal: try? all.decode(String.self, forKey: .reveal),
+                  show: try? all.decode(String.self, forKey: .show),
                   wait: try? all.decode(Double.self, forKey: .wait),
                   over: (try? all.decode(Bool.self, forKey: .over)) ?? false)
     }

@@ -1,4 +1,5 @@
 import RealityKit
+import simd
 import XCTest
 @testable import ColorWorld
 
@@ -175,13 +176,14 @@ final class BuddyTests: XCTestCase {
 
     // MARK: 英语陪练
 
-    private static let answer = #"{"say":[{"en":"Fly or jump?"}],"memory":{"turns":[],"game":{"name":"moves","step":3,"done":[true,null,1.5],"new":{"a":"b"}}},"record":{"fly":{"2026-12-28":{"free":1}},"_later":[1,"x"]},"action":null,"ready":"fly","reveal":"fish","wait":8,"over":true}"#
+    private static let answer = #"{"say":[{"en":"Fly or jump?"}],"memory":{"turns":[],"game":{"name":"moves","step":3,"done":[true,null,1.5],"new":{"a":"b"}}},"record":{"fly":{"2026-12-28":{"free":1}},"_later":[1,"x"]},"action":null,"ready":"fly","reveal":"fish","show":"swim","wait":8,"over":true}"#
 
     /// 没见过的字段也原样存、原样带回，以后加单元不用改 App。
     func testGameAndRecordGoRoundUntouched() throws {
         let answer = try JSONDecoder().decode(BuddyWire.Answer.self, from: Data(Self.answer.utf8))
         XCTAssertEqual(answer.ready, "fly")
         XCTAssertEqual(answer.reveal, "fish")
+        XCTAssertEqual(answer.show, "swim")
         XCTAssertEqual(answer.wait, 8)
         XCTAssertTrue(answer.over)
         XCTAssertNil(answer.action)
@@ -308,7 +310,7 @@ final class BuddyTests: XCTestCase {
         await pass(60) { model.worldVisible }
         XCTAssertTrue(model.worldVisible)
         model.days.leave()
-        Demo.paintAll(model) { id, _ in ["rabbit", "tree1"].contains(id) }
+        Demo.paintAll(model) { id, _ in ["rabbit", "tree1", "cat"].contains(id) }
         let rabbit = try XCTUnwrap(pack.element("rabbit"))
         var asks: [BuddyWire.Ask] = [], next = BuddyWire.Answer(say: [], gentle: false, care: [], memory: .init())
         buddy.pretend { ask in
@@ -352,12 +354,35 @@ final class BuddyTests: XCTestCase {
         XCTAssertEqual(events(), [.open, .silence, .tap], "连着点只算一次")
         XCTAssertFalse(buddy.isNapping)
         await pass(5)
+        // 叫小猫做动作：会跑就真的去跑，做完放它走；不会飞就只跳一下
+        let cat = try XCTUnwrap(world.actors["cat"])
+        for (show, isDone) in [("run", true), ("fly", false)] {
+            await pass(30) { world.canCome("cat", flying: true) && buddy.stage == .ready }
+            next.ready = nil
+            next.reveal = "cat"
+            next.show = show
+            let from = cat.entity.position
+            var far: Float = 0, isCalled = false
+            XCTAssertTrue(buddy.tapped("rabbit"))
+            await pass(1.5) {
+                isCalled = isCalled || cat.script != nil
+                return isCalled
+            }
+            XCTAssertEqual(isCalled, isDone, show)
+            guard isDone else { continue }
+            await pass(12) {
+                far = max(far, simd_distance(cat.entity.position, from))
+                return cat.script == nil
+            }
+            XCTAssertGreaterThan(far, 0.1, "小猫没动")
+            XCTAssertNil(cat.script, "做完没放它走")
+        }
         next = BuddyWire.Answer(say: [], gentle: false, care: [], memory: .init(), over: true)
         buddy.press()
         await pass(0.6)
         buddy.release()
         await pass(5) { !buddy.isActive }
-        XCTAssertEqual(events(), [.open, .silence, .tap, .say])
+        XCTAssertEqual(events(), [.open, .silence, .tap, .tap, .tap, .say])
         XCTAssertEqual(asks.last?.heard, "我们来玩吧")
         XCTAssertFalse(buddy.isActive, "聊完了没收场")
         XCTAssertNotNil(buddy.store.record.learned)
