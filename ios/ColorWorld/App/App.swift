@@ -157,6 +157,8 @@ struct RootView: View {
                 Demo.beforeWorld(model)
                 if Demo.screen == "universe" { return }
                 if Demo.screen == "island" { return await Demo.island(model) }
+                // 试覆盖安装：旧版搭的小岛，新版打开看看
+                if Demo.screen == "saved", UserDefaults.standard.string(forKey: "world") == "island" { return model.openIsland() }
                 if model.world == nil, let first = Demo.firstPack(model) { await model.enter(first) }
                 Demo.afterLaunch(model)
                 if Demo.screen == "tour" { await Demo.tour(model) }

@@ -9,7 +9,7 @@ git fetch --depth 1 origin "$OLD"
 git worktree add --force --detach "$WORK" "$OLD"
 cd "$WORK/ios"
 # 旧版的演示把画放在临时文件夹。只改这一处，让它像孩子玩那样存进自己的文件夹，存的办法还是旧版的
-sed -i '' 's|return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(), progressFile: nil)|return AppModel()|' ColorWorld/App/App.swift
+sed -i '' 's|return AppModel(store: ArtStore(root: root).*progressFile: nil)|return AppModel()|' ColorWorld/App/App.swift
 git diff --quiet && { echo "旧版的 makeModel 没改到"; exit 1; }
 xcodegen
 xcodebuild build -project ColorWorld.xcodeproj -scheme ColorWorld -configuration Release \
@@ -50,6 +50,9 @@ shot() { sleep "$2"; xcrun simctl io "$UDID" screenshot "$OUT/$1.png"; pgrep -x 
 xcrun simctl launch "$UDID" $APP; shot 2-new-home 30
 xcrun simctl launch --terminate-running-process "$UDID" $APP -demo saved -world forest; shot 3-new-forest 75
 xcrun simctl launch --terminate-running-process "$UDID" $APP -demo saved -world rainbow; shot 4-new-rainbow 75
+if [ -f "$OUT/before/worlds/_island/island.json" ]; then
+  xcrun simctl launch --terminate-running-process "$UDID" $APP -demo saved -world island; shot 5-new-island 40
+fi
 xcrun simctl terminate "$UDID" $APP
 sleep 2
 cp -R "$(xcrun simctl get_app_container "$UDID" $APP data)/Documents" "$OUT/after"
@@ -60,8 +63,8 @@ NOW="$(xcrun simctl get_app_container "$UDID" $APP data)/Documents"
 rm -rf "$OUT/whole" && cp -R "$NOW" "$OUT/whole"
 python3 "$HERE/tools/same-save.py" --break "$NOW" > "$OUT/broken.json"
 cp "$OUT/broken.json" "$OUT/whole/broken.json"; cat "$OUT/broken.json"
-xcrun simctl launch "$UDID" $APP; shot 5-broken-home 30
-xcrun simctl launch --terminate-running-process "$UDID" $APP -demo saved -world rainbow; shot 6-broken-rainbow 75
+xcrun simctl launch "$UDID" $APP; shot 6-broken-home 30
+xcrun simctl launch --terminate-running-process "$UDID" $APP -demo saved -world rainbow; shot 7-broken-rainbow 75
 xcrun simctl terminate "$UDID" $APP
 sleep 2
 cp -R "$(xcrun simctl get_app_container "$UDID" $APP data)/Documents" "$OUT/mended"

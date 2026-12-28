@@ -195,7 +195,7 @@ jobs:
 
       - name: 旧存档覆盖安装
         if: ${{ !cancelled() && !inputs.pack_only && inputs.upgrade != '' }}
-        timeout-minutes: 40
+        timeout-minutes: 50
         env:
           OLD: ${{ inputs.upgrade }}
         run: bash tools/upgrade-test.sh "$OLD"

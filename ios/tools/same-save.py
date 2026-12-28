@@ -80,8 +80,11 @@ def compare(old, new):
         here = new / path.relative_to(old)
         if path.is_file() and not path.name.startswith(".") and path.name not in ("art.json", "brush.png", "texture.png") and not here.exists():
             wrong.append(f"{path.relative_to(old).as_posix()} 没了")
-        elif path.name in ("look.json", "island.json") and load(path) != load(here):
+        elif path.name == "look.json" and load(path) != load(here):
             wrong.append(f"{path.relative_to(old).as_posix()} 变了")
+        elif path.name == "island.json":
+            before, after = load(path), load(here)
+            wrong += [f"小岛：{key} 变了" for key in before if before[key] != after.get(key)]
     if (old / "progress.json").exists():
         before, after = load(old / "progress.json"), load(new / "progress.json") if (new / "progress.json").exists() else {}
         for key in ("unlocked", "guarded"):
