@@ -6,6 +6,7 @@ import SwiftUI
 /// 没有对错，点错了只说点的那只在做什么；不理它，过一会儿自己散场。
 @MainActor
 final class DoingPlay {
+    @MainActor
     private final class Guest {
         let id: String, role: Role
         var spot: Doing.Spot
