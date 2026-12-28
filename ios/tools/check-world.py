@@ -119,6 +119,7 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
     check_shop(src, elements, r)
     check_garden(src, root, r)
     check_spring(src, elements, r)
+    check_mirror(src, elements, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
     for other in src.get("borrow", []):
@@ -163,9 +164,12 @@ def check_animals(elements: dict, r: Report) -> None:
             r.bad(f"{eid}：写了 cannot 也要写 can，说完「不会」要说它会什么")
         seen: set[int] = set()
         for part in info.get("body", []):
-            if not isinstance(part, dict) or not all(part.get(k) for k in ("word", "name", "zh", "regions")):
-                r.bad(f"{eid}：body 里每一样都要有 word、name、zh、regions")
+            if not isinstance(part, dict) or not all(part.get(k) for k in ("word", "name", "zh")) or not (part.get("regions") or part.get("spots")) or not isinstance(part.get("regions"), list):
+                r.bad(f"{eid}：body 里每一样都要有 word、name、zh、regions；regions 是空的就要写 spots")
                 continue
+            spots = part.get("spots")
+            if spots is not None and (len(spots) != part.get("count", 1) or not all(numbers(s, 3) and 0 < s[0] < 800 and 0 < s[1] < 600 and s[2] >= 15 for s in spots)):
+                r.bad(f"{eid}：body 里 {part['word']} 的 spots 要和 count 一样多，每个写 [x, y, 半径]，在 800 × 600 的纸上，半径至少 15")
             if part["name"] not in part["zh"]:
                 r.bad(f"{eid}：body 里 {part['word']} 的 zh 要包含 {part['name']!r}，App 在它前面加颜色")
             if type(part.get("count", 1)) is not int or not 1 <= part.get("count", 1) <= 10:
@@ -327,6 +331,21 @@ def check_spring(src: dict, elements: dict, r: Report) -> None:
         r.bad(f"spring 的 by 写的 {spring.get('by')!r} 没有这个元素")
     if spring["pool"] <= 0.1 or spring["low"] >= spring["top"][1]:
         r.bad("spring 的 pool 要大于 0.1，low 要比 top 低")
+
+
+def check_mirror(src: dict, elements: dict, r: Report) -> None:
+    """照镜子（mirror）：小动物来照，点哪里说哪里。见 Mirror.swift。"""
+    mirror = src.get("mirror")
+    if mirror is None:
+        return
+    prop = mirror.get("prop") if isinstance(mirror, dict) else None
+    if not isinstance(prop, dict) or not numbers(mirror.get("at"), 2) or not numbers(mirror.get("guest"), 2) or not isinstance(mirror.get("size"), (int, float)):
+        r.bad('mirror 要写成 {"at": [x, z], "guest": [x, z], "size": 高, "prop": {"parts": […], "colors": […]}}')
+        return
+    if not prop.get("parts") or len(prop["parts"]) != len(prop.get("colors") or []):
+        r.bad("mirror 的 prop：parts 和 colors 要一样多")
+    if not any(sum(1 for p in e.get("body") or [] if p.get("spots")) > 1 for e in elements.values()):
+        r.bad("写了 mirror，至少要有一只小动物的 body 写了 spots")
 
 
 def check_heroes(src: dict, elements: dict, r: Report) -> None:
@@ -759,11 +778,12 @@ def check_nav(world: dict, elements: list[dict], r: Report) -> None:
             r.bad(f"shop 的 {key} {spot} 离障碍不到 0.25 米，小动物站不过去")
     garden = world.get("garden") if isinstance(world.get("garden"), dict) else {}
     beds = garden.get("beds") if isinstance(garden.get("beds"), list) else []
-    look = (world.get("spring") or {}).get("guest") if isinstance(world.get("spring"), dict) else None
-    if numbers(look, 2):
+    for key, look in [(key, world[key].get(spot)) for key, spot in (("spring", "guest"), ("mirror", "guest"), ("mirror", "at")) if isinstance(world.get(key), dict)]:
+        if not numbers(look, 2):
+            continue
         col, row = (int((look[k] - nav["origin"][k]) // nav["cell"]) for k in (0, 1))
         if not (0 <= row < len(grids[0]) and 0 <= col < len(grids[0][0])) or int(grids[0][row][col]) * nav["unit"] < 0.25:
-            r.bad(f"spring 的 guest {look} 离障碍不到 0.25 米，小动物站不过去")
+            r.bad(f"{key} 的 guest {look} 离障碍不到 0.25 米，小动物站不过去")
     for name, spot, room in [("guest", garden.get("guest"), 0.25), ("basket", garden.get("basket"), 0.1)] + [("beds", b, 0.1) for b in beds]:
         if not numbers(spot, 2):
             continue
@@ -858,7 +878,7 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             old.append(e["id"])
     if old:
         r.bad(f"内容包里的名字、词或类型是旧的（{'、'.join(old[:6])}{'……' if len(old) > 6 else ''}）：{words}")
-    for key in ("symbol", "lesson", "shop", "garden", "spring"):
+    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror"):
         if world.get(key) != src.get(key):
             r.bad(f"内容包里的 {key} 是旧的：{words}")
     for key in ("name", "en", "level", "heroes", "first", "leads"):

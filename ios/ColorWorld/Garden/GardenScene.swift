@@ -129,7 +129,7 @@ final class GardenScene {
         return thing
     }
 
-    private static func toy(_ prop: Garden.Prop, id: String, size: Float, isLush: Bool) -> ModelEntity? {
+    static func toy(_ prop: Garden.Prop, id: String, size: Float, isLush: Bool) -> ModelEntity? {
         guard let sheet = Food.sheet(Food(word: id, zh: "", parts: prop.parts, taste: nil)) else { return nil }
         let fills = Dictionary(uniqueKeysWithValues: prop.colors.enumerated().map { (String($0.offset + 2), $0.element) })
         let engine = PaperEngine(artID: id, sheet: sheet, fills: fills)

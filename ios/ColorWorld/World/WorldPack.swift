@@ -35,6 +35,8 @@ struct WorldPack: Decodable {
     let garden: Garden?
     /// 颜色喷泉（Spring/）。没写就没有。
     let spring: Spring?
+    /// 照镜子（Mirror/）。没写就没有。
+    let mirror: Mirror?
     var heroes: [Element] { heroIDs.compactMap(element) }
     func isHero(_ id: String) -> Bool { heroIDs.contains(id) }
 
@@ -84,8 +86,16 @@ struct WorldPack: Decodable {
         let count: Int?
         /// 连数目一起说：「两只耳朵」。
         let zh: String
-        /// 涂色纸上的哪几块。
+        /// 涂色纸上的哪几块。眼睛、鼻子这些印在线稿上的没有自己的块，写成空的。
         let regions: [Int]
+        /// 每一个在涂色纸上哪里 [x, y, 多大一圈]，纸是 800 × 600。照镜子时用（Mirror/），没写就不能照。
+        var spots: [[Double]]? = nil
+
+        struct Place: Equatable {
+            let at: CGPoint
+            let reach: CGFloat
+        }
+        var places: [Place] { (spots ?? []).filter { $0.count == 3 }.map { Place(at: CGPoint(x: $0[0], y: $0[1]), reach: CGFloat($0[2])) } }
     }
 
     struct Element: Decodable, Identifiable {
@@ -174,7 +184,7 @@ struct WorldPack: Decodable {
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, heroIDs = "heroes" }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, mirror, heroIDs = "heroes" }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -198,6 +208,7 @@ struct WorldPack: Decodable {
         shop = try c.decodeIfPresent(Shop.self, forKey: .shop)
         garden = try c.decodeIfPresent(Garden.self, forKey: .garden)
         spring = try c.decodeIfPresent(Spring.self, forKey: .spring)
+        mirror = try c.decodeIfPresent(Mirror.self, forKey: .mirror)
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 
@@ -228,6 +239,7 @@ struct WorldPack: Decodable {
             guard shop.counter.count == 2, shop.fit.count == 2, !shop.guests.isEmpty, shop.guests.allSatisfy({ element($0)?.kind == .actor }) else { try fail("shop 要写 counter、fit 两个地方和会动的 guests") }
         }
         if let mistake = garden?.mistake { try fail("garden：\(mistake)") }
+        if let mistake = mirror?.mistake { try fail("mirror：\(mistake)") }
         if let spring {
             if let mistake = spring.mistake { try fail("spring：\(mistake)") }
             if element(spring.by) == nil { try fail("spring 的 by 写的 \(spring.by) 没有这个元素") }

@@ -41,13 +41,13 @@ enum Colors {
         let word: String
         let zh: String
         let hex: String
-        /// 好几个合成一样的："What color are the balloons?"
+        /// 好几个合成一样的："What colour are the balloons?"
         var isMany = false
-        var en: String? { Voice.english(hex) }
+        @MainActor var en: String? { Voice.english(hex) }
     }
 
     enum Ask: Equatable {
-        /// 指着一样问它是什么颜色："What color is the sun?" 点它，喷泉就喷出来。
+        /// 指着一样问它是什么颜色："What colour is the sun?" 点它，喷泉就喷出来。
         case what(Thing)
         /// 小动物想要一种颜色："Blue, please!" 是这个颜色的点哪个都行。
         case want(String)
@@ -64,9 +64,9 @@ enum Colors {
     }
 
     static func question(_ thing: Thing?) -> Wish.Line {
-        guard let thing else { return line("What color is it?", "它是什么颜色呀？", key: frame) }
+        guard let thing else { return line("What colour is it?", "它是什么颜色呀？", key: frame) }
         let isMany = thing.isMany || Count.isPair(thing.word)
-        return line("What color \(isMany ? "are" : "is") the \(thing.word)?", "\(thing.zh)是什么颜色呀？", key: frame)
+        return line("What colour \(isMany ? "are" : "is") the \(thing.word)?", "\(thing.zh)是什么颜色呀？", key: frame)
     }
 
     /// "It's pink!" 说不出名字的颜色只说中文名。

@@ -400,7 +400,7 @@ def spring(pack: dict, out: Lines) -> None:
     """颜色喷泉（Spring.swift 的 Colors）。"""
     if not pack.get("spring"):
         return
-    out.add("host", "What color is it?")
+    out.add("host", "What colour is it?")
     out.zh("host", "它是什么颜色呀？")
     out.add("host", "It's white!")
     out.zh("host", "是白色的！")
@@ -418,8 +418,40 @@ def spring(pack: dict, out: Lines) -> None:
         if word and not e.get("backdrop"):
             many = (e.get("count") or 1) > 1
             word = plural(word) if many else word
-            out.add("host", f"What color {'are' if many or is_pair(word) else 'is'} the {word}?")
+            out.add("host", f"What colour {'are' if many or is_pair(word) else 'is'} the {word}?")
             out.zh("host", f"{e.get('zh') or e['name']}是什么颜色呀？")
+
+
+def mirror(pack: dict, out: Lines) -> None:
+    """照镜子（Mirror.swift 的 Looks）。"""
+    if not pack.get("mirror"):
+        return
+    numbers, units = counting()[0], ["一", "两", "三", "四", "五", "六", "七", "八", "九", "十"]
+    out.add("host", "It's a mirror!")
+    out.zh("host", "这是镜子！")
+    for e in pack["elements"]:
+        parts = [p for p in e.get("body") or [] if p.get("spots")]
+        if len(parts) < 2 or e["kind"] != "actor":
+            continue
+        out.add("host", f"Look! It's {article(e.get('word') or e.get('say'))}!")
+        out.zh("host", f"看！是{e.get('zh') or e['name']}！")
+        out.add(e["id"], "Bye-bye!")
+        for p in parts:
+            n, word = p.get("count") or 1, p["word"]
+            if n > 1:
+                unit = p["zh"].replace(p["name"], "")[1:] or "个"
+                out.add("host", f"How many {plural(word)} does it have?")
+                out.zh("host", f"它有几{unit}{p['name']}呀？")
+                for k in range(n):
+                    out.add("host", capital(numbers[k]) + "!")
+                    out.zh("host", units[k] + "！")
+            else:
+                out.add("host", f"Where's its {word}?")
+                out.zh("host", f"它的{p['name']}在哪里呀？")
+            for tone, en in [(None, None)] + ([(z, c) for z, c in palette() if c and c != "white"] if p["regions"] else []):
+                bare = " ".join(x for x in (en, plural(word) if n > 1 else word) if x)
+                out.add("host", f"It has {numbers[n - 1] + ' ' + bare if n > 1 else article(bare)}!")
+                out.zh("host", f"它有{p['zh'].replace(p['name'], (tone + '的' if tone else '') + p['name'])}！")
 
 
 def world(world_id: str, out: Lines) -> None:
@@ -489,6 +521,7 @@ def world(world_id: str, out: Lines) -> None:
     shop(world_id, pack, out)
     garden(pack, out)
     spring(pack, out)
+    mirror(pack, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:

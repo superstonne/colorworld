@@ -160,6 +160,29 @@ extension Demo {
         }
     }
 
+    /// 录像用：照镜子。随便点几处，问了就点着数，第一次故意点错。照完歇一会儿换一只再来。
+    @MainActor
+    static func mirror(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            paintAll(model)
+            await wait(8)
+            while !Task.isCancelled {
+                model.mirror.demoStart()
+                DemoLog.step("照镜子：\(model.mirror.isBusy)")
+                var step = 0
+                while model.mirror.isBusy {
+                    await wait(2.6)
+                    model.mirror.demoTouch(step, wrong: step == 4)
+                    step += 1
+                }
+                await wait(5)
+            }
+        }
+    }
+
     /// 录像用：颜色喷泉。点喷泉，问到哪个点哪个，要颜色时先点错一次。喷完歇一会儿再来一遍。
     @MainActor
     static func spring(_ model: AppModel) {
@@ -232,8 +255,8 @@ extension Demo {
             await wait(8)
             guard let world = model.world, let pack = model.pack, let shop = pack.shop else { return }
             /// 等台上空了，最多 30 秒。
-            func quiet() async { for _ in 0..<60 where model.quest != nil || model.awakening || model.wardrobe.isBusy { await wait(0.5) } }
-            func tap(_ id: String) { if let entity = world.entities[id] { model.tapped(entity) } }
+            @MainActor func quiet() async { for _ in 0..<60 where model.quest != nil || model.awakening || model.wardrobe.isBusy { await wait(0.5) } }
+            @MainActor func tap(_ id: String) { if let entity = world.entities[id] { model.tapped(entity) } }
             let colors = ["#ff3b30", "#0a84ff", "#ffd60a", "#34c759"]
             var round = 0
             while !Task.isCancelled {

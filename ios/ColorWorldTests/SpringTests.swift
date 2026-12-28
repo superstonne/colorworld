@@ -55,9 +55,9 @@ final class SpringTests: XCTestCase {
     }
 
     func testWhatIsSaid() {
-        XCTAssertEqual(Colors.question(nil).en, "What color is it?")
-        XCTAssertEqual(Colors.question(thing("a", "sun", red)).en, "What color is the sun?")
-        XCTAssertEqual(Colors.question(Colors.Thing(id: "a", word: "balloons", zh: "气球", hex: red, isMany: true)).en, "What color are the balloons?")
+        XCTAssertEqual(Colors.question(nil).en, "What colour is it?")
+        XCTAssertEqual(Colors.question(thing("a", "sun", red)).en, "What colour is the sun?")
+        XCTAssertEqual(Colors.question(Colors.Thing(id: "a", word: "balloons", zh: "气球", hex: red, isMany: true)).en, "What colour are the balloons?")
         XCTAssertEqual(Colors.answer(blue)?.en, "It's blue!")
         XCTAssertEqual(Colors.answer(yellow)?.key, "color:yellow")
         XCTAssertNil(Colors.answer("#ffffff"))

@@ -72,7 +72,14 @@ class VoiceLines(unittest.TestCase):
         out = tool.Lines()
         tool.world("rainbow", out)
         texts = {(x["who"], x["text"]) for x in out.all.values()}
-        for want in [("host", "What color is the unicorn?"), ("host", "It's pink!"), ("rabbit", "Blue, please!"), ("host", "城堡是什么颜色呀？")]:
+        for want in [("host", "What colour is the unicorn?"), ("host", "It's pink!"), ("rabbit", "Blue, please!"), ("host", "城堡是什么颜色呀？")]:
+            self.assertIn(want, texts)
+
+    def test_mirror_lines(self):
+        out = tool.Lines()
+        tool.world("rainbow", out)
+        texts = {x["text"] for x in out.all.values()}
+        for want in ["Look! It's a unicorn!", "How many feet does it have?", "It has two pink ears!", "Where's its nose?", "它有几只耳朵呀？"]:
             self.assertIn(want, texts)
 
     def test_pants_are_always_many(self):
