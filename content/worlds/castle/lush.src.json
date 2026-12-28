@@ -1,426 +1,121 @@
 {
- "about": "实景（草、小花、树叶、水、云）种在哪些东西上。改完跑 playground/tools/bake-lush.mjs castle castle-v1。每一项是什么意思见 docs/NEW-WORLD.md。",
- "seed": 77,
- "grass": {
-  "on": [
-   "grass1",
-   "grass2",
-   "grass3"
-  ],
-  "each": 420,
-  "edge": 0.6,
-  "tall": [
-   0.07,
-   0.21
-  ]
- },
- "limit": 604000,
- "patches": 28,
- "round": [
-  "moon",
-  "star_big",
-  "star_small"
- ],
- "soft": [
-  "cloud"
- ],
- "bloom": {
-  "like": [
-   "flower1",
-   "flower2",
-   "flower3",
-   "flower4"
-  ],
-  "each": 80
- },
- "leaf": {
-  "on": [
-   "tree1",
-   "topiary1",
-   "topiary2"
-  ],
-  "each": 240,
-  "size": [
-   0.08,
-   0.17
-  ]
- },
- "made": {
-  "castle": "none",
-  "tower_big": "none",
-  "tower_small": "none",
-  "carriage": "none",
-  "crown": "none",
-  "chest": "none",
-  "bunting": "none",
-  "fountain": "none",
-  "palm": "none"
- },
- "water": [
-  "pond"
- ],
- "ground": [
-  "grass",
-  "path",
-  "pond"
- ],
- "snug": true,
- "clear": [
-  "path",
-  "pond",
-  "castle",
-  "tower_big",
-  "tower_small",
-  "fountain",
-  "carriage"
- ],
- "sky": "sky",
- "sea": "cloudsea",
- "shore": 0.16,
- "grain": {
-  "usual": 0.12,
-  "grass": 0.6,
-  "tree": 0.6,
-  "path": 0.4,
-  "cloud": 0.12,
-  "cloud_base": 0.12,
-  "actors": 0.12
- },
- "walk": {
-  "target": [
-   1.2,
-   0.65,
-   1.9
-  ],
-  "distance": 4.8,
-  "pitch": -0.13,
-  "yaw": 0.1
- },
- "demoViews": {
-  "water": {
-   "target": [
-    3.5,
-    0.3,
-    1.95
-   ],
-   "distance": 5,
-   "pitch": -0.42,
-   "yaw": 0
+  "about": "实景（草、小花、树叶、水、云）种在哪些东西上。改完跑 playground/tools/bake-lush.mjs castle castle-v1。每一项是什么意思见 docs/NEW-WORLD.md。",
+  "seed": 77,
+  "grass": {
+    "on": ["grass1", "grass2", "grass3"],
+    "each": 420,
+    "edge": 0.6,
+    "tall": [0.07, 0.21]
+  },
+  "limit": 604000,
+  "patches": 28,
+  "round": ["moon", "star_big", "star_small"],
+  "soft": ["cloud"],
+  "bloom": {
+    "like": ["flower1", "flower2", "flower3", "flower4"],
+    "each": 80
+  },
+  "leaf": {
+    "on": ["tree1", "topiary1", "topiary2"],
+    "each": 240,
+    "size": [0.08, 0.17]
+  },
+  "made": {
+    "castle": "none",
+    "tower_big": "none",
+    "tower_small": "none",
+    "carriage": "none",
+    "crown": "none",
+    "chest": "none",
+    "bunting": "none",
+    "fountain": "none",
+    "palm": "none",
+    "table": "none"
+  },
+  "water": ["pond"],
+  "ground": ["grass", "path", "pond"],
+  "snug": true,
+  "clear": ["path", "pond", "castle", "tower_big", "tower_small", "fountain", "carriage", "table"],
+  "sky": "sky",
+  "sea": "cloudsea",
+  "shore": 0.16,
+  "grain": {
+    "usual": 0.12,
+    "grass": 0.6,
+    "grapes": 0.12,
+    "pear": 0.12,
+    "table": 0.12,
+    "tree": 0.6,
+    "path": 0.4,
+    "cloud": 0.12,
+    "cloud_base": 0.12,
+    "actors": 0.12
+  },
+  "walk": {
+    "target": [1.2, 0.65, 1.9],
+    "distance": 4.8,
+    "pitch": -0.13,
+    "yaw": 0.1
+  },
+  "demoViews": {
+    "water": {
+      "target": [3.5, 0.3, 1.95],
+      "distance": 5,
+      "pitch": -0.42,
+      "yaw": 0
+    }
+  },
+  "like": {
+    "topiary": "tree"
+  },
+  "demoColors": {
+    "balloon_big1": ["#ff3b30", "#ff9f0a", "#ff3b30", "#ffffff"],
+    "balloon_big2": ["#0a84ff", "#ff9f0a", "#0a84ff", "#ffffff"],
+    "balloon_small1": ["#ffd60a", "#ff9f0a", "#ffd60a", "#ffffff"],
+    "balloon_small2": ["#34c759", "#ff9f0a", "#34c759", "#ffffff"],
+    "bunting1": ["#a259e6", "#ff9f0a", "#ffd60a", "#9fd8ff", "#ff3b30", "#ff6fae"],
+    "bunting2": ["#a259e6", "#ff9f0a", "#ff6fae", "#ff3b30", "#ffd60a", "#9fd8ff"],
+    "carriage": ["#a259e6", "#ff9f0a", "#ffd60a", "#ffb84d", "#ffd60a", "#ffd60a", "#9fd8ff", "#ff3b30", "#34c759", "#34c759"],
+    "castle": ["#ffdbe9", "#ffc4dc", "#ffd0e3", "#a259e6", "#b98adf", "#ffd60a", "#ff9f0a", "#6fa8f5", "#ffd60a", "#c9b6f2", "#ffc4dc", "#ffe2a6", "#ffd60a", "#9fd8ff", "#ff9ec6", "#5ac8fa", "#fff3a3", "#ffd60a"],
+    "chest": ["#b8794a", "#a2845e", "#ffd60a", "#ffd60a", "#ff6fae", "#5ac8fa", "#ff9f0a"],
+    "cloud1": ["#ffffff"],
+    "cloud2": ["#ffffff"],
+    "cloud_base": ["#e9dcff"],
+    "crown": ["#ffffff", "#ffd60a", "#ff3b30", "#ff9f0a", "#ff6fae", "#5ac8fa", "#ff3b30", "#0a84ff", "#ffd60a"],
+    "dragon": ["#34c759", "#ff9f0a", "#fff0a8", "#ffd60a", "#34c759"],
+    "flag1": ["#ff3b30", "#ff9f0a"],
+    "flower1": ["#ff6fae", "#34c759", "#ff8fa3", "#34c759", "#ffd60a", "#ff9f0a"],
+    "flower2": ["#a259e6", "#34c759", "#34c759", "#ffd60a", "#ffd60a", "#ff9f0a"],
+    "flower3": ["#ff3b30", "#34c759", "#ffffff", "#34c759", "#ffd60a", "#ffd60a"],
+    "flower4": ["#0a84ff", "#34c759", "#34c759", "#ff8fa3", "#ffd60a", "#ffd60a"],
+    "fountain": ["#c9b6f2", "#5ac8fa", "#9fd8ff", "#c9b6f2", "#ffffff", "#ff6fae", "#ffd60a"],
+    "grass1": ["#9be08a"],
+    "grass2": ["#93da8a"],
+    "grass3": ["#aee693"],
+    "knight": ["#ffd60a", "#b9c4dc", "#ffd2ae", "#b9c4dc", "#ff3b30", "#0a84ff", "#8d9cc0", "#ff3b30", "#ff9f0a", "#9fd8ff", "#9fd8ff", "#ff3b30", "#0a84ff", "#ffd60a"],
+    "moon": ["#ffd60a"],
+    "palm1": ["#8fdc6a", "#34c759", "#c98f5a", "#dba870", "#9a6238"],
+    "palm2": ["#34c759", "#2ecfc0", "#c98f5a", "#dba870", "#ff9f0a"],
+    "path": ["#ffe6c4", "#ffd60a", "#ffd60a", "#ff8fa3", "#ffd60a", "#c9b6f2", "#ffd60a", "#ff8fa3", "#c9b6f2", "#ffd60a"],
+    "pond": ["#5ac8fa"],
+    "princess": ["#9a5a34", "#b48cf5", "#ffd2ae", "#8fe6c0", "#9a5a34", "#ffd2ae", "#ffd60a", "#d9c2ff", "#2ecfc0", "#2ecfc0", "#b48cf5", "#ff6fae", "#ff6fae"],
+    "sky": ["#ffb3d1"],
+    "star_big1": ["#ffd60a"],
+    "star_big2": ["#ff9f0a"],
+    "star_small1": ["#ffd60a"],
+    "star_small2": ["#ff8fa3"],
+    "star_small3": ["#ffd60a"],
+    "swan": ["#ffffff", "#ffffff", "#ffffff", "#ffd60a", "#ff9f0a"],
+    "topiary1": ["#34c759", "#ffd60a", "#34c759", "#ff9f0a", "#ff3b30", "#a2845e"],
+    "topiary2": ["#34c759", "#ffd60a", "#34c759", "#9fd8ff", "#ff8fa3", "#a2845e"],
+    "tower_big": ["#ffe3b8", "#ff6fae", "#ffd60a", "#ffc0d8", "#c9b3ec", "#ff9f0a", "#b39ae0", "#ffd60a", "#5ac8fa", "#ff9f0a"],
+    "tower_small": ["#d9ccff", "#ffd60a", "#2ecfc0", "#8fe6c0", "#ffc0d8", "#ff9ec6", "#ff6fae", "#ff9f0a", "#ffd60a", "#ff9f0a"],
+    "tree1": ["#ff6fae", "#a2845e", "#ff8fa3", "#ffc0d8"],
+    "tuft1": ["#34c759", "#2ecfc0"],
+    "tuft2": ["#34c759", "#2ecfc0"],
+    "unicorn": ["#ffffff", "#ffb3ba", "#c9b6f2", "#ffd60a"],
+    "table": ["#ffffff", "#5ac8fa", "#ff8fa3", "#ffd60a", "#a2845e"],
+    "grapes": ["#a259e6", "#c9b6f2", "#8fd14f", "#a2845e"],
+    "pear": ["#8fd14f", "#ffd60a", "#8fd14f", "#a2845e"]
   }
- },
- "like": {
-  "topiary": "tree"
- },
- "demoColors": {
-  "balloon_big1": [
-   "#ff3b30",
-   "#ff9f0a",
-   "#ff3b30",
-   "#ffffff"
-  ],
-  "balloon_big2": [
-   "#0a84ff",
-   "#ff9f0a",
-   "#0a84ff",
-   "#ffffff"
-  ],
-  "balloon_small1": [
-   "#ffd60a",
-   "#ff9f0a",
-   "#ffd60a",
-   "#ffffff"
-  ],
-  "balloon_small2": [
-   "#34c759",
-   "#ff9f0a",
-   "#34c759",
-   "#ffffff"
-  ],
-  "bunting1": [
-   "#a259e6",
-   "#ff9f0a",
-   "#ffd60a",
-   "#9fd8ff",
-   "#ff3b30",
-   "#ff6fae"
-  ],
-  "bunting2": [
-   "#a259e6",
-   "#ff9f0a",
-   "#ff6fae",
-   "#ff3b30",
-   "#ffd60a",
-   "#9fd8ff"
-  ],
-  "carriage": [
-   "#a259e6",
-   "#ff9f0a",
-   "#ffd60a",
-   "#ffb84d",
-   "#ffd60a",
-   "#ffd60a",
-   "#9fd8ff",
-   "#ff3b30",
-   "#34c759",
-   "#34c759"
-  ],
-  "castle": [
-   "#ffdbe9",
-   "#ffc4dc",
-   "#ffd0e3",
-   "#a259e6",
-   "#b98adf",
-   "#ffd60a",
-   "#ff9f0a",
-   "#6fa8f5",
-   "#ffd60a",
-   "#c9b6f2",
-   "#ffc4dc",
-   "#ffe2a6",
-   "#ffd60a",
-   "#9fd8ff",
-   "#ff9ec6",
-   "#5ac8fa",
-   "#fff3a3",
-   "#ffd60a"
-  ],
-  "chest": [
-   "#b8794a",
-   "#a2845e",
-   "#ffd60a",
-   "#ffd60a",
-   "#ff6fae",
-   "#5ac8fa",
-   "#ff9f0a"
-  ],
-  "cloud1": [
-   "#ffffff"
-  ],
-  "cloud2": [
-   "#ffffff"
-  ],
-  "cloud_base": [
-   "#e9dcff"
-  ],
-  "crown": [
-   "#ffffff",
-   "#ffd60a",
-   "#ff3b30",
-   "#ff9f0a",
-   "#ff6fae",
-   "#5ac8fa",
-   "#ff3b30",
-   "#0a84ff",
-   "#ffd60a"
-  ],
-  "dragon": [
-   "#34c759",
-   "#ff9f0a",
-   "#fff0a8",
-   "#ffd60a",
-   "#34c759"
-  ],
-  "flag1": [
-   "#ff3b30",
-   "#ff9f0a"
-  ],
-  "flower1": [
-   "#ff6fae",
-   "#34c759",
-   "#ff8fa3",
-   "#34c759",
-   "#ffd60a",
-   "#ff9f0a"
-  ],
-  "flower2": [
-   "#a259e6",
-   "#34c759",
-   "#34c759",
-   "#ffd60a",
-   "#ffd60a",
-   "#ff9f0a"
-  ],
-  "flower3": [
-   "#ff3b30",
-   "#34c759",
-   "#ffffff",
-   "#34c759",
-   "#ffd60a",
-   "#ffd60a"
-  ],
-  "flower4": [
-   "#0a84ff",
-   "#34c759",
-   "#34c759",
-   "#ff8fa3",
-   "#ffd60a",
-   "#ffd60a"
-  ],
-  "fountain": [
-   "#c9b6f2",
-   "#5ac8fa",
-   "#9fd8ff",
-   "#c9b6f2",
-   "#ffffff",
-   "#ff6fae",
-   "#ffd60a"
-  ],
-  "grass1": [
-   "#9be08a"
-  ],
-  "grass2": [
-   "#93da8a"
-  ],
-  "grass3": [
-   "#aee693"
-  ],
-  "knight": [
-   "#ffd60a",
-   "#b9c4dc",
-   "#ffd2ae",
-   "#b9c4dc",
-   "#ff3b30",
-   "#0a84ff",
-   "#8d9cc0",
-   "#ff3b30",
-   "#ff9f0a",
-   "#9fd8ff",
-   "#9fd8ff",
-   "#ff3b30",
-   "#0a84ff",
-   "#ffd60a"
-  ],
-  "moon": [
-   "#ffd60a"
-  ],
-  "palm1": [
-   "#8fdc6a",
-   "#34c759",
-   "#c98f5a",
-   "#dba870",
-   "#9a6238"
-  ],
-  "palm2": [
-   "#34c759",
-   "#2ecfc0",
-   "#c98f5a",
-   "#dba870",
-   "#ff9f0a"
-  ],
-  "path": [
-   "#ffe6c4",
-   "#ffd60a",
-   "#ffd60a",
-   "#ff8fa3",
-   "#ffd60a",
-   "#c9b6f2",
-   "#ffd60a",
-   "#ff8fa3",
-   "#c9b6f2",
-   "#ffd60a"
-  ],
-  "pond": [
-   "#5ac8fa"
-  ],
-  "princess": [
-   "#9a5a34",
-   "#b48cf5",
-   "#ffd2ae",
-   "#8fe6c0",
-   "#9a5a34",
-   "#ffd2ae",
-   "#ffd60a",
-   "#d9c2ff",
-   "#2ecfc0",
-   "#2ecfc0",
-   "#b48cf5",
-   "#ff6fae",
-   "#ff6fae"
-  ],
-  "sky": [
-   "#ffb3d1"
-  ],
-  "star_big1": [
-   "#ffd60a"
-  ],
-  "star_big2": [
-   "#ff9f0a"
-  ],
-  "star_small1": [
-   "#ffd60a"
-  ],
-  "star_small2": [
-   "#ff8fa3"
-  ],
-  "star_small3": [
-   "#ffd60a"
-  ],
-  "swan": [
-   "#ffffff",
-   "#ffffff",
-   "#ffffff",
-   "#ffd60a",
-   "#ff9f0a"
-  ],
-  "topiary1": [
-   "#34c759",
-   "#ffd60a",
-   "#34c759",
-   "#ff9f0a",
-   "#ff3b30",
-   "#a2845e"
-  ],
-  "topiary2": [
-   "#34c759",
-   "#ffd60a",
-   "#34c759",
-   "#9fd8ff",
-   "#ff8fa3",
-   "#a2845e"
-  ],
-  "tower_big": [
-   "#ffe3b8",
-   "#ff6fae",
-   "#ffd60a",
-   "#ffc0d8",
-   "#c9b3ec",
-   "#ff9f0a",
-   "#b39ae0",
-   "#ffd60a",
-   "#5ac8fa",
-   "#ff9f0a"
-  ],
-  "tower_small": [
-   "#d9ccff",
-   "#ffd60a",
-   "#2ecfc0",
-   "#8fe6c0",
-   "#ffc0d8",
-   "#ff9ec6",
-   "#ff6fae",
-   "#ff9f0a",
-   "#ffd60a",
-   "#ff9f0a"
-  ],
-  "tree1": [
-   "#ff6fae",
-   "#a2845e",
-   "#ff8fa3",
-   "#ffc0d8"
-  ],
-  "tuft1": [
-   "#34c759",
-   "#2ecfc0"
-  ],
-  "tuft2": [
-   "#34c759",
-   "#2ecfc0"
-  ],
-  "unicorn": [
-   "#ffffff",
-   "#ffb3ba",
-   "#c9b6f2",
-   "#ffd60a"
-  ]
- }
 }

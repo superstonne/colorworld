@@ -94,6 +94,10 @@ def shown(folder, parts, uv):
         for q in c:
             d.polygon([tuple(x) for x in q], fill=1)
     can = (reg != 0) & ~ink
+    if '--map' in sys.argv:      # 看不到的地方涂红，存一张图
+        o = np.where(can[..., None], 255, 90).repeat(3, 2).astype(np.uint8)
+        o[can & ~np.array(im)] = (255, 0, 0)
+        Image.fromarray(o).resize((800, 600)).save(folder / 'seen.png')
     # 离画过的地方 12 像素以内也算：那是墨线旁边的一道窄边，比一笔细得多
     return float((distance_transform_edt(~np.array(im)) <= 12)[can].mean())
 
@@ -203,5 +207,5 @@ def build(world, folder, id, animal='rabbit'):
 
 if __name__ == '__main__':
     world, folder = sys.argv[1], Path(sys.argv[2])
-    for id in sys.argv[3:] or [i for i in G.WEAR if (folder / i).exists()]:
+    for id in [a for a in sys.argv[3:] if a[0] != '-'] or [i for i in G.WEAR if (folder / i).exists()]:
         build(world, folder, id)
