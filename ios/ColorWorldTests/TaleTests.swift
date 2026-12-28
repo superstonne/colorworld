@@ -30,6 +30,6 @@ final class TaleTests: XCTestCase {
         XCTAssertEqual(Telling.whereIs("mommy", "妈妈").en, "Where is my mommy?")
         XCTAssertEqual(Telling.found("mommy", "妈妈").en, "Mommy! I'm happy!")
         XCTAssertEqual(Telling.likes("strawberry", "草莓").en, "I like strawberries!")
-        XCTAssertNotNil(Tale(by: "a", who: "b", seek: nil, cheer: nil).mistake)
+        XCTAssertNotNil(Tale(by: "a", who: "b", seek: nil, cheer: nil, plot: nil).mistake)
     }
 }

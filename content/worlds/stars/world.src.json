@@ -54,5 +54,15 @@
   "alien": {"name": "外星人", "word": "alien"},
   "owl": {"name": "猫头鹰", "word": "owl"},
   "rabbit": {"name": "小兔子", "word": "rabbit", "zh": "兔子"}
- }
+ },
+  "tale": {"by": "rocket", "who": "robot", "plot": {"cast": {"robot": [2.2, 0.3], "astronaut": [0.3, 0.9], "alien": [4.1, 0.6], "rabbit": [1.2, 2.4]}, "needs": ["robot"], "shots": [
+    {"who": "robot", "en": "This is my {color} rocket!", "zh": "这是我的{color}火箭！", "key": "rocket", "look": [[2.6, 0, -2.8], [4.8, 3.9, -3.8], [0.3, 1.4, 0.9], [4.1, 1.4, 0.6]], "act": {"robot": "hop"}},
+    {"who": "robot", "en": "Let's count!", "zh": "我们来数数！", "key": "tale:count", "tap": ["rocket"]},
+    {"en": "Three!", "zh": "三！", "key": "number:three", "tap": ["rocket"]},
+    {"en": "Two!", "zh": "二！", "key": "number:two", "tap": ["rocket"]},
+    {"en": "One!", "zh": "一！", "key": "number:one"},
+    {"who": "robot", "en": "Go, rocket, go!", "zh": "火箭，出发！", "key": "rocket", "thing": {"of": "rocket", "at": [1.0, 4.6, -8.0]}, "look": [[0.3, 0, 0.9], [4.1, 1.4, 0.6], [1.0, 8.2, -8.0]]},
+    {"who": "robot", "en": "Bye-bye, rocket!", "zh": "火箭再见！", "key": "tale:bye", "act": {"robot": "hop", "astronaut": "hop", "alien": "hop", "rabbit": "hop"}},
+    {"en": "Time for bed! Goodnight!", "zh": "该睡觉啦！晚安！", "key": "tale:goodnight", "act": {"robot": "sleep", "astronaut": "sleep", "alien": "sleep", "rabbit": "sleep"}, "look": [[0.3, 0, 0.9], [4.1, 1.4, 0.6], [1.2, 0, 2.4], [2.2, 1.5, 0.3]]}
+  ]}}
 }

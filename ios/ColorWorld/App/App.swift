@@ -227,6 +227,7 @@ enum Demo {
         if screen == "tidy" { return model.packs.first { $0.tidy != nil } }
         if screen == "tale" { return model.packs.first { $0.tale?.cheer != nil } }
         if screen == "seek" { return model.packs.first { $0.tale?.seek != nil } }
+        if let screen, screen.hasPrefix("plot-") { return model.packs.first { $0.id == screen.dropFirst(5) } }
         if screen == "feast" { return model.packs.first { $0.feast != nil } }
         if screen == "patrol" { return model.packs.first { $0.patrol != nil } }
         if screen == "welcome" { return model.packs.first { $0.welcome != nil } }
@@ -379,6 +380,9 @@ enum Demo {
         case "tidy":
             // 一起收拾：文具乱飞，找到，听一句放哪里
             Demo.tidy(model)
+        case let name where name.hasPrefix("plot-"):
+            // 有几幕的小故事：plot-farm 录农场那个
+            Demo.tale(model)
         case "tale", "seek":
             // 要她帮忙的小故事：tale 是躲起来难过的，seek 是找妈妈
             Demo.tale(model)

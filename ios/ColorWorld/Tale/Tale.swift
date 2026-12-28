@@ -26,9 +26,12 @@ struct Tale: Decodable, Equatable {
     let who: String
     let seek: Seek?
     let cheer: Cheer?
+    /// 有几幕的（Plot.swift）。
+    let plot: Plot?
 
     var mistake: String? {
-        if (seek == nil) == (cheer == nil) { return "seek 和 cheer 写一个" }
+        if [seek != nil, cheer != nil, plot != nil].filter({ $0 }).count != 1 { return "seek、cheer、plot 写一个" }
+        if let plot { return plot.cast[who] == nil ? "plot 的 cast 里要有 who" : plot.mistake }
         if seek?.goal == who { return "seek 的 goal 不能是它自己" }
         guard let cheer else { return nil }
         return cheer.hide.count == 2 && cheer.front.count == 2 && !cheer.friends.isEmpty && cheer.friends.allSatisfy({ $0.count == 2 }) ? nil : "cheer 的 hide、front、friends 要写 [x, z]"
@@ -45,6 +48,7 @@ struct Tale: Decodable, Equatable {
 @MainActor
 enum Telling {
     static let how = Greeting.how
+    static let hello = Wish.Line(en: "Hello!", zh: "你好！", retold: "{}说：你好！", key: "say:hello")
     static let sad = Greeting.iAm(.sad)
     static let better = Greeting.better
     static let here = Greeting.here
@@ -54,5 +58,6 @@ enum Telling {
     static func found(_ call: String, _ zh: String) -> Wish.Line { Wish.Line(en: "\(call.capitalizedFirst)! I'm happy!", zh: "\(zh)！我好开心！", retold: "{}说：\(zh)！我好开心！", key: Feel.happy.key) }
     /// 点到别的，它自己说自己是谁。
     static func iAm(_ word: String, _ zh: String) -> Wish.Line { Wish.Line(en: "I'm \(Voice.article(word))!", zh: "我是\(zh)！", retold: "{}说：我是\(zh)！", key: word) }
+    static func itIs(_ word: String, _ zh: String) -> Wish.Line { Wish.Line(en: "It's \(Voice.article(word)).", zh: "是\(zh)。", retold: "{}说：是\(zh)。", key: word) }
     static func likes(_ word: String, _ zh: String) -> Wish.Line { Wish.Line(en: "I like \(Count.plural(word))!", zh: "我喜欢\(zh)！", retold: "{}说：我喜欢\(zh)！", key: word) }
 }

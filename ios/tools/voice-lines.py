@@ -576,6 +576,9 @@ def tale(pack: dict, out: Lines) -> None:
     named = {e["id"]: e for e in pack["elements"]}
     name = lambda e: e.get("zh") or e["name"]
     who = named[one["who"]]
+    if "plot" in one:
+        plot(one, named, out)
+        return
     out.add(one["who"], "I'm sad!")
     out.zh("host", f"{name(who)}说：我有点难过。")
     if "seek" in one:
@@ -598,6 +601,35 @@ def tale(pack: dict, out: Lines) -> None:
         if e["kind"] == "actor" and e.get("word"):
             out.add(e["id"], f"I'm {article(e['word'])}!")
             out.zh("host", f"{name(e)}说：我是{name(e)}！")
+
+
+def plot(one: dict, named: dict, out: Lines) -> None:
+    """有几幕的小故事（Plot.swift）。{color} 是她涂的颜色，每种颜色都录一句。"""
+    name = lambda e: e.get("zh") or e["name"]
+    out.add(one["who"], "Hello!", first=True)
+    out.zh("host", f"{name(named[one['who']])}说：你好！")
+    before = []
+    for shot in one["plot"]["shots"]:
+        speakers = before if shot.get("who") == "tapped" else [shot.get("who")]
+        before = shot.get("tap") or before
+        if "en" not in shot:
+            continue
+        has = "{color}" in shot["en"]
+        for zh, en in [(None, None)] + (painted() if has else []):
+            line = shot["en"].replace("{color}", en) if en else shot["en"].replace("{color} ", "")
+            told = shot["zh"].replace("{color}", f"{zh}的" if zh else "")
+            for who in speakers:
+                out.add(who or "host", line, first=not en)
+                out.zh("host", f"{name(named[who])}说：{told}" if who else told)
+    for e in named.values():
+        word = e.get("word") or e.get("say")
+        if not word:
+            continue
+        if e["kind"] == "actor":
+            out.add(e["id"], f"I'm {article(word)}!")
+            out.zh("host", f"{name(e)}说：我是{name(e)}！")
+        out.add("host", f"It's {article(word)}.")
+        out.zh("host", f"是{name(e)}。")
 
 
 def movie(pack: dict, out: Lines) -> None:

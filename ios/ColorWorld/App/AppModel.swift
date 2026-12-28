@@ -507,7 +507,7 @@ final class AppModel: ObservableObject {
     func tappedSky(at point: CGPoint) {
         talk.cancel()
         buddy.cancel()
-        if days.tapped(at: point) || gardener.tapped(at: point) || gardener.isBusy || mirror.tapped(at: point) || mirror.isBusy || parade.tapped(at: point) || parade.isBusy { return }
+        if days.tapped(at: point) || tale.tapped(at: point) || gardener.tapped(at: point) || gardener.isBusy || mirror.tapped(at: point) || mirror.isBusy || parade.tapped(at: point) || parade.isBusy { return }
         // 喷泉正问颜色：点天空也说天空是什么颜色
         if spring.isBusy {
             ripple(at: point)
@@ -793,7 +793,7 @@ final class AppModel: ObservableObject {
         }
         if talk.tapped(kids.isKid(entity) ? Kid.id : world.element(for: entity)?.id) { return }
         if buddy.tapped(world.element(for: entity)?.id) { return }
-        if days.tapped(at: point, over: entity) || gardener.tapped(at: point, over: entity) || mirror.tapped(at: point, over: entity) || parade.tapped(at: point, over: entity) { return }
+        if days.tapped(at: point, over: entity) || gardener.tapped(at: point, over: entity) || mirror.tapped(at: point, over: entity) || parade.tapped(at: point, over: entity) || tale.tapped(at: point) { return }
         // 菜地里正忙着、正要照镜子、正游行：点到别的只弹一下、念名字，没点中也不会跑去画别的
         if gardener.isBusy || mirror.isBusy || parade.isBusy, !world.isDoor(entity) {
             guard let element = world.element(for: entity) else { return }

@@ -2669,5 +2669,143 @@
    "asks": "heroNames",
    "questions": 10
   }
+ },
+ "tale": {
+  "by": "lily",
+  "who": "rabbit",
+  "plot": {
+   "cast": {
+    "rabbit": [
+     -0.3,
+     2.4
+    ],
+    "cat": [
+     -1.6,
+     2.7
+    ],
+    "dog": [
+     0.6,
+     2.8
+    ],
+    "fish": [],
+    "duck": [],
+    "frog": []
+   },
+   "needs": [
+    "rabbit"
+   ],
+   "shots": [
+    {
+     "who": "rabbit",
+     "en": "Look! An apple!",
+     "zh": "看！一个苹果！",
+     "key": "apple",
+     "thing": {
+      "food": "apple",
+      "colors": [
+       "#ff3b30",
+       "#8b5a2b",
+       "#34c759"
+      ],
+      "at": [
+       3.0,
+       0.0,
+       1.8
+      ]
+     },
+     "look": [
+      [
+       -0.6,
+       0,
+       2.4
+      ],
+      [
+       -0.3,
+       1.6,
+       2.4
+      ],
+      [
+       3.2,
+       0.5,
+       1.8
+      ],
+      [
+       4.6,
+       0.5,
+       1.5
+      ]
+     ]
+    },
+    {
+     "who": "rabbit",
+     "en": "I can't swim!",
+     "zh": "我不会游泳！",
+     "key": "swim",
+     "act": {
+      "rabbit": "gloom"
+     }
+    },
+    {
+     "en": "Who can swim?",
+     "zh": "谁会游泳？",
+     "key": "swim",
+     "tap": [
+      "fish",
+      "duck",
+      "frog"
+     ]
+    },
+    {
+     "who": "tapped",
+     "en": "I can swim!",
+     "zh": "我会游泳！",
+     "key": "swim",
+     "act": {
+      "tapped": "whirl"
+     }
+    },
+    {
+     "who": "tapped",
+     "en": "Here is your apple!",
+     "zh": "给你苹果！",
+     "key": "apple",
+     "thing": {
+      "on": "tapped"
+     }
+    },
+    {
+     "who": "rabbit",
+     "en": "Thank you!",
+     "zh": "谢谢你！",
+     "key": "tale:thanks",
+     "thing": {
+      "on": "rabbit"
+     },
+     "act": {
+      "rabbit": "hop"
+     }
+    },
+    {
+     "who": "rabbit",
+     "en": "I like apples!",
+     "zh": "我喜欢苹果！",
+     "key": "apple",
+     "act": {
+      "rabbit": "eat"
+     }
+    },
+    {
+     "thing": {
+      "gone": true
+     },
+     "act": {
+      "rabbit": "whirl",
+      "cat": "hop",
+      "dog": "hop",
+      "tapped": "hop"
+     }
+    }
+   ]
+  }
  }
 }

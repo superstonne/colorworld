@@ -239,6 +239,12 @@ class NewWorld(unittest.TestCase):
         self.source(lambda d: d.update(feast={"by": "nothing", "seats": [[0, 0]], "plates": ["tree1"], "fruits": [{"word": "apple", "colors": ["#ffffff"]}, {"word": "stone"}]}))
         self.finds("内容包里的 feast 是旧的", "'nothing' 没有这个元素", "至少 3 样", "'stone' 不在 wishes.json 里", "块数一样多")
 
+    def test_plot(self):
+        self.source(lambda d: d.update(tale={"by": "tree1", "who": "rabbit", "plot": {"cast": {"tree1": [0]}, "needs": ["nobody"], "shots": [
+            {"en": "Hi!", "who": "rabbit", "act": {"tree1": "fly"}, "tap": ["thing"]}, {"thing": {"food": "stone", "at": [0, 0]}}]}}))
+        self.finds("内容包里的 tale 是旧的", "cast 里没有 'rabbit'", "'tree1' 要是会动的", "[x, z]", "'nobody' 没有这个元素",
+                   "en、zh、key 要一起写", "不会做 'fly'", "台上还没有东西", "'stone' 要在 wishes.json", "at [x, 高, z] 或者 on")
+
     def test_tale(self):
         self.source(lambda d: d.update(tale={"by": "nothing", "who": "tree1", "cheer": {"hide": [0, 0], "front": [0, 0], "friends": [], "likes": "stone"}}))
         self.finds("内容包里的 tale 是旧的", "'nothing' 没有这个元素", "friends 至少一处", "'stone' 要在 feast")

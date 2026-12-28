@@ -110,6 +110,8 @@ final class World3D {
     var tidy: TidyScene?
     /// 玩具房里拿来拿去的玩具（Toys/）。
     var toys: ToysScene?
+    /// 小故事里飞来飞去的那样东西（Tale/）。
+    var tale: TaleScene?
     /// 星空电影的台子（Movie/）。
     var movie: MovieScene?
     var cruise: (entity: Entity, offset: SIMD3<Float>)?
@@ -1617,6 +1619,7 @@ final class World3D {
         feast?.update(dt: dt)
         tidy?.update(dt: dt)
         toys?.update(dt: dt)
+        tale?.update(dt: dt)
         movie?.update(dt: dt)
         lush?.update(dt: dt)
         mood.step(time: time, dt: dt, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))

@@ -2542,5 +2542,143 @@
     1.6
    ]
   ]
+ },
+ "tale": {
+  "by": "rainbow",
+  "who": "unicorn",
+  "plot": {
+   "cast": {
+    "unicorn": [
+     -1.0,
+     2.1
+    ],
+    "rabbit": [
+     1.3,
+     2.7
+    ]
+   },
+   "needs": [
+    "unicorn",
+    "balloon_small1"
+   ],
+   "shots": [
+    {
+     "who": "unicorn",
+     "en": "Look at my {color} balloon!",
+     "zh": "看我的{color}气球！",
+     "key": "balloon",
+     "thing": {
+      "of": "balloon_small1",
+      "size": 0.9,
+      "on": "unicorn"
+     },
+     "act": {
+      "unicorn": "hop"
+     }
+    },
+    {
+     "who": "unicorn",
+     "en": "Oh no! My balloon!",
+     "zh": "哎呀！我的气球！",
+     "key": "balloon",
+     "thing": {
+      "at": [
+       2.4,
+       1.7,
+       2.2
+      ]
+     },
+     "act": {
+      "unicorn": "gloom"
+     },
+     "look": [
+      [
+       -1.0,
+       0,
+       2.1
+      ],
+      [
+       -1.0,
+       2.2,
+       2.1
+      ],
+      [
+       2.8,
+       2.6,
+       2.2
+      ],
+      [
+       -3.2,
+       2.9,
+       1.6
+      ]
+     ]
+    },
+    {
+     "en": "Can you get the balloon?",
+     "zh": "你能抓到气球吗？",
+     "key": "balloon",
+     "tap": [
+      "thing"
+     ]
+    },
+    {
+     "en": "One!",
+     "zh": "一！",
+     "key": "number:one",
+     "thing": {
+      "at": [
+       -3.2,
+       1.9,
+       1.6
+      ]
+     },
+     "tap": [
+      "thing"
+     ]
+    },
+    {
+     "en": "Two!",
+     "zh": "二！",
+     "key": "number:two",
+     "thing": {
+      "at": [
+       0.8,
+       2.5,
+       1.2
+      ]
+     },
+     "tap": [
+      "thing"
+     ]
+    },
+    {
+     "en": "Three!",
+     "zh": "三！",
+     "key": "number:three",
+     "thing": {
+      "on": "unicorn"
+     }
+    },
+    {
+     "who": "unicorn",
+     "en": "My {color} balloon! Thank you!",
+     "zh": "我的{color}气球！谢谢你！",
+     "key": "tale:thanks",
+     "act": {
+      "unicorn": "whirl"
+     }
+    },
+    {
+     "en": "The unicorn is happy!",
+     "zh": "独角兽好开心！",
+     "key": "feel:happy",
+     "act": {
+      "unicorn": "hop",
+      "rabbit": "hop"
+     }
+    }
+   ]
+  }
  }
 }

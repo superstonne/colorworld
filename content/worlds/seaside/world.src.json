@@ -70,5 +70,14 @@
   "cat": {"name": "小猫", "word": "cat"},
   "duck": {"name": "小鸭子", "word": "duck"},
   "rabbit": {"name": "兔子", "word": "rabbit"}
- }
+ },
+  "tale": {"by": "boat", "who": "cat", "plot": {"cast": {"cat": [-0.6, 1.5], "mother": [-2.7, 2.1]}, "needs": ["cat"], "shots": [
+    {"who": "cat", "en": "I'm sad!", "zh": "我有点难过。", "key": "feel:sad", "act": {"cat": "gloom"}},
+    {"who": "cat", "en": "Where is my house?", "zh": "我的家在哪里？", "key": "house", "tap": ["house"], "look": [[-5.0, 0, 0.2], [-4.4, 2.0, -0.4], [-3.5, 2.8, -2.2], [-0.4, 0.6, 1.5], [3.0, 1.5, -1.8]]},
+    {"en": "Yes! It's the house!", "zh": "对！是小房子！", "key": "house", "go": {"cat": [-2.4, 0.6]}, "look": [[-4.6, 0, 0.6], [-4.4, 1.9, 0.4], [-2.2, 0.6, 0.7], [-2.7, 1.6, 2.1]]},
+    {"who": "cat", "en": "My house! I'm happy!", "zh": "我的家！我好开心！", "key": "feel:happy", "act": {"cat": "whirl"}},
+    {"who": "mother", "en": "Hello, cat! Here is your milk!", "zh": "你好，小猫！给你牛奶！", "key": "milk", "thing": {"food": "milk", "colors": ["#ffffff", "#bfe3ff", "#ff9eb5", "#5aa9ff"], "from": "house", "on": "cat"}, "act": {"mother": "hop"}},
+    {"who": "cat", "en": "Yummy! Thank you!", "zh": "真好喝！谢谢你！", "key": "tale:thanks", "act": {"cat": "eat"}, "with": ["mother"]},
+    {"thing": {"gone": true}, "act": {"cat": "hop", "mother": "hop"}, "with": ["mother"]}
+  ]}}
 }

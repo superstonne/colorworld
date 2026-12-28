@@ -477,13 +477,15 @@ def check_tale(src: dict, elements: dict, r: Report) -> None:
     tale = src.get("tale")
     if tale is None:
         return
-    seek, cheer = (tale.get("seek"), tale.get("cheer")) if isinstance(tale, dict) else (None, None)
-    if (seek is None) == (cheer is None):
-        r.bad('tale 要写成 {"by": 元素 id, "who": 谁难过}，再写 seek 和 cheer 里的一个')
+    seek, cheer, plot = (tale.get("seek"), tale.get("cheer"), tale.get("plot")) if isinstance(tale, dict) else (None, None, None)
+    if sum(one is not None for one in (seek, cheer, plot)) != 1:
+        r.bad('tale 要写成 {"by": 元素 id, "who": 谁难过}，再写 seek、cheer、plot 里的一个')
         return
     for eid in [tale.get("by"), tale.get("who")] + ([seek.get("goal")] if seek else []):
         if eid not in elements:
             r.bad(f"tale 里写的 {eid!r} 没有这个元素")
+    if plot:
+        check_plot(tale["who"], plot, elements, r)
     if seek and not (seek.get("call") and seek.get("zh")):
         r.bad("tale 的 seek 要写 call 和 zh，管它叫什么")
     if cheer:
@@ -492,6 +494,50 @@ def check_tale(src: dict, elements: dict, r: Report) -> None:
             r.bad("tale 的 cheer：hide、front 写 [x, z]，friends 至少一处 [x, z]")
         if cheer.get("likes") not in [f.get("word") for f in (src.get("feast") or {}).get("fruits", []) if "by" not in f]:
             r.bad(f"tale 的 likes 写的 {cheer.get('likes')!r} 要在 feast 的 fruits 里，不能靠元素")
+
+
+def check_plot(who: str, plot: dict, elements: dict, r: Report) -> None:
+    """有几幕的小故事（tale 的 plot）。见 Plot.swift。"""
+    cast, shots = plot.get("cast"), plot.get("shots")
+    if not isinstance(cast, dict) or not isinstance(shots, list) or not shots or not isinstance(plot.get("needs"), list) or not all(isinstance(s, dict) for s in shots):
+        r.bad('plot 要写成 {"cast": {谁: [x, z]}, "needs": [少了不开始的], "shots": [一幕一幕]}')
+        return
+    if who not in cast:
+        r.bad(f"plot 的 cast 里没有 {who!r}")
+    for eid, spot in cast.items():
+        if (elements.get(eid) or {}).get("kind", "actor") != "actor" or eid not in elements:
+            r.bad(f"plot 的 cast 写的 {eid!r} 要是会动的")
+        if spot != [] and not numbers(spot, 2):
+            r.bad(f"plot 的 cast：{eid} 站哪要写 [x, z]，在自己家里的写 []")
+    for eid in plot["needs"]:
+        if eid not in elements:
+            r.bad(f"plot 的 needs 写的 {eid!r} 没有这个元素")
+    foods = {f["word"]: f for f in json.loads((ROOT / "ios/ColorWorld/Resources/wishes.json").read_text(encoding="utf-8"))["foods"]}
+    isOut = False
+    for k, shot in enumerate(shots, 1):
+        name = f"plot 第 {k} 幕"
+        if len([key for key in ("en", "zh", "key") if shot.get(key)]) not in (0, 3):
+            r.bad(f"{name}：en、zh、key 要一起写")
+        thing = shot.get("thing") or {}
+        for eid in [shot.get("who"), thing.get("on"), *(shot.get("act") or {}), *(shot.get("go") or {}), *(shot.get("with") or [])]:
+            if eid is not None and eid != "tapped" and eid not in cast:
+                r.bad(f"{name}：{eid!r} 不在 cast 里")
+        for act in (shot.get("act") or {}).values():
+            if act not in ("hop", "whirl", "dance", "gloom", "eat", "sleep"):
+                r.bad(f"{name}：不会做 {act!r}")
+        for eid in [*(shot.get("tap") or []), thing.get("of"), thing.get("from")]:
+            if eid is not None and eid != "thing" and eid not in elements:
+                r.bad(f"{name}：{eid!r} 没有这个元素")
+        if not all(numbers(p, 3) for p in shot.get("look") or []):
+            r.bad(f"{name}：look 要写 [x, 高, z]")
+        food = thing.get("food")
+        if food is not None and (food not in foods or len(thing.get("colors") or []) != len(foods[food]["parts"])):
+            r.bad(f"{name}：{food!r} 要在 wishes.json 里，colors 和它的块数一样多")
+        if thing and not thing.get("gone") and numbers(thing.get("at"), 3) == (thing.get("on") is not None):
+            r.bad(f"{name}：thing 要写 at [x, 高, z] 或者 on")
+        isOut = not thing.get("gone") and (isOut or bool(thing.get("of") or food)) if thing else isOut
+        if (thing and not thing.get("gone") or "thing" in (shot.get("tap") or [])) and not isOut:
+            r.bad(f"{name}：台上还没有东西")
 
 
 def check_feast(src: dict, elements: dict, r: Report) -> None:
@@ -993,6 +1039,9 @@ def check_nav(world: dict, elements: list[dict], r: Report) -> None:
     feast = world.get("feast") if isinstance(world.get("feast"), dict) else {}
     cheer = (world.get("tale") or {}).get("cheer") or {}
     big += [("tale", [cheer.get("hide"), cheer.get("front")] + (cheer.get("friends") or []) if cheer else [])]
+    plot = (world.get("tale") or {}).get("plot") or {}
+    walks = {e["id"] for e in elements if e.get("behavior") == "walk"}
+    big += [("tale 的 " + eid, [spot]) for eid, spot in [*(plot.get("cast") or {}).items(), *(p for s in plot.get("shots") or [] for p in (s.get("go") or {}).items())] if eid in walks]
     big += [("feast", feast.get("seats") or [])]
     big += [("welcome", [welcome.get("at"), welcome.get("greeter")] + (welcome.get("party") or []))]
     big += [("tent", [tent.get("front")] + (tent.get("line") or []))]

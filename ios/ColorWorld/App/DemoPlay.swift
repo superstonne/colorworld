@@ -375,6 +375,9 @@ extension Demo {
                         model.tale.demoPick(wrong: true)
                         await wait(3)
                         model.tale.demoPick(wrong: false)
+                    } else if !model.tale.goals.isEmpty {
+                        await wait(3)
+                        if let id = model.tale.demoFind() { DemoLog.step("点到：\(id)") }
                     } else if model.tale.demoTarget(wrong: false) != nil {
                         await wait(3)
                         if let other = model.tale.demoTarget(wrong: true) { _ = model.tale.tapped(other) }
