@@ -342,7 +342,7 @@ final class Buddy: ObservableObject {
     /// 「我是谁」这一张。
     static func card(_ element: WorldPack.Element, color: String, places: [String], wears: [Wear.Worn], friends: Friends? = Friends.bundled, commands: [Command] = Command.all) -> BuddyWire.Who? {
         guard let word = element.word else { return nil }
-        let card = friends?.cards[word], able = Friends.able(element, commands: commands)
+        let card = friends?.cards[word], able = Friends.able(element, card: card, commands: commands)
         return BuddyWire.Who(en: word, zh: element.chinese, name: card?.name, color: color, note: card?.note, can: able + (places.isEmpty ? [] : ["go"]),
                              cannot: friends?.unable(element, able: able) ?? [], likes: card?.likes, places: places, wears: wears)
     }
