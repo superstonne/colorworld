@@ -4,11 +4,14 @@ import simd
 /// 听到口令以后怎么动。借小故事的办法一步步做（Role.swift），不改 Actor。
 extension Command.Move {
     @MainActor
-    func steps(for actor: Actor, in world: World3D) -> [Step] {
+    func steps(for actor: Actor, in world: World3D, to goal: String? = nil) -> [Step] {
         switch self {
         case .hop: return [.hop(aloud: true)]
-        // 这两个只有小人会（KidTalk.swift）
-        case .sit, .go: return Command.Move.jump.steps(for: actor, in: world)
+        // 坐下没有小动物会
+        case .sit: return Command.Move.jump.steps(for: actor, in: world)
+        case .go:
+            guard let there = goal.flatMap({ Self.way(to: $0, for: actor, in: world) }) else { return Command.Move.jump.steps(for: actor, in: world) }
+            return [.go(there), .face(nil), .hop(aloud: true)]
         case .jump: return [.bounce(3, high: max(0.35, actor.height * 0.55)), .hop(aloud: true)]
         case .spin: return [.whirl(2, seconds: 1.8), .hop(aloud: true)]
         case .dance: return [.sway(2.7), .whirl(1, seconds: 0.8), .hop(aloud: true)]
@@ -26,14 +29,51 @@ extension Command.Move {
             guard let near = spots.min(by: { Geo.distance($0, child) < Geo.distance($1, child) }), Geo.distance(near, child) < away - 0.2 else { return Command.Move.jump.steps(for: actor, in: world) }
             return [.go(near), .face(nil), .hop(aloud: true)]
         case .run:
+            // 跑过去再跑回来，一蹿一蹿的
             let here = actor.entity.position, back = SIMD2(here.x, here.z)
             guard let far = actor.landings(right: world.right).first else { return Command.Move.jump.steps(for: actor, in: world) }
-            return [.go(SIMD2(far.x, far.z)), .go(back), .face(nil), .hop(aloud: true)]
+            return [.run { $0.haste = Self.dash; $0.isRunning = true }, .go(SIMD2(far.x, far.z)), .go(back), .run { $0.isRunning = false }, .face(nil), .hop(aloud: true)]
+        case .walk:
+            // 慢慢走过去就停下，脚一直在地上
+            guard let far = actor.landings(right: world.right).first else { return Command.Move.jump.steps(for: actor, in: world) }
+            return [.run { $0.haste = Self.stroll }, .go(SIMD2(far.x, far.z)), .face(nil), .hop(aloud: true)]
         case .fly:
             // 从落脚的地方起飞，在旁边绕一个小圈，回到原处
-            let from = actor.entity.position, side = world.right * 0.7
-            let up = from + side + SIMD3<Float>(0, 0.6, 0), over = from - side + SIMD3<Float>(0, 0.8, 0)
+            let (from, up, over) = Self.loop(actor, right: world.right)
             return [.fly { _ in up }, .fly { _ in over }, .fly { _ in from }, .run { $0.isAway = false }, .face(nil), .hop(aloud: true)]
+        }
+    }
+
+    /// 走到世界里的一样东西旁边，站在哪。隔着河过不去、它不会走路就是 nil。
+    @MainActor
+    static func way(to id: String, for actor: Actor, in world: World3D) -> SIMD2<Float>? {
+        guard world.entities[id] != nil else { return nil }
+        let box = world.box(id)
+        return actor.footing(near: SIMD2(box.center.x, box.center.z), half: SIMD2(box.extents.x, box.extents.z) / 2,
+                             eye: SIMD2(world.eye.x, world.eye.z), within: 0.6)
+    }
+
+    /// 跑和走各快几倍。课上就是要分清 run 和 walk，差得少了看不出来。
+    static let dash: Float = 2.8, stroll: Float = 1
+
+    @MainActor
+    private static func loop(_ actor: Actor, right: SIMD3<Float>) -> (from: SIMD3<Float>, up: SIMD3<Float>, over: SIMD3<Float>) {
+        let from = actor.entity.position, side = right * 0.7
+        return (from, from + side + SIMD3<Float>(0, 0.6, 0), from - side + SIMD3<Float>(0, 0.8, 0))
+    }
+
+    /// 做的时候会到哪几处，镜头要都收进画面。原地做的是空的。和 steps 在同一刻问，答案才一样。
+    @MainActor
+    func places(for actor: Actor, in world: World3D, to goal: String? = nil) -> [SIMD3<Float>] {
+        switch self {
+        case .go:
+            let here = actor.entity.position
+            return goal.flatMap { Self.way(to: $0, for: actor, in: world) }.map { [here, SIMD3($0.x, here.y, $0.y)] } ?? []
+        case .run, .walk: return actor.landings(right: world.right).first.map { [actor.entity.position, $0] } ?? []
+        case .fly:
+            let (from, up, over) = Self.loop(actor, right: world.right)
+            return [from, up, over]
+        default: return []
         }
     }
 }
@@ -48,7 +88,7 @@ extension Step {
             let actor = role.actor, from = role.memo.from ?? actor.entity.position, k = role.memo.time / 0.6
             role.memo.from = from
             // 半路收场：落完这一下再走，不在半空中断掉
-            if role.isMissing, role.memo.index == 0 { role.memo.index = max(1, Int(k.rounded(.up))) }
+            if role.isMissing || role.memo.isCut, role.memo.index == 0 { role.memo.index = max(1, Int(k.rounded(.up))) }
             role.isLeaping = k < Float(role.memo.index > 0 ? min(role.memo.index, times) : times)
             actor.stand(dt: dt)
             let share = k - k.rounded(.down)
@@ -73,7 +113,7 @@ extension Step {
         Step { role, dt, _ in
             let actor = role.actor, t = role.memo.time, from = role.memo.from ?? actor.entity.position
             role.memo.from = from
-            if role.isMissing, role.memo.index == 0 { role.memo.index = max(1, Int((t / 0.45).rounded(.up))) }
+            if role.isMissing || role.memo.isCut, role.memo.index == 0 { role.memo.index = max(1, Int((t / 0.45).rounded(.up))) }
             role.isLeaping = t < (role.memo.index > 0 ? min(Float(role.memo.index) * 0.45, seconds) : seconds)
             actor.stand(dt: dt)
             let beat = sin(t * 2 * .pi / 0.9)

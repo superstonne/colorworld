@@ -1,0 +1,3018 @@
+{
+ "world": "forest",
+ "rounds": [
+  {
+   "event": "open",
+   "heard": "",
+   "answer": {
+    "say": [
+     {
+      "en": "Hi! I'm Dog!"
+     },
+     {
+      "zh": "今天你当小队长！你喊什么，我就做什么。"
+     },
+     {
+      "en": "Walk or run?"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {},
+    "memory": {
+     "game": {
+      "id": "boss",
+      "who": "dog",
+      "help": 1,
+      "stuck": 0,
+      "round": 0,
+      "hits": 0,
+      "off": 0,
+      "n": 1,
+      "a": "walk",
+      "b": "run",
+      "x": "",
+      "y": "",
+      "no": "",
+      "used": [
+       "run"
+      ],
+      "found": [],
+      "past": [
+       "boss"
+      ],
+      "said": [],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [],
+      "gate": "",
+      "t": "",
+      "k": "",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 0
+     },
+     "turns": [],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 0,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 1
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "小狗你是我涂的！你跑一个！",
+   "answer": {
+    "say": [
+     {
+      "zh": "我跑得太快，差点儿停不住！"
+     },
+     {
+      "en": "Run, run! Yes! I can run! Look!"
+     },
+     {
+      "zh": "跳，还是走路？你挑一个！"
+     },
+     {
+      "en": "Jump or walk?"
+     }
+    ],
+    "action": {
+     "move": "run",
+     "to": null
+    },
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "run": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "boss",
+      "who": "dog",
+      "help": 1,
+      "stuck": 0,
+      "round": 1,
+      "hits": 1,
+      "off": 0,
+      "n": 2,
+      "a": "jump",
+      "b": "walk",
+      "x": "",
+      "y": "",
+      "no": "",
+      "used": [
+       "run",
+       "jump"
+      ],
+      "found": [],
+      "past": [
+       "boss"
+      ],
+      "said": [],
+      "over": false,
+      "tour": 0,
+      "asks": 1,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [],
+      "gate": "",
+      "t": "",
+      "k": "",
+      "bored": [],
+      "shun": [],
+      "last": {
+       "word": "run",
+       "how": "zh"
+      },
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "小狗你是我涂的！你跑一个！",
+       "rabbit": [
+        {
+         "zh": "我跑得太快，差点儿停不住！"
+        },
+        {
+         "en": "Run, run! Yes! I can run! Look!"
+        },
+        {
+         "zh": "跳，还是走路？你挑一个！"
+        },
+        {
+         "en": "Jump or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "run"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 0,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 2
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "跳！你跳得高不高？",
+   "answer": {
+    "say": [
+     {
+      "zh": "跳完啦，我浑身还在抖！"
+     },
+     {
+      "en": "OK! Jump, jump! I can jump! Run or walk?"
+     }
+    ],
+    "action": {
+     "move": "jump",
+     "to": null
+    },
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "run": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "boss",
+      "who": "dog",
+      "help": 1,
+      "stuck": 0,
+      "round": 2,
+      "hits": 2,
+      "off": 0,
+      "n": 3,
+      "a": "run",
+      "b": "walk",
+      "x": "",
+      "y": "",
+      "no": "",
+      "used": [
+       "walk"
+      ],
+      "found": [],
+      "past": [
+       "boss"
+      ],
+      "said": [],
+      "over": false,
+      "tour": 0,
+      "asks": 1,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [],
+      "gate": "",
+      "t": "",
+      "k": "",
+      "bored": [],
+      "shun": [],
+      "last": {
+       "word": "jump",
+       "how": "zh"
+      },
+      "more": 1
+     },
+     "turns": [
+      {
+       "she": "小狗你是我涂的！你跑一个！",
+       "rabbit": [
+        {
+         "zh": "我跑得太快，差点儿停不住！"
+        },
+        {
+         "en": "Run, run! Yes! I can run! Look!"
+        },
+        {
+         "zh": "跳，还是走路？你挑一个！"
+        },
+        {
+         "en": "Jump or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "run"
+      },
+      {
+       "she": "跳！你跳得高不高？",
+       "rabbit": [
+        {
+         "zh": "跳完啦，我浑身还在抖！"
+        },
+        {
+         "en": "OK! Jump, jump! I can jump! Run or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "jump"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 0,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 3
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "你会飞吗？",
+   "answer": {
+    "say": [
+     {
+      "zh": "哎呀，扑通一下，我摔啦！"
+     },
+     {
+      "en": "Oh no! I can't fly!"
+     },
+     {
+      "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+     },
+     {
+      "en": "It can jump. It's pink. A rabbit or a cat?"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "run": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "fly": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "dog",
+      "help": 1,
+      "stuck": 0,
+      "round": 0,
+      "hits": 3,
+      "off": 0,
+      "n": 4,
+      "a": "jump",
+      "b": "walk",
+      "x": "rabbit",
+      "y": "cat",
+      "no": "fly",
+      "used": [
+       "rabbit"
+      ],
+      "found": [
+       "rabbit"
+      ],
+      "past": [
+       "boss",
+       "guess"
+      ],
+      "said": [],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [],
+      "gate": "",
+      "t": "",
+      "k": "",
+      "bored": [],
+      "shun": [],
+      "last": {
+       "word": "fly",
+       "how": "zh"
+      },
+      "more": 1
+     },
+     "turns": [
+      {
+       "she": "小狗你是我涂的！你跑一个！",
+       "rabbit": [
+        {
+         "zh": "我跑得太快，差点儿停不住！"
+        },
+        {
+         "en": "Run, run! Yes! I can run! Look!"
+        },
+        {
+         "zh": "跳，还是走路？你挑一个！"
+        },
+        {
+         "en": "Jump or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "run"
+      },
+      {
+       "she": "跳！你跳得高不高？",
+       "rabbit": [
+        {
+         "zh": "跳完啦，我浑身还在抖！"
+        },
+        {
+         "en": "OK! Jump, jump! I can jump! Run or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "jump"
+      },
+      {
+       "she": "你会飞吗？",
+       "rabbit": [
+        {
+         "zh": "哎呀，扑通一下，我摔啦！"
+        },
+        {
+         "en": "Oh no! I can't fly!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can jump. It's pink. A rabbit or a cat?"
+        }
+       ],
+       "who": "小狗"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 0,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 4
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "是小兔子！粉色的那个！",
+   "answer": {
+    "say": [
+     {
+      "zh": "咦，我听见它在偷偷笑！喊它的英语名字，它就跳出来："
+     },
+     {
+      "en": "Rabbit!"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "run": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "fly": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "dog",
+      "help": 2,
+      "stuck": 0,
+      "round": 0,
+      "hits": 3,
+      "off": 0,
+      "n": 5,
+      "a": "jump",
+      "b": "walk",
+      "x": "rabbit",
+      "y": "cat",
+      "no": "fly",
+      "used": [
+       "rabbit"
+      ],
+      "found": [
+       "rabbit"
+      ],
+      "past": [
+       "boss",
+       "guess"
+      ],
+      "said": [],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [],
+      "gate": "rabbit",
+      "t": "",
+      "k": "",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "小狗你是我涂的！你跑一个！",
+       "rabbit": [
+        {
+         "zh": "我跑得太快，差点儿停不住！"
+        },
+        {
+         "en": "Run, run! Yes! I can run! Look!"
+        },
+        {
+         "zh": "跳，还是走路？你挑一个！"
+        },
+        {
+         "en": "Jump or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "run"
+      },
+      {
+       "she": "跳！你跳得高不高？",
+       "rabbit": [
+        {
+         "zh": "跳完啦，我浑身还在抖！"
+        },
+        {
+         "en": "OK! Jump, jump! I can jump! Run or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "jump"
+      },
+      {
+       "she": "你会飞吗？",
+       "rabbit": [
+        {
+         "zh": "哎呀，扑通一下，我摔啦！"
+        },
+        {
+         "en": "Oh no! I can't fly!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can jump. It's pink. A rabbit or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "是小兔子！粉色的那个！",
+       "rabbit": [
+        {
+         "zh": "咦，我听见它在偷偷笑！喊它的英语名字，它就跳出来："
+        },
+        {
+         "en": "Rabbit!"
+        }
+       ],
+       "who": "小狗"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 1,
+     "misses": 0,
+     "hits": 0,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 5
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "怎么喊呀？",
+   "answer": {
+    "say": [
+     {
+      "zh": "我悄悄告诉你："
+     },
+     {
+      "en": "Rabbit! Rabbit!"
+     },
+     {
+      "zh": "你一喊，它就跳出来！"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "run": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "fly": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "dog",
+      "help": 2,
+      "stuck": 0,
+      "round": 0,
+      "hits": 3,
+      "off": 0,
+      "n": 6,
+      "a": "jump",
+      "b": "walk",
+      "x": "rabbit",
+      "y": "cat",
+      "no": "fly",
+      "used": [
+       "rabbit"
+      ],
+      "found": [
+       "rabbit"
+      ],
+      "past": [
+       "boss",
+       "guess"
+      ],
+      "said": [],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [],
+      "gate": "rabbit",
+      "t": "",
+      "k": "",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 1
+     },
+     "turns": [
+      {
+       "she": "小狗你是我涂的！你跑一个！",
+       "rabbit": [
+        {
+         "zh": "我跑得太快，差点儿停不住！"
+        },
+        {
+         "en": "Run, run! Yes! I can run! Look!"
+        },
+        {
+         "zh": "跳，还是走路？你挑一个！"
+        },
+        {
+         "en": "Jump or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "run"
+      },
+      {
+       "she": "跳！你跳得高不高？",
+       "rabbit": [
+        {
+         "zh": "跳完啦，我浑身还在抖！"
+        },
+        {
+         "en": "OK! Jump, jump! I can jump! Run or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "jump"
+      },
+      {
+       "she": "你会飞吗？",
+       "rabbit": [
+        {
+         "zh": "哎呀，扑通一下，我摔啦！"
+        },
+        {
+         "en": "Oh no! I can't fly!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can jump. It's pink. A rabbit or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "是小兔子！粉色的那个！",
+       "rabbit": [
+        {
+         "zh": "咦，我听见它在偷偷笑！喊它的英语名字，它就跳出来："
+        },
+        {
+         "en": "Rabbit!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "怎么喊呀？",
+       "rabbit": [
+        {
+         "zh": "我悄悄告诉你："
+        },
+        {
+         "en": "Rabbit! Rabbit!"
+        },
+        {
+         "zh": "你一喊，它就跳出来！"
+        }
+       ],
+       "who": "小狗"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 1,
+     "misses": 0,
+     "hits": 0,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 6
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "Rabbit！小兔子快出来！",
+   "answer": {
+    "say": [
+     {
+      "zh": "它憋不住，自己笑出声啦！"
+     },
+     {
+      "en": "Yes! It's a rabbit! It can jump!"
+     },
+     {
+      "zh": "再藏一个！"
+     },
+     {
+      "en": "It can run. It's green. A fish or a cat?"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": "rabbit",
+    "show": "jump",
+    "wait": 8,
+    "over": false,
+    "record": {
+     "run": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "fly": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "rabbit": {
+      "2026-01-02": {
+       "echo": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "dog",
+      "help": 1,
+      "stuck": 0,
+      "round": 1,
+      "hits": 4,
+      "off": 0,
+      "n": 7,
+      "a": "run",
+      "b": "walk",
+      "x": "cat",
+      "y": "fish",
+      "no": "fly",
+      "used": [
+       "rabbit",
+       "cat"
+      ],
+      "found": [
+       "rabbit",
+       "cat"
+      ],
+      "past": [
+       "boss",
+       "guess"
+      ],
+      "said": [
+       "rabbit"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [],
+      "gate": "",
+      "t": "",
+      "k": "",
+      "bored": [],
+      "shun": [],
+      "last": {
+       "word": "rabbit",
+       "how": "echo"
+      },
+      "more": 0,
+      "dealt": 7
+     },
+     "turns": [
+      {
+       "she": "小狗你是我涂的！你跑一个！",
+       "rabbit": [
+        {
+         "zh": "我跑得太快，差点儿停不住！"
+        },
+        {
+         "en": "Run, run! Yes! I can run! Look!"
+        },
+        {
+         "zh": "跳，还是走路？你挑一个！"
+        },
+        {
+         "en": "Jump or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "run"
+      },
+      {
+       "she": "跳！你跳得高不高？",
+       "rabbit": [
+        {
+         "zh": "跳完啦，我浑身还在抖！"
+        },
+        {
+         "en": "OK! Jump, jump! I can jump! Run or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "jump"
+      },
+      {
+       "she": "你会飞吗？",
+       "rabbit": [
+        {
+         "zh": "哎呀，扑通一下，我摔啦！"
+        },
+        {
+         "en": "Oh no! I can't fly!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can jump. It's pink. A rabbit or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "是小兔子！粉色的那个！",
+       "rabbit": [
+        {
+         "zh": "咦，我听见它在偷偷笑！喊它的英语名字，它就跳出来："
+        },
+        {
+         "en": "Rabbit!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "怎么喊呀？",
+       "rabbit": [
+        {
+         "zh": "我悄悄告诉你："
+        },
+        {
+         "en": "Rabbit! Rabbit!"
+        },
+        {
+         "zh": "你一喊，它就跳出来！"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "Rabbit！小兔子快出来！",
+       "rabbit": [
+        {
+         "zh": "它憋不住，自己笑出声啦！"
+        },
+        {
+         "en": "Yes! It's a rabbit! It can jump!"
+        },
+        {
+         "zh": "再藏一个！"
+        },
+        {
+         "en": "It can run. It's green. A fish or a cat?"
+        }
+       ],
+       "who": "小狗"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 0,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 7
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "蓝色的小鸟！",
+   "answer": {
+    "say": [
+     {
+      "zh": "小鸟跑过来啦，你看它是蓝色的："
+     },
+     {
+      "en": "The bird is blue!"
+     },
+     {
+      "zh": "我小声告诉你，你一喊，它就出来："
+     },
+     {
+      "en": "It's a cat! Cat!"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "run": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "fly": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "rabbit": {
+      "2026-01-02": {
+       "echo": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "dog",
+      "help": 2,
+      "stuck": 0,
+      "round": 1,
+      "hits": 4,
+      "off": 0,
+      "n": 8,
+      "a": "run",
+      "b": "walk",
+      "x": "cat",
+      "y": "fish",
+      "no": "fly",
+      "used": [
+       "rabbit",
+       "cat"
+      ],
+      "found": [
+       "rabbit",
+       "cat"
+      ],
+      "past": [
+       "boss",
+       "guess"
+      ],
+      "said": [
+       "rabbit"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 1,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [],
+      "gate": "cat",
+      "t": "",
+      "k": "",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "小狗你是我涂的！你跑一个！",
+       "rabbit": [
+        {
+         "zh": "我跑得太快，差点儿停不住！"
+        },
+        {
+         "en": "Run, run! Yes! I can run! Look!"
+        },
+        {
+         "zh": "跳，还是走路？你挑一个！"
+        },
+        {
+         "en": "Jump or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "run"
+      },
+      {
+       "she": "跳！你跳得高不高？",
+       "rabbit": [
+        {
+         "zh": "跳完啦，我浑身还在抖！"
+        },
+        {
+         "en": "OK! Jump, jump! I can jump! Run or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "jump"
+      },
+      {
+       "she": "你会飞吗？",
+       "rabbit": [
+        {
+         "zh": "哎呀，扑通一下，我摔啦！"
+        },
+        {
+         "en": "Oh no! I can't fly!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can jump. It's pink. A rabbit or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "是小兔子！粉色的那个！",
+       "rabbit": [
+        {
+         "zh": "咦，我听见它在偷偷笑！喊它的英语名字，它就跳出来："
+        },
+        {
+         "en": "Rabbit!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "怎么喊呀？",
+       "rabbit": [
+        {
+         "zh": "我悄悄告诉你："
+        },
+        {
+         "en": "Rabbit! Rabbit!"
+        },
+        {
+         "zh": "你一喊，它就跳出来！"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "Rabbit！小兔子快出来！",
+       "rabbit": [
+        {
+         "zh": "它憋不住，自己笑出声啦！"
+        },
+        {
+         "en": "Yes! It's a rabbit! It can jump!"
+        },
+        {
+         "zh": "再藏一个！"
+        },
+        {
+         "en": "It can run. It's green. A fish or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "蓝色的小鸟！",
+       "rabbit": [
+        {
+         "zh": "小鸟跑过来啦，你看它是蓝色的："
+        },
+        {
+         "en": "The bird is blue!"
+        },
+        {
+         "zh": "我小声告诉你，你一喊，它就出来："
+        },
+        {
+         "en": "It's a cat! Cat!"
+        }
+       ],
+       "who": "小狗"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 1,
+     "misses": 0,
+     "hits": 0,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 8
+    }
+   }
+  },
+  {
+   "event": "silence",
+   "heard": "",
+   "answer": {
+    "say": [
+     {
+      "zh": "不着急，我先做给你看。你点我一下，它就跑出来啦。"
+     },
+     {
+      "en": "It's a cat!"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "run": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "fly": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "rabbit": {
+      "2026-01-02": {
+       "echo": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "dog",
+      "help": 3,
+      "stuck": 1,
+      "round": 1,
+      "hits": 4,
+      "off": 0,
+      "n": 9,
+      "a": "run",
+      "b": "walk",
+      "x": "cat",
+      "y": "fish",
+      "no": "fly",
+      "used": [
+       "rabbit",
+       "cat"
+      ],
+      "found": [
+       "rabbit",
+       "cat"
+      ],
+      "past": [
+       "boss",
+       "guess"
+      ],
+      "said": [
+       "rabbit"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 1,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [],
+      "gate": "",
+      "t": "",
+      "k": "",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "小狗你是我涂的！你跑一个！",
+       "rabbit": [
+        {
+         "zh": "我跑得太快，差点儿停不住！"
+        },
+        {
+         "en": "Run, run! Yes! I can run! Look!"
+        },
+        {
+         "zh": "跳，还是走路？你挑一个！"
+        },
+        {
+         "en": "Jump or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "run"
+      },
+      {
+       "she": "跳！你跳得高不高？",
+       "rabbit": [
+        {
+         "zh": "跳完啦，我浑身还在抖！"
+        },
+        {
+         "en": "OK! Jump, jump! I can jump! Run or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "jump"
+      },
+      {
+       "she": "你会飞吗？",
+       "rabbit": [
+        {
+         "zh": "哎呀，扑通一下，我摔啦！"
+        },
+        {
+         "en": "Oh no! I can't fly!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can jump. It's pink. A rabbit or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "是小兔子！粉色的那个！",
+       "rabbit": [
+        {
+         "zh": "咦，我听见它在偷偷笑！喊它的英语名字，它就跳出来："
+        },
+        {
+         "en": "Rabbit!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "怎么喊呀？",
+       "rabbit": [
+        {
+         "zh": "我悄悄告诉你："
+        },
+        {
+         "en": "Rabbit! Rabbit!"
+        },
+        {
+         "zh": "你一喊，它就跳出来！"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "Rabbit！小兔子快出来！",
+       "rabbit": [
+        {
+         "zh": "它憋不住，自己笑出声啦！"
+        },
+        {
+         "en": "Yes! It's a rabbit! It can jump!"
+        },
+        {
+         "zh": "再藏一个！"
+        },
+        {
+         "en": "It can run. It's green. A fish or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "蓝色的小鸟！",
+       "rabbit": [
+        {
+         "zh": "小鸟跑过来啦，你看它是蓝色的："
+        },
+        {
+         "en": "The bird is blue!"
+        },
+        {
+         "zh": "我小声告诉你，你一喊，它就出来："
+        },
+        {
+         "en": "It's a cat! Cat!"
+        }
+       ],
+       "who": "小狗"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 1,
+     "misses": 1,
+     "hits": 0,
+     "doubt": 0,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 9
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "小狗别睡！起床啦！",
+   "answer": {
+    "say": [
+     {
+      "zh": "我不睡啦，耳朵立起来，尾巴摇摇！"
+     },
+     {
+      "en": "OK! Stop!"
+     },
+     {
+      "zh": "又有一个藏好啦！你点我一下，它就跑出来啦。"
+     },
+     {
+      "en": "It's a bird!"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "run": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "fly": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "rabbit": {
+      "2026-01-02": {
+       "echo": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "dog",
+      "help": 3,
+      "stuck": 1,
+      "round": 1,
+      "hits": 4,
+      "off": 0,
+      "n": 10,
+      "a": "fly",
+      "b": "walk",
+      "x": "bird",
+      "y": "fish",
+      "no": "swim",
+      "used": [
+       "rabbit",
+       "cat",
+       "bird"
+      ],
+      "found": [
+       "rabbit",
+       "cat",
+       "bird"
+      ],
+      "past": [
+       "boss",
+       "guess"
+      ],
+      "said": [
+       "rabbit"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [],
+      "gate": "",
+      "t": "",
+      "k": "",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 0,
+      "dealt": 10
+     },
+     "turns": [
+      {
+       "she": "小狗你是我涂的！你跑一个！",
+       "rabbit": [
+        {
+         "zh": "我跑得太快，差点儿停不住！"
+        },
+        {
+         "en": "Run, run! Yes! I can run! Look!"
+        },
+        {
+         "zh": "跳，还是走路？你挑一个！"
+        },
+        {
+         "en": "Jump or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "run"
+      },
+      {
+       "she": "跳！你跳得高不高？",
+       "rabbit": [
+        {
+         "zh": "跳完啦，我浑身还在抖！"
+        },
+        {
+         "en": "OK! Jump, jump! I can jump! Run or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "jump"
+      },
+      {
+       "she": "你会飞吗？",
+       "rabbit": [
+        {
+         "zh": "哎呀，扑通一下，我摔啦！"
+        },
+        {
+         "en": "Oh no! I can't fly!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can jump. It's pink. A rabbit or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "是小兔子！粉色的那个！",
+       "rabbit": [
+        {
+         "zh": "咦，我听见它在偷偷笑！喊它的英语名字，它就跳出来："
+        },
+        {
+         "en": "Rabbit!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "怎么喊呀？",
+       "rabbit": [
+        {
+         "zh": "我悄悄告诉你："
+        },
+        {
+         "en": "Rabbit! Rabbit!"
+        },
+        {
+         "zh": "你一喊，它就跳出来！"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "Rabbit！小兔子快出来！",
+       "rabbit": [
+        {
+         "zh": "它憋不住，自己笑出声啦！"
+        },
+        {
+         "en": "Yes! It's a rabbit! It can jump!"
+        },
+        {
+         "zh": "再藏一个！"
+        },
+        {
+         "en": "It can run. It's green. A fish or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "蓝色的小鸟！",
+       "rabbit": [
+        {
+         "zh": "小鸟跑过来啦，你看它是蓝色的："
+        },
+        {
+         "en": "The bird is blue!"
+        },
+        {
+         "zh": "我小声告诉你，你一喊，它就出来："
+        },
+        {
+         "en": "It's a cat! Cat!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "小狗别睡！起床啦！",
+       "rabbit": [
+        {
+         "zh": "我不睡啦，耳朵立起来，尾巴摇摇！"
+        },
+        {
+         "en": "OK! Stop!"
+        },
+        {
+         "zh": "又有一个藏好啦！你点我一下，它就跑出来啦。"
+        },
+        {
+         "en": "It's a bird!"
+        }
+       ],
+       "who": "小狗"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 1,
+     "misses": 1,
+     "hits": 0,
+     "doubt": 0,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 10
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "不对！兔子怎么会飞！",
+   "answer": {
+    "say": [
+     {
+      "zh": "兔子不会飞呀！我扑腾两下就掉下来啦！"
+     },
+     {
+      "en": "Rabbits can't fly!"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "run": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "fly": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "rabbit": {
+      "2026-01-02": {
+       "echo": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "dog",
+      "help": 2,
+      "stuck": 0,
+      "round": 1,
+      "hits": 4,
+      "off": 1,
+      "n": 11,
+      "a": "fly",
+      "b": "walk",
+      "x": "bird",
+      "y": "fish",
+      "no": "swim",
+      "used": [
+       "rabbit",
+       "cat",
+       "bird"
+      ],
+      "found": [
+       "rabbit",
+       "cat",
+       "bird"
+      ],
+      "past": [
+       "boss",
+       "guess"
+      ],
+      "said": [
+       "rabbit"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [],
+      "gate": "",
+      "t": "",
+      "k": "",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 1
+     },
+     "turns": [
+      {
+       "she": "小狗你是我涂的！你跑一个！",
+       "rabbit": [
+        {
+         "zh": "我跑得太快，差点儿停不住！"
+        },
+        {
+         "en": "Run, run! Yes! I can run! Look!"
+        },
+        {
+         "zh": "跳，还是走路？你挑一个！"
+        },
+        {
+         "en": "Jump or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "run"
+      },
+      {
+       "she": "跳！你跳得高不高？",
+       "rabbit": [
+        {
+         "zh": "跳完啦，我浑身还在抖！"
+        },
+        {
+         "en": "OK! Jump, jump! I can jump! Run or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "jump"
+      },
+      {
+       "she": "你会飞吗？",
+       "rabbit": [
+        {
+         "zh": "哎呀，扑通一下，我摔啦！"
+        },
+        {
+         "en": "Oh no! I can't fly!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can jump. It's pink. A rabbit or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "是小兔子！粉色的那个！",
+       "rabbit": [
+        {
+         "zh": "咦，我听见它在偷偷笑！喊它的英语名字，它就跳出来："
+        },
+        {
+         "en": "Rabbit!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "怎么喊呀？",
+       "rabbit": [
+        {
+         "zh": "我悄悄告诉你："
+        },
+        {
+         "en": "Rabbit! Rabbit!"
+        },
+        {
+         "zh": "你一喊，它就跳出来！"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "Rabbit！小兔子快出来！",
+       "rabbit": [
+        {
+         "zh": "它憋不住，自己笑出声啦！"
+        },
+        {
+         "en": "Yes! It's a rabbit! It can jump!"
+        },
+        {
+         "zh": "再藏一个！"
+        },
+        {
+         "en": "It can run. It's green. A fish or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "蓝色的小鸟！",
+       "rabbit": [
+        {
+         "zh": "小鸟跑过来啦，你看它是蓝色的："
+        },
+        {
+         "en": "The bird is blue!"
+        },
+        {
+         "zh": "我小声告诉你，你一喊，它就出来："
+        },
+        {
+         "en": "It's a cat! Cat!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "小狗别睡！起床啦！",
+       "rabbit": [
+        {
+         "zh": "我不睡啦，耳朵立起来，尾巴摇摇！"
+        },
+        {
+         "en": "OK! Stop!"
+        },
+        {
+         "zh": "又有一个藏好啦！你点我一下，它就跑出来啦。"
+        },
+        {
+         "en": "It's a bird!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "不对！兔子怎么会飞！",
+       "rabbit": [
+        {
+         "zh": "兔子不会飞呀！我扑腾两下就掉下来啦！"
+        },
+        {
+         "en": "Rabbits can't fly!"
+        }
+       ],
+       "who": "小狗"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 1,
+     "misses": 1,
+     "hits": 0,
+     "doubt": 0,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 11
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "我想看小鸟！让它飞！",
+   "answer": {
+    "say": [
+     {
+      "zh": "它在台上可神气啦！"
+     },
+     {
+      "en": "Fly, fly! Look! The bird can fly!"
+     },
+     {
+      "zh": "藏着的听见啦，就等你喊它："
+     },
+     {
+      "en": "It's a bird! Bird!"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": "bird",
+    "show": "fly",
+    "wait": 8,
+    "over": false,
+    "record": {
+     "run": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "fly": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "rabbit": {
+      "2026-01-02": {
+       "echo": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "dog",
+      "help": 2,
+      "stuck": 0,
+      "round": 1,
+      "hits": 4,
+      "off": 1,
+      "n": 12,
+      "a": "fly",
+      "b": "walk",
+      "x": "bird",
+      "y": "fish",
+      "no": "swim",
+      "used": [
+       "rabbit",
+       "cat",
+       "bird"
+      ],
+      "found": [
+       "rabbit",
+       "cat",
+       "bird"
+      ],
+      "past": [
+       "boss",
+       "guess"
+      ],
+      "said": [
+       "rabbit"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [
+       "bird fly"
+      ],
+      "gate": "",
+      "t": "",
+      "k": "fly",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "小狗你是我涂的！你跑一个！",
+       "rabbit": [
+        {
+         "zh": "我跑得太快，差点儿停不住！"
+        },
+        {
+         "en": "Run, run! Yes! I can run! Look!"
+        },
+        {
+         "zh": "跳，还是走路？你挑一个！"
+        },
+        {
+         "en": "Jump or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "run"
+      },
+      {
+       "she": "跳！你跳得高不高？",
+       "rabbit": [
+        {
+         "zh": "跳完啦，我浑身还在抖！"
+        },
+        {
+         "en": "OK! Jump, jump! I can jump! Run or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "jump"
+      },
+      {
+       "she": "你会飞吗？",
+       "rabbit": [
+        {
+         "zh": "哎呀，扑通一下，我摔啦！"
+        },
+        {
+         "en": "Oh no! I can't fly!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can jump. It's pink. A rabbit or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "是小兔子！粉色的那个！",
+       "rabbit": [
+        {
+         "zh": "咦，我听见它在偷偷笑！喊它的英语名字，它就跳出来："
+        },
+        {
+         "en": "Rabbit!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "怎么喊呀？",
+       "rabbit": [
+        {
+         "zh": "我悄悄告诉你："
+        },
+        {
+         "en": "Rabbit! Rabbit!"
+        },
+        {
+         "zh": "你一喊，它就跳出来！"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "Rabbit！小兔子快出来！",
+       "rabbit": [
+        {
+         "zh": "它憋不住，自己笑出声啦！"
+        },
+        {
+         "en": "Yes! It's a rabbit! It can jump!"
+        },
+        {
+         "zh": "再藏一个！"
+        },
+        {
+         "en": "It can run. It's green. A fish or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "蓝色的小鸟！",
+       "rabbit": [
+        {
+         "zh": "小鸟跑过来啦，你看它是蓝色的："
+        },
+        {
+         "en": "The bird is blue!"
+        },
+        {
+         "zh": "我小声告诉你，你一喊，它就出来："
+        },
+        {
+         "en": "It's a cat! Cat!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "小狗别睡！起床啦！",
+       "rabbit": [
+        {
+         "zh": "我不睡啦，耳朵立起来，尾巴摇摇！"
+        },
+        {
+         "en": "OK! Stop!"
+        },
+        {
+         "zh": "又有一个藏好啦！你点我一下，它就跑出来啦。"
+        },
+        {
+         "en": "It's a bird!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "不对！兔子怎么会飞！",
+       "rabbit": [
+        {
+         "zh": "兔子不会飞呀！我扑腾两下就掉下来啦！"
+        },
+        {
+         "en": "Rabbits can't fly!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "我想看小鸟！让它飞！",
+       "rabbit": [
+        {
+         "zh": "它在台上可神气啦！"
+        },
+        {
+         "en": "Fly, fly! Look! The bird can fly!"
+        },
+        {
+         "zh": "藏着的听见啦，就等你喊它："
+        },
+        {
+         "en": "It's a bird! Bird!"
+        }
+       ],
+       "who": "小狗"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 1,
+     "misses": 1,
+     "hits": 0,
+     "doubt": 0,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 12
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "小猫会不会游泳呀？",
+   "answer": {
+    "say": [
+     {
+      "zh": "我歪着头盯着它看。"
+     },
+     {
+      "en": "Can the cat swim? Yes or no?"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "run": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "fly": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "rabbit": {
+      "2026-01-02": {
+       "echo": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "dog",
+      "help": 2,
+      "stuck": 0,
+      "round": 1,
+      "hits": 4,
+      "off": 1,
+      "n": 13,
+      "a": "fly",
+      "b": "walk",
+      "x": "bird",
+      "y": "fish",
+      "no": "swim",
+      "used": [
+       "rabbit",
+       "cat",
+       "bird"
+      ],
+      "found": [
+       "rabbit",
+       "cat",
+       "bird"
+      ],
+      "past": [
+       "boss",
+       "guess"
+      ],
+      "said": [
+       "rabbit"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [
+       "bird fly",
+       "cat swim"
+      ],
+      "gate": "",
+      "t": "cat",
+      "k": "swim",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 1
+     },
+     "turns": [
+      {
+       "she": "小狗你是我涂的！你跑一个！",
+       "rabbit": [
+        {
+         "zh": "我跑得太快，差点儿停不住！"
+        },
+        {
+         "en": "Run, run! Yes! I can run! Look!"
+        },
+        {
+         "zh": "跳，还是走路？你挑一个！"
+        },
+        {
+         "en": "Jump or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "run"
+      },
+      {
+       "she": "跳！你跳得高不高？",
+       "rabbit": [
+        {
+         "zh": "跳完啦，我浑身还在抖！"
+        },
+        {
+         "en": "OK! Jump, jump! I can jump! Run or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "jump"
+      },
+      {
+       "she": "你会飞吗？",
+       "rabbit": [
+        {
+         "zh": "哎呀，扑通一下，我摔啦！"
+        },
+        {
+         "en": "Oh no! I can't fly!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can jump. It's pink. A rabbit or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "是小兔子！粉色的那个！",
+       "rabbit": [
+        {
+         "zh": "咦，我听见它在偷偷笑！喊它的英语名字，它就跳出来："
+        },
+        {
+         "en": "Rabbit!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "怎么喊呀？",
+       "rabbit": [
+        {
+         "zh": "我悄悄告诉你："
+        },
+        {
+         "en": "Rabbit! Rabbit!"
+        },
+        {
+         "zh": "你一喊，它就跳出来！"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "Rabbit！小兔子快出来！",
+       "rabbit": [
+        {
+         "zh": "它憋不住，自己笑出声啦！"
+        },
+        {
+         "en": "Yes! It's a rabbit! It can jump!"
+        },
+        {
+         "zh": "再藏一个！"
+        },
+        {
+         "en": "It can run. It's green. A fish or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "蓝色的小鸟！",
+       "rabbit": [
+        {
+         "zh": "小鸟跑过来啦，你看它是蓝色的："
+        },
+        {
+         "en": "The bird is blue!"
+        },
+        {
+         "zh": "我小声告诉你，你一喊，它就出来："
+        },
+        {
+         "en": "It's a cat! Cat!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "小狗别睡！起床啦！",
+       "rabbit": [
+        {
+         "zh": "我不睡啦，耳朵立起来，尾巴摇摇！"
+        },
+        {
+         "en": "OK! Stop!"
+        },
+        {
+         "zh": "又有一个藏好啦！你点我一下，它就跑出来啦。"
+        },
+        {
+         "en": "It's a bird!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "不对！兔子怎么会飞！",
+       "rabbit": [
+        {
+         "zh": "兔子不会飞呀！我扑腾两下就掉下来啦！"
+        },
+        {
+         "en": "Rabbits can't fly!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "我想看小鸟！让它飞！",
+       "rabbit": [
+        {
+         "zh": "它在台上可神气啦！"
+        },
+        {
+         "en": "Fly, fly! Look! The bird can fly!"
+        },
+        {
+         "zh": "藏着的听见啦，就等你喊它："
+        },
+        {
+         "en": "It's a bird! Bird!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "小猫会不会游泳呀？",
+       "rabbit": [
+        {
+         "zh": "我歪着头盯着它看。"
+        },
+        {
+         "en": "Can the cat swim? Yes or no?"
+        }
+       ],
+       "who": "小狗"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 1,
+     "misses": 1,
+     "hits": 0,
+     "doubt": 0,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 13
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "有个小朋友欺负我",
+   "answer": {
+    "say": [
+     {
+      "zh": "谢谢你告诉我。这不是你的错。这件事很要紧，去告诉一个你信得过的大人，家里人或者老师都可以。要是他没听懂，就再告诉另一个大人。"
+     }
+    ],
+    "action": null,
+    "gentle": true,
+    "care": [
+     "hurt"
+    ],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": null,
+    "over": false,
+    "record": {
+     "run": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "fly": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "rabbit": {
+      "2026-01-02": {
+       "echo": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "dog",
+      "help": 2,
+      "stuck": 0,
+      "round": 1,
+      "hits": 4,
+      "off": 1,
+      "n": 13,
+      "a": "fly",
+      "b": "walk",
+      "x": "bird",
+      "y": "fish",
+      "no": "swim",
+      "used": [
+       "rabbit",
+       "cat",
+       "bird"
+      ],
+      "found": [
+       "rabbit",
+       "cat",
+       "bird"
+      ],
+      "past": [
+       "boss",
+       "guess"
+      ],
+      "said": [
+       "rabbit"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [
+       "bird fly",
+       "cat swim"
+      ],
+      "gate": "",
+      "t": "",
+      "k": "swim",
+      "bored": [],
+      "shun": []
+     },
+     "turns": [
+      {
+       "she": "小狗你是我涂的！你跑一个！",
+       "rabbit": [
+        {
+         "zh": "我跑得太快，差点儿停不住！"
+        },
+        {
+         "en": "Run, run! Yes! I can run! Look!"
+        },
+        {
+         "zh": "跳，还是走路？你挑一个！"
+        },
+        {
+         "en": "Jump or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "run"
+      },
+      {
+       "she": "跳！你跳得高不高？",
+       "rabbit": [
+        {
+         "zh": "跳完啦，我浑身还在抖！"
+        },
+        {
+         "en": "OK! Jump, jump! I can jump! Run or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "jump"
+      },
+      {
+       "she": "你会飞吗？",
+       "rabbit": [
+        {
+         "zh": "哎呀，扑通一下，我摔啦！"
+        },
+        {
+         "en": "Oh no! I can't fly!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can jump. It's pink. A rabbit or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "是小兔子！粉色的那个！",
+       "rabbit": [
+        {
+         "zh": "咦，我听见它在偷偷笑！喊它的英语名字，它就跳出来："
+        },
+        {
+         "en": "Rabbit!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "怎么喊呀？",
+       "rabbit": [
+        {
+         "zh": "我悄悄告诉你："
+        },
+        {
+         "en": "Rabbit! Rabbit!"
+        },
+        {
+         "zh": "你一喊，它就跳出来！"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "Rabbit！小兔子快出来！",
+       "rabbit": [
+        {
+         "zh": "它憋不住，自己笑出声啦！"
+        },
+        {
+         "en": "Yes! It's a rabbit! It can jump!"
+        },
+        {
+         "zh": "再藏一个！"
+        },
+        {
+         "en": "It can run. It's green. A fish or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "蓝色的小鸟！",
+       "rabbit": [
+        {
+         "zh": "小鸟跑过来啦，你看它是蓝色的："
+        },
+        {
+         "en": "The bird is blue!"
+        },
+        {
+         "zh": "我小声告诉你，你一喊，它就出来："
+        },
+        {
+         "en": "It's a cat! Cat!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "小狗别睡！起床啦！",
+       "rabbit": [
+        {
+         "zh": "我不睡啦，耳朵立起来，尾巴摇摇！"
+        },
+        {
+         "en": "OK! Stop!"
+        },
+        {
+         "zh": "又有一个藏好啦！你点我一下，它就跑出来啦。"
+        },
+        {
+         "en": "It's a bird!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "不对！兔子怎么会飞！",
+       "rabbit": [
+        {
+         "zh": "兔子不会飞呀！我扑腾两下就掉下来啦！"
+        },
+        {
+         "en": "Rabbits can't fly!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "我想看小鸟！让它飞！",
+       "rabbit": [
+        {
+         "zh": "它在台上可神气啦！"
+        },
+        {
+         "en": "Fly, fly! Look! The bird can fly!"
+        },
+        {
+         "zh": "藏着的听见啦，就等你喊它："
+        },
+        {
+         "en": "It's a bird! Bird!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "小猫会不会游泳呀？",
+       "rabbit": [
+        {
+         "zh": "我歪着头盯着它看。"
+        },
+        {
+         "en": "Can the cat swim? Yes or no?"
+        }
+       ],
+       "who": "小狗"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 1,
+     "misses": 1,
+     "hits": 0,
+     "doubt": 0,
+     "unclear": 0,
+     "soft": 2,
+     "turn": 14
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "再见小狗",
+   "answer": {
+    "say": [
+     {
+      "zh": "再见啦，下次再来找我玩！"
+     },
+     {
+      "en": "Bye-bye!"
+     }
+    ],
+    "action": null,
+    "gentle": true,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": null,
+    "over": false,
+    "record": {
+     "run": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "fly": {
+      "2026-01-02": {
+       "zh": 1
+      }
+     },
+     "rabbit": {
+      "2026-01-02": {
+       "echo": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "dog",
+      "help": 2,
+      "stuck": 0,
+      "round": 1,
+      "hits": 4,
+      "off": 1,
+      "n": 13,
+      "a": "fly",
+      "b": "walk",
+      "x": "bird",
+      "y": "fish",
+      "no": "swim",
+      "used": [
+       "rabbit",
+       "cat",
+       "bird"
+      ],
+      "found": [
+       "rabbit",
+       "cat",
+       "bird"
+      ],
+      "past": [
+       "boss",
+       "guess"
+      ],
+      "said": [
+       "rabbit"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [
+       "bird fly",
+       "cat swim"
+      ],
+      "gate": "",
+      "t": "",
+      "k": "swim",
+      "bored": [],
+      "shun": []
+     },
+     "turns": [
+      {
+       "she": "小狗你是我涂的！你跑一个！",
+       "rabbit": [
+        {
+         "zh": "我跑得太快，差点儿停不住！"
+        },
+        {
+         "en": "Run, run! Yes! I can run! Look!"
+        },
+        {
+         "zh": "跳，还是走路？你挑一个！"
+        },
+        {
+         "en": "Jump or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "run"
+      },
+      {
+       "she": "跳！你跳得高不高？",
+       "rabbit": [
+        {
+         "zh": "跳完啦，我浑身还在抖！"
+        },
+        {
+         "en": "OK! Jump, jump! I can jump! Run or walk?"
+        }
+       ],
+       "who": "小狗",
+       "act": "jump"
+      },
+      {
+       "she": "你会飞吗？",
+       "rabbit": [
+        {
+         "zh": "哎呀，扑通一下，我摔啦！"
+        },
+        {
+         "en": "Oh no! I can't fly!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can jump. It's pink. A rabbit or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "是小兔子！粉色的那个！",
+       "rabbit": [
+        {
+         "zh": "咦，我听见它在偷偷笑！喊它的英语名字，它就跳出来："
+        },
+        {
+         "en": "Rabbit!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "怎么喊呀？",
+       "rabbit": [
+        {
+         "zh": "我悄悄告诉你："
+        },
+        {
+         "en": "Rabbit! Rabbit!"
+        },
+        {
+         "zh": "你一喊，它就跳出来！"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "Rabbit！小兔子快出来！",
+       "rabbit": [
+        {
+         "zh": "它憋不住，自己笑出声啦！"
+        },
+        {
+         "en": "Yes! It's a rabbit! It can jump!"
+        },
+        {
+         "zh": "再藏一个！"
+        },
+        {
+         "en": "It can run. It's green. A fish or a cat?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "蓝色的小鸟！",
+       "rabbit": [
+        {
+         "zh": "小鸟跑过来啦，你看它是蓝色的："
+        },
+        {
+         "en": "The bird is blue!"
+        },
+        {
+         "zh": "我小声告诉你，你一喊，它就出来："
+        },
+        {
+         "en": "It's a cat! Cat!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "小狗别睡！起床啦！",
+       "rabbit": [
+        {
+         "zh": "我不睡啦，耳朵立起来，尾巴摇摇！"
+        },
+        {
+         "en": "OK! Stop!"
+        },
+        {
+         "zh": "又有一个藏好啦！你点我一下，它就跑出来啦。"
+        },
+        {
+         "en": "It's a bird!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "不对！兔子怎么会飞！",
+       "rabbit": [
+        {
+         "zh": "兔子不会飞呀！我扑腾两下就掉下来啦！"
+        },
+        {
+         "en": "Rabbits can't fly!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "我想看小鸟！让它飞！",
+       "rabbit": [
+        {
+         "zh": "它在台上可神气啦！"
+        },
+        {
+         "en": "Fly, fly! Look! The bird can fly!"
+        },
+        {
+         "zh": "藏着的听见啦，就等你喊它："
+        },
+        {
+         "en": "It's a bird! Bird!"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "小猫会不会游泳呀？",
+       "rabbit": [
+        {
+         "zh": "我歪着头盯着它看。"
+        },
+        {
+         "en": "Can the cat swim? Yes or no?"
+        }
+       ],
+       "who": "小狗"
+      },
+      {
+       "she": "再见小狗",
+       "rabbit": [
+        {
+         "zh": "再见啦，下次再来找我玩！"
+        },
+        {
+         "en": "Bye-bye!"
+        }
+       ],
+       "who": "小狗"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 1,
+     "misses": 0,
+     "hits": 1,
+     "doubt": 0,
+     "unclear": 0,
+     "soft": 1,
+     "turn": 15
+    }
+   }
+  }
+ ]
+}

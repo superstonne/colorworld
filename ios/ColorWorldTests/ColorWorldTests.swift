@@ -565,7 +565,8 @@ final class LanguageTests: XCTestCase {
 
     /// 宝石没有小图，也就不能过了几秒就算给过提示。
     func testGemsAreNotMarkedHintedWithoutAHint() throws {
-        let q = Quest.challenge(world: try pack("rainbow"), book: book)
+        let rainbow = try pack("rainbow")
+        let q = Quest(kind: .challenge, world: "rainbow", questions: [try XCTUnwrap(ask(.trio, rainbow).first)], book: book)
         let plan = q.helpPlan(chinese: .needed)
         XCTAssertFalse(plan.contains { $0.help == .picture || $0.help == .chinese })
         XCTAssertEqual(plan.first { $0.help > .slowly }?.help, .glow, "第一个真提示是宝石发光")
@@ -575,9 +576,19 @@ final class LanguageTests: XCTestCase {
         XCTAssertTrue(word.helpPlan(chinese: .off).contains { $0.help == .picture }, "有画的东西照旧出小图")
     }
 
-    /// 彩虹的门：考什么就先练过什么。森林照旧只看名字。
+    /// 彩虹王国换成「先学会、考宝石」的门：现在的世界都不用，规则还留着，内容包里能选。
+    private func strictRainbow() throws -> WorldPack {
+        let url = try pack("rainbow").folder.appendingPathComponent("world.json")
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var lesson = try XCTUnwrap(json["lesson"] as? [String: Any])
+        lesson["door"] = ["opens": "mastered", "asks": "gems", "questions": 10] as [String: Any]
+        json["lesson"] = lesson
+        return try JSONDecoder().decode(WorldPack.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+
+    /// 考宝石的门：考什么就先练过什么。森林只看名字。
     func testDoorWaitsUntilEverythingTestedWasPractised() throws {
-        let forest = try pack("forest"), rainbow = try pack("rainbow")
+        let forest = try pack("forest"), rainbow = try strictRainbow()
         learn(forest.coreWords + rainbow.coreWords)
         XCTAssertTrue(Ladder.isReadyForChallenge(forest, book: book))
         XCTAssertFalse(Ladder.isReadyForChallenge(rainbow, book: book))
@@ -589,7 +600,7 @@ final class LanguageTests: XCTestCase {
 
     /// 一个听得懂的孩子，光靠小任务就能从头走到彩虹的门打开，中间不会卡住；什么都没涂也行。
     func testPractisingAloneReachesTheDoor() throws {
-        let rainbow = try pack("rainbow")
+        let rainbow = try strictRainbow()
         for paints in [false, true] {
             book = LanguageBook(file: nil)
             book.today = { [unowned self] in self.day }
@@ -642,7 +653,7 @@ final class LanguageTests: XCTestCase {
 
     /// 隔四天才玩一次、每次只问几题：到期的复习再多，也要能走到最后一级。
     func testRarePlayStillMovesUp() throws {
-        let rainbow = try pack("rainbow")
+        let rainbow = try strictRainbow()
         for w in rainbow.coreWords { for c in ["tap", "paint", "wake"] { book.heard(w, in: c) } }
         var visits = 0, variant = 0
         while !Ladder.isReadyForChallenge(rainbow, book: book), visits < 60 {
@@ -675,6 +686,12 @@ final class LanguageTests: XCTestCase {
         XCTAssertEqual(Voice.article("unicorn"), "a unicorn")
         XCTAssertEqual(Voice.article("apple"), "an apple")
         XCTAssertEqual(Voice.article("milk"), "some milk")
+        XCTAssertEqual(Voice.article("green grass"), "green grass")
+        XCTAssertEqual(Count.thats("water"), "That's water!")
+        XCTAssertEqual(Voice.article("sky"), "the sky")
+        XCTAssertEqual(Count.thats("bubbles"), "Those are bubbles!")
+        XCTAssertEqual(Count.plural("steps"), "steps")
+        XCTAssertEqual(Voice.article("blue sky"), "a blue sky")
     }
 
     /// 10 分钟最多 3 题；过一会儿自己恢复，不用重开 App。
@@ -1069,14 +1086,13 @@ final class PackTests: XCTestCase {
 
     func testRainbowKingdomPack() throws {
         let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "rainbow" }, "彩虹王国内容包读不出来")
-        XCTAssertEqual(pack.level, 2)
-        XCTAssertEqual(pack.gems.count, 10, "挑战用 10 颗魔法宝石")
+        XCTAssertEqual(pack.level, 3)
+        XCTAssertEqual(pack.gems.count, 10, "小任务用 10 颗魔法宝石")
         let rainbow = try XCTUnwrap(pack.element("rainbow").flatMap { pack.sheet(for: $0) })
         XCTAssertEqual(rainbow.bands.count, 7, "彩虹七条色带")
         let quest = Quest.challenge(world: pack, book: LanguageBook(file: nil))
-        XCTAssertEqual(quest.questions.count, 10)
-        XCTAssertTrue(quest.questions.allSatisfy { $0.prompt.hasPrefix("Find the ") && $0.targets.first?.hasPrefix("gem:") == true })
-        XCTAssertEqual(WorldPack.bundled().prefix(2).map(\.id), ["forest", "rainbow"], "按阶梯排序")
+        XCTAssertEqual(Set(quest.questions.map(\.word)), Set(pack.heroes.compactMap(\.word)), "门考的是她涂活的主角")
+        XCTAssertEqual(WorldPack.bundled().prefix(3).map(\.id), ["castle", "toyroom", "rainbow"], "按阶梯排序")
     }
 
     func testWorldLoadsInRealityKit() async throws {

@@ -105,6 +105,26 @@ final class StoryTests: XCTestCase {
 
     private func run(_ world: World3D, _ seconds: Float) { for _ in 0..<Int(seconds / Self.step) { world.update(dt: Self.step) } }
 
+    /// 自己在演小故事的，她点了玩的也请得动；请走以后小故事自己散场，不会一直等它。
+    func testAStoryLetsItsActorsGo() async throws {
+        let world = try await load()
+        XCTAssertTrue(begin(.hello, in: world))
+        let role = try XCTUnwrap(world.stories.roles.first { !$0.isGone && !$0.isAway && !$0.isLeaping }), actor = role.actor
+        run(world, 1)
+        XCTAssertFalse(actor.canPlay())
+        XCTAssertTrue(world.canCome(actor.element.id))
+        world.stories.breakUp()
+        let mine = Role(actor: actor, stories: world.stories, haste: 2)
+        actor.enterStage(mine)
+        mine.then(.until(always: true) { _ in false })
+        XCTAssertTrue(role.isOver)
+        run(world, 5)
+        XCTAssertFalse(world.stories.isPlaying)
+        XCTAssertFalse(mine.isGone)
+        XCTAssertFalse(world.canCome(actor.element.id), "已经在玩法里的不再借")
+        mine.dismiss()
+    }
+
     private func begin(_ kind: StoryPlan.Kind, in world: World3D) -> Bool {
         for _ in 0..<3600 {
             if world.stories.start(kind) { return true }
@@ -220,11 +240,37 @@ final class StoryTests: XCTestCase {
         for round in 0..<4 {
             run(world, 8 + Float(round) * 5)
             XCTAssertTrue(begin(.bridge, in: world))
-            let team = Array(world.stories.roles.prefix(3))
-            for _ in 0..<Int(40 / Self.step) where !team.allSatisfy({ $0.isAway }) { world.update(dt: Self.step) }
-            XCTAssertTrue(team.allSatisfy { $0.isAway }, "第 \(round) 次没到齐：\(team.map { "\($0.actor.element.id) \($0.actor.spot)" })")
+            // 过桥的有时只有两只（另一只正忙），后面那只是来跳水的小鱼，它跳在半空才算离开，不能一起等
+            let team = world.stories.roles.filter { $0.actor.medium == .land }
+            var time: Float = 0
+            while time < 40, !team.allSatisfy({ $0.isAway || $0.isGone }) {
+                world.update(dt: Self.step)
+                time += Self.step
+            }
+            print("过桥 第 \(round) 次：\(team.count) 只，\(time) 秒到齐")
+            XCTAssertTrue(team.allSatisfy { $0.isAway && !$0.isMissing },
+                          "第 \(round) 次没到齐，\(time) 秒：\(team.map { "\($0.actor.element.id) \($0.actor.spot) 退出 \($0.isMissing)" })")
             for _ in 0..<Int(150 / Self.step) where world.stories.isPlaying { world.update(dt: Self.step) }
         }
+    }
+
+    /// 没上场的正站在桥头不走：请它让开，不能让要过桥的一直等到放弃。
+    func testIdlersMakeWay() async throws {
+        let world = try await load()
+        for _ in 0..<5 {
+            XCTAssertTrue(begin(.bridge, in: world))
+            if world.stories.roles.filter({ $0.actor.medium == .land }).count == 3 { break }
+            for _ in 0..<Int(150 / Self.step) where world.stories.isPlaying { world.update(dt: Self.step) }
+        }
+        let team = world.stories.roles.filter { $0.actor.medium == .land }
+        XCTAssertEqual(team.count, 3)
+        let idler = try XCTUnwrap(team.last), gate = try XCTUnwrap(StoryPlan.load(folder: try forest().folder)?.bridge).gate[0].vec2
+        idler.leave()
+        idler.actor.hush(true)      // 自己不会走开
+        idler.actor.entity.position = SIMD3<Float>(gate.x, idler.actor.home.y, gate.y)
+        for _ in 0..<Int(40 / Self.step) where !team.prefix(2).allSatisfy({ $0.isAway || $0.isGone }) { world.update(dt: Self.step) }
+        XCTAssertTrue(team.prefix(2).allSatisfy { $0.isAway && !$0.isMissing }, "被站在桥头的挡住了")
+        XCTAssertGreaterThan(Geo.distance(idler.actor.spot, gate), 0.2, "没有让开")
     }
 
     /// 小狗已经在对岸桥头边上停好，兔子才下桥：不能跟停好的小狗排队，要走得过去。

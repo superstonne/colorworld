@@ -162,6 +162,13 @@ final class Stories {
         }
     }
 
+    /// 她点了要一起玩的东西：小故事让出来，剩下的不等走了的那只。
+    func breakUp() {
+        guard isPlaying, !isClosing else { return }
+        isClosing = true
+        turnBack()
+    }
+
     // MARK: 选演员
 
     /// 手上没有要紧事的，按 ids 的顺序。

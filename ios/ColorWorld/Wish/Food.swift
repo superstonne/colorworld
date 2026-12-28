@@ -21,6 +21,13 @@ struct Food: Decodable {
     let zh: String
     /// 每块一条封闭的线：M 起点、L 直线、C 三次曲线、Q 二次曲线、Z 收口，E cx cy rx ry 是椭圆。都是绝对坐标。
     let parts: [String]
+    /// 吃完了说什么；没写就说好吃。
+    var taste: Taste?
+
+    struct Taste: Decodable {
+        let en: String
+        let zh: String
+    }
 
     static let width = 1600, height = 1200
 

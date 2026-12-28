@@ -11,7 +11,7 @@ final class TurnsTests: XCTestCase {
 
     private let stage: [(name: String, busy: Busy)] = [
         ("看不到世界", .covered), ("门", .passage), ("画板", .board), ("活过来", .awakening), ("题目", .quest),
-        ("开口说", .talk), ("许愿", .wish), ("惊喜", .day), ("小人换装", .kid),
+        ("开口说", .talk), ("许愿", .wish), ("惊喜", .day), ("小人换装", .kid), ("小动物穿衣服", .wear), ("种菜", .garden), ("喷泉", .spring), ("照镜子", .mirror), ("大游行", .parade), ("它在做什么", .doing), ("帐篷里是谁", .tent), ("迎接客人", .welcome), ("潜水艇巡游", .patrol), ("水果宴", .feast), ("帮忙的小故事", .tale), ("一起收拾", .tidy), ("玩具房", .toys), ("星空电影", .movie), ("画出来玩", .draw),
     ]
 
     func testNothingStartsWhileTheStageIsTaken() {
@@ -32,7 +32,7 @@ final class TurnsTests: XCTestCase {
 
     /// 几样一起到点：谁先问到谁上台，后面的都得等。
     func testOnlyOneStartsWhenAllAreDue() {
-        let mine: [(play: Turns.Play, busy: Busy)] = [(.day, .day), (.door, .passage), (.task, .quest), (.wish, .wish), (.invitation, .talk), (.kid, .kid)]
+        let mine: [(play: Turns.Play, busy: Busy)] = [(.day, .day), (.door, .passage), (.task, .quest), (.wish, .wish), (.invitation, .talk), (.kid, .kid), (.wear, .wear)]
         for first in mine.indices {
             var now: Busy = [], started: [Turns.Play] = []
             for one in mine[first...] + mine[..<first] where Turns.may(one.play, now) {
@@ -247,5 +247,12 @@ final class TurnsTests: XCTestCase {
         isTaken = false
         run(world, 12)
         XCTAssertEqual(world.hint, "rabbit")
+    }
+
+    /// 开场时手快多点了一下、小动物还没走到又点，都不算不玩了；演起来以后再点才算。
+    func testImpatientTapsDoNotEndTheShow() {
+        XCTAssertTrue(StageShow.isImpatient(after: 0.3, isWaiting: false))
+        XCTAssertTrue(StageShow.isImpatient(after: 9, isWaiting: true))
+        XCTAssertFalse(StageShow.isImpatient(after: 5, isWaiting: false))
     }
 }

@@ -30,6 +30,36 @@ struct WorldPack: Decodable {
     let lesson: Lesson
     /// 名牌上的小图标（SF Symbols）。
     let symbol: String?
+    /// 服装店：客人站哪、在哪试穿、谁来买（Wear/）。没写就没有这些玩法。
+    let shop: Shop?
+    /// 菜地：种什么、长在哪、篮子放哪（Garden/）。没写就没有。
+    let garden: Garden?
+    /// 颜色喷泉（Spring/）。没写就没有。
+    let spring: Spring?
+    /// 照镜子（Mirror/）。没写就没有。
+    let mirror: Mirror?
+    /// 彩虹大游行（Parade/）。没写就没有。
+    let parade: Parade?
+    /// 它在做什么（Doing/）。没写就没有。
+    let doing: Doing?
+    /// 帐篷里是谁（Tent/）。没写就没有。
+    let tent: Tent?
+    /// 迎接客人（Welcome/）。没写就没有。
+    let welcome: Welcome?
+    /// 潜水艇巡游（Patrol/）。没写就没有。
+    let patrol: Patrol?
+    /// 水果宴（Feast/）。没写就没有。
+    let feast: Feast?
+    /// 要她帮忙的小故事（Tale/）。没写就没有。
+    let tale: Tale?
+    /// 一起收拾（Tidy/）。没写就没有。
+    let tidy: Tidy?
+    /// 玩具房的几样玩法（Toys/）。没写就没有。
+    let toys: Toys?
+    /// 我的星空电影（Movie/）。没写就没有。
+    let movie: Movie?
+    /// 还没定好排在第几个：孩子那边没有它，只有演示进得去。
+    let isDraft: Bool
     var heroes: [Element] { heroIDs.compactMap(element) }
     func isHero(_ id: String) -> Bool { heroIDs.contains(id) }
 
@@ -69,6 +99,28 @@ struct WorldPack: Decodable {
         let radius: Float
     }
 
+    /// 身体的一个部位，涂色时会说到："It has two ears."
+    struct BodyPart: Decodable, Equatable {
+        /// 单数：ear。
+        let word: String
+        /// 「耳朵」。
+        let name: String
+        /// 有几个，没写就是一个。
+        let count: Int?
+        /// 连数目一起说：「两只耳朵」。
+        let zh: String
+        /// 涂色纸上的哪几块。眼睛、鼻子这些印在线稿上的没有自己的块，写成空的。
+        let regions: [Int]
+        /// 每一个在涂色纸上哪里 [x, y, 多大一圈]，纸是 800 × 600。照镜子时用（Mirror/），没写就不能照。
+        var spots: [[Double]]? = nil
+
+        struct Place: Equatable {
+            let at: CGPoint
+            let reach: CGFloat
+        }
+        var places: [Place] { (spots ?? []).filter { $0.count == 3 }.map { Place(at: CGPoint(x: $0[0], y: $0[1]), reach: CGFloat($0[2])) } }
+    }
+
     struct Element: Decodable, Identifiable {
         enum Kind: String, Decodable { case actor, scenery }
         /// sky 天空罩；aloft 天上的（太阳、云）；far 远山；ground 地面；water 水面；land 岛上的东西。
@@ -91,6 +143,15 @@ struct WorldPack: Decodable {
         let count: Int?
         /// 放在哪件东西的哪里：{"under": "table"}，左边是 in、on、under，右边是那件东西的 id。
         let `where`: [String: String]?
+        /// 这只动物会什么、不会什么（talk.json 里口令的 id）。两边都没写的是说不清，不拿来问。见 CanPlan。
+        let can: [String]?
+        let cannot: [String]?
+        /// 能穿的：穿在哪，见 Wear.Slot。
+        let wear: Wear.Slot?
+        /// 会被风吹跑的：可能落在哪几处。问 "Where is my hat?" 用。
+        let lost: [LostSpot]?
+        /// 身体的部位，见 PaintChat。
+        let body: [BodyPart]?
         /// 涂色纸文件夹：labels.bin、lines.png、sheet.json。
         let sheet: String
         let paintCamera: PaintCamera
@@ -146,7 +207,7 @@ struct WorldPack: Decodable {
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, heroIDs = "heroes" }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, mirror, parade, doing, tent, welcome, patrol, feast, tale, tidy, toys, movie, isDraft = "draft", heroIDs = "heroes" }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -167,6 +228,21 @@ struct WorldPack: Decodable {
         leads = try c.decodeIfPresent([String: String].self, forKey: .leads) ?? [:]
         lesson = try c.decodeIfPresent(Lesson.self, forKey: .lesson) ?? .words
         symbol = try c.decodeIfPresent(String.self, forKey: .symbol)
+        shop = try c.decodeIfPresent(Shop.self, forKey: .shop)
+        garden = try c.decodeIfPresent(Garden.self, forKey: .garden)
+        spring = try c.decodeIfPresent(Spring.self, forKey: .spring)
+        mirror = try c.decodeIfPresent(Mirror.self, forKey: .mirror)
+        parade = try c.decodeIfPresent(Parade.self, forKey: .parade)
+        doing = try c.decodeIfPresent(Doing.self, forKey: .doing)
+        tent = try c.decodeIfPresent(Tent.self, forKey: .tent)
+        welcome = try c.decodeIfPresent(Welcome.self, forKey: .welcome)
+        patrol = try c.decodeIfPresent(Patrol.self, forKey: .patrol)
+        feast = try c.decodeIfPresent(Feast.self, forKey: .feast)
+        tale = try c.decodeIfPresent(Tale.self, forKey: .tale)
+        tidy = try c.decodeIfPresent(Tidy.self, forKey: .tidy)
+        toys = try c.decodeIfPresent(Toys.self, forKey: .toys)
+        movie = try c.decodeIfPresent(Movie.self, forKey: .movie)
+        isDraft = try c.decodeIfPresent(Bool.self, forKey: .isDraft) ?? false
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 
@@ -193,7 +269,79 @@ struct WorldPack: Decodable {
         guard !lesson.prompts.isEmpty, lesson.prompts.allSatisfy({ $0.contains("{}") }), lesson.door.questions > 0 else { try fail("lesson 的问法或题数") }
         if lesson.door.asks == .gems, gems.isEmpty { try fail("门要考宝石，可是没有宝石") }
         for id in heroIDs where element(id) == nil { try fail("主角里没有这个元素：\(id)") }
+        if let shop {
+            guard shop.counter.count == 2, shop.fit.count == 2, !shop.guests.isEmpty, shop.guests.allSatisfy({ element($0)?.kind == .actor }) else { try fail("shop 要写 counter、fit 两个地方和会动的 guests") }
+        }
+        if let mistake = garden?.mistake { try fail("garden：\(mistake)") }
+        if let mistake = mirror?.mistake { try fail("mirror：\(mistake)") }
+        if let mistake = parade?.mistake { try fail("parade：\(mistake)") }
+        if let movie {
+            if let mistake = movie.mistake { try fail("movie：\(mistake)") }
+            for id in [movie.by, movie.forget] where element(id)?.kind != .scenery { try fail("movie 里写的 \(id) 要是不会动的元素") }
+            if element(movie.who)?.kind != .actor { try fail("movie 的 who 写的 \(movie.who) 要是会动的") }
+        }
+        if let toys {
+            if let mistake = toys.mistake { try fail("toys：\(mistake)") }
+            for id in toys.things + (toys.cup?.things ?? []) where element(id)?.kind != .scenery || element(id)?.word == nil { try fail("toys 里写的 \(id) 要是不会动的、有词的元素") }
+            for id in [toys.show?.by, toys.cup?.by, toys.gift?.by, toys.puzzle?.by].compactMap({ $0 }) where element(id)?.kind != .scenery { try fail("toys 的 by 写的 \(id) 要是不会动的元素") }
+            if let who = toys.gift?.who, element(who)?.kind != .actor { try fail("toys 的 gift 写的 \(who) 要是会动的") }
+        }
+        if let tidy {
+            if let mistake = tidy.mistake { try fail("tidy：\(mistake)") }
+            for id in [tidy.by] + tidy.things + tidy.spots.map({ $0.by }) + tidy.homes.map({ $0.by }) where element(id)?.kind != .scenery || element(id)?.spoken == nil {
+                try fail("tidy 里写的 \(id) 要是不会动的、念得出来的元素")
+            }
+            if let teacher = tidy.teacher, element(teacher)?.kind != .actor { try fail("tidy 的 teacher 写的 \(teacher) 要是会动的") }
+        }
+        if let tale {
+            if let mistake = tale.mistake { try fail("tale：\(mistake)") }
+            guard element(tale.by)?.kind == .scenery else { try fail("tale 的 by 写的 \(tale.by) 要是不会动的元素") }
+            for id in [tale.who] + (tale.seek.map { [$0.goal] } ?? []) where element(id)?.kind != .actor { try fail("tale 里写的 \(id) 要是会动的") }
+            if let by = tale.skills?.by, element(by)?.kind != .scenery { try fail("tale 的 skills 写的 \(by) 要是不会动的元素") }
+            for one in tale.plots {
+                if element(one.by)?.kind != .scenery { try fail("tale 的 by 写的 \(one.by) 要是不会动的元素") }
+                for id in one.plot.cast.keys.sorted() where element(id)?.kind != .actor { try fail("tale 的 cast 写的 \(id) 要是会动的") }
+                for shot in one.plot.shots {
+                    var names: [String] = shot.tap ?? []
+                    if let of = shot.thing?.of { names.append(of) }
+                    if let from = shot.thing?.from { names.append(from) }
+                    for id in names where id != Plot.prop && element(id) == nil { try fail("tale 里写的 \(id) 没有这个元素") }
+                }
+            }
+            if let likes = tale.cheer?.likes, feast?.fruits.contains(where: { $0.word == likes && $0.by == nil }) != true { try fail("tale 的 likes 写的 \(likes) 要在 feast 的 fruits 里，不能靠元素") }
+        }
+        if let feast {
+            if let mistake = feast.mistake { try fail("feast：\(mistake)") }
+            for id in [feast.by] + feast.plates + feast.fruits.compactMap({ $0.by }) where element(id)?.kind != .scenery { try fail("feast 里写的 \(id) 要是不会动的元素") }
+            for one in feast.fruits where one.by == nil && Food.find(one.word) == nil { try fail("feast 的 \(one.word) 不在 wishes.json 里") }
+        }
+        if let patrol {
+            if let mistake = patrol.mistake { try fail("patrol：\(mistake)") }
+            // 只有自己会漂的才跟着开：位置每帧重算（World3D 的 motions）
+            guard let boat = element(patrol.by), boat.kind == .scenery, boat.motion == "drift" else { try fail("patrol 的 by 写的 \(patrol.by) 要是会漂（drift）的元素") }
+        }
+        if let welcome {
+            if let mistake = welcome.mistake { try fail("welcome：\(mistake)") }
+            for id in [welcome.by] + welcome.gifts.map(\.by) where element(id)?.kind != .scenery { try fail("welcome 里写的 \(id) 要是不会动的元素") }
+            if let host = welcome.host, element(host)?.kind != .actor { try fail("welcome 的 host 写的 \(host) 要是会动的") }
+        }
+        if let tent {
+            if let mistake = tent.mistake { try fail("tent：\(mistake)") }
+            if element(tent.by)?.kind != .scenery { try fail("tent 的 by 写的 \(tent.by) 要是不会动的元素") }
+        }
+        if let doing {
+            if let mistake = doing.mistake { try fail("doing：\(mistake)") }
+            for spot in doing.spots where element(spot.by)?.kind != .scenery { try fail("doing 的 by 写的 \(spot.by) 要是不会动的元素") }
+        }
+        if let spring {
+            if let mistake = spring.mistake { try fail("spring：\(mistake)") }
+            if element(spring.by) == nil { try fail("spring 的 by 写的 \(spring.by) 没有这个元素") }
+        }
         for e in elements {
+            if e.wear != nil || e.lost != nil, e.kind != .scenery || e.word == nil { try fail("\(e.id) 写了 wear 或 lost，要是不会动的，还要有 word") }
+            for spot in e.lost ?? [] {
+                guard spot.at.count == 3, Count.places.contains(spot.how), spot.by != e.id, element(spot.by)?.spoken != nil else { try fail("\(e.id) 的 lost 要写 how、by、at") }
+            }
             if let n = e.count, e.kind == .actor || !(1...10).contains(n) { try fail("\(e.id) 的 count 要是 1 到 10，会动的不能写") }
             if let spot = e.where {
                 guard e.kind == .scenery, spot.count == 1, let (how, by) = spot.first, Count.places.contains(how), by != e.id, let thing = element(by), thing.kind == .scenery, thing.spoken != nil
@@ -213,7 +361,8 @@ struct WorldPack: Decodable {
     }
 
     /// App 自带的所有世界，按阶梯排好。
-    static func bundled() -> [WorldPack] {
+    /// drafts：连还没定好的一起要，录像和测试用。
+    static func bundled(drafts: Bool = false) -> [WorldPack] {
         guard let root = Bundle.main.resourceURL?.appendingPathComponent("worlds", isDirectory: true),
               let names = try? FileManager.default.contentsOfDirectory(atPath: root.path) else { return [] }
         return names.compactMap { name in
@@ -221,7 +370,7 @@ struct WorldPack: Decodable {
                 print("世界 \(name) 不可用：\(error)")
                 return nil
             }
-        }.sorted { $0.level < $1.level }
+        }.filter { drafts || !$0.isDraft }.sorted { $0.level < $1.level }
     }
 
     func element(_ id: String) -> Element? { elements.first { $0.id == id } }

@@ -28,6 +28,16 @@ on:
       demo:
         description: 录哪段：tour 完整流程（约 4 分钟），alive 全部涂好后绕岛转（约 2.5 分钟），child 孩子试玩验收（约 11 分钟）；可以写几个，空格隔开
         default: tour
+      no_tests:
+        description: 不跑测试，只截图录像（录像多时分几轮，测试在另一轮跑）
+        type: boolean
+        default: false
+      upgrade:
+        description: 试覆盖安装：填旧版的完整提交号，先装旧版画几样，再装这一版，看画和世界在不在（约 25 分钟）
+        default: ""
+      repeat:
+        description: 测试跑完后，哪一条再单独跑 20 遍，例如 StoryTests/testEveryoneReachesTheBridge（查时过时不过的）
+        default: ""
 
 permissions:
   contents: read
@@ -88,6 +98,15 @@ jobs:
           path: ios/ColorWorld-unsigned.ipa
           retention-days: 14
 
+      # 只查编译时，测试代码也编一遍，不然要等到完整那轮才知道写错了
+      - name: 编译测试代码
+        if: ${{ inputs.pack_only }}
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project ColorWorld.xcodeproj -scheme ColorWorld -configuration Release ENABLE_TESTABILITY=YES \
+            ONLY_ACTIVE_ARCH=YES ARCHS=arm64 -destination "generic/platform=iOS Simulator" -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build.log | grep -E "error:|\*\* " || { tail -80 build.log; exit 1; }
+
       - name: 选一台 iPad 模拟器
         if: ${{ !inputs.pack_only }}
         run: |
@@ -105,7 +124,7 @@ jobs:
           xcrun simctl boot "$UDID"
 
       - name: 编译并测试
-        if: ${{ !inputs.pack_only }}
+        if: ${{ !inputs.pack_only && !inputs.no_tests }}
         run: |
           set -o pipefail
           # 和安装包一样用 Release 编译：有的错只有整体优化以后才出现（小人找路那次，Debug 全过，装到 iPad 就闪退）
@@ -113,8 +132,30 @@ jobs:
             -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
             2>&1 | tee build.log | grep -E "error:|warning: .*swift|Test Case|\*\* |Executed" || { tail -80 build.log; exit 1; }
 
+      # 只记下几遍没过，不影响这一轮算不算通过
+      - name: 时过时不过的测试多跑几遍
+        if: ${{ !cancelled() && !inputs.pack_only && !inputs.no_tests && inputs.repeat != '' }}
+        env:
+          REPEAT: ${{ inputs.repeat }}
+        run: |
+          xcodebuild test-without-building -project ColorWorld.xcodeproj -scheme ColorWorld -configuration Release \
+            -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
+            -only-testing:"ColorWorldTests/$REPEAT" -test-iterations 20 > repeat.log 2>&1 || true
+          grep -E "error:|Test Case.*(passed|failed)" repeat.log || tail -40 repeat.log
+          echo "过了 $(grep -cE "Test Case.*passed" repeat.log) 遍，没过 $(grep -cE "Test Case.*failed" repeat.log) 遍"
+
+      # 后面的录像要一个多小时，测试结果先传上来，不用等
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && !inputs.pack_only && !inputs.no_tests }}
+        with:
+          name: ColorWorld-tests
+          path: |
+            ios/build.log
+            ios/repeat.log
+          retention-days: 14
+
       - name: 编译截图录像用的 App
-        if: ${{ !cancelled() && !inputs.pack_only && (inputs.screens != '' || inputs.video) }}
+        if: ${{ !cancelled() && !inputs.pack_only && (inputs.screens != '' || inputs.video || inputs.upgrade != '') }}
         run: |
           # 编译选项和安装包完全一样，只是给模拟器用
           xcodebuild build -project ColorWorld.xcodeproj -scheme ColorWorld -configuration Release \
@@ -169,6 +210,13 @@ jobs:
                   im.crop(box).save(f)
           PY2
 
+      - name: 旧存档覆盖安装
+        if: ${{ !cancelled() && !inputs.pack_only && inputs.upgrade != '' }}
+        timeout-minutes: 50
+        env:
+          OLD: ${{ inputs.upgrade }}
+        run: bash tools/upgrade-test.sh "$OLD"
+
       # 录像偶尔会把云端的 Mac 卡死，连带最后的上传也做不了：截图和测试日志先传一份
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && !inputs.pack_only }}
@@ -181,7 +229,7 @@ jobs:
 
       - name: 录演示视频
         if: ${{ !cancelled() && !inputs.pack_only && inputs.video }}
-        timeout-minutes: 60
+        timeout-minutes: 75
         env:
           DEMO: ${{ inputs.demo || 'tour' }}
         run: |
@@ -204,14 +252,14 @@ jobs:
             COUNT=26; [ "$demo" = everyworld ] && COUNT=78
             ( for i in $(seq 1 $COUNT); do sleep 5; P=$(pgrep -x ColorWorld | head -1); [ -n "$P" ] && sample "$P" 1 -file "shots/sample-$one-$i-$(date +%s).txt" >/dev/null 2>&1; [ -n "$P" ] && echo "$((i * 6)) 秒 $(footprint -p "$P" 2>/dev/null | grep -m1 -i "footprint:")" >> "shots/mem-$one.txt"; done ) &
             # tour：开场 + 两个世界的完整流程；alive：两个世界涂满后各绕一圈；child：孩子试玩
-            case "$demo" in alive) sleep 170 ;; child) sleep 660 ;; everyworld) sleep 640 ;; visit-*) sleep 300 ;; *) sleep 260 ;; esac
+            case "$demo" in alive) sleep 170 ;; plot-farm|plot-forest|plot-stars) sleep 280 ;; spring|mirror|parade|tale|seek|skills|plot-*) sleep 140 ;; doing|tent|welcome|patrol|feast|tidy|movie|forget|saystars|draw|island|toy*) sleep 200 ;; child) sleep 660 ;; everyworld) sleep 640 ;; visit-*|chats) sleep 300 ;; *) sleep 260 ;; esac
             kill -INT $REC || true
             # 收尾超过三分钟就是卡住了（慢的机器要一分多钟），放弃这一段
             for i in $(seq 1 180); do kill -0 $REC 2>/dev/null || break; sleep 1; done
             kill -9 $REC 2>/dev/null && echo "$one 的录像没能收尾"
             wait $REC || true
-            if [ "$one" = child ]; then
-              cp "$(xcrun simctl get_app_container "$UDID" $APP data)/Documents/demo-log.json" shots/child-log.json || true
+            if [ "$one" = child ] || [ "$one" = animals ] || [ "$one" = rabbitoff ] || [ "$one" = shop ] || [ "$one" = chats ] || [ "$one" = garden ] || [ "$one" = spring ] || [ "$one" = mirror ] || [ "$one" = parade ] || [ "$one" = wear ] || [ "$one" = doing ] || [ "$one" = tent ] || [ "$one" = welcome ] || [ "$one" = patrol ] || [ "$one" = feast ] || [ "$one" = tale ] || [ "$one" = seek ] || [ "$one" = skills ] || [[ "$one" = plot-* ]] || [ "$one" = tidy ] || [ "$one" = toyshow ] || [ "$one" = toycup ] || [ "$one" = toybear ] || [ "$one" = toypuzzle ] || [ "$one" = toytea ] || [ "$one" = movie ] || [ "$one" = forget ] || [ "$one" = saystars ] || [ "$one" = draw ] || [ "$one" = island ]; then
+              cp "$(xcrun simctl get_app_container "$UDID" $APP data)/Documents/demo-log.json" "shots/$one-log.json" || true
             fi
             pgrep -x ColorWorld >/dev/null || echo "::warning::$one 录完时 App 已经不在了，多半是崩了"
           done

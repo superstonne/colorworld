@@ -63,6 +63,10 @@ class NewWorld(unittest.TestCase):
         shutil.copy2(REPO / "content" / "types.json", self.root / "content" / "types.json")
         shutil.copytree(REPO / "ios" / "ColorWorld" / "Resources" / "ui", self.root / "ios" / "ColorWorld" / "Resources" / "ui")
         shutil.copy2(REPO / "ios" / "ColorWorld" / "Resources" / "universe.json", self.root / "ios" / "ColorWorld" / "Resources" / "universe.json")
+        # 真的先后以后还会换，这里固定成第 1、第 2
+        for level, name in enumerate(("forest", "rainbow"), 1):
+            for file in (self.root / "content" / "worlds" / name / "world.src.json", self.root / "ios" / "ColorWorld" / "Resources" / "worlds" / name / "world.json"):
+                self.edit(file, lambda d, level=level: d.update(level=level))
         self.home = self.root / "content" / "worlds" / "third"
         self.pack = self.root / "ios" / "ColorWorld" / "Resources" / "worlds" / "third"
         shutil.copytree(self.root / "content" / "worlds" / "rainbow", self.home)
@@ -132,6 +136,14 @@ class NewWorld(unittest.TestCase):
         self.source(change)
         self.finds("unicorn：word 写的 'A Unicorn!'", "rabbit：没有英文", "bird_big：写了 big", "sun：缺少 name", "heroes 里的 dragon 不在 elements 里")
 
+    def test_animals(self):
+        def change(d):
+            d["elements"]["unicorn"].update(can=["run", "sing"], cannot=["run"])
+            d["elements"]["bird_big"].update(cannot=["swim"], body=[{"word": "wing", "name": "翅膀", "zh": "两只", "count": 2, "regions": [99]}])
+        self.source(change)
+        self.element("bird_big", body=[{"word": "wing", "name": "翅膀", "zh": "两只", "count": 2, "regions": [99]}])
+        self.finds("unicorn：can 里的 'sing'", "又写 can 又写 cannot", "bird_big：写了 cannot 也要写 can", "zh 要包含 '翅膀'", "bird_big：body 里的第 99 块不在涂色纸上")
+
     def test_lesson(self):
         def change(d):
             d["lesson"].update(rungs=["word", "size", "trio", "verb"], prompts=["Find it."], door={"opens": "always", "asks": "gems", "questions": 10})
@@ -157,6 +169,97 @@ class NewWorld(unittest.TestCase):
         self.source(bad)
         self.finds("garden1：count 写的 12", "garden1：where 要写成", "garden2：where 里的 'nothing'", "unicorn：会动的不能写",
                    "要教 place，可是没有能问的")
+
+    def test_shop(self):
+        shop = {"counter": [0, 2], "fit": [0.5, 2], "guests": ["unicorn"]}
+        self.source(lambda d: d.update(shop=shop))
+        self.finds("内容包里的 shop 是旧的", "能穿的（wear）至少要两种")
+
+        def bad(d):
+            d["shop"] = {"counter": [90, 90], "fit": [0, 2], "guests": ["nobody"]}
+            d["elements"]["garden1"].update(wear="nose", lost=[{"how": "under", "by": "nothing", "at": [0, 0, 0]}])
+            d["elements"]["garden2"].update(lost={"how": "beside"})
+            d["elements"]["unicorn"].update(wear="head")
+        self.source(bad)
+        self.world(lambda d: d.update(shop={"counter": [90, 90], "fit": [0, 2], "guests": ["nobody"]}))
+        self.finds("garden1：wear 写的 'nose'", "garden1：lost 里的 'nothing'", "garden2：lost 要写成", "unicorn：会动的不能写 wear", "'nobody'", "shop 的 counter")
+
+    def test_garden(self):
+        prop = {"parts": ["E 800 600 300 300"], "colors": ["#7ccb5a"]}
+        garden = {"beds": [[90, 90], [0, 2]], "plot": [-1, 1, 1, 3], "basket": [0, 2], "guest": [90, 90], "crops": ["carrot"], "sprout": prop, "crate": dict(prop, colors=[])}
+        self.source(lambda d: d.update(garden=garden))
+        self.finds("内容包里的 garden 是旧的", "有的不在 plot 里", "crops 至少要两样", "garden 的 crate 每块")
+        self.world(lambda d: d.update(garden=garden))
+        self.finds("garden 的 guest", "garden 的 beds [90, 90]")
+
+    def test_spring(self):
+        self.source(lambda d: d.update(spring={"by": "nothing", "top": [0, 1, 0], "pool": 0.05, "low": 2, "guest": [90, 90]}))
+        self.finds("内容包里的 spring 是旧的", "'nothing' 没有这个元素", "pool 要大于 0.1")
+        self.world(lambda d: d.update(spring={"guest": [90, 90]}))
+        self.finds("spring 的 [90, 90]")
+
+    def test_mirror(self):
+        def edit(d):
+            d["mirror"] = {"at": [0, 0], "guest": [90, 90], "size": 1, "prop": {"parts": ["M0 0Z"], "colors": []}}
+            d["elements"]["rabbit"]["body"] = [{"word": "nose", "name": "鼻子", "zh": "一个鼻子", "regions": [], "spots": [[900, 1, 20]]}, {"word": "eye", "name": "眼睛", "zh": "一只眼睛", "regions": []}]
+        self.source(edit)
+        self.finds("内容包里的 mirror 是旧的", "parts 和 colors 要一样多", "nose 的 spots", "regions 是空的就要写 spots")
+        self.world(lambda d: d.update(mirror={"guest": [90, 90]}))
+        self.finds("mirror 的 [90, 90]")
+
+    def test_parade(self):
+        self.source(lambda d: d.update(parade={"at": [0, 0], "guest": [0, 0], "size": 1, "prop": {"parts": [], "colors": []}, "way": [[0, 0]]}))
+        self.finds("内容包里的 parade 是旧的", "parade 的 prop", "way 至少两处")
+        self.world(lambda d: d.update(parade={"way": [[90, 90], [0, 0]]}))
+        self.finds("parade 的 [90, 90]")
+
+    def test_doing(self):
+        self.source(lambda d: d.update(doing={"spots": [{"by": "nothing", "act": "swim", "from": [0, 0]}, {"by": "tree1", "act": "swim", "from": [0]}, {"by": "tree2", "act": "run", "from": [0, 0]}]}))
+        self.finds("内容包里的 doing 是旧的", "'swim' 写了 2 次", "'nothing' 要是不会动的", "游泳要写 at 和 loop", "from 写 [x, z]", "跑和走要写 way")
+        self.world(lambda d: d.update(doing={"spots": [{"by": "tree1", "from": [90, 90]}]}))
+        self.finds("tree1 [90, 90]")
+
+    def test_tent(self):
+        self.source(lambda d: d.update(tent={"by": "tree1", "door": [0, 0, 0], "size": [1, 1], "front": [0, 1], "line": [[0, 0]]}))
+        self.finds("内容包里的 tent 是旧的", "tent 要写成")
+        self.world(lambda d: d.update(tent={"front": [90, 90], "line": []}))
+        self.finds("tent [90, 90]")
+
+    def test_welcome(self):
+        self.source(lambda d: d.update(welcome={"by": "nothing", "at": [0, 0], "greeter": [0, 0], "party": [[0, 0]] * 3, "gifts": [{"by": "tree1", "prop": {"parts": ["M0 0Z"], "colors": []}}]}))
+        self.finds("内容包里的 welcome 是旧的", "'nothing' 没有这个元素", "parts 和 colors 要一样多")
+        self.world(lambda d: d.update(welcome={"at": [90, 90]}))
+        self.finds("welcome [90, 90]")
+
+    def test_patrol(self):
+        self.source(lambda d: d.update(patrol={"by": "nothing", "stops": [[0, 1, 2]]}))
+        self.finds("内容包里的 patrol 是旧的", "'nothing' 没有这个元素")
+
+    def test_feast(self):
+        self.source(lambda d: d.update(feast={"by": "nothing", "seats": [[0, 0]], "plates": ["tree1"], "fruits": [{"word": "apple", "colors": ["#ffffff"]}, {"word": "stone"}]}))
+        self.finds("内容包里的 feast 是旧的", "'nothing' 没有这个元素", "至少 3 样", "'stone' 不在 wishes.json 里", "块数一样多")
+
+    def test_plot(self):
+        self.source(lambda d: d.update(tale={"by": "tree1", "who": "rabbit", "plot": {"cast": {"tree1": [0]}, "needs": ["nobody"], "shots": [
+            {"en": "Hi!", "who": "rabbit", "act": {"tree1": "fly"}, "tap": ["thing"]}, {"thing": {"food": "stone", "at": [0, 0]}}]}}))
+        self.finds("内容包里的 tale 是旧的", "cast 里没有 'rabbit'", "'tree1' 要是会动的", "[x, z]", "'nobody' 没有这个元素",
+                   "en、zh、key 要一起写", "不会做 'fly'", "台上还没有东西", "'stone' 要在 wishes.json", "at [x, 高, z] 或者 on")
+
+    def test_tale(self):
+        self.source(lambda d: d.update(tale={"by": "nothing", "who": "tree1", "cheer": {"hide": [0, 0], "front": [0, 0], "friends": [], "likes": "stone"}}))
+        self.finds("内容包里的 tale 是旧的", "'nothing' 没有这个元素", "friends 至少一处", "'stone' 要在 feast")
+
+    def test_tidy(self):
+        self.source(lambda d: d.update(tidy={"by": "nothing", "things": ["tree1"], "spots": [{"how": "near", "by": "tree1", "at": [0, 0, 0]}], "homes": [{"how": "in", "by": "tree1", "at": []}]}))
+        self.finds("内容包里的 tidy 是旧的", "'nothing' 没有这个元素", "spots 至少 4 处", "homes 每处至少写 3 个")
+
+    def test_toys(self):
+        self.source(lambda d: d.update(toys={"things": ["tree1", "nothing"], "show": {"by": "tree1", "spots": [[0]], "mine": [0, 0]}}))
+        self.finds("内容包里的 toys 是旧的", "'nothing' 没有这个元素", "站的地方写 [x, z]")
+
+    def test_movie(self):
+        self.source(lambda d: d.update(movie={"by": "nothing", "forget": "tree1", "who": "rabbit", "at": [0, 0, 0], "seats": [[0, 0]]}))
+        self.finds("内容包里的 movie 是旧的", "'nothing' 没有这个元素")
 
     def test_lesson_needs_gems(self):
         self.world(lambda d: d.update(gems=[]))
@@ -197,12 +300,12 @@ class NewWorld(unittest.TestCase):
         self.finds("缺少 内容包的 cast.json")
 
     def test_order_and_universe(self):
-        for level, wanted in ((2, "都是第 2 个世界"), (5, "没有第 3 个"), (9, "universe.json 里没有这座岛")):
+        for level, wanted in ((2, "都是第 2 个世界"), (5, "没有第 3 个"), (99, "universe.json 里没有这座岛")):
             for file in (self.home / "world.src.json", self.pack / "world.json"):
                 self.edit(file, lambda d: d.update(level=level))
             self.finds(wanted)
         (self.root / "ios" / "ColorWorld" / "Resources" / "ui" / "island-farm.png").unlink()
-        self.finds("第 3 座岛缺少图片")
+        self.finds("座岛缺少图片 Resources/ui/island-farm.png")
 
     def test_broken_json_says_where(self):
         (self.home / "world.src.json").write_text('{"id": "third",\n "name": }', encoding="utf-8")

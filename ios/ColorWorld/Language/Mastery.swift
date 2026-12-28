@@ -59,6 +59,25 @@ struct WordRecord: Codable, Equatable {
     var introduced: Int?
 }
 
+extension WordRecord {
+    /// 哪一项缺了、读不懂，就只有那一项从头来。
+    init(from decoder: Decoder) throws {
+        let all = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        level = (try? all.decode(Mastery.self, forKey: .level)) ?? .m0
+        heard = (try? all.decode(Int.self, forKey: .heard)) ?? 0
+        contexts = (try? all.decode(Set<String>.self, forKey: .contexts)) ?? []
+        firstDay = try? all.decode(Int.self, forKey: .firstDay)
+        lastDay = try? all.decode(Int.self, forKey: .lastDay)
+        independentDays = (try? all.decode(Set<Int>.self, forKey: .independentDays)) ?? []
+        misses = (try? all.decode(Int.self, forKey: .misses)) ?? 0
+        successes = (try? all.decode(Int.self, forKey: .successes)) ?? 0
+        nextDue = try? all.decode(Int.self, forKey: .nextDue)
+        trials = ((try? all.decode([Lossy<Trial>].self, forKey: .trials)) ?? []).compactMap(\.value)
+        introduced = try? all.decode(Int.self, forKey: .introduced)
+    }
+}
+
 /// 所有词的掌握情况，存在 Documents/language.json。
 @MainActor
 final class LanguageBook: ObservableObject {
@@ -69,13 +88,13 @@ final class LanguageBook: ObservableObject {
     private let file: URL?
     /// 今天是第几天。测试里可以换掉。
     var today: () -> Int = { LanguageBook.dayNumber(Date()) }
+    /// 家长关了朗读：什么都没念出来，不能算她听过。
+    var isMuted = false
 
     init(file: URL?) {
         self.file = file
-        if let file, let data = try? Data(contentsOf: file),
-           let saved = try? JSONDecoder().decode([String: WordRecord].self, from: data) {
-            words = saved
-        }
+        // 有一个词读不出来，别的词照样在
+        if let file, let saved = SavedFile.read([String: Lossy<WordRecord>].self, at: file) { words = saved.compactMapValues(\.value) }
     }
 
     nonisolated static var defaultFile: URL {
@@ -100,6 +119,7 @@ final class LanguageBook: ObservableObject {
 
     /// 听到了这个词。context 是情境：tap（点它）、paint（涂它）、wake（它活过来）、talk（它说话）、task（任务里）。
     func heard(_ word: String, in context: String) {
+        guard !isMuted else { return }
         var r = words[word] ?? WordRecord()
         let day = today()
         r.heard += 1

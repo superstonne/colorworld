@@ -16,12 +16,41 @@ final class AppModel: ObservableObject {
     /// 孩子开口说、教小熊（Talk/）。
     private(set) lazy var talk = TalkDirector(model: self, store: TalkStore(file: talkFile))
     private let talkFile: URL?
-    /// 正在对小动物说话，或者正在教小熊。
+    /// 会聊天的兔子（Talk/Buddy/）。家长打开、配过对才有。
+    private(set) lazy var buddy = Buddy(model: self, store: BuddyStore(file: buddyFile), link: BuddyLink(keychain: !Demo.isOn))
+    private let buddyFile: URL?
+    /// 正在对小动物说话、教小熊，或者和兔子聊天。
     @Published var talking = false
     /// 每天的惊喜、小动物记得她、白天黑夜。
     private(set) lazy var days = Days(model: self)
     /// 孩子自己操控的小人（Kid/）。
     private(set) lazy var kids = Kids(model: self)
+    /// 小动物穿她画的衣服（Wear/）。
+    private(set) lazy var wardrobe = Wardrobe(model: self)
+    private(set) lazy var gardener = Gardener(model: self)
+    private(set) lazy var spring = SpringPlay(model: self)
+    private(set) lazy var mirror = MirrorPlay(model: self)
+    private(set) lazy var parade = ParadePlay(model: self)
+    /// 它在做什么（Doing/）。
+    private(set) lazy var doing = DoingPlay(model: self)
+    /// 帐篷里是谁（Tent/）。
+    private(set) lazy var tent = TentPlay(model: self)
+    /// 迎接客人（Welcome/）。
+    private(set) lazy var welcome = WelcomePlay(model: self)
+    /// 潜水艇巡游（Patrol/）。
+    private(set) lazy var patrol = PatrolPlay(model: self)
+    /// 水果宴（Feast/）。
+    private(set) lazy var feast = FeastPlay(model: self)
+    /// 要她帮忙的小故事（Tale/）。
+    private(set) lazy var tale = TalePlay(model: self)
+    /// 一起收拾（Tidy/）。
+    private(set) lazy var tidy = TidyPlay(model: self)
+    /// 玩具房的几样玩法（Toys/）。
+    private(set) lazy var toys = ToysPlay(model: self)
+    /// 我的星空电影（Movie/）。
+    private(set) lazy var movie = MoviePlay(model: self)
+    /// 画什么就能玩什么（Draw/）。
+    private(set) lazy var draws = DrawPlay(model: self)
 
     @Published private(set) var world: World3D?
     @Published private(set) var loadError: String?
@@ -40,6 +69,7 @@ final class AppModel: ObservableObject {
                 boardLingers = boardSettled || boardLingers
                 boardSettled = false
                 world?.rest(false)
+                island?.cover(false)
                 // 镜头转回来以后要过几帧才画出世界，这时底色先垫着，不露出最下面的夜空蓝
                 worldRest = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -52,6 +82,7 @@ final class AppModel: ObservableObject {
                 try? await Task.sleep(nanoseconds: 1_100_000_000)
                 guard let self, !Task.isCancelled, self.board != nil else { return }
                 self.world?.rest(true)
+                self.island?.cover(true)
                 withAnimation(Ease.fade) { self.boardSettled = true }
             }
         }
@@ -65,8 +96,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var quest: Quest? {
         didSet {
             guard quest !== oldValue else { return }
+            let wasShopping = playScene?.isShopping == true
             playScene?.dismiss()      // 不管怎么结束的，站着等的都放走
             playScene = nil
+            // 买完了退回来看整座岛；她自己转过镜头、去画画了就不动
+            if wasShopping { stepBack() }
             pickedFood = nil
             asker = nil
         }
@@ -94,9 +128,17 @@ final class AppModel: ObservableObject {
     @Published var chineseHelp = ChineseHelp(rawValue: UserDefaults.standard.string(forKey: "chineseHelpMode") ?? "") ?? .needed {
         didSet { UserDefaults.standard.set(chineseHelp.rawValue, forKey: "chineseHelpMode") }
     }
+    /// 涂色时旁边的人偶尔说一句她正在涂的，见 PaintChat。
+    @Published var paintTalk = UserDefaults.standard.object(forKey: "paintTalk") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(paintTalk, forKey: "paintTalk") }
+    }
     /// 涂好的动物自己演小故事。演示和截图时默认不演，加启动参数 -storiesOn YES 才演。
     @Published var storiesOn = UserDefaults.standard.object(forKey: "storiesOn") == nil ? !Demo.isOn : UserDefaults.standard.bool(forKey: "storiesOn") {
         didSet { UserDefaults.standard.set(storiesOn, forKey: "storiesOn"); world?.stories.isOn = storiesOn }
+    }
+    /// 课堂上学到第几单元，家长填的，没填是 nil。只有打开了聊天才会跟着聊天发出去。
+    @Published var unit: Int? = UserDefaults.standard.object(forKey: "unit") as? Int {
+        didSet { UserDefaults.standard.set(unit, forKey: "unit") }
     }
     /// 休息提醒：0 是关，否则是分钟。
     @Published var restMinutes = UserDefaults.standard.integer(forKey: "restMinutes") {
@@ -113,6 +155,7 @@ final class AppModel: ObservableObject {
         let hasSound = soundOn && !isListening && !resting, hasVoice = voiceOn && !isListening
         if sound.enabled != hasSound { sound.enabled = hasSound }
         if voice.enabled != hasVoice { voice.enabled = hasVoice }
+        if book.isMuted == voiceOn { book.isMuted = !voiceOn }
     }
     /// 家长中心的外观：auto / light / dark。
     @Published var appearance = UserDefaults.standard.string(forKey: "appearance") ?? "auto" {
@@ -128,7 +171,10 @@ final class AppModel: ObservableObject {
     }
     /// 画板化成光点的那一下。
     @Published private(set) var sparkles: UUID?
-    @Published var showParent = false
+    @Published var showParent = false {
+        // 家长看完关上时才照着单元开世界：选的时候滑过头还来得及改
+        didSet { if oldValue, !showParent { openLearned() } }
+    }
     /// 主界面「我的宇宙」。真正打开 App 时一上来就是它，点小岛才进世界。
     @Published var showUniverse = false
     /// 正飞过去的世界，加载画面上飘着它的小岛。
@@ -183,9 +229,15 @@ final class AppModel: ObservableObject {
         var wish: Wish?
         /// 正在画的惊喜。
         var gift: DayGift?
+        /// 正在画的、要种到地里的。
+        var crop: Crop?
+        /// 正在白纸上随便画的。
+        var drawn: Drawn?
+        /// 正在画的小岛花纹。
+        var island: IslandPaint?
         /// 正在给小人涂色、挑发型和衣服。
         var isKid = false
-        var id: String { element?.id ?? wish?.id ?? gift?.id ?? (isKid ? "kid" : "") }
+        var id: String { element?.id ?? wish?.id ?? gift?.id ?? crop?.id ?? drawn?.id ?? island.map { "island-" + $0.skin } ?? (isKid ? "kid" : "") }
     }
 
     /// 小动物正在许的愿。
@@ -280,17 +332,19 @@ final class AppModel: ObservableObject {
     /// 孩子真正用的：作品、词汇和进度都存在 Documents 里。
     convenience init() {
         self.init(store: ArtStore(), book: LanguageBook(file: LanguageBook.defaultFile),
-                  packs: WorldPack.bundled(), progressFile: ProgressStore.defaultFile, talkFile: TalkStore.defaultFile)
+                  packs: WorldPack.bundled(), progressFile: ProgressStore.defaultFile, talkFile: TalkStore.defaultFile, buddyFile: BuddyStore.defaultFile)
     }
 
-    init(store: ArtStore, book: LanguageBook, packs: [WorldPack], progressFile: URL?, talkFile: URL? = nil) {
+    init(store: ArtStore, book: LanguageBook, packs: [WorldPack], progressFile: URL?, talkFile: URL? = nil, buddyFile: URL? = nil) {
         self.store = store
         self.talkFile = talkFile
+        self.buddyFile = buddyFile
         self.book = book
         self.packs = packs
         wishes = WishStore(works: store)
         progress = ProgressStore(file: progressFile, first: packs.first?.id)
         tune()
+        openLearned()
         showUniverse = !Demo.isOn
         voice.onTurn = { [weak self] line in self?.turned(to: line) }
         startRestTimer()
@@ -384,6 +438,14 @@ final class AppModel: ObservableObject {
         cue = now
     }
 
+    /// 主播正说着（或者正要说）这一句，就停下，气泡也收起来。
+    func hushHost(saying text: String) {
+        guard let last = cues.last(where: { $0.speaker == .host }), last.text == text, cues.last?.id == last.id else { return }
+        voice.stop()
+        cueTimer?.cancel()
+        cue = nil
+    }
+
     /// 要离开这里了（进画板、回宇宙、换世界）：小动物的话说到一半也停下，不留在别的画面上。主播的话照说。
     func hushRole() {
         voice.stopRoles()
@@ -450,10 +512,10 @@ final class AppModel: ObservableObject {
         if let world, world.hasDoor, let next = nextWorld(after: world.pack.id) {
             if progress.progress.attempts[world.pack.id, default: 0] == 0 { return World3D.doorID }
             // 进去过又出来的：她停下来时才指
-            if world.hint != nil, !progress.isUnlocked(next.id) { return World3D.doorID }
+            if world.hint != nil, !progress.isUnlocked(next.id), !progress.progress.isDone(world.pack.id) { return World3D.doorID }
         }
         // 门口的惊喜在招手，或者小动物正说着话：小手先不指别的
-        if days.isBusy || days.isPointing || days.isWindingDown { return nil }
+        if days.isBusy || days.isPointing || days.isWindingDown || gardener.isBusy || spring.isBusy || mirror.isBusy || parade.isBusy || doing.isBusy || tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy || toys.isBusy || movie.isBusy || draws.isBusy { return nil }
         return created == 0 ? world?.invited : world?.hint
     }
 
@@ -461,7 +523,16 @@ final class AppModel: ObservableObject {
     /// 所以小画笔离手指远一点，在原地连着点几下也不会进画板。
     func tappedSky(at point: CGPoint) {
         talk.cancel()
-        if days.tapped(at: point) { return }
+        buddy.cancel()
+        if days.tapped(at: point) || tale.tapped(at: point) || gardener.tapped(at: point) || gardener.isBusy || mirror.tapped(at: point) || mirror.isBusy || parade.tapped(at: point) || parade.isBusy || draws.tapped(at: point) { return }
+        // 喷泉正问颜色：点天空也说天空是什么颜色
+        if spring.isBusy {
+            ripple(at: point)
+            if let sky = pack?.sky { _ = spring.tapped(sky) }
+            return
+        }
+        // 小动物正在各处玩：没点中什么，接着玩
+        if doing.isBusy || tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy || toys.isBusy || movie.isBusy || draws.isBusy { return ripple(at: point) }
         hidePen()
         if board == nil { ripple(at: point) }
         guard board == nil, quest == nil, !awakening, !isDelivering, let sky = pack?.sky else { return }
@@ -560,13 +631,13 @@ final class AppModel: ObservableObject {
         world.relay.onInvite = { [weak self, weak world] id in
             // 头几个说出来，后面只发光，不一直催
             guard let self, let world, self.may(.invite), world.relay.count <= 3, let element = pack.element(id), let word = element.spoken else { return }
-            self.say("Color the \(element.isMany ? Count.plural(word) : word)!", symbols: ["paintbrush.pointed.fill"], picture: self.picture(of: id), word: word,
+            self.say("Let's color the \(element.isMany ? Count.plural(word) : word)!", symbols: ["paintbrush.pointed.fill"], picture: self.picture(of: id), word: word,
                      chinese: "给\(element.chinese)涂颜色", interrupts: !self.voice.isBusy)      // 正念着她涂的颜色，等念完
         }
         // 台上有别的事：没涂的那个先不招手，免得两边一起叫她
         world.relay.isStageTaken = { [weak self] in
             guard let self else { return false }
-            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage])
+            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking, .wear, .garden, .spring, .mirror, .parade, .doing, .tent, .welcome, .patrol, .feast, .tale, .tidy, .toys, .movie, .draw])
         }
         world.wishes.onEvent = { [weak self, weak world] event in
             guard let self, let world, self.world === world else { return }
@@ -581,8 +652,8 @@ final class AppModel: ObservableObject {
         }
         world.stories.isSomeoneWaiting = { [weak self] in
             guard let self else { return .no }
-            // 挑战要用所有动物，马上散；惊喜等着来，演一会儿再散
-            return self.quest?.kind == .challenge ? .now : self.days.isNext ? .soon : .no
+            // 挑战要用所有动物、她点了谁要聊天，马上散；惊喜等着来，演一会儿再散
+            return self.quest?.kind == .challenge || self.buddy.isComing ? .now : self.days.isNext ? .soon : .no
         }
         world.gate.onLit = { [weak self] k in
             // 一颗比一颗高
@@ -592,11 +663,26 @@ final class AppModel: ObservableObject {
         let isFirstVisit = !hasArt(in: pack.id)
         voice.cast = Cast.bundled.adding(Cast.load(pack.url("cast.json")))
         guests = [:]
-        world.talk.mouth = { [weak self] in self?.voice.mouth ?? 0 }
+        world.talk.mouth = { [weak self] in self.map { max($0.voice.mouth, $0.buddy.mouth) } ?? 0 }
         self.world = world
         updateCreated()
         days.enter(world)
         kids.enter(world)
+        wardrobe.enter(world)
+        gardener.enter(world)
+        spring.enter(world)
+        doing.enter(world)
+        tent.enter(world)
+        welcome.enter(world)
+        patrol.enter(world)
+        feast.enter(world)
+        tale.enter(world)
+        tidy.enter(world)
+        toys.enter(world)
+        movie.enter(world)
+        draws.enter(world)
+        mirror.enter(world)
+        parade.enter(world)
         Task { [weak self] in
             // 还没画出来就不要它了：别一直等，等着就放不掉
             while !world.hasRendered, self?.world === world { try? await Task.sleep(nanoseconds: 50_000_000) }
@@ -651,7 +737,7 @@ final class AppModel: ObservableObject {
     func prepare(_ pack: WorldPack? = nil) {
         // 和小手指着的是同一座：新开的、还没画过的；都画过了就是最近去过的
         let wanted = pack ?? packs.last { progress.isUnlocked($0.id) && !hasArt(in: $0.id) } ?? packs.first { $0.id == progress.progress.current } ?? packs.first
-        guard world == nil, loading == nil, preparing == nil, let wanted, progress.isUnlocked(wanted.id),
+        guard world == nil, island == nil, loading == nil, preparing == nil, let wanted, progress.isUnlocked(wanted.id),
               MTLCreateSystemDefaultDevice() != nil, !World3D.unsupportedSimulator else { return }
         preparing = (wanted.id, load(wanted))
     }
@@ -712,6 +798,7 @@ final class AppModel: ObservableObject {
         guard board == nil, let world else { return }
         if isBrushHeld, canRepaint(entity) {
             talk.cancel()
+            buddy.cancel()
             if kids.canPaint(entity) {
                 dropBrush()
                 return paintKid()
@@ -723,7 +810,36 @@ final class AppModel: ObservableObject {
             }
         }
         if talk.tapped(kids.isKid(entity) ? Kid.id : world.element(for: entity)?.id) { return }
-        if days.tapped(at: point, over: entity) { return }
+        if buddy.tapped(world.element(for: entity)?.id) { return }
+        if days.tapped(at: point, over: entity) || gardener.tapped(at: point, over: entity) || mirror.tapped(at: point, over: entity) || parade.tapped(at: point, over: entity) || tale.tapped(at: point) || draws.tapped(at: point, over: entity) { return }
+        // 菜地里正忙着、正要照镜子、正游行：点到别的只弹一下、念名字，没点中也不会跑去画别的
+        if gardener.isBusy || mirror.isBusy || parade.isBusy, !world.isDoor(entity) {
+            guard let element = world.element(for: entity) else { return }
+            touched(element, at: point, in: world)
+            return
+        }
+        if quest == nil, !isDelivering, !world.isDoor(entity), let element = world.element(for: entity), spring.tapped(element) || tent.tapped(element) || welcome.tapped(element) || patrol.tapped(element) || feast.tapped(element) || tale.tapped(element) || tidy.tapped(element) || toys.tapped(element) || movie.tapped(element) || doing.tapped(element) {
+            touched(element, at: point, in: world)
+            return
+        }
+        // 正猜帐篷里是谁、正迎接客人、潜水艇正巡游、正开水果宴、正演小故事、正收拾：点到别的只弹一下
+        // 点门是要进去，马上让开；同一样还没涂的连着点两下，是想涂它，也让开
+        if tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy || toys.isBusy || movie.isBusy || draws.isBusy, !world.isDoor(entity) {
+            guard let element = world.element(for: entity) else { return }
+            guard wantsToPaint(element) else { return touched(element, at: point, in: world) }
+            stopPlays()
+        }
+        // 正换着衣服：她点了别的，马上换好，让开
+        if wardrobe.isBusy { wardrobe.stop() }
+        // 正问着「它会不会」：再点它一下，马上做给她看；点别的就不问了
+        if let now = canAsk {
+            if let element = world.element(for: entity), element.id == now.id, !now.go.isGiven {
+                touched(element, at: point, in: world)
+                now.isHurried = true
+                return
+            }
+            stopCanAsk()
+        }
         hidePen()
         if kids.isKid(entity) {
             cancelOpening()
@@ -761,10 +877,12 @@ final class AppModel: ObservableObject {
         cancelOpening()
         let saved = store.art(world: world.pack.id, element: element.id)
         let awake = saved?.isAwake == true
+        // 涂好的角色会聊天（家长打开了才有）：点它就开始。拿着画笔、长按照样能重新涂
+        if awake, buddy.start(element, in: world) { return }
         // 正在请她涂的那个也直接进画板
         let hero = world.pack.isHero(element.id) || world.invited == element.id
-        // 涂好的草地、沙地：小人走过去，不冒小画笔，也不一直念名字。想换颜色还是长按
-        if awake, element.isBackdrop, element.place == .ground, let point, kids.walk(to: point) {
+        // 涂好的草地、沙地：最近的小动物走过去，不冒小画笔，也不一直念名字。想换颜色还是长按
+        if awake, element.isBackdrop, element.place == .ground, let point, callOver(to: point, in: world) {
             focused = nil
             ripple(at: point)
             return
@@ -776,8 +894,8 @@ final class AppModel: ObservableObject {
         // 草地、树这些不是主角的：镜头不动，手指旁边冒出小画笔，点它才进画板
         if !awake, !hero {
             focused = nil
-            // 没涂的地面：小画笔照旧，小人也走过去
-            if element.isBackdrop, element.place == .ground, let point { kids.walk(to: point) }
+            // 没涂的地面：小画笔照旧，小动物也走过去
+            if element.isBackdrop, element.place == .ground, let point { callOver(to: point, in: world) }
             showPen(for: element, at: point ?? world.circle(around: element.id)?.center ?? CGPoint(x: world.viewSize.width / 2, y: world.viewSize.height / 2), again: again)
             return
         }
@@ -788,19 +906,38 @@ final class AppModel: ObservableObject {
             return
         }
         focused = (element.id, Date())
-        name(element, color: awake ? saved?.mainColor : nil, again: again)
+        if awake, element.kind == .actor { actorTaps += 1 }
+        let isAsked = awake && actorTaps % 6 == 2 && askCan(element, in: world)
+        if !isAsked { name(element, color: awake ? saved?.mainColor : nil, again: again) }
         if let word = element.word { book.heard(word, in: "tap") }
         sound.tone(880, 0.1, volume: 0.1)
-        if !(awake && showsAct(element, in: world)) { world.greet(element.id) }
+        if !isAsked, !(awake && showsAct(element, in: world)) { world.greet(element.id) }
         // 涂好的留在原地招呼她，镜头不动；旁边冒出小画笔，想换颜色就点它
+        // 正问着「它会不会」时镜头要凑过去，小画笔不冒
+        if isAsked { return }
         if awake {
             showPen(for: element, at: beside(element, point), says: false)
-            kids.visit(element, at: point)
+            wardrobe.tapped(element)
         } else {
             world.focus(on: element, close: false)
         }
         // 还没涂过的：念完名字停一下，自己进画板
         if !awake { openSoon(element) }
+    }
+
+    /// 它朝她点的地方走到了头：「我来啦！」
+    func cameClose(_ id: String) {
+        guard may(.ask), let world, let element = world.pack.element(id), let here = TalkContent.bundled?.here.filled(["zh": element.chinese]) else { return }
+        say(here.en, chinese: here.zh, told: here.told, waits: false, as: .role(id), interrupts: false)
+    }
+
+    /// 点了空地：最近的小动物走过去。台上有别的事、没有谁过得去就返回 false。
+    @discardableResult
+    private func callOver(to point: CGPoint, in world: World3D) -> Bool {
+        guard may(.ask), let seen = world.sight(at: point) else { return false }
+        let at = world.eye + world.way(through: point) * seen.far
+        // 过不去的（河对岸）：走到头了说一句，不让她觉得白点了
+        return PlayScene.call(to: SIMD2(at.x, at.z), in: world, short: { [weak self] in self?.cameClose($0) }) != nil
     }
 
     private var actorTaps = 0
@@ -809,9 +946,7 @@ final class AppModel: ObservableObject {
     /// 每点三次涂好的小动物，有一次它做个动作，自己说在做什么："Jump!" 听熟了就说 "I'm jumping!"。
     /// 不开麦克风的孩子也能在玩里把动作词听熟，之后才拿来问（Ladder.acts）。一次只带一个新的。
     private func showsAct(_ element: WorldPack.Element, in world: World3D) -> Bool {
-        guard element.kind == .actor, voiceOn else { return false }
-        actorTaps += 1
-        guard actorTaps % 3 == 2, let command = nextAct(for: element, in: world), PlayScene.show(command, by: element.id, in: world) else { return false }
+        guard element.kind == .actor, voiceOn, actorTaps % 3 == 2, let command = nextAct(for: element, in: world), PlayScene.show(command, by: element.id, in: world) else { return false }
         lastAct = command.id
         let line = command.telling(heard: book.words[command.key]?.heard ?? 0)
         say(line.en, symbols: ["heart.fill"], word: command.key, chinese: line.zh, told: line.told(by: element.chinese), waits: false,
@@ -827,7 +962,263 @@ final class AppModel: ObservableObject {
         return TalkPlan.next(for: element.behavior, open: TalkPlan.open(all, turns: heard, enough: Ladder.familiar), turns: heard, last: lastAct)
     }
 
+    // MARK: 它会不会（CanPlan.swift）
+
+    /// 正在问的那一次。
+    private final class CanAsk {
+        let id: String
+        let role: Role
+        let go: TalkCue
+        /// 她又点了它一下：不等了，马上做。
+        var isHurried = false
+        /// 镜头凑过来之前在哪，问完回到那里。没动过镜头就是 nil。
+        var back: CameraPose?
+        /// 被走过来的挡住了多久（秒）；为这个换过几次角度。
+        var covered = 0.0
+        var turns = 0
+        weak var world: World3D?
+        var task: Task<Void, Never>?
+        init(id: String, role: Role, go: TalkCue, world: World3D) {
+            self.world = world
+            self.id = id
+            self.role = role
+            self.go = go
+        }
+    }
+
+    private var canAsk: CanAsk?
+    var isAskingCan: Bool { canAsk != nil }
+    /// 问完等着把镜头放回去：去哪、谁在等。
+    private var comingBack: (to: CameraPose, task: Task<Void, Never>)?
+    private var canRound = 0
+    private var lastCan: String?
+
+    /// 问一句 "Can it fly?"，停两三秒，再做给她看。她说、点、不理都一样。没有可问的、它正忙着就返回 false，照平常念名字。
+    func askCan(_ element: WorldPack.Element, in world: World3D) -> Bool {
+        guard voiceOn, may(.ask), let noun = element.word, let can = element.can,
+              let plan = CanPlan.next(can: can, cannot: element.cannot ?? [], behavior: element.behavior, commands: Command.all, round: canRound, last: lastCan,
+                                      heard: { book.words[$0.key]?.heard ?? 0 }),
+              let actor = world.actors[element.id], let (role, go) = PlayScene.poise(element.id, in: world) else { return false }
+        stopCanAsk()
+        canRound += 1
+        lastCan = plan.command.id
+        let now = CanAsk(id: element.id, role: role, go: go, world: world), face = picture(of: element.id)
+        canAsk = now
+        // 点的是正飞着的小鸟：先飞下来停好再问
+        let isFlying = actor.medium == .air && !actor.isPerched
+        // 别的都站住，不从镜头前走过
+        world.isHushed = true
+        // 凑近看它。她正按着屏幕，镜头就不动
+        if !world.isHeld {
+            now.back = comingBack?.to ?? world.destination
+            world.relay.hands = false
+            world.lookAtWisher(element.id, at: isFlying ? actor.home : nil)
+        }
+        comingBack?.task.cancel()
+        comingBack = nil
+        now.task = Task { [weak self, weak world] in
+            guard let self else { return }
+            if !plan.usesName {
+                self.say("What is it?", symbols: ["questionmark"], picture: face)
+                guard await self.pause(now, 1.2, in: world) else { return }
+                self.say("\(Voice.itIs(noun))!", picture: face, word: noun, chinese: element.chinese, waits: false, interrupts: false)
+                guard await self.pause(now, 0.3, in: world) else { return }
+            } else if isFlying {
+                self.say("\(Voice.itIs(noun))!", picture: face, word: noun, chinese: element.chinese, waits: false)
+            }
+            if isFlying { guard await self.landed(now, in: world) else { return } }
+            self.say(plan.question(noun), symbols: ["questionmark"], picture: face, word: plan.command.key, chinese: plan.questionChinese(element.chinese), waits: false,
+                     interrupts: plan.usesName)
+            self.book.heard(plan.command.key, in: "ask")
+            guard await self.pause(now, CanPlan.pause, in: world) else { return }
+            self.say(plan.answer, symbols: ["heart.fill"], picture: face, word: plan.shown.key, chinese: plan.answerChinese, waits: false, interrupts: false)
+            if plan.shown.id != plan.command.id { self.book.heard(plan.shown.key, in: "ask") }
+            guard self.act(plan.shown, now, in: world) else { return self.stopCanAsk() }
+            // 做完、说完才算问完，中间别的先不来
+            for _ in 0..<100 where !now.role.isGone {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                guard !Task.isCancelled else { return }
+            }
+            guard self.canAsk === now else { return }
+            self.canAsk = nil
+            now.world?.isHushed = false
+            self.comeBack(from: now)
+        }
+        return true
+    }
+
+    /// 做给她看，镜头跟到看得见整段路。
+    private func act(_ command: Command, _ now: CanAsk, in world: World3D?) -> Bool {
+        guard let world, let actor = world.actors[now.id] else { return false }
+        // 先算好去哪，镜头再过去：镜头一转，左右就变了
+        let places = command.move.places(for: actor, in: world)
+        now.role.then(command.move.steps(for: actor, in: world))
+        if isLookingOn(now, in: world) { world.watch(now.id, over: places) }
+        if DemoLog.on { DemoLog.step("\(now.id) 做 \(command.id)，镜头离它 \(String(format: "%.1f", world.destination.distance)) 米") }
+        now.go.isGiven = true
+        return true
+    }
+
+    /// 镜头是我们拿过来的，她后来也没自己动过。
+    private func isLookingOn(_ now: CanAsk, in world: World3D) -> Bool { now.back != nil && !world.relay.hands && !world.isHeld }
+
+    /// 镜头回到问之前的地方。isNow：马上回（要进画板了，画完才回得到原来的画面）；
+    /// 不然等她手上的事完了再回：小画笔亮着、画板开着时不动。她自己动过镜头就不回了。
+    private func comeBack(from now: CanAsk, isNow: Bool = false) {
+        guard let back = now.back, let world, isLookingOn(now, in: world) else { return }
+        let wait = Turns.Busy.stage.union(.hands).union([.relay, .asking])
+        if isNow, Turns.Busy.stage.isDisjoint(with: busy) { return world.goBack(to: back) }
+        comingBack?.task.cancel()
+        comingBack = (back, Task { [weak self, weak world] in
+            repeat {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                guard !Task.isCancelled, let self, let world, self.world === world, !world.relay.hands else {
+                    if !Task.isCancelled { self?.comingBack = nil }
+                    return
+                }
+                if wait.isDisjoint(with: self.busy) {
+                    self.comingBack = nil
+                    world.goBack(to: back)
+                    return
+                }
+            } while true
+        })
+    }
+
+    /// 等它飞下来停好，最多等八秒。
+    private func landed(_ now: CanAsk, in world: World3D?) async -> Bool {
+        for _ in 0..<80 {
+            if now.role.actor.isPerched { break }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard isGoingOn(now, in: world) else { return false }
+        }
+        return await pause(now, 0.2, in: world)
+    }
+
+    /// 还在问着。她去做别的了、它被叫走了就收场，返回 false。
+    private func isGoingOn(_ now: CanAsk, in world: World3D?) -> Bool {
+        guard !Task.isCancelled, canAsk === now else { return false }
+        guard let world, self.world === world, !now.role.isGone, !mustStop(.asking) else {
+            stopCanAsk()
+            return false
+        }
+        return true
+    }
+
+    /// 演着小故事的不能叫它站住，它走到前面挡着了，就换个角度看；一次问话最多换两回，镜头不乱晃。
+    private func keepInSight(_ now: CanAsk, in world: World3D) {
+        now.covered = world.isCovered(now.id) ? now.covered + 0.1 : 0
+        guard now.covered > 0.35, now.turns < 2, now.role.actor.medium != .air || now.role.actor.isPerched, isLookingOn(now, in: world) else { return }
+        now.covered = 0
+        now.turns += 1
+        world.lookAtWisher(now.id)
+    }
+
+    /// 等话说完，再停几秒。她去做别的了、它被叫走了就收场，返回 false。
+    private func pause(_ now: CanAsk, _ seconds: Double, in world: World3D?) async -> Bool {
+        var calm = 0.0
+        while true {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard isGoingOn(now, in: world) else { return false }
+            if let world { keepInSight(now, in: world) }
+            if voice.isBusy { continue }
+            calm += 0.1
+            if calm >= seconds || now.isHurried { return true }
+        }
+    }
+
+    /// 要演别的了：不问了，镜头先回到凑近看之前的地方。
+    func stopAskingCan() {
+        stopCanAsk(isLeaving: true)
+        guard let one = comingBack else { return }
+        one.task.cancel()
+        comingBack = nil
+        if let world, !world.relay.hands, !world.isHeld { world.goBack(to: one.to) }
+    }
+
+    private func stopCanAsk(isLeaving: Bool = false) {
+        guard let now = canAsk else { return }
+        canAsk = nil
+        now.task?.cancel()
+        now.role.dismiss()
+        now.world?.isHushed = false
+        comeBack(from: now, isNow: isLeaving)
+    }
+
+    // MARK: 涂色时陪聊（PaintChat.swift）
+
+    private var chat: PaintChat?
+    private var chatTimer: Task<Void, Never>?
+    /// 记到第几步了；撤销以后步数会变少。
+    private var chatSteps = 0
+    /// 正说着陪聊的那句。
+    private var isChatting = false
+    /// 两句隔多久，换一张画也接着用。
+    private var chatWait = PaintChat.gap
+
+    private func startChat(_ element: WorldPack.Element, _ engine: PaperEngine) {
+        chatTimer?.cancel()
+        chat = nil
+        isChatting = false
+        guard paintTalk, voiceOn, !Demo.isOn || Demo.screen == "animals", let parts = element.body else { return }
+        chat = PaintChat(parts: parts, now: ProcessInfo.processInfo.systemUptime, wait: chatWait)
+        chatSteps = engine.log.count
+        chatTimer = Task { [weak self, weak engine] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                guard !Task.isCancelled, let self, let engine, self.board?.engine === engine else { return }
+                self.chatOn(engine)
+            }
+        }
+    }
+
+    /// 她涂完了一下。
+    private func chatPainted(_ engine: PaperEngine) {
+        guard chat != nil else { return }
+        if isChatting { chatEnded(isSkipped: true) }
+        let isNew = engine.log.count > chatSteps
+        chatSteps = engine.log.count
+        guard isNew, let step = engine.log.last, step.tool != Tool.eraser.rawValue, step.color != Paper.white || step.tool == Tool.magic.rawValue,
+              let point = step.points.first?.at, let region = engine.sheet.region(at: point) else {
+            chat?.forget()
+            return
+        }
+        chat?.painted(region, tint: step.tool == Tool.magic.rawValue ? nil : tint(step.color), at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    private func chatOn(_ engine: PaperEngine) {
+        if isChatting {
+            if engine.isDrawing { chatEnded(isSkipped: true) } else if !voice.isBusy { chatEnded(isSkipped: false) }
+        }
+        guard paintTalk, !resting, !showParent else { return }
+        let fills = Dictionary(uniqueKeysWithValues: engine.fills.compactMap { key, hex in Int(key).flatMap { n in tint(hex).map { (n, $0) } } })
+        guard let line = chat?.next(now: ProcessInfo.processInfo.systemUptime, isDrawing: engine.isDrawing, isTalking: voice.isBusy, fills: fills,
+                                    times: { book.words[$0]?.heard ?? 0 }) else { return }
+        say(line.en, symbols: ["paintbrush.pointed.fill"], word: line.heard.first, chinese: line.zh, waits: false, interrupts: false)
+        for one in line.heard { book.heard(one, in: "chat") }
+        isChatting = true
+    }
+
+    private func chatEnded(isSkipped: Bool) {
+        isChatting = false
+        if isSkipped { chat?.skipped() } else { chat?.listened() }
+        chatWait = chat?.wait ?? chatWait
+    }
+
+    private func tint(_ hex: String) -> PaintChat.Tint? {
+        guard let en = Voice.english(hex), let zh = PaintColor.find(hex)?.spokenName else { return nil }
+        return PaintChat.Tint(en: en, zh: zh)
+    }
+
     /// 点到东西了：小的亮一圈、弹一下；草地、河水这些大块的，在手指那里荡开一圈光。
+    /// 演着的时候点了还没涂的：四秒里又点它一下，就是想涂它。
+    private func wantsToPaint(_ element: WorldPack.Element) -> Bool {
+        guard !element.isBackdrop, !awakeIDs.contains(element.id) else { return false }
+        let isAgain = focused.map { $0.id == element.id && Date().timeIntervalSince($0.at) < 4 } ?? false
+        focused = (element.id, Date())
+        return isAgain
+    }
+
     private func touched(_ element: WorldPack.Element, at point: CGPoint?, in world: World3D) {
         if !element.isBackdrop { light(element, in: world) } else if let point { ripple(at: point) }
     }
@@ -947,6 +1338,7 @@ final class AppModel: ObservableObject {
         hasEdited = false
         engine.onEdit = { [weak self, weak engine] in
             guard let self, let engine else { return }
+            if !self.hasEdited { self.wardrobe.edited(element) }
             self.hasEdited = true
             self.voice.cancelLater()
             if let wish = toKeep {
@@ -954,10 +1346,12 @@ final class AppModel: ObservableObject {
                 self.wishes.keep(for: wish)
             }
             self.store.save(world: pack.id, element: element.id, engine: engine)
+            self.chatPainted(engine)
         }
         if let word = element.word { book.heard(word, in: "paint") }
         if let entity = world.model(of: element.id) { world.preview.show(entity, engine: engine, coat: world.furLines(of: element.id)) }
         withAnimation(Ease.page) { board = Board(element: element, engine: engine, wish: wish) }
+        startChat(element, engine)
     }
 
     private func aimBoard(at id: String, or point: CGPoint? = nil) {
@@ -972,8 +1366,9 @@ final class AppModel: ObservableObject {
     func closeBoard() {
         if let board, let world, let element = board.element {
             let id = element.id, engine = board.engine
-            // 天空擦干净了：变回原来的样子，存下的贴图也换掉
-            let cleared = engine.isBlank && engine.sheet.base != nil && store.art(world: world.pack.id, element: id) != nil
+            // 擦干净了：变回原来的样子，存下的贴图也换掉。本来就没有贴图的不用换
+            let cleared = engine.isBlank && (engine.sheet.base != nil ? store.art(world: world.pack.id, element: id) != nil
+                                                                      : hasEdited && store.texture(world: world.pack.id, element: id) != nil)
             if !engine.isBlank || cleared, let image = engine.textureImage() {
                 world.showDraft(id, with: image)
                 // 贴图也存下：没点「画好了」就退出的，下次打开 App 也是现在的样子。活过来的还是活的
@@ -986,6 +1381,7 @@ final class AppModel: ObservableObject {
         if board?.element != nil { world?.leaveBoard() }
         if let board, let gift = board.gift { days.paused(gift, engine: board.engine) }
         if let board, board.isKid { kids.paused(board.engine) }
+        if let board, let paint = board.island { island?.painted(paint, engine: board.engine) }
         let wasForWish = board?.wish != nil
         withAnimation(Ease.page) { board = nil }
         // 没画完：它还在那儿等着，画过的留着下次接着画
@@ -997,13 +1393,31 @@ final class AppModel: ObservableObject {
 
     /// 画好了：存起来，回到世界活过来。
     func finishBoard() {
+        if let board, let paint = board.island {
+            sparkles = UUID()
+            withAnimation(Ease.page) { self.board = nil }
+            island?.painted(paint, engine: board.engine)
+            return
+        }
         guard let board, let world else { return }
         if board.isKid {
             sparkles = UUID()
             withAnimation(Ease.page) { self.board = nil }
             return kids.finished(board.engine)
         }
-        guard let element = board.element else { return board.gift == nil ? serve(board) : unwrap(board) }
+        guard let element = board.element else {
+            if let crop = board.crop {
+                sparkles = UUID()
+                withAnimation(Ease.page) { self.board = nil }
+                return gardener.painted(crop, engine: board.engine)
+            }
+            if let drawn = board.drawn {
+                sparkles = UUID()
+                withAnimation(Ease.page) { self.board = nil }
+                return draws.painted(drawn, engine: board.engine)
+            }
+            return board.gift == nil ? serve(board) : unwrap(board)
+        }
         let engine = board.engine
         guard let image = engine.textureImage() else { return }
         let old = store.texture(world: world.pack.id, element: element.id)
@@ -1011,29 +1425,50 @@ final class AppModel: ObservableObject {
         store.save(world: world.pack.id, element: element.id, engine: engine, awake: true, texture: image)
         // 角色：画板一收起就已经是她的颜色（环境元素的颜色等一下从第一笔处晕开）
         if element.kind == .actor { world.paint(element.id, with: image) }
+        wardrobe.painted(element, image: image, color: engine.mainColor(), isNew: hasEdited)
         // 0–0.4 秒：画板化成光点
         sparkles = UUID()
         withAnimation(Ease.page) { self.board = nil }
         if !sound.has("awaken") { sound.fanfare() }      // 有录好的声音时，由接力在活过来那一刻放
         awakening = true
+        awakenings += 1
+        let turn = awakenings
+        // 念她涂的颜色：到时候念，跳过时马上念，只念一次
+        sayAwake = { [weak self, weak world] in
+            guard let self, let world, self.world === world else { return }
+            self.name(element, color: engine.mainColor(), waits: false)
+            self.buddy.happened("她刚把\(element.chinese)涂成\(BuddyWire.colorName(engine.mainColor()))")
+            if let word = element.word { self.book.heard(word, in: "wake") }
+        }
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 380_000_000)
             if element.kind == .actor { world.ceremonyView(element.id) } else { world.focus(on: element, close: false) }
             let ritual = Task { await world.awaken(element.id, image: image, old: old, from: first) }
             // 0.4–1.6 秒浮起、眨眼；这时念出她涂的颜色
             try? await Task.sleep(nanoseconds: 1_100_000_000)
-            guard let self else { return }
-            self.name(element, color: engine.mainColor(), waits: false)
-            if let word = element.word { self.book.heard(word, in: "wake") }
+            if let self, self.awakenings == turn { self.nameAwake() }
             await ritual.value
+            guard let self, self.awakenings == turn else { return }
             self.endAwakening()
         }
     }
 
+    /// 第几次唤醒；这一次的名字还没念就在这里。
+    private var awakenings = 0
+    private var sayAwake: (() -> Void)?
+
+    private func nameAwake() {
+        let say = sayAwake
+        sayAwake = nil
+        say?()
+    }
+
     /// 点一下跳过唤醒仪式（名字照样念）。
     func skipAwakening() {
-        guard awakening else { return }
+        // 画板刚收起、仪式还没开始的那一下不算，不然跳过了又从头演
+        guard awakening, world?.isAwakening == true else { return }
         world?.settleAwakening()
+        nameAwake()
         endAwakening()
     }
 
@@ -1226,6 +1661,40 @@ final class AppModel: ObservableObject {
         withAnimation(Ease.page) { board = Board(element: nil, engine: engine, gift: gift) }
     }
 
+    /// 挑好了种什么：去画。
+    func plant(_ crop: Crop) {
+        guard board == nil, let world, let engine = gardener.paper(for: crop) else { return }
+        makeWay()
+        engine.stayInside = stayInside
+        engine.onEdit = { [weak self, weak engine] in
+            guard let self, let engine else { return }
+            self.voice.cancelLater()
+            self.gardener.store.save(crop, engine: engine)
+        }
+        if let toy = Toy.make(engine, size: 1, isLush: world.lush != nil) {
+            world.lush?.adoptFriend(toy)
+            world.preview.show(toy, engine: engine, ink: world.lush == nil ? nil : Toy.warm)
+        }
+        boardSpot = gardener.bedPoint.map { UnitPoint($0, in: world.viewSize) } ?? .center
+        withAnimation(Ease.page) { board = Board(element: nil, engine: engine, crop: crop) }
+    }
+
+    /// 拿一张白纸，想画什么就画什么。上次没画完的接着画。
+    func drawAnything() {
+        guard board == nil, quest == nil, !awakening, !isDelivering, let world, draws.canDraw else { return }
+        let one = draws.store.draft(in: world.pack.id)
+        guard let engine = draws.paper(for: one) else { return }
+        makeWay()
+        engine.stayInside = stayInside
+        engine.onEdit = { [weak self, weak engine] in
+            guard let self, let engine else { return }
+            self.voice.cancelLater()
+            self.draws.store.save(one, engine: engine)
+        }
+        boardSpot = UnitPoint(x: 0.86, y: 0.9)
+        withAnimation(Ease.page) { board = Board(element: nil, engine: engine, drawn: one) }
+    }
+
     /// 画好了：画板化成光点，回到门口打开它。
     private func unwrap(_ board: Board) {
         guard let gift = board.gift else { return closeBoard() }
@@ -1321,14 +1790,50 @@ final class AppModel: ObservableObject {
         add(.relay, world?.relay.isBusy == true)
         add(.speech, voice.isBusy || cue != nil)
         add(.story, world?.stories.isPlaying == true)
+        add(.asking, canAsk != nil)
+        add(.wear, wardrobe.isBusy)
+        add(.garden, gardener.isBusy)
+        add(.spring, spring.isBusy)
+        add(.mirror, mirror.isBusy)
+        add(.parade, parade.isBusy)
+        add(.doing, doing.isBusy)
+        add(.tent, tent.isBusy)
+        add(.welcome, welcome.isBusy)
+        add(.patrol, patrol.isBusy)
+        add(.feast, feast.isBusy)
+        add(.tale, tale.isBusy)
+        add(.tidy, tidy.isBusy)
+        add(.toys, toys.isBusy)
+        add(.movie, movie.isBusy)
+        add(.draw, draws.isBusy)
         return now
     }
 
     /// 轮不轮得到它。
     func may(_ play: Turns.Play) -> Bool { Turns.may(play, busy) }
+    /// besides：这几样不算，例如她刚点的那下正念着名字。
+    func may(_ play: Turns.Play, besides: Turns.Busy) -> Bool { Turns.may(play, busy.subtracting(besides)) }
 
     /// 正在台上的 mine 要不要马上收场。
     func mustStop(_ mine: Turns.Busy) -> Bool { Turns.mustStop(mine, busy) }
+
+    /// 她点开的那些玩法都收场。
+    private func stopPlays() {
+        gardener.stop()
+        spring.stop()
+        doing.stop()
+        tent.stop()
+        welcome.stop()
+        patrol.stop()
+        feast.stop()
+        tale.stop()
+        tidy.stop()
+        toys.stop()
+        movie.stop()
+        draws.stop()
+        mirror.stop()
+        parade.stop()
+    }
 
     /// 孩子自己要做别的了：台上的都让开。守护者挑战不在这里收，它有自己的返回按钮。
     /// wish：正要去实现的愿望，留着。
@@ -1338,6 +1843,11 @@ final class AppModel: ObservableObject {
         hidePen()
         dropBrush()
         talk.cancel()
+        buddy.cancel()
+        stopCanAsk(isLeaving: true)
+        wardrobe.stop()
+        wardrobe.close()
+        stopPlays()
         if quest?.kind == .task { leaveQuest() }
         hushRole()
         if wish == nil { dropWish() }
@@ -1361,7 +1871,8 @@ final class AppModel: ObservableObject {
             world.stories.isTaskWaiting = true
             return offerTaskSoon(tries: tries + 1)
         }
-        let here = canWait ? Ladder.Here(actors: PlayScene.free(in: world), foods: Food.all.map(\.word), awake: awakeIDs) : .nobody
+        var here = canWait ? Ladder.Here(actors: PlayScene.free(in: world), foods: Food.all.map(\.word), awake: awakeIDs) : .nobody
+        if let shop = pack.shop { here.walks = world.walks(shop.guests.filter { here.actors[$0] != nil }, to: SIMD2(shop.counter[0], shop.counter[1])) }
         guard let q = Quest.task(world: pack, book: book, painted: paintedColors(in: pack), here: here, variant: taskVariant) else { return }
         start(q)
         guard quest === q else { return offerTaskSoon(tries: tries + 1) }
@@ -1410,9 +1921,9 @@ final class AppModel: ObservableObject {
             guard let world, let scene = PlayScene(play, in: world) else { return }
             if case .give(let give) = play { foods = Dictionary(uniqueKeysWithValues: give.tray.compactMap { f in foodPicture(f).map { (f, $0) } }) }
             world.relay.pause()      // 涂好时排着队要高兴的，先不高兴了
-            world.overview(around: nil)
             quest = q
             playScene = scene
+            if scene.isShopping { scene.watchGuest() } else { world.overview(around: nil) }
         }
         // 问宝石的题，宝石先摆出来
         if q.questions.contains(where: \.usesGems) {
@@ -1422,8 +1933,10 @@ final class AppModel: ObservableObject {
         }
         withAnimation(Ease.fade) { quest = q }
         guard q.kind == .challenge else {
-            isAsking = true
             asker = q.current.flatMap(someone(toAsk:))
+            // 客人还在走过来：走到了再开口
+            if let playScene, !playScene.isReady { return askWhenReady(q, playScene) }
+            isAsking = true
             ask()
             startHelp()
             return
@@ -1437,7 +1950,32 @@ final class AppModel: ObservableObject {
         } else {
             say("Oh no, they are lost! Help them come home!", symbols: ["pawprint.fill", "arrow.right", "door.left.hand.open"], chinese: "大家迷路了，帮它们回家吧！")
         }
-        askNext(q, after: 4.8)
+        askNext(q, after: voiceOn ? 4.8 : 1)
+    }
+
+    /// 客人道完谢，镜头退回来看整座岛。
+    private func stepBack() {
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            guard let self, let world = self.world, !world.relay.hands, !world.isHeld, Turns.Busy.stage.isDisjoint(with: self.busy) else { return }
+            world.overview(around: nil, duration: 1.4)
+        }
+    }
+
+    private func askWhenReady(_ q: Quest, _ scene: PlayScene) {
+        isAsking = false
+        lastFeed = Date()
+        // 一边走过来一边打招呼，她知道有客人来了
+        if let asker { say("Hello!", symbols: ["hand.wave.fill"], word: "say:hello", chinese: "你好！", told: "你好！", waits: false, as: .role(asker)) }
+        Task { [weak self] in
+            // 被挡在半路上，等久了就在原地说（PlayScene 里走满几秒会自己停下）
+            for _ in 0..<160 where !scene.isReady { try? await Task.sleep(nanoseconds: 100_000_000) }
+            guard let self, self.quest === q, !q.isOver else { return }
+            if let targets = q.current?.targets { scene.watchGoods(targets) }
+            self.isAsking = true
+            self.ask()
+            self.startHelp()
+        }
     }
 
     /// 谁来问：想吃东西的自己说；找一找请一只有空的、不是答案的小动物问。看动作、听给谁的时候由主播问，免得说话的那只被当成答案。
@@ -1445,16 +1983,23 @@ final class AppModel: ObservableObject {
         switch question.play {
         case .act: return nil
         case .give(let give): return give.stage == .what ? give.who.first : nil
+        case .buy(let who): return who
+        case .seek(let seek): return seek.who
         case nil:
             guard let world else { return nil }
             return PlayScene.free(in: world).keys.filter { !question.targets.contains($0) && voice.cast.look(of: .role($0)) != nil }.sorted().randomElement()
         }
     }
 
+    /// 一样吃的，她最近画的那张；没画过是 nil。
+    func foodDrawing(_ food: String) -> UIImage? {
+        guard let pack, let wish = wishes.gallery(in: pack.id).first(where: { $0.word == food }) else { return nil }
+        return wishes.picture(of: wish)
+    }
+
     /// 一样吃的什么样：她最近画的那张；没画过就用线稿。
     func foodPicture(_ food: String) -> UIImage? {
-        if let pack, let wish = wishes.gallery(in: pack.id).first(where: { $0.word == food }), let image = wishes.picture(of: wish) { return image }
-        return Food.find(food).flatMap { Food.sheet($0)?.art.lines }.map { UIImage(cgImage: $0) }
+        foodDrawing(food) ?? Food.find(food).flatMap { Food.sheet($0)?.art.lines }.map { UIImage(cgImage: $0) }
     }
 
     /// 题目念出来了，点到的才算回答。
@@ -1478,7 +2023,7 @@ final class AppModel: ObservableObject {
     private func startHelp() {
         helpTimer?.cancel()
         guard let q = quest, let now = q.current else { return }
-        let index = q.index, plan = q.helpPlan(chinese: chineseHelp)
+        let index = q.index, plan = q.helpPlan(chinese: chineseHelp, isSilent: !voiceOn)
         helpTimer = Task { [weak self] in
             var passed = 0.0
             for step in plan {
@@ -1503,7 +2048,7 @@ final class AppModel: ObservableObject {
             nudge(question)
             if let target, let element = pack?.element(target), let world, !element.isBackdrop { light(element, in: world) }
         case .finger:
-            world?.overview(around: nil)
+            if let playScene, playScene.isShopping { playScene.watchGoods(question.targets) } else { world?.overview(around: nil) }
             voice.saySlowly(question.phrase)
             for id in question.targets { world?.cheerGem(id) }
         case .chinese:
@@ -1525,6 +2070,12 @@ final class AppModel: ObservableObject {
         guard let pack, let element = pack.element(id) else { return nil }
         if awakeIDs.contains(id), let image = store.texture(world: pack.id, element: id) { return UIImage(cgImage: image) }
         return UIImage(contentsOfFile: pack.url(element.sheet + "/lines.png").path)
+    }
+
+    /// 盘子里一格的小图。整张画解开要七兆多，一排摆好几张，iPad 6 吃不消。
+    func smallPicture(of id: String) -> UIImage? {
+        guard let pack, awakeIDs.contains(id), let image = store.thumbnail(world: pack.id, element: id, most: 320) else { return picture(of: id) }
+        return UIImage(cgImage: image)
     }
 
     /// 题目的小图，帮到这一层才有。宝石没有画，不出图。
@@ -1569,7 +2120,7 @@ final class AppModel: ObservableObject {
     private func answer(id: String, word tapped: String?, in q: Quest) {
         guard let world else { return }
         lastFeed = Date()
-        let index = q.index, cheer = q.current?.cheer
+        let index = q.index, cheer = q.current?.cheer, play = q.current?.play
         switch q.answer(element: id, word: tapped) {
         case .correct(let word):
             sound.right()
@@ -1578,6 +2129,7 @@ final class AppModel: ObservableObject {
             world.praise(id)
             if q.kind == .challenge { world.bringHome(id, index: index, of: q.questions.count) }
             say("Yes! \(cheer ?? "The \(word)!")", symbols: ["star.fill"], picture: picture(of: id))
+            thank(for: play)
             if q.kind == .task { refreshDoor() }
             if q.isOver { finish(q) } else { askNext(q, after: 1.6) }
         case .other(let word):
@@ -1593,6 +2145,22 @@ final class AppModel: ObservableObject {
         case .finished:
             finish(q)
         }
+    }
+
+    /// 买到了、找到了，那位客人自己道谢。
+    private func thank(for play: TaskPlay?) {
+        let who: String
+        switch play {
+        case .buy(let guest): who = guest
+        case .seek(let seek):
+            who = seek.who
+            book.heard(Ladder.place(seek.spot.how), in: "task")
+        default: return
+        }
+        guard let world, let name = pack?.element(who)?.chinese else { return }
+        world.greet(who)
+        say("Thank you!", symbols: ["heart.fill"], word: "wear:thanks", chinese: "谢谢你！", told: "\(name)说谢谢你！", waits: false, as: .role(who), interrupts: false)
+        book.heard("wear:thanks", in: "task")
     }
 
     // MARK: 喂食（UI/FeedTray.swift）
@@ -1677,13 +2245,10 @@ final class AppModel: ObservableObject {
             return
         }
         // 走完就开门。马上记下来：这时退出去，新世界也已经是她的了
-        let counts = q.book === book, next = nextWorld(after: q.world)
-        if counts, q.passed { progress.passed(q.world) }
+        let counts = q.book === book, next = counts ? nextWorld(after: q.world) : following(q.world)
         let isNew = next.map { !progress.isUnlocked($0.id) || !counts } ?? false
-        if let next {
-            progress.unlock(next.id)
-            if isNew { newWorld = next.id }
-        }
+        if counts { progress.finished(q.world, passed: q.passed, opening: next?.id) } else if let next { progress.unlock(next.id) }
+        if let next, isNew { newWorld = next.id }
         isAsking = false
         Task { [weak self] in
             // 等最后一颗星星飞到门上
@@ -1703,6 +2268,8 @@ final class AppModel: ObservableObject {
     /// 已经解锁、但还没当着孩子的面打开的小岛：宇宙里先画成锁着的，再开锁。
     @Published private(set) var newWorld: String?
     private var passing: Task<Void, Never>?
+    /// 这次穿过门要去的世界。
+    private var bound: WorldPack?
     /// 光涨满要几秒。
     static let lightSeconds = 0.6
 
@@ -1712,6 +2279,7 @@ final class AppModel: ObservableObject {
         dropWish()
         hidePen()
         passage = .opening
+        bound = next
         world.relay.hands = false
         world.watchDoor()
         world.gate.open()
@@ -1735,9 +2303,9 @@ final class AppModel: ObservableObject {
 
     /// 点一下跳过开门。
     func skipPassage() {
-        guard passage == .opening, let id = world?.pack.id else { return }
+        guard passage == .opening, world != nil else { return }
         passing?.cancel()
-        land(in: nextWorld(after: id))
+        land(in: bound)
     }
 
     /// 光后面换成宇宙，光再慢慢散开。世界收拾好，回来时和平常一样。
@@ -1773,7 +2341,7 @@ final class AppModel: ObservableObject {
             self.leaveQuest()
             self.showCreations = false
             // 后面没有世界的，过场看不全：去有下一个世界的那座
-            let target = self.pack.flatMap { self.nextWorld(after: $0.id) == nil ? nil : $0 } ?? self.packs.first
+            let target = self.pack.flatMap { self.following($0.id) == nil ? nil : $0 } ?? self.packs.first
             guard let target else { return }
             if self.pack?.id != target.id { self.travel(to: target) } else { withAnimation(Ease.page) { self.showUniverse = false } }
             while self.world?.pack.id != target.id || !self.worldVisible {
@@ -1791,7 +2359,7 @@ final class AppModel: ObservableObject {
                 try? await Task.sleep(nanoseconds: 2_200_000_000)
                 self.startChallenge(rehearsal: true)
             case .passage:
-                guard let next = self.nextWorld(after: target.id) else { return }
+                guard let next = self.following(target.id) else { return }
                 self.progress.unlock(next.id)
                 self.newWorld = next.id
                 self.pass(to: next)
@@ -1903,6 +2471,7 @@ final class AppModel: ObservableObject {
     /// 盖上之前先都停下：正听着的关掉麦克风，正说着的不说了。题目留着，回来接着答。
     func beginRest() {
         talk.cancel()
+        buddy.cancel()
         cancelOpening()
         voice.stop()
         withAnimation(Ease.dusk) { resting = true }
@@ -1925,6 +2494,7 @@ final class AppModel: ObservableObject {
         makeWay()
         universeSpot = .center      // 现在的世界摆在正中间
         withAnimation(Ease.page) { showUniverse = true }
+        leaveIsland()
     }
 
     /// 打开「我的创作」。spot 是按钮在画面的哪里，从那里长出来，关上时缩回去。
@@ -1943,23 +2513,15 @@ final class AppModel: ObservableObject {
         guard progress.isUnlocked(pack.id), loading == nil else { return }
         // 还没画过的世界是新的，跟着说一次中文名
         newWorld = nil
+        closeIsland()
         // 正说着话的小动物先放走：旧世界马上就没了，晚一步它找不到自己的世界
-        if pack.id != self.pack?.id { talk.cancel() }
+        if pack.id != self.pack?.id {
+            talk.cancel()
+            buddy.cancel()
+        }
         say(pack.en + "!", chinese: chineseHelp == .always || !hasArt(in: pack.id) ? pack.name : nil)
         if pack.id != self.pack?.id {
-            quest = nil
-            board = nil
-            clearWish()
-            days.leave()
-            kids.leave()
-            pen = nil
-            lit = nil
-            loadError = nil
-            worldVisible = false
-            worldTouchable = false
-            world = nil
-            awakeIDs = []
-            created = 0
+            leaveWorld()
             loading = pack
             Task {
                 // 先飞起来再开始加载，不然主线程一忙，飞的那一下会卡住
@@ -1978,15 +2540,131 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// 现在的世界收干净：放掉它占的内存。
+    private func leaveWorld() {
+        quest = nil
+        board = nil
+        clearWish()
+        days.leave()
+        wardrobe.leave()
+        gardener.leave()
+        spring.leave()
+        doing.leave()
+        tent.leave()
+        welcome.leave()
+        patrol.leave()
+        feast.leave()
+        tale.leave()
+        tidy.leave()
+        toys.leave()
+        movie.leave()
+        draws.leave()
+        mirror.leave()
+        parade.leave()
+        kids.leave()
+        pen = nil
+        lit = nil
+        loadError = nil
+        worldVisible = false
+        worldTouchable = false
+        world = nil
+        awakeIDs = []
+        created = 0
+    }
+
+    // MARK: 我的小岛
+
+    /// 她自己的小岛，不排在课程里，一开始就能去。开着的时候没有别的世界，不占两份内存。
+    @Published private(set) var island: IslandPlay?
+    private var islandLeaving: Task<Void, Never>?
+
+    /// 小动物现在能不能开口要东西。
+    var isIslandClear: Bool { board == nil && !showUniverse && !showCreations && !showParent && !resting && !isTalking }
+
+    func openIsland(at spot: UnitPoint = .center) {
+        guard loading == nil, let content = IslandContent.bundled, !World3D.unsupportedSimulator else { return }
+        islandLeaving?.cancel()
+        newWorld = nil
+        universeSpot = spot
+        if let island {
+            island.wake()
+        } else {
+            talk.cancel()
+            buddy.cancel()
+            leaveWorld()
+            let play = IslandPlay(content: content, app: self, works: store)
+            island = play
+            Task { [weak self] in
+                await self?.dropPrepared()
+                await play.open()
+            }
+        }
+        sound.startMusic("forest-music")
+        Task { [weak self] in
+            // 等一帧：让宇宙先知道朝哪座岛放大
+            try? await Task.sleep(nanoseconds: 34_000_000)
+            guard let self else { return }
+            withAnimation(Ease.page) { self.showUniverse = false }
+        }
+    }
+
+    /// 回到宇宙：等宇宙盖好了再放掉小岛。
+    private func leaveIsland() {
+        guard let island else { return }
+        island.rest()
+        islandLeaving?.cancel()
+        islandLeaving = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard let self, !Task.isCancelled, self.showUniverse else { return }
+            self.closeIsland()
+        }
+    }
+
+    private func closeIsland() {
+        islandLeaving?.cancel()
+        island?.close()
+        island = nil
+    }
+
+    /// 给小岛上的花纹、地面涂色。
+    func paint(_ paint: IslandPaint, engine: PaperEngine) {
+        guard board == nil, island != nil else { return }
+        voice.cancelLater()
+        hushRole()
+        boardSpot = .center
+        withAnimation(Ease.page) { board = Board(element: nil, engine: engine, island: paint) }
+    }
+
+    func sparkle() { sparkles = UUID() }
+
     /// 家长区：重置全部进度和作品（第一个世界保留解锁）。
     func resetEverything() {
         talk.cancel()
+        islandLeaving?.cancel()
+        island?.forget()
+        island = nil
         talk.store.reset()
+        buddy.forget()
         hushRole()
         clearWish()
         wishes.forget()
         days.forget()
         kids.forget()
+        wardrobe.forget()
+        gardener.forget()
+        spring.leave()
+        doing.leave()
+        tent.leave()
+        welcome.leave()
+        patrol.leave()
+        feast.leave()
+        tale.leave()
+        tidy.leave()
+        toys.leave()
+        movie.leave()
+        draws.forget()
+        mirror.leave()
+        parade.leave()
         store.clearAll()
         book.reset()
         progress.reset(first: packs.first?.id)
@@ -2014,8 +2692,20 @@ final class AppModel: ObservableObject {
         for p in packs { progress.unlock(p.id) }
     }
 
+    /// 走完它的门以后去哪，规则在 WorldOrder.swift。
     func nextWorld(after id: String) -> WorldPack? {
-        guard let level = packs.first(where: { $0.id == id })?.level else { return nil }
-        return packs.first { $0.level == level + 1 }
+        WorldOrder.next(after: id, in: packs.map(\.id), progress: progress.progress).flatMap { next in packs.first { $0.id == next } }
+    }
+
+    /// 排在它后面的那个，不管开没开：家长先看一遍时用，不占孩子自己开的那一次。
+    private func following(_ id: String) -> WorldPack? {
+        WorldOrder.following(id, in: packs.map(\.id)).flatMap { next in packs.first { $0.id == next } }
+    }
+
+    /// 家长填了学到第几单元：到那里为止的世界都打开，当复习。只开不收。
+    private func openLearned() { openLearned(unit: unit, starts: WorldOrder.starts) }
+
+    func openLearned(unit: Int?, starts: [String: Int]) {
+        for id in WorldOrder.learned(unit, starts: starts, in: packs.map(\.id)) { progress.unlock(id) }
     }
 }

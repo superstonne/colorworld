@@ -39,6 +39,7 @@ enum WordBank {
             group("吃的", foods.map { Word(key: $0.word, en: $0.word, zh: $0.zh) }),
             group("来做客的新朋友", guests.map { Word(key: $0.word, en: $0.word, zh: $0.zh) }),
             group("动作", commands.map { Word(key: $0.key, en: $0.say.lowercased(), zh: $0.zh) }),
+            group("身体", elements.flatMap { $0.body ?? [] }.map { Word(key: PaintChat.key($0.word), en: $0.word, zh: $0.name) }),
             group("颜色", colors.map { Word(key: Ladder.color($0.en), en: $0.en, zh: $0.zh) }),
             group("大小和形状", measures),
             group("数字", numbers),

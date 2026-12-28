@@ -150,9 +150,29 @@ final class Voice {
 
     /// 不能一个一个数的东西，说 some。
     static let uncounted: Set<String> = ["milk", "corn", "hay", "mud"]
+    /// 一大片、数不了的：前面什么都不加，"That's grass!"、"Blue water!"。
+    static let plain: Set<String> = ["grass", "water", "sand", "snow", "seaweed", "coral", "bunting", "treasure"]
+    /// 天上只有一个的："That's the sun!"。带颜色的还是 a blue sky、a yellow sun。
+    static let only: Set<String> = ["sky", "sun", "moon"]
 
+    /// 说它是什么时用："It's milk"，不说 "It's some milk"。
+    static func named(_ phrase: String) -> String {
+        if let last = phrase.split(separator: " ").last, uncounted.contains(String(last)) { return phrase }
+        return article(phrase)
+    }
+
+    /// "It's a ball"；积木、裤子这样成堆成双的说 "They're blocks"，一组东西说 "They're balloons"。phrase 都写一个时的样子。
+    static func itIs(_ phrase: String, isMany: Bool = false) -> String {
+        if isMany { return "They're " + Count.plural(phrase) }
+        return (Count.isPair(phrase) ? "They're " : "It's ") + named(phrase)
+    }
+
+    /// pants、shorts 前面什么都不加。
     /// "a big bird"、"an apple"、"a unicorn"、"some milk"。
     static func article(_ phrase: String) -> String {
+        if Count.isPair(phrase) { return phrase }
+        if only.contains(phrase) { return "the " + phrase }
+        if let last = phrase.split(separator: " ").last, plain.contains(String(last)) { return phrase }
         if let last = phrase.split(separator: " ").last, uncounted.contains(String(last)) { return "some " + phrase }
         let vowel = "aeiou".contains(phrase.first ?? "x") && !phrase.hasPrefix("uni")
         return (vowel ? "an " : "a ") + phrase

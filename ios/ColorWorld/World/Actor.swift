@@ -61,6 +61,8 @@ final class Actor {
     /// 身体多宽、多高（米），镜头让开时用。
     let wide: Float
     let height: Float
+    /// 身子的正中往它右手边偏多少（米）。小蛇弯着身子，偏得多，钻帐篷的门时要让回来。
+    let aside: Float
     /// 转一圈身体扫到的最远处，互相避让用。
     let reach: Float
 
@@ -166,6 +168,13 @@ final class Actor {
     private(set) var script: Role?
     /// 演的时候身子前后倒了多少（弧度）。
     private var tilt: Float = 0
+    /// 跑起来的那一蹿：跑了几秒；这一帧抬高了多少；抬完在多高。
+    private var bounding: Float = 0
+    private var lift: (by: Float, at: Float)?
+    /// 在水面下的浮上来给她看（surface）；floated 是现在浮起来多少米。
+    private var isSurfacing = false
+    private var floated: Float = 0
+    private var isRunning: Bool { script?.isRunning == true && medium == .land && !isGentle }
     /// 镜头在哪，World3D 每帧告诉它；没告诉时当成在岛的正前方。
     var eye: SIMD3<Float>?
 
@@ -196,6 +205,7 @@ final class Actor {
         size = max(extents.x, extents.y, extents.z)
         wide = max(extents.x, extents.z)
         height = extents.y
+        aside = bounds.isEmpty ? 0 : bounds.center.z
         let low = bounds.isEmpty ? SIMD3<Float>(repeating: -0.25) : bounds.min, high = bounds.isEmpty ? SIMD3<Float>(repeating: 0.25) : bounds.max
         let farX = max(-low.x, high.x), farZ = max(-low.z, high.z)
         reach = (farX * farX + farZ * farZ).squareRoot()
@@ -229,6 +239,45 @@ final class Actor {
             clips[name] = try? AnimationResource.generate(with: view)
         }
     }
+
+    // MARK: 身上的衣服（Wear/Clothes.swift）
+
+    /// 骨头和时间轴都和它一样、跟着它一起动的模型。
+    private struct Follower {
+        let model: Entity
+        let clips: [String: AnimationResource]
+        var player: AnimationPlaybackController?
+    }
+    private var followers: [Follower] = []
+    /// 身体最近一次放的是哪一段，衣服半路穿上时从同一刻接着放。
+    private var now: (name: String, player: AnimationPlaybackController)?
+
+    /// 身体的模型在世界里的位置和大小。
+    var place: simd_float4x4 { model.transformMatrix(relativeTo: nil) }
+
+    /// 让一件衣服跟着一起动。它没有动作、少了几段，就不穿，免得身体动了衣服留在原地。
+    func join(_ other: Entity) -> Bool {
+        guard let timeline = other.availableAnimations.first ?? other.findAnimated()?.availableAnimations.first else { return false }
+        var made: [String: AnimationResource] = [:]
+        for name in clips.keys {
+            guard let range = element.anims?[name], range.count == 2 else { continue }
+            let view = AnimationView(source: timeline.definition, repeatMode: name == "happy" ? .none : .repeat,
+                                     trimStart: Double(range[0] - 1) / 24, trimEnd: Double(range[1]) / 24)
+            made[name] = try? AnimationResource.generate(with: view)
+        }
+        guard made.count == clips.count else { return false }
+        var new = Follower(model: other, clips: made)
+        if let now, let clip = made[now.name] {
+            let player = (other.findAnimated() ?? other).playAnimation(clip, transitionDuration: 0, startsPaused: false)
+            player.speed = now.player.speed
+            player.time = now.player.time
+            new.player = player
+        }
+        followers.append(new)
+        return true
+    }
+
+    func part(with other: Entity) { followers.removeAll { $0.model === other } }
 
     /// 每只动物的脾气：从 id 算出来的固定的数，和试玩版算出来一样。
     nonisolated static func trait(_ kind: Trait, of id: String) -> Float {
@@ -278,7 +327,7 @@ final class Actor {
     /// 身体中心的世界坐标。
     var center: SIMD3<Float> { entity.position + SIMD3<Float>(0, middle, 0) }
     /// 会飞的是不是站在落脚点上。
-    private var isPerched: Bool { simd_distance(entity.position, home) < 0.03 }
+    var isPerched: Bool { simd_distance(entity.position, home) < 0.03 }
     /// 给别的动物看的样子。
     var presence: Presence {
         let y = entity.position.y
@@ -313,6 +362,14 @@ final class Actor {
         controller.speed = speed ?? tempo
         if phase > 0 { controller.time = TimeInterval(phase * element.seconds(of: name)) }
         mover = name == "move" ? controller : nil
+        now = (name, controller)
+        for i in followers.indices {
+            guard let same = followers[i].clips[name] else { continue }
+            let one = followers[i].model, player = (one.findAnimated() ?? one).playAnimation(same, transitionDuration: blend, startsPaused: false)
+            player.speed = controller.speed
+            if phase > 0 { player.time = controller.time }
+            followers[i].player = player
+        }
     }
 
     private func playMove(phase: Float = 0) { play("move", speed: (element.moveRate ?? 1) * vigor, phase: phase) }
@@ -320,7 +377,10 @@ final class Actor {
     /// 走路的动物，脚步快慢跟着身体实际走的速度，脚才不打滑。share：现在是全速的几成。
     private func keepStep(_ share: Float) {
         guard strides, playing == "move" else { return }
-        mover?.speed = (element.moveRate ?? 1) * vigor * share
+        // 跑的时候有一半时间在半空，脚不用倒腾那么快
+        guard let mover else { return }
+        mover.speed = (element.moveRate ?? 1) * vigor * share * (isRunning ? 0.7 : 1)
+        for one in followers { one.player?.speed = mover.speed }
     }
 
     private var strides: Bool { element.behavior == "walk" }
@@ -696,6 +756,48 @@ final class Actor {
         if !path.isEmpty { halt() }
         rest = max(rest, 1 + lot * 3)
         social = max(social, 3)
+    }
+
+    /// 挡着镜头了：走到旁边最近的一处。isClear：站在那里就不挡了。
+    func stepAside(where isClear: (SIMD2<Float>) -> Bool) {
+        guard medium == .land, script == nil, !inCeremony, leap == nil, guide == nil, !isAnswering, spots.isEmpty, let grid = planner.grid else { return }
+        if let end = path.last, isClear(SIMD2(end.x, end.z)) { return }      // 已经在让了
+        let here = spot, crowd = presence.crowd(near, body: body)
+        let open = planner.cells.map { grid.center($0) }.filter { q in
+            isClear(q) && !crowd.contains { Geo.distance($0.at, q) < $0.radius + body }
+        }.sorted { Geo.distance($0, here) < Geo.distance($1, here) }
+        for q in open.prefix(4) {
+            guard let route = planner.route(from: here, to: q, avoiding: crowd) else { continue }
+            dropAll()
+            opening = false
+            follow(route, y: entity.position.y)
+            return
+        }
+    }
+
+    /// 台上要去的、已经站着的那一处：别的动物别占着。
+    var claim: (at: SIMD2<Float>, reach: Float)? { script?.goal.map { (at: $0, reach: reach) } }
+
+    /// 平常的步子走到 point 要几秒。过不去、不在地上走是 nil。
+    func seconds(to point: SIMD2<Float>) -> Float? {
+        guard medium == .land, spots.isEmpty, let route = planner.route(from: spot, to: point, avoiding: []) else { return nil }
+        return Geo.length(from: spot, route) / max(speed * temper.pace * tempo * zip, 0.01)
+    }
+
+    /// 走得到的地方里离 point 最近的一处。最近的也比 far 远（隔着河、在水里），或者它不在地上走，就是 nil。
+    /// half 是那样东西从中心往左右、前后各占多大：大东西走到它边上就算到了，不拿它的中心量。
+    /// eye 是镜头在哪：给了就尽量站在朝着镜头的这一面，别走到树后面看不见。
+    func footing(near point: SIMD2<Float>, half: SIMD2<Float> = .zero, eye: SIMD2<Float>? = nil, within far: Float) -> SIMD2<Float>? {
+        guard medium == .land, spots.isEmpty, let grid = planner.grid else { return nil }
+        var best: (at: SIMD2<Float>, score: Float)?
+        for i in planner.cells {
+            let q = grid.center(i), gap = simd_max(simd_abs(q - point) - half, .zero)
+            guard simd_length(gap) <= far else { continue }
+            let isBehind = eye.map { simd_dot(q - point, $0 - point) < 0 } ?? false
+            let score = Geo.distance(q, point) + (isBehind ? 10 : 0)
+            if score < best?.score ?? .infinity { best = (q, score) }
+        }
+        return best?.at
     }
 
     /// 东西可以掉在哪，最合适的在前：附近走得到、看得见（在画面里偏左或偏右）、旁边没别的动物的几块空地。right 是画面的右边。
@@ -1118,6 +1220,7 @@ final class Actor {
     func update(dt: Float, among others: [Presence]) {
         near = others
         striding = false
+        land()
         age += dt
         quiet += dt
         social -= dt
@@ -1126,6 +1229,54 @@ final class Actor {
         let crowd = squeeze > 0 ? [] : presence.crowd(others, body: body)
         if script?.run(dt: dt, among: crowd) != true { live(dt: dt, among: crowd) }
         strode = striding
+        bound(dt: dt)
+        float(dt: dt)
+    }
+
+    /// 跑一步蹿一下的时间（秒）、蹿多高（占身高几成）、身子前后倒多少（弧度）。
+    static let bound: (seconds: Float, high: Float, tilt: Float) = (0.36, 0.22, 0.2)
+
+    /// 跑：一蹿一蹿的，上去时抬头，下来时低头。只动这一帧看到的高度，找路、站哪都按地面算。
+    private func bound(dt: Float) {
+        guard isRunning, striding else {
+            if bounding > 0 { lean(toward: 0, limit: .infinity) }
+            bounding = 0
+            return
+        }
+        bounding += dt
+        let way = bounding / Self.bound.seconds, share = way - way.rounded(.down)
+        lean(toward: Self.bound.tilt * sin(share * 2 * .pi), limit: .infinity)
+        let by = 4 * Self.bound.high * height * share * (1 - share)
+        entity.position.y += by
+        lift = (by, entity.position.y)
+    }
+
+    /// 水面多高。
+    static let water: Float = -0.02
+
+    /// 要浮起来多少，身子才有八成在水面上。只有在水面下游的（小鱼）要浮，鸭子、天鹅本来就在上面。
+    var rise: Float { element.behavior == "swim" ? max(0, Self.water + height * 0.3 - (home.y + middle)) : 0 }
+
+    /// 聊天时小鱼浮上来，不然只看得见一点鳍。演完自己沉回去。
+    func surface() { isSurfacing = rise > 0 }
+
+    /// 还要往上浮多少，镜头先对准浮上来的地方。
+    var rising: Float { isSurfacing ? rise - floated : 0 }
+
+    /// 慢慢浮、慢慢沉。和 bound 一样只动这一帧看到的高度，找路、站哪还按原来的算。
+    private func float(dt: Float) {
+        let goal = isSurfacing ? rise : 0
+        guard floated != goal || floated > 0 else { return }
+        floated += min(max(goal - floated, -dt * 0.3), dt * 0.3)
+        entity.position.y += floated
+        lift = ((lift?.by ?? 0) + floated, entity.position.y)
+    }
+
+    /// 先放回地面再算这一帧。这中间别处挪过它的高度，就听那边的。
+    private func land() {
+        guard let lift else { return }
+        self.lift = nil
+        if entity.position.y == lift.at { entity.position.y -= lift.by }
     }
 
     private func live(dt: Float, among others: [Crowd]) {
@@ -1234,11 +1385,20 @@ final class Actor {
 
 /// 演小故事时借出身体：怎么站、怎么走、怎么睡。演什么、什么时候演不归这里管。
 extension Actor {
-    /// 手上没有要紧事，可以来演。flying：会飞的正飞着也行。
-    func canPlay(flying: Bool = false) -> Bool {
-        guard awake, script == nil, !inCeremony, !opening, !isAnswering else { return false }
+    /// 手上没有要紧事，可以来演。flying：会飞的正飞着、正停在半空也行。
+    func canPlay(flying: Bool = false) -> Bool { script == nil && !isAnswering && isReady(flying: flying) }
+
+    /// 放得下手上的事，马上能来：正招手、正和伙伴打招呼、正带路、正挤过去的都放得下（enterStage 会放下）。
+    /// 只有正在活过来、正跳在半空的不行；会飞的要停着，flying 时飞着也行。
+    func canDrop(flying: Bool) -> Bool {
+        awake && !inCeremony && leap == nil && (medium != .air || flying || isPerched)
+    }
+
+    /// 身体腾得出来；不管是不是正在演小故事、正在回应她。
+    private func isReady(flying: Bool) -> Bool {
+        guard awake, !inCeremony, !opening else { return false }
         guard leap == nil, hail == nil, guide == nil, happyAtHome == nil else { return false }
-        return squeeze <= 0 && hover <= 0 && (medium != .air || isPerched || flying)
+        return squeeze <= 0 && (medium == .air && flying || hover <= 0 && (medium != .air || isPerched))
     }
 
     /// 正在回应孩子，或者正在开心。
@@ -1252,6 +1412,12 @@ extension Actor {
         // 还在演别的：先正式退出那边，不然那个故事会一直等它，永远散不了场
         if let old = script, old !== role { old.leave() }
         stop()
+        // 正招手、正带路的也放下，不然演完了还接着做那半件
+        hail = nil
+        guide = nil
+        happyAtHome = nil
+        opening = false
+        hover = 0
         blocked = 0
         yields = 0
         trapped = 0
@@ -1262,6 +1428,7 @@ extension Actor {
 
     func leaveStage() {
         script = nil
+        isSurfacing = false
         lean(toward: 0, limit: .infinity)
         settle = nil
         if playing == "sleep" { playing = nil }
@@ -1348,9 +1515,13 @@ extension Actor {
     /// 自己找路走到 point，到了返回 true。
     func travel(to point: SIMD2<Float>, memo: inout Role.Memo, dt: Float) -> Bool {
         // 队友已经在自己的位置站好了：身子不碰着就能过，不然桥头那么窄，后来的过不去
+        let isLate = memo.jam > Role.tight
         let others = near.flatMap { one in
-            presence.crowd([one], body: body).map { c in
-                one.actor?.script?.isStill == true ? Crowd(at: c.at, radius: (c.radius + body) * Role.still - body) : c
+            presence.crowd([one], body: body).map { c -> Crowd in
+                // 要去的地方本来就在篮子、镜子旁边：别绕到够不着，大个子转一圈会扫到它也没关系
+                if one.actor == nil { return Crowd(at: c.at, radius: min(c.radius, max(0, Geo.distance(one.at, point) - body - 0.02))) }
+                guard let mate = one.actor?.script, mate.isStill || isLate else { return c }
+                return Crowd(at: c.at, radius: (c.radius + body) * Role.still - body)
             }
         }
         // 被挡住时 advance 会随便挑个地方散步，能一直走到岛的另一头：让开一小会儿就回来，重新找路
@@ -1360,6 +1531,24 @@ extension Actor {
             memo.astray = 0
             memo.nextTry = 0
             path = []
+        }
+        // 一直没更近：挡在路上的闲客让开，不然它一直站着，这只就永远到不了
+        let far = Geo.distance(spot, point)
+        if far < memo.nearest - 0.05 {
+            memo.nearest = far
+            memo.jam = 0
+        }
+        memo.jam += dt
+        if memo.jam > Role.jam {
+            memo.call -= dt
+            if memo.call <= 0 {
+                memo.call = 0.5
+                clearWay(to: point)
+            }
+            if memo.jam > Role.push, squeeze <= 0 {
+                memo.jam = Role.jam
+                squeeze = 1
+            }
         }
         if !path.isEmpty {
             // 绕着走的路紧贴着别人，差一两厘米就过不去：稍微挤一下
@@ -1435,6 +1624,19 @@ extension Actor {
         return false
     }
 
+    /// 请站在路上、没在演的走到路外面去。
+    private func clearWay(to point: SIMD2<Float>) {
+        let way: [SIMD2<Float>] = [spot] + (planner.route(from: spot, to: point, avoiding: []) ?? [point])
+        for one in near {
+            guard let other = one.actor, other.script == nil, other.medium == medium else { continue }
+            let room: Float = reach + other.reach + 0.05
+            let isClear: (SIMD2<Float>) -> Bool = { q in
+                (1..<way.count).allSatisfy { Geo.distance(q, from: way[$0 - 1], to: way[$0]) > room }
+            }
+            if !isClear(other.spot) { other.stepAside(where: isClear) }
+        }
+    }
+
     /// 请挡路的闲客挪一挪。
     private func shooIdlers() {
         for other in near {
@@ -1458,6 +1660,14 @@ extension Actor {
         }
         entity.position = p
         return simd_distance(p, point) < 0.03
+    }
+
+    /// 坐在她画的东西上（Draw/）：座位在哪就在哪，跟着它转、跟着它一颠一颠地歪。
+    func sit(on point: SIMD3<Float>, heading: Float, lean: Float, dt: Float) {
+        stand(dt: dt)
+        tilt = lean
+        turn(toward: heading, dt: dt, rate: 9)
+        entity.position = point
     }
 
     /// 停在一个会动的东西上。

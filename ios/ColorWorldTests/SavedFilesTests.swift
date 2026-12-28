@@ -77,4 +77,83 @@ final class SavedFilesTests: XCTestCase {
         XCTAssertEqual(again.art(world: "forest", element: "tree1")?.isAwake, true)
         XCTAssertNotNil(again.texture(world: "forest", element: "tree1"))
     }
+
+    // MARK: 坏了一点的存档
+
+    /// 缺一项、有一项读不懂，解锁过的世界也不能丢。
+    func testUnlockedWorldsSurviveABadSave() throws {
+        let file = try put(#"{"unlocked":["forest","rainbow"],"guarded":["forest"],"attempts":"?","current":7}"#, "progress.json")
+        let store = ProgressStore(file: file, first: "forest")
+        XCTAssertEqual(store.progress.unlocked, ["forest", "rainbow"])
+        XCTAssertEqual(store.progress.guarded, ["forest"])
+        XCTAssertEqual(ProgressStore(file: file, first: "forest").progress.unlocked, ["forest", "rainbow"], "存过一次以后也还在")
+    }
+
+    /// 整份都读不出来：原来那份留着，不被新的盖掉。
+    func testAnUnreadableSaveIsKeptAside() throws {
+        let broken = #"{"unlocked":["forest","rain"#, file = try put(broken, "progress.json")
+        XCTAssertEqual(ProgressStore(file: file, first: "forest").progress.unlocked, ["forest"])
+        let kept = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter { $0.lastPathComponent.hasPrefix("progress-") }
+        XCTAssertEqual(try kept.map { try String(contentsOf: $0, encoding: .utf8) }, [broken])
+    }
+
+    /// 走完门是一次写完的：通过、走完、下一个世界，读回来三样都在。
+    func testTheDoorIsSavedAtOnce() throws {
+        let file = folder.appendingPathComponent("progress.json"), store = ProgressStore(file: file, first: "forest")
+        store.finished("forest", passed: true, opening: "rainbow")
+        store.finished("forest", passed: true, opening: "rainbow")
+        let again = ProgressStore(file: file, first: "forest").progress
+        XCTAssertEqual(again.unlocked, ["forest", "rainbow"])
+        XCTAssertEqual(again.guarded, ["forest"])
+        XCTAssertEqual(again.doors, ["forest"])
+    }
+
+    func testOneBadWordDoesNotLoseTheBook() throws {
+        let file = try put(#"{"duck":5,"cat":{"level":99,"heard":4},"rabbit":{"level":4,"heard":9,"trials":[{"day":"?"},{"day":3,"hinted":false,"correct":true,"inChallenge":false}]}}"#, "language.json")
+        let book = LanguageBook(file: file)
+        XCTAssertEqual(book.level("rabbit"), .m4)
+        XCTAssertEqual(book.words["rabbit"]?.trials.count, 1)
+        XCTAssertEqual(book.words["cat"]?.heard, 4)
+    }
+
+    /// 朗读关着，什么都没念，不算听过。
+    func testNothingIsHeardWhenMuted() {
+        let book = LanguageBook(file: nil)
+        book.isMuted = true
+        book.heard("duck", in: "tap")
+        XCTAssertNil(book.words["duck"])
+        book.isMuted = false
+        book.heard("duck", in: "tap")
+        XCTAssertEqual(book.level("duck"), .m1)
+    }
+
+    /// art.json 坏了，或者笔迹写好了、art.json 还没写就退出去了：她画的线还在。
+    func testStrokesSurviveABadArtFile() throws {
+        let sheet = try XCTUnwrap(Food.sheet(nil)), store = ArtStore(root: folder)
+        let engine = store.open(world: "forest", element: "tree1", sheet: sheet)
+        engine.tool = .pen
+        engine.begin(at: CGPoint(x: 300, y: 300))
+        engine.move(to: CGPoint(x: 500, y: 300))
+        engine.end()
+        store.save(world: "forest", element: "tree1", engine: engine, awake: true, texture: engine.textureImage(scale: 1))
+        store.flush()
+        for json in [#"{"fills":{},"painted":[],"log":[],"hasBrush":false,"isAwake":true,"updated":788000000}"#, #"{"fills":{"1":"#] {
+            _ = try put(json, "forest/tree1/art.json")
+            let again = ArtStore(root: folder)
+            XCTAssertTrue(again.open(world: "forest", element: "tree1", sheet: sheet).hasBrush, "线没了")
+            XCTAssertEqual(again.art(world: "forest", element: "tree1")?.isAwake, true)
+        }
+    }
+
+    /// 衣服改过、没点「画好了」就退出去，下次点了也要收一版新的。
+    func testAnEditedGarmentIsRemembered() throws {
+        let works = ArtStore(root: folder), closet = WearStore(works: works)
+        closet.edit("hat", in: "seaside")
+        closet.flush()
+        let again = WearStore(works: works)
+        XCTAssertTrue(again.isEdited("hat", in: "seaside"))
+        let image = try XCTUnwrap(PaperEngine(artID: "hat", sheet: try XCTUnwrap(Food.sheet(nil))).textureImage(scale: 1))
+        again.add(image, color: nil, of: "hat", in: "seaside")
+        XCTAssertFalse(again.isEdited("hat", in: "seaside"))
+    }
 }

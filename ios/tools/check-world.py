@@ -37,6 +37,7 @@ MOTIONS = {"flow", "sway", "bloom", "drift", "glow", "twinkle", "spin", "whirl",
 BEHAVIORS = {"walk", "hop", "fly", "swim", "float", "dive"}                                 # Actor
 PLACES = {"sky", "aloft", "far", "ground", "water", "land"}                         # WorldPack.Element.Place
 RUNGS = ("word", "act", "size", "color", "give", "shape", "pair", "trio", "number", "place")   # Ladder.Rung
+SLOTS = ("top", "bottom", "whole", "head", "socks", "shoes")                         # Wear.Slot
 GEM_RUNGS = {"shape", "pair", "trio"}
 WHERE = ("in", "on", "under")                                                       # Count.places
 OPENS, ASKS = {"heroesAwake", "mastered"}, {"heroNames", "gems"}                    # DoorRule
@@ -113,7 +114,22 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
         if info.get("also") and info["also"] not in {i.get(k) for i in elements.values() for k in ("word", "say", "also")} - {None}:
             r.bad(f"{eid}：also 写的 {info['also']!r} 不是词")
     check_sizes(elements, r)
+    check_animals(elements, r)
     check_groups(elements, r)
+    check_shop(src, elements, r)
+    check_garden(src, root, r)
+    check_spring(src, elements, r)
+    check_mirror(src, elements, r)
+    check_parade(src, r)
+    check_doing(src, elements, r)
+    check_tent(src, elements, r)
+    check_welcome(src, elements, r)
+    check_patrol(src, elements, r)
+    check_feast(src, elements, r)
+    check_tale(src, elements, r)
+    check_tidy(src, elements, r)
+    check_toys(src, elements, r)
+    check_movie(src, elements, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
     for other in src.get("borrow", []):
@@ -133,12 +149,44 @@ def check_words(eid: str, info: dict, r: Report) -> None:
         r.note(f"{eid}：word 和 say 都写了，只会用 word")
     for key in ("word", "say", "also"):
         text = info.get(key)
-        if text is not None and not re.fullmatch(r"[a-z]+( [a-z]+)*", str(text)):
+        if text is not None and not re.fullmatch(r"[a-z]+([ -][a-z]+)*", str(text)):
             r.bad(f"{eid}：{key} 写的 {text!r} 要是小写英文，不带冠词和标点")
         elif text and text.split()[0] in ("a", "an", "the"):
             r.bad(f"{eid}：{key} 写的 {text!r} 不要带冠词，App 自己会加")
     if "size" in info and info["size"] not in SIZES:
         r.bad(f"{eid}：size 写的 {info['size']!r} 不认识，只能是 {'、'.join(SIZES)}")
+
+
+def check_animals(elements: dict, r: Report) -> None:
+    """会什么、不会什么（can、cannot）和身体的部位（body）。见 CanPlan.swift、PaintChat.swift。"""
+    known = {c["id"] for c in voice_lines.load_talk()["commands"] if c.get("for") != ["kid"]}
+    for eid, info in elements.items():
+        can, cannot = info.get("can", []), info.get("cannot", [])
+        for key, list_ in (("can", can), ("cannot", cannot)):
+            for one in list_ if isinstance(list_, list) else [list_]:
+                if one not in known:
+                    r.bad(f"{eid}：{key} 里的 {one!r} 不是 talk.json 里的口令")
+        if isinstance(can, list) and isinstance(cannot, list) and set(map(str, can)) & set(map(str, cannot)):
+            r.bad(f"{eid}：同一个动作不能又写 can 又写 cannot")
+        if ("can" in info or "cannot" in info) and not info.get("word"):
+            r.bad(f"{eid}：写了 can、cannot，要有 word")
+        if cannot and not can:
+            r.bad(f"{eid}：写了 cannot 也要写 can，说完「不会」要说它会什么")
+        seen: set[int] = set()
+        for part in info.get("body", []):
+            if not isinstance(part, dict) or not all(part.get(k) for k in ("word", "name", "zh")) or not (part.get("regions") or part.get("spots")) or not isinstance(part.get("regions"), list):
+                r.bad(f"{eid}：body 里每一样都要有 word、name、zh、regions；regions 是空的就要写 spots")
+                continue
+            spots = part.get("spots")
+            if spots is not None and (len(spots) != part.get("count", 1) or not all(numbers(s, 3) and 0 < s[0] < 800 and 0 < s[1] < 600 and s[2] >= 15 for s in spots)):
+                r.bad(f"{eid}：body 里 {part['word']} 的 spots 要和 count 一样多，每个写 [x, y, 半径]，在 800 × 600 的纸上，半径至少 15")
+            if part["name"] not in part["zh"]:
+                r.bad(f"{eid}：body 里 {part['word']} 的 zh 要包含 {part['name']!r}，App 在它前面加颜色")
+            if type(part.get("count", 1)) is not int or not 1 <= part.get("count", 1) <= 10:
+                r.bad(f"{eid}：body 里 {part['word']} 的 count 要是 1 到 10 的整数")
+            if seen & set(part["regions"]):
+                r.bad(f"{eid}：body 里同一块写在了两个部位里")
+            seen |= set(part["regions"])
 
 
 def check_sizes(elements: dict, r: Report) -> None:
@@ -206,6 +254,358 @@ def check_groups(elements: dict, r: Report) -> None:
     if nouns:
         units = voice_lines.measures()
         r.note("数字会这样念，不对就改 Count.swift：" + "、".join(f"{n} → {voice_lines.plural(n)}（{units.get(n, '个')}）" for n in nouns))
+
+
+def check_shop(src: dict, elements: dict, r: Report) -> None:
+    """能穿的（wear）、会被风吹跑的（lost）和服装店（shop）。见 Wear.swift、docs/WEAR.md。"""
+    for eid, info in elements.items():
+        if "wear" in info and info["wear"] not in SLOTS:
+            r.bad(f"{eid}：wear 写的 {info['wear']!r} 不认识，只能是 {'、'.join(SLOTS)}")
+        if ("wear" in info or "lost" in info) and not info.get("word"):
+            r.bad(f"{eid}：写了 wear、lost，要有 word")
+        if "lost" not in info:
+            continue
+        for spot in info["lost"] if isinstance(info["lost"], list) else [info["lost"]]:
+            if not isinstance(spot, dict) or spot.get("how") not in WHERE or not numbers(spot.get("at"), 3):
+                r.bad(f'{eid}：lost 要写成 [{{"how": "under", "by": "umbrella", "at": [x, y, z]}}]，how 只能是 {"、".join(WHERE)}')
+            elif spot.get("by") == eid or spot.get("by") not in elements:
+                r.bad(f"{eid}：lost 里的 {spot.get('by')!r} 不是别的东西的 id")
+            elif not elements[spot["by"]].get("word") and not elements[spot["by"]].get("say"):
+                r.bad(f"{eid}：lost 里的 {spot['by']} 没有英文，念不出来")
+    goods = {i["word"] for i in elements.values() if i.get("wear") and i.get("word")}
+    shop = src.get("shop")
+    if shop is None:
+        if goods:
+            r.note("有能穿的东西，没写 shop：客人不会来买，试穿时在原地换")
+        return
+    if not isinstance(shop, dict) or not numbers(shop.get("counter"), 2) or not numbers(shop.get("fit"), 2):
+        r.bad('shop 要写成 {"counter": [x, z], "fit": [x, z], "guests": [...]}')
+        return
+    if not isinstance(shop.get("guests"), list) or not shop["guests"]:
+        r.bad("shop 里没有 guests：谁来买")
+    for one in shop.get("guests") or []:
+        if one not in elements:
+            r.bad(f"shop 的 guests 里没有 {one!r} 这个元素")
+    if len(goods) < 2:
+        r.bad("有 shop，能穿的（wear）至少要两种不同的词，不然不用听就知道买哪件")
+    if not {"act", "give"} & set((src.get("lesson") or {}).get("rungs") or []):
+        r.bad("有 shop，lesson 的 rungs 里要有 act 或 give，不然轮不到店里的题")
+
+
+def check_garden(src: dict, root: Path, r: Report) -> None:
+    """菜地（garden）：她画一个，长出一排。见 Garden.swift、docs/GARDEN.md。"""
+    garden = src.get("garden")
+    if garden is None:
+        return
+    if not isinstance(garden, dict):
+        r.bad("garden 要写成 {...}，见 docs/GARDEN.md")
+        return
+    beds, plot = garden.get("beds"), garden.get("plot")
+    if not isinstance(beds, list) or not 2 <= len(beds) <= 5 or not all(numbers(b, 2) for b in beds):
+        r.bad("garden 的 beds 要写 2 到 5 个 [x, z]")
+        beds = []
+    if not numbers(plot, 4) or plot[0] >= plot[2] or plot[1] >= plot[3]:
+        r.bad("garden 的 plot 要写 [左, 后, 右, 前]")
+    elif not all(plot[0] < x < plot[2] and plot[1] < z < plot[3] for x, z in beds):
+        r.bad("garden 的 beds 有的不在 plot 里，草会从菜中间长出来")
+    for key in ("basket", "guest"):
+        if not numbers(garden.get(key), 2):
+            r.bad(f"garden 缺少 {key}：[x, z]")
+    try:
+        foods = {f["word"] for f in json.loads((root / "ios" / "ColorWorld" / "Resources" / "wishes.json").read_text(encoding="utf-8"))["foods"]}
+    except (OSError, ValueError, KeyError):
+        foods = None
+    crops = garden.get("crops")
+    if not isinstance(crops, list) or len(crops) < 2:
+        r.bad("garden 的 crops 至少要两样")
+    elif foods is not None:
+        for one in crops:
+            if one not in foods:
+                r.bad(f"garden 的 crops 里没有 {one!r} 这样吃的，先加进 wishes.json")
+    for key in ("sprout", "crate"):
+        prop = garden.get(key)
+        if not isinstance(prop, dict) or not prop.get("parts") or len(prop["parts"]) != len(prop.get("colors") or []):
+            r.bad(f"garden 的 {key} 每块要有一个颜色：parts、colors 一样多")
+
+
+def check_spring(src: dict, elements: dict, r: Report) -> None:
+    """颜色喷泉（spring）：点它，她涂过什么颜色就喷什么颜色。见 Spring.swift。"""
+    spring = src.get("spring")
+    if spring is None:
+        return
+    if not isinstance(spring, dict) or not numbers(spring.get("top"), 3) or not numbers(spring.get("guest"), 2) \
+            or not all(isinstance(spring.get(k), (int, float)) for k in ("pool", "low")):
+        r.bad('spring 要写成 {"by": 元素 id, "top": [x, y, z], "pool": 半径, "low": 水面高, "guest": [x, z]}')
+        return
+    if spring.get("by") not in elements:
+        r.bad(f"spring 的 by 写的 {spring.get('by')!r} 没有这个元素")
+    if spring["pool"] <= 0.1 or spring["low"] >= spring["top"][1]:
+        r.bad("spring 的 pool 要大于 0.1，low 要比 top 低")
+
+
+def check_mirror(src: dict, elements: dict, r: Report) -> None:
+    """照镜子（mirror）：小动物来照，点哪里说哪里。见 Mirror.swift。"""
+    mirror = src.get("mirror")
+    if mirror is None:
+        return
+    prop = mirror.get("prop") if isinstance(mirror, dict) else None
+    if not isinstance(prop, dict) or not numbers(mirror.get("at"), 2) or not numbers(mirror.get("guest"), 2) or not isinstance(mirror.get("size"), (int, float)):
+        r.bad('mirror 要写成 {"at": [x, z], "guest": [x, z], "size": 高, "prop": {"parts": […], "colors": […]}}')
+        return
+    if not prop.get("parts") or len(prop["parts"]) != len(prop.get("colors") or []):
+        r.bad("mirror 的 prop：parts 和 colors 要一样多")
+    if not any(sum(1 for p in e.get("body") or [] if p.get("spots")) > 1 for e in elements.values()):
+        r.bad("写了 mirror，至少要有一只小动物的 body 写了 spots")
+
+
+def check_parade(src: dict, r: Report) -> None:
+    """彩虹大游行（parade）：小动物来要气球，拿到了走一圈。见 Parade.swift。"""
+    parade = src.get("parade")
+    if parade is None:
+        return
+    prop, way = (parade.get(k) if isinstance(parade, dict) else None for k in ("prop", "way"))
+    if not isinstance(prop, dict) or not numbers(parade.get("at"), 2) or not numbers(parade.get("guest"), 2) or not isinstance(parade.get("size"), (int, float)):
+        r.bad('parade 要写成 {"at": [x, z], "guest": [x, z], "size": 高, "prop": {…}, "way": [[x, z], …]}')
+        return
+    if not prop.get("parts") or len(prop["parts"]) != len(prop.get("colors") or []):
+        r.bad("parade 的 prop：parts 和 colors 要一样多")
+    if not isinstance(way, list) or len(way) < 2 or not all(numbers(s, 2) for s in way):
+        r.bad("parade 的 way 至少两处，每处 [x, z]")
+
+
+ACTS = ("swim", "sleep", "eat", "jump", "run", "walk", "fly")
+
+
+def check_doing(src: dict, elements: dict, r: Report) -> None:
+    """它在做什么（doing）：点一处，小动物过去做一件事。见 Doing.swift。"""
+    doing = src.get("doing")
+    if doing is None:
+        return
+    spots = doing.get("spots") if isinstance(doing, dict) else None
+    if not isinstance(spots, list) or len(spots) < 2 or not all(isinstance(s, dict) for s in spots):
+        r.bad('doing 要写成 {"spots": [{"by": 元素 id, "act": 动作, "from": [x, z]}, …]}，至少两处')
+        return
+    for key in ("by", "act"):
+        for one, n in Counter(s.get(key) for s in spots).items():
+            if n > 1:
+                r.bad(f"doing 的 {key} {one!r} 写了 {n} 次，听一句动作就会有两个答案")
+    for s in spots:
+        by, act, way = s.get("by"), s.get("act"), s.get("way")
+        if by not in elements or elements[by].get("kind") == "actor" or "behavior" in elements[by]:
+            r.bad(f"doing 的 by 写的 {by!r} 要是不会动的元素")
+        if act not in ACTS:
+            r.bad(f"doing 的 {by}：act 只能是 {'、'.join(ACTS)}")
+        if not numbers(s.get("from"), 2) or ("at" in s and not numbers(s["at"], 3)):
+            r.bad(f"doing 的 {by}：from 写 [x, z]，at 写 [x, y, z]")
+        if act == "swim" and not (numbers(s.get("at"), 3) and numbers(s.get("loop"), 2)):
+            r.bad(f"doing 的 {by}：游泳要写 at 和 loop")
+        if act == "eat" and "at" not in s:
+            r.bad(f"doing 的 {by}：吃东西要写 at")
+        if act in ("run", "walk") and not (isinstance(way, list) and len(way) >= 2 and all(numbers(p, 2) for p in way)):
+            r.bad(f"doing 的 {by}：跑和走要写 way，至少两处 [x, z]")
+
+
+def check_tent(src: dict, elements: dict, r: Report) -> None:
+    """帐篷里是谁（tent）：几只钻进去，露出一点点，猜是谁。见 Tent.swift。"""
+    tent = src.get("tent")
+    if tent is None:
+        return
+    line = tent.get("line") if isinstance(tent, dict) else None
+    if not isinstance(line, list) or len(line) < 2 or not all(numbers(p, 2) for p in line) \
+            or not numbers(tent.get("door"), 3) or not numbers(tent.get("size"), 2) or not numbers(tent.get("front"), 2):
+        r.bad('tent 要写成 {"by": 元素 id, "door": [x, y, z], "size": [宽, 高], "front": [x, z], "line": [[x, z], [x, z]]}')
+        return
+    if tent.get("by") not in elements:
+        r.bad(f"tent 的 by 写的 {tent.get('by')!r} 没有这个元素")
+
+
+def check_movie(src: dict, elements: dict, r: Report) -> None:
+    """我的星空电影（movie）。见 Movie.swift。"""
+    movie = src.get("movie")
+    if movie is None:
+        return
+    if not isinstance(movie, dict) or not numbers(movie.get("at"), 3) or not movie.get("seats") or not all(numbers(s, 2) for s in movie["seats"]):
+        r.bad('movie 要写成 {"by": 元素 id, "forget": 元素 id, "who": 元素 id, "at": [x, y, z], "seats": [[x, z], …]}')
+        return
+    for key in ("by", "forget", "who"):
+        if movie.get(key) not in elements:
+            r.bad(f"movie 的 {key} 写的 {movie.get(key)!r} 没有这个元素")
+
+
+def check_toys(src: dict, elements: dict, r: Report) -> None:
+    """玩具房的几样玩法（toys）。见 Toys.swift。"""
+    toys = src.get("toys")
+    if toys is None:
+        return
+    if not isinstance(toys, dict) or not isinstance(toys.get("things"), list) or len(toys["things"]) < 2:
+        r.bad("toys 的 things 至少写两样玩具")
+        return
+    show, cup, gift, puzzle = (toys.get(k) or {} for k in ("show", "cup", "gift", "puzzle"))
+    for eid in [*toys["things"], *cup.get("things", []), *(one.get("by") for one in (show, cup, gift, puzzle) if one), *([gift.get("who")] if gift else [])]:
+        if eid not in elements:
+            r.bad(f"toys 里写的 {eid!r} 没有这个元素")
+    for eid in [*toys["things"], *cup.get("things", [])]:
+        if eid in elements and not elements[eid].get("word"):
+            r.bad(f"toys 里的 {eid} 要有 word")
+    spots = [*show.get("spots", []), *gift.get("friends", [])] + [one.get(k) for one, k in ((show, "mine"), (cup, "asker"), (gift, "at"), (puzzle, "at")) if one]
+    if not all(numbers(s, 2) for s in spots) or cup and not numbers(cup.get("at"), 3):
+        r.bad("toys 里站的地方写 [x, z]，cup 的 at 写 [x, y, z]")
+
+
+def check_tidy(src: dict, elements: dict, r: Report) -> None:
+    """一起收拾（tidy）：东西飞到哪、收到哪。见 Tidy.swift。"""
+    tidy = src.get("tidy")
+    if tidy is None:
+        return
+    keys = ("things", "spots", "homes")
+    if not isinstance(tidy, dict) or not all(isinstance(tidy.get(k), list) and tidy[k] for k in keys):
+        r.bad('tidy 要写成 {"by": 元素 id, "things": [元素 id], "spots": [{"how", "by", "at"}], "homes": [{"how", "by", "at": [三处]}]}')
+        return
+    for eid in [tidy.get("by"), *tidy["things"], *(s.get("by") for s in tidy["spots"] + tidy["homes"])] + ([tidy["teacher"]] if "teacher" in tidy else []):
+        if eid not in elements:
+            r.bad(f"tidy 里写的 {eid!r} 没有这个元素")
+        elif not elements[eid].get("word") and not elements[eid].get("say"):
+            r.bad(f"tidy 里的 {eid} 没有英文，念不出来")
+    if len({(s.get("how"), s.get("by")) for s in tidy["spots"]}) < 4 or not all(s.get("how") in WHERE and numbers(s.get("at"), 3) for s in tidy["spots"]):
+        r.bad(f"tidy 的 spots 至少 4 处，说法不重复，how 只能是 {'、'.join(WHERE)}，at 写 [x, y, z]")
+    if not all(h.get("how") in WHERE and isinstance(h.get("at"), list) and len(h["at"]) >= 3 and all(numbers(p, 3) for p in h["at"]) for h in tidy["homes"]):
+        r.bad("tidy 的 homes 每处至少写 3 个 [x, y, z]")
+
+
+def check_tale(src: dict, elements: dict, r: Report) -> None:
+    """要她帮忙的小故事（tale）：找妈妈、躲起来难过。见 Tale.swift。"""
+    tale = src.get("tale")
+    if tale is None:
+        return
+    seek, cheer, plot = (tale.get("seek"), tale.get("cheer"), tale.get("plot")) if isinstance(tale, dict) else (None, None, None)
+    if sum(one is not None for one in (seek, cheer, plot)) != 1:
+        r.bad('tale 要写成 {"by": 元素 id, "who": 谁难过}，再写 seek、cheer、plot 里的一个')
+        return
+    for eid in [tale.get("by"), tale.get("who")] + ([seek.get("goal")] if seek else []):
+        if eid not in elements:
+            r.bad(f"tale 里写的 {eid!r} 没有这个元素")
+    skills = tale.get("skills")
+    if skills is not None:
+        if not isinstance(skills, dict) or skills.get("by") not in elements:
+            r.bad('tale 的 skills 要写成 {"by": 元素 id}')
+        if sum(1 for e in elements.values() if e.get("can")) < 3:
+            r.bad("tale 的 skills：至少三只动物要写 can")
+    if plot:
+        check_plot(tale["who"], plot, elements, r)
+    for one in tale.get("more") or []:
+        if (elements.get(one.get("by")) or {}).get("kind", "scenery") != "scenery" or one.get("by") not in elements or not isinstance(one.get("plot"), dict):
+            r.bad('tale 的 more 每个要写 {"by": 不会动的元素, "who": 谁, "plot": …}')
+            continue
+        check_plot(one.get("who"), one["plot"], elements, r)
+    doors = [tale.get("by"), (skills or {}).get("by") if isinstance(skills, dict) else None, *(one.get("by") for one in tale.get("more") or [])]
+    doors = [d for d in doors if d]
+    if len(set(doors)) < len(doors):
+        r.bad("tale 里几个故事、skills 的 by 不能一样")
+    if seek and not (seek.get("call") and seek.get("zh")):
+        r.bad("tale 的 seek 要写 call 和 zh，管它叫什么")
+    if cheer:
+        friends = cheer.get("friends")
+        if not numbers(cheer.get("hide"), 2) or not numbers(cheer.get("front"), 2) or not isinstance(friends, list) or not friends or not all(numbers(p, 2) for p in friends):
+            r.bad("tale 的 cheer：hide、front 写 [x, z]，friends 至少一处 [x, z]")
+        if cheer.get("likes") not in [f.get("word") for f in (src.get("feast") or {}).get("fruits", []) if "by" not in f]:
+            r.bad(f"tale 的 likes 写的 {cheer.get('likes')!r} 要在 feast 的 fruits 里，不能靠元素")
+
+
+def check_plot(who: str, plot: dict, elements: dict, r: Report) -> None:
+    """有几幕的小故事（tale 的 plot）。见 Plot.swift。"""
+    cast, shots = plot.get("cast"), plot.get("shots")
+    if not isinstance(cast, dict) or not isinstance(shots, list) or not shots or not isinstance(plot.get("needs"), list) or not all(isinstance(s, dict) for s in shots):
+        r.bad('plot 要写成 {"cast": {谁: [x, z]}, "needs": [少了不开始的], "shots": [一幕一幕]}')
+        return
+    if who not in cast:
+        r.bad(f"plot 的 cast 里没有 {who!r}")
+    for eid, spot in cast.items():
+        if (elements.get(eid) or {}).get("kind", "actor") != "actor" or eid not in elements:
+            r.bad(f"plot 的 cast 写的 {eid!r} 要是会动的")
+        if spot != [] and not numbers(spot, 2):
+            r.bad(f"plot 的 cast：{eid} 站哪要写 [x, z]，在自己家里的写 []")
+    for eid in plot["needs"]:
+        if eid not in elements:
+            r.bad(f"plot 的 needs 写的 {eid!r} 没有这个元素")
+    foods = {f["word"]: f for f in json.loads((ROOT / "ios/ColorWorld/Resources/wishes.json").read_text(encoding="utf-8"))["foods"]}
+    isOut = False
+    for k, shot in enumerate(shots, 1):
+        name = f"plot 第 {k} 幕"
+        if len([key for key in ("en", "zh", "key") if shot.get(key)]) not in (0, 3):
+            r.bad(f"{name}：en、zh、key 要一起写")
+        thing = shot.get("thing") or {}
+        for eid in [shot.get("who"), thing.get("on"), *(shot.get("act") or {}), *(shot.get("go") or {}), *(shot.get("with") or [])]:
+            if eid is not None and eid != "tapped" and eid not in cast:
+                r.bad(f"{name}：{eid!r} 不在 cast 里")
+        for act in (shot.get("act") or {}).values():
+            if act not in ("hop", "whirl", "dance", "gloom", "eat", "sleep"):
+                r.bad(f"{name}：不会做 {act!r}")
+        for eid in [*(shot.get("tap") or []), *(shot.get("sees") or []), thing.get("of"), thing.get("from")]:
+            if eid is not None and eid != "thing" and eid not in elements:
+                r.bad(f"{name}：{eid!r} 没有这个元素")
+        food = thing.get("food")
+        if food is not None and (food not in foods or len(thing.get("colors") or []) != len(foods[food]["parts"])):
+            r.bad(f"{name}：{food!r} 要在 wishes.json 里，colors 和它的块数一样多")
+        if thing and not thing.get("gone") and numbers(thing.get("at"), 3) == (thing.get("on") is not None):
+            r.bad(f"{name}：thing 要写 at [x, 高, z] 或者 on")
+        isOut = not thing.get("gone") and (isOut or bool(thing.get("of") or food)) if thing else isOut
+        if (thing and not thing.get("gone") or "thing" in (shot.get("tap") or [])) and not isOut:
+            r.bad(f"{name}：台上还没有东西")
+
+
+def check_feast(src: dict, elements: dict, r: Report) -> None:
+    """水果宴（feast）：盘子、座位、有哪些水果。见 Feast.swift。"""
+    feast = src.get("feast")
+    if feast is None:
+        return
+    keys = ("seats", "plates", "fruits")
+    if not isinstance(feast, dict) or not all(isinstance(feast.get(k), list) and feast[k] for k in keys) or not all(numbers(s, 2) for s in feast["seats"]):
+        r.bad('feast 要写成 {"by": 元素 id, "seats": [[x, z], …], "plates": [元素 id], "fruits": [{"word": 词}]}')
+        return
+    for eid in [feast.get("by"), *feast["plates"], *(f["by"] for f in feast["fruits"] if "by" in f)]:
+        if eid not in elements:
+            r.bad(f"feast 里写的 {eid!r} 没有这个元素")
+    foods = {f["word"]: f for f in json.loads((ROOT / "ios/ColorWorld/Resources/wishes.json").read_text(encoding="utf-8"))["foods"]}
+    plain = [f for f in feast["fruits"] if "by" not in f]
+    if len(plain) < 3:
+        r.bad("feast 的 fruits 里不靠元素的至少 3 样，一样都没涂时也要够她挑")
+    for f in plain:
+        if f.get("word") not in foods:
+            r.bad(f"feast 的 {f.get('word')!r} 不在 wishes.json 里")
+        elif len(f.get("colors") or []) != len(foods[f["word"]]["parts"]):
+            r.bad(f"feast 的 {f['word']}：colors 要和 wishes.json 里的块数一样多")
+
+
+def check_patrol(src: dict, elements: dict, r: Report) -> None:
+    """潜水艇巡游（patrol）：开到哪几处停下照灯。见 Patrol.swift。"""
+    patrol = src.get("patrol")
+    if patrol is None:
+        return
+    stops = patrol.get("stops") if isinstance(patrol, dict) else None
+    if not isinstance(stops, list) or not all(numbers(s, 3) for s in stops):
+        r.bad('patrol 要写成 {"by": 元素 id, "stops": [[x, y, z], …]}')
+        return
+    if patrol.get("by") not in elements:
+        r.bad(f"patrol 的 by 写的 {patrol.get('by')!r} 没有这个元素")
+
+
+def check_welcome(src: dict, elements: dict, r: Report) -> None:
+    """迎接客人（welcome）：敲门、问好、说心情，难过的送样东西。见 Welcome.swift。"""
+    welcome = src.get("welcome")
+    if welcome is None:
+        return
+    party = welcome.get("party") if isinstance(welcome, dict) else None
+    if not isinstance(party, list) or len(party) < 3 or not all(numbers(p, 2) for p in party) \
+            or not numbers(welcome.get("at"), 2) or not numbers(welcome.get("greeter"), 2) or not isinstance(welcome.get("gifts"), list):
+        r.bad('welcome 要写成 {"by": 元素 id, "host": 谁迎客, "at": [x, z], "greeter": [x, z], "party": [三处 [x, z]], "gifts": [{"by": 元素 id}]}')
+        return
+    for eid in [welcome.get("by"), *(g.get("by") for g in welcome["gifts"])] + ([welcome["host"]] if "host" in welcome else []):
+        if eid not in elements:
+            r.bad(f"welcome 里写的 {eid!r} 没有这个元素")
+    for gift in welcome["gifts"]:
+        prop = gift.get("prop")
+        if prop is not None and (not prop.get("parts") or len(prop["parts"]) != len(prop.get("colors") or [])):
+            r.bad(f"welcome 的 {gift.get('by')}：prop 的 parts 和 colors 要一样多")
 
 
 def check_heroes(src: dict, elements: dict, r: Report) -> None:
@@ -467,6 +867,8 @@ def check_sheet(folder: Path, e: dict, r: Report) -> None:
             r.bad(f"{eid}：第 {region} 块只有 {counts[region]} 像素，孩子点不中（至少 {MIN_REGION}）")
     if e.get("earnsColors") and len(info.get("bands", [])) != 7:
         r.note(f"{eid}：写了 earnsColors，sheet.json 里最好有 7 条 bands，现在 {len(info.get('bands', []))} 条")
+    for region in sorted({n for part in e.get("body") or [] for n in part.get("regions") or []} - set(inside)):
+        r.bad(f"{eid}：body 里的第 {region} 块不在涂色纸上")
     if e.get("blank") == "model" and not (sheet / "base.png").exists():
         r.bad(f"{eid}：没涂时用模型自己的样子，要有 base.png（运行 build-world.py {folder.name} --bases）")
 
@@ -628,6 +1030,49 @@ def check_nav(world: dict, elements: list[dict], r: Report) -> None:
         row = int((e["home"][2] - nav["origin"][1]) // nav["cell"])
         if not (0 <= row < len(grid) and 0 <= col < len(grid[0])) or grid[row][col] == "0":
             r.bad(f"{e['id']}：家不在能{'走' if e['behavior'] == 'walk' else '游'}的地方，它会卡住")
+    for key in ("counter", "fit"):
+        spot = (world.get("shop") or {}).get(key)
+        if not numbers(spot, 2):
+            continue
+        col, row = (int((spot[k] - nav["origin"][k]) // nav["cell"]) for k in (0, 1))
+        if not (0 <= row < len(grids[0]) and 0 <= col < len(grids[0][0])) or int(grids[0][row][col]) * nav["unit"] < 0.25:
+            r.bad(f"shop 的 {key} {spot} 离障碍不到 0.25 米，小动物站不过去")
+    garden = world.get("garden") if isinstance(world.get("garden"), dict) else {}
+    beds = garden.get("beds") if isinstance(garden.get("beds"), list) else []
+    for key, look in [(key, world[key].get(spot)) for key, spot in (("spring", "guest"), ("mirror", "guest"), ("mirror", "at"), ("parade", "guest"), ("parade", "at")) if isinstance(world.get(key), dict)] \
+            + [("parade", spot) for spot in ((world.get("parade") or {}).get("way") or [] if isinstance(world.get("parade"), dict) else [])]:
+        if not numbers(look, 2):
+            continue
+        col, row = (int((look[k] - nav["origin"][k]) // nav["cell"]) for k in (0, 1))
+        if not (0 <= row < len(grids[0]) and 0 <= col < len(grids[0][0])) or int(grids[0][row][col]) * nav["unit"] < 0.25:
+            r.bad(f"{key} 的 {look} 离障碍不到 0.25 米，小动物站不过去")
+    doing = world.get("doing") if isinstance(world.get("doing"), dict) else {}
+    tent = world.get("tent") if isinstance(world.get("tent"), dict) else {}
+    big = [("doing 的 " + str(one.get("by")), [one.get("from")] + (one.get("way") or [])) for one in doing.get("spots") or []]
+    welcome = world.get("welcome") if isinstance(world.get("welcome"), dict) else {}
+    feast = world.get("feast") if isinstance(world.get("feast"), dict) else {}
+    cheer = (world.get("tale") or {}).get("cheer") or {}
+    big += [("tale", [cheer.get("hide"), cheer.get("front")] + (cheer.get("friends") or []) if cheer else [])]
+    plots = [one for one in ((world.get("tale") or {}).get("plot"), *(m.get("plot") for m in (world.get("tale") or {}).get("more") or [])) if one]
+    walks = {e["id"] for e in elements if e.get("behavior") == "walk"}
+    big += [("tale 的 " + eid, [spot]) for plot in plots for eid, spot in [*(plot.get("cast") or {}).items(), *(p for s in plot.get("shots") or [] for p in (s.get("go") or {}).items())] if eid in walks]
+    big += [("feast", feast.get("seats") or [])]
+    big += [("welcome", [welcome.get("at"), welcome.get("greeter")] + (welcome.get("party") or []))]
+    big += [("tent", [tent.get("front")] + (tent.get("line") or []))]
+    for name, looks in big:
+        # 最大的动物也要站得下，差一点它就一直走不到
+        for look in looks:
+            if not numbers(look, 2):
+                continue
+            col, row = (int((look[k] - nav["origin"][k]) // nav["cell"]) for k in (0, 1))
+            if not (0 <= row < len(grids[0]) and 0 <= col < len(grids[0][0])) or int(grids[0][row][col]) * nav["unit"] < 0.35:
+                r.bad(f"{name} {look} 离障碍不到 0.35 米，大的动物走不到")
+    for name, spot, room in [("guest", garden.get("guest"), 0.25), ("basket", garden.get("basket"), 0.1)] + [("beds", b, 0.1) for b in beds]:
+        if not numbers(spot, 2):
+            continue
+        col, row = (int((spot[k] - nav["origin"][k]) // nav["cell"]) for k in (0, 1))
+        if not (0 <= row < len(grids[0]) and 0 <= col < len(grids[0][0])) or int(grids[0][row][col]) * nav["unit"] < room:
+            r.bad(f"garden 的 {name} {spot} 和别的东西挤在一起，换个空一点的地方")
 
 
 def check_lush(folder: Path, ids: set[str], r: Report) -> None:
@@ -730,14 +1175,18 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             traits = types[kind]
         if e.get("kind") == "actor" and ("count" in info or "where" in info):
             r.bad(f"{e['id']}：会动的不能写 count、where，它会走开")
+        if e.get("kind") == "actor" and ("wear" in info or "lost" in info):
+            r.bad(f"{e['id']}：会动的不能写 wear、lost")
+        if isinstance(info.get("lost"), list) and moving & {str(s.get("by")) for s in info["lost"] if isinstance(s, dict)}:
+            r.bad(f"{e['id']}：lost 旁边的东西会动，它会走开")
         if isinstance(info.get("where"), dict) and moving & {str(by) for by in info["where"].values()}:
             r.bad(f"{e['id']}：where 右边的东西会动，它会走开")
-        want = {k: info.get(k, traits.get(k)) for k in ("name", "word", "say", "zh", "size", "also", "count", "where", "place", "tone", "isSpread", "earnsColors", "visitSound")}
+        want = {k: info.get(k, traits.get(k)) for k in ("name", "word", "say", "zh", "size", "also", "count", "where", "can", "cannot", "body", "wear", "lost", "place", "tone", "isSpread", "earnsColors", "visitSound")}
         if any(e.get(k) != v for k, v in want.items()):
             old.append(e["id"])
     if old:
         r.bad(f"内容包里的名字、词或类型是旧的（{'、'.join(old[:6])}{'……' if len(old) > 6 else ''}）：{words}")
-    for key in ("symbol", "lesson"):
+    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent", "welcome", "patrol", "feast", "tale", "tidy", "toys", "movie", "draft"):
         if world.get(key) != src.get(key):
             r.bad(f"内容包里的 {key} 是旧的：{words}")
     for key in ("name", "en", "level", "heroes", "first", "leads"):
@@ -777,6 +1226,8 @@ def check_app(root: Path, worlds: dict[str, dict], r: Report) -> dict[int, dict]
         r.bad("universe.json 里第一座要是 level 1：它摆在正中间")
     levels: dict[int, list[str]] = {}
     for world_id, world in worlds.items():
+        if world.get("draft"):      # 还没定好排在第几个，孩子那边没有它
+            continue
         levels.setdefault(world.get("level"), []).append(world_id)
     for level, ids in levels.items():
         if len(ids) > 1:

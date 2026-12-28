@@ -1,3 +1,4 @@
+import ImageIO
 import UIKit
 
 /// 孩子给一个元素画的样子。
@@ -14,6 +15,22 @@ struct ElementArt: Codable {
     /// 贴图是用哪一版线稿和画法合成的（3：天空化成柔和的颜色；4：天空的颜色叠多了不发灰；5：天空的颜色更接近她选的）；旧的在打开世界时重新合成一次。
     var look: Int?
     static let currentLook = 5
+}
+
+extension ElementArt {
+    /// 哪一项缺了、读不懂，就只有那一项从头来，别的都还在。
+    init(from decoder: Decoder) throws {
+        let all = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        fills = (try? all.decode([String: String].self, forKey: .fills)) ?? [:]
+        painted = (try? all.decode([String].self, forKey: .painted)) ?? []
+        log = ((try? all.decode([Lossy<DrawStep>].self, forKey: .log)) ?? []).compactMap(\.value)
+        hasBrush = (try? all.decode(Bool.self, forKey: .hasBrush)) ?? false
+        isAwake = (try? all.decode(Bool.self, forKey: .isAwake)) ?? false
+        mainColor = try? all.decode(String.self, forKey: .mainColor)
+        updated = (try? all.decode(Date.self, forKey: .updated)) ?? Date()
+        look = try? all.decode(Int.self, forKey: .look)
+    }
 }
 
 /// 作品存在 App 自己的文件夹：Documents/worlds/<世界>/<元素>/
@@ -53,8 +70,16 @@ final class ArtStore {
     func art(world: String, element: String) -> ElementArt? {
         if let art = pending.art("\(world)/\(element)") { return art }
         let url = folder(world: world, element: element).appendingPathComponent("art.json")
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(ElementArt.self, from: data)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        if let art = SavedFile.read(ElementArt.self, at: url) { return art }
+        // 整份都读不出来：笔迹和贴图还在，照着它们补一份，画不会没了
+        var art = ElementArt()
+        let dir = url.deletingLastPathComponent()
+        art.hasBrush = FileManager.default.fileExists(atPath: dir.appendingPathComponent("brush.png").path)
+        art.isAwake = FileManager.default.fileExists(atPath: dir.appendingPathComponent("texture.png").path)
+        art.look = ElementArt.currentLook
+        try? JSONEncoder().encode(art).write(to: url, options: .atomic)
+        return art
     }
 
     func brush(world: String, element: String) -> CGImage? {
@@ -67,6 +92,16 @@ final class ArtStore {
         guard art(world: world, element: element) != nil else { return nil }
         settle(world: world, element: element)
         return UIImage(contentsOfFile: folder(world: world, element: element).appendingPathComponent("texture.png").path)?.cgImage
+    }
+
+    /// 缩小的一张，最长边 most 像素。直接从文件缩，不先把整张大图读进内存。
+    func thumbnail(world: String, element: String, most: Int) -> CGImage? {
+        guard art(world: world, element: element) != nil else { return nil }
+        settle(world: world, element: element)
+        let url = folder(world: world, element: element).appendingPathComponent("texture.png")
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let how: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: most, kCGImageSourceShouldCacheImmediately: true]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, how as CFDictionary)
     }
 
     /// 要读图，而这一张还在写：等它写完。
@@ -88,8 +123,9 @@ final class ArtStore {
     /// 打开一个元素的涂色纸，接着上次画。
     func open(world: String, element: String, sheet: Sheet) -> PaperEngine {
         let saved = art(world: world, element: element)
+        // 看笔迹那张图在不在，不看记的那一笔：存到一半退出去时，图是先写好的
         return PaperEngine(artID: "\(world)/\(element)", sheet: sheet, fills: saved?.fills ?? [:],
-                           brushImage: saved?.hasBrush == true ? brush(world: world, element: element) : nil,
+                           brushImage: brush(world: world, element: element),
                            painted: saved?.painted ?? [], log: saved?.log ?? [])
     }
 

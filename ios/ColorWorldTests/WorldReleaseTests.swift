@@ -9,9 +9,9 @@ final class WorldReleaseTests: XCTestCase {
     private weak var world: World3D?
     private weak var root: Entity?
 
-    private func make() async throws -> World3D {
+    private func make(_ wanted: (WorldPack) -> Bool = { _ in true }) async throws -> World3D {
         try XCTSkipIf(World3D.unsupportedSimulator)
-        let pack = try XCTUnwrap(WorldPack.bundled().first)
+        let found = WorldPack.bundled().first(where: wanted), pack = try XCTUnwrap(found)
         let made = World3D(pack: pack, store: ArtStore(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
         try await made.load()
         world = made
@@ -27,6 +27,25 @@ final class WorldReleaseTests: XCTestCase {
         do { _ = try await make() }
         try await waitUntilGone()
         XCTAssertNil(world, "没人用了还在：里面有东西互相抓着")
+        XCTAssertNil(root)
+    }
+
+    /// 正在池塘里游、正躲在帐篷里的时候换世界，也要放掉。
+    func testAWorldLeftInTheMiddleOfAPlayIsFreed() async throws {
+        do {
+            let made = try await make { $0.doing != nil && $0.tent != nil }
+            let doing = try XCTUnwrap(made.pack.doing), tent = try XCTUnwrap(made.pack.tent)
+            let walkers = made.actors.values.filter { $0.medium == .land }, spot = try XCTUnwrap(doing.spots.first { !$0.act.isLap })
+            XCTAssertGreaterThan(walkers.count, 1)
+            for (k, actor) in walkers.prefix(2).enumerated() {
+                let role = Role(actor: actor, stories: made.stories, haste: 2)
+                actor.enterStage(role)
+                role.then(k == 0 ? Outing(spot, actor: actor).step : Hiding(tent, actor: actor, place: 0).step)
+            }
+            for _ in 0..<5 { made.update(dt: 0.05) }
+        }
+        try await waitUntilGone()
+        XCTAssertNil(world, "演到一半的步骤抓着小动物，小动物抓着步骤")
         XCTAssertNil(root)
     }
 

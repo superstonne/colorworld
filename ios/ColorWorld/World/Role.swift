@@ -12,6 +12,8 @@ final class Role {
     static let slim: Float = 0.8
     /// 在草地上绕过站好的队友，要留几成远（再近转身时会碰到）。
     static let still: Float = 0.92
+    /// 几秒没走近就请路上的闲客让开；再久一点，也从还在走的队友旁边贴着过；还不行就挤过去。
+    static let jam: Float = 0.8, tight: Float = 2, push: Float = 7
     /// 被挡住让开时，走偏几秒就回头。
     static let stray: Float = 1
     /// 小鱼跳多高、几秒。
@@ -30,17 +32,29 @@ final class Role {
         var isRound = false
         /// 这条路不是去要去的地方，走了多久了。
         var astray: Float = 0
+        /// 离要去的地方最近到过多近，多久没更近了；还过多久再请人让一次。
+        var nearest: Float = .infinity
+        var jam: Float = 0
+        var call: Float = 0
         /// 起跳的地方。
         var from: SIMD3<Float>?
         /// 还过多久冒一个泡泡。
         var puff: Float?
+        /// 让她等太久了：走到哪就停在哪，接着做后面的。
+        var isHurried = false
+        /// 后面的都换掉了：手上这一下（跳、转圈、摇摆）落稳就算完。
+        var isCut = false
     }
 
     unowned let actor: Actor
     unowned let stories: Stories
     /// 走路快几倍。
     var haste: Float
+    /// 正在跑：身子一蹿一蹿的，和走路一眼分得开（Actor.bound）。
+    var isRunning = false
     var memo = Memo()
+    /// 正走过去的、走到了站着的地方。
+    var goal: SIMD2<Float>?
     /// 站在桥上、跳在半空、飞在外面：不能随便放它走。
     var isAway = false
     var isLeaping = false
@@ -95,10 +109,15 @@ final class Role {
         actor.leaveStage()
     }
 
-    /// 手上的和后面的都不做了，重新安排。
+    /// 手上的和后面的都不做了，重新安排。正跳在半空、转到一半的先落稳：硬断开会一直记着「还在半空」，再也请不动它。
     func restart() {
-        steps = []
-        memo = Memo()
+        if isLeaping, let now = steps.first {
+            steps = [now]
+            memo.isCut = true
+        } else {
+            steps = []
+            memo = Memo()
+        }
         // 马上要走了：后面的要排队等它
         isParked = false
     }
@@ -146,6 +165,15 @@ struct Step {
         }
     }
 
+    /// 难过：低着头一直站着，等人来。
+    static var gloom: Step {
+        Step { role, dt, _ in
+            role.actor.stand(dt: dt)
+            role.actor.lean(toward: -0.17, limit: dt * 0.6)
+            return false
+        }
+    }
+
     static func run(_ body: @escaping @MainActor (Role) -> Void) -> Step {
         Step { role, _, _ in
             body(role)
@@ -172,12 +200,19 @@ struct Step {
     }
 
     /// 在能走的地方自己找路过去，和平时出门一样会让路、绕路。去不了就退出这个故事。
-    static func go(_ spot: SIMD2<Float>) -> Step {
+    /// within：走这么多秒还没到，就在原地停下接着做后面的；不给就一直走，走不到才退出。
+    static func go(_ spot: SIMD2<Float>, within most: Float? = nil) -> Step {
         Step { role, dt, _ in
             if role.stories.isHolding, role.actor.medium == .land {
                 role.memo.time -= dt      // 站着的时候不算它走不到
                 role.actor.stand(dt: dt)
                 return false
+            }
+            role.goal = spot
+            if let most, role.memo.time > most || role.memo.isHurried {
+                role.actor.stop()
+                role.goal = role.actor.spot
+                return true
             }
             if role.memo.time > Role.tries, Geo.distance(role.actor.spot, spot) > 0.06 {
                 role.actor.stop()

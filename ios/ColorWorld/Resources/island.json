@@ -1,0 +1,73 @@
+{
+  "size": 10,
+  "height": 5,
+  "most": 300,
+  "mostThings": 16,
+  "mostSkins": 5,
+  "square": [230, 30, 1140],
+  "ground": {
+    "zh": "草地", "color": "#cdeaa8", "line": "#b3d88a",
+    "parts": ["M 230 30 L 1370 30 L 1370 1170 L 230 1170 Z"]
+  },
+  "pieces": [
+    {"kind": "block", "word": "block", "zh": "积木", "asked": true, "parts": ["M 230 30 L 1370 30 L 1370 1170 L 230 1170 Z"]},
+    {"kind": "door", "word": "door", "zh": "门", "asked": true, "parts": [
+      "M 230 30 L 1370 30 L 1370 1170 L 230 1170 Z",
+      "M 400 170 L 1200 170 L 1200 560 L 400 560 Z",
+      "M 400 700 L 1200 700 L 1200 1060 L 400 1060 Z",
+      "E 1285 630 50 50"
+    ]},
+    {"kind": "window", "word": "window", "zh": "窗户", "asked": true, "parts": [
+      "M 230 30 L 1370 30 L 1370 1170 L 230 1170 Z",
+      "M 390 190 L 770 190 L 770 570 L 390 570 Z",
+      "M 830 190 L 1210 190 L 1210 570 L 830 570 Z",
+      "M 390 630 L 770 630 L 770 1010 L 390 1010 Z",
+      "M 830 630 L 1210 630 L 1210 1010 L 830 1010 Z"
+    ]},
+    {"kind": "roof", "word": "roof", "zh": "屋顶", "asked": true, "parts": [
+      "M 230 30 L 1370 30 L 1370 1170 L 230 1170 Z",
+      "M 515 30 L 800 315 L 515 600 L 230 315 Z",
+      "M 1085 30 L 1370 315 L 1085 600 L 800 315 Z",
+      "M 515 600 L 800 885 L 515 1170 L 230 885 Z",
+      "M 1085 600 L 1370 885 L 1085 1170 L 800 885 Z"
+    ]},
+    {"kind": "stairs", "word": "stairs", "zh": "楼梯", "many": true, "asked": true, "parts": [
+      "M 230 30 L 1370 30 L 1370 315 L 230 315 Z",
+      "M 230 315 L 1370 315 L 1370 600 L 230 600 Z",
+      "M 230 600 L 1370 600 L 1370 885 L 230 885 Z",
+      "M 230 885 L 1370 885 L 1370 1170 L 230 1170 Z"
+    ]},
+    {"kind": "fence", "word": "fence", "zh": "栅栏", "asked": true, "parts": [
+      "M 230 30 L 515 30 L 515 1170 L 230 1170 Z",
+      "M 515 30 L 800 30 L 800 1170 L 515 1170 Z",
+      "M 800 30 L 1085 30 L 1085 1170 L 800 1170 Z",
+      "M 1085 30 L 1370 30 L 1370 1170 L 1085 1170 Z"
+    ]}
+  ],
+  "things": [
+    {"word": "tree", "size": 0.98},
+    {"word": "flower", "size": 0.62},
+    {"word": "apple", "size": 0.55},
+    {"word": "star", "size": 0.6},
+    {"word": "balloon", "size": 0.85},
+    {"word": "ball", "size": 0.55},
+    {"word": "chair", "size": 0.7},
+    {"word": "table", "size": 0.85},
+    {"word": "book", "size": 0.5},
+    {"word": "shell", "size": 0.5},
+    {"word": "car", "size": 0.8},
+    {"word": "kite", "size": 0.8}
+  ],
+  "animals": ["forest/rabbit", "forest/dog", "forest/cat", "park/bear", "farm/pig", "farm/sheep"],
+  "guests": 3,
+  "house": {"kind": "house", "word": "house", "zh": "房子", "parts": []},
+  "lines": {
+    "hello": {"en": "Let's build a house!", "zh": "我们来盖房子吧！"},
+    "ask": {"en": "I want {phrase}, please!", "zh": "请给我{zh}！", "told": "{who}说：我想要{zh}！"},
+    "count": {"en": "{phrase}, please!", "zh": "请给我{zh}！", "told": "{who}说：我想要{zh}！"},
+    "more": {"en": "{phrase}, please!", "zh": "还要{zh}！", "told": "{who}说：还要{zh}！"},
+    "thanks": {"en": "Wow, {phrase}! Thank you!", "zh": "哇，{zh}！谢谢你！", "told": "{who}说：哇，{zh}！谢谢你！"},
+    "house": {"en": "Wow, {phrase}!", "zh": "哇，{zh}！", "told": "{who}说：哇，{zh}！"},
+    "full": {"en": "The island is full!", "zh": "小岛放满啦，拿走几块再放吧。"}
+  }
+}

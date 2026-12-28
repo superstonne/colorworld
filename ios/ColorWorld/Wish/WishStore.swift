@@ -58,6 +58,8 @@ final class WishStore {
     func save(_ wish: Wish, engine: PaperEngine, done: Bool = false) {
         arts.save(world: wish.world, element: wish.id, engine: engine, awake: done ? true : nil,
                   texture: done ? engine.textureImage(scale: 1) : nil)
+        // 画写到盘上了，才能记「画好了」
+        if done { arts.flush() }
     }
 
     func picture(of wish: Wish) -> UIImage? {

@@ -37,6 +37,10 @@ struct ParentView: View {
                     }
                 }
                 Section {
+                    Picker("学到第几单元", selection: $model.unit) {
+                        Text("没填").tag(Int?.none)
+                        ForEach(1...16, id: \.self) { Text("第 \($0) 单元").tag(Int?.some($0)) }
+                    }
                     Toggle("音效", isOn: $model.soundOn)
                     Toggle("朗读", isOn: $model.voiceOn)
                     Picker("中文帮助", selection: $model.chineseHelp) {
@@ -44,6 +48,7 @@ struct ParentView: View {
                         Text("需要时说").tag(ChineseHelp.needed)
                         Text("每次都说").tag(ChineseHelp.always)
                     }
+                    Toggle("涂色时陪她说英语", isOn: $model.paintTalk)
                     Toggle("涂色不出线", isOn: $model.stayInside)
                     Toggle("动物小故事", isOn: $model.storiesOn)
                     LushToggle(world: model.world)
@@ -63,7 +68,7 @@ struct ParentView: View {
                 } header: {
                     Text("设置")
                 } footer: {
-                    Text("中文帮助：英文总是先说。「需要时说」是新词头两次跟着说中文，之后孩子没反应、点错或再点一下时才说。守护者挑战的题目里不说中文。\n动物小故事：涂好的动物会自己排队过桥、玩水、打盹、互相问好。")
+                    Text("学到第几单元：小动物陪她聊天时，多用课堂上学过的词。打开聊天后，这个数字会跟着发出去。\(WorldOrder.starts.isEmpty ? "" : "关上这一页，到这个单元为止的世界都会打开，改小了也不会收回。")\n中文帮助：英文总是先说。「需要时说」是新词头两次跟着说中文，之后孩子没反应、点错或再点一下时才说。守护者挑战的题目里不说中文。\n涂色时陪她说英语：涂有些小动物时，隔十几秒说一句她正在涂的，例如 “Two blue ears!”。她动笔时不说，不等说完就接着涂的话会越说越少。\n动物小故事：涂好的动物会自己排队过桥、玩水、打盹、互相问好。")
                 }
                 DaySection(days: model.days, light: model.days.light) { model.showParent = false }
                 Section {
@@ -74,14 +79,14 @@ struct ParentView: View {
                 } footer: {
                     Text("孩子把主角都涂好以后，这扇门会自己出现。在这里可以马上看，不用等；试玩不记学习记录，走完会打开下一个世界。")
                 }
-                KidSettings(kids: model.kids)
                 TalkSettings(talk: model.talk)
+                BuddySettings(buddy: model.buddy, store: model.buddy.store)
                 Section("测试和重置") {
                     Button("解锁所有世界") { model.unlockAll() }
                     Button("清空全部作品和学习记录", role: .destructive) { confirmReset = true }
                 }
                 Section {
-                    Text("作品和学习记录只存在这台 iPad 里，不上传。语音朗读用的是系统声音。")
+                    Text("作品和学习记录只存在这台 iPad 里。只有打开「和小伙伴聊天」，说的话才会变成文字发出去，别的都不上传。语音朗读用的是系统声音。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }

@@ -78,13 +78,22 @@ final class Quest: ObservableObject {
 
         var give: Give? { if case .give(let give) = play { return give } else { return nil } }
 
+        var isBuying: Bool { if case .buy = play { return true } else { return false } }
+
         /// 问的时候气泡里放什么。
-        var askSymbols: [String] { give == nil ? ["magnifyingglass", "questionmark"] : ["fork.knife", "arrow.right", "pawprint.fill"] }
+        var askSymbols: [String] {
+            switch play {
+            case .give: return ["fork.knife", "arrow.right", "pawprint.fill"]
+            case .buy: return ["bag.fill", "questionmark"]
+            case .seek: return ["wind", "questionmark"]
+            case nil, .act: return ["magnifyingglass", "questionmark"]
+            }
+        }
 
         /// 提示时世界里谁发光。听它自己说想吃什么时，该亮的是盘子里的，不是它。
         var lights: Set<String> {
             switch play {
-            case nil: return targets
+            case nil, .buy, .seek: return targets
             case .act(_, let who): return [who]
             case .give(let give): return give.stage == .what ? [] : Set(give.who)
             }
@@ -153,9 +162,11 @@ final class Quest: ObservableObject {
     }
 
     /// 现在这一题几秒后给哪一层帮助。给不出来的那层直接去掉：什么都没出现，就不能算她靠了提示。
-    func helpPlan(chinese: ChineseHelp) -> [(after: Double, help: Help)] {
+    /// isSilent：家长关了朗读，听不到要找谁，马上给图。
+    func helpPlan(chinese: ChineseHelp, isSilent: Bool = false) -> [(after: Double, help: Help)] {
         guard let q = current else { return [] }
-        return Self.plan(for: book.words[q.word], kind: kind, chinese: chinese).filter { step in
+        let steps = isSilent ? [(after: 0.0, help: Help.picture), (after: 4.0, help: Help.glow), (after: 8.0, help: Help.finger)] : Self.plan(for: book.words[q.word], kind: kind, chinese: chinese)
+        return steps.filter { step in
             switch step.help {
             case .picture:
                 // 看谁在做动作：放出它的画就等于告诉她答案，图又说不清动作
@@ -212,7 +223,8 @@ final class Quest: ObservableObject {
 
     /// 听音识物。几种问法轮着来，框架句在游戏里早就听熟了。
     static func prompt(for word: String, variant: Int, from prompts: [String] = Lesson.usualPrompts) -> String {
-        prompts[variant % prompts.count].replacingOccurrences(of: "{}", with: word)
+        let prompt = prompts[variant % prompts.count]
+        return (Count.isPair(word) ? prompt.replacingOccurrences(of: "is the {}", with: "are the {}") : prompt).replacingOccurrences(of: "{}", with: word)
     }
 
     /// 守护者挑战，考什么、几题在 DoorRule。考名字时先来一个最熟的开个好头，后面从最不熟的开始。

@@ -157,7 +157,8 @@ struct LushSprig {
     }
 
     /// 按这一档种好。bin 是整个 lush.bin，前面是岸边图。文件不对就返回空的。
-    static func grow(_ plan: LushPlan, bin: Data, level: LushLevel) -> [LushSprig] {
+    /// garden：翻好的菜地里不长草。
+    static func grow(_ plan: LushPlan, bin: Data, level: LushLevel, around garden: Garden? = nil) -> [LushSprig] {
         let plenty = LushPlenty.of(level), start = plan.shorePixels * plan.shorePixels
         guard level > .skyOnly, bin.count == start + plan.records * LushRoot.bytes else { return [] }
         var sprigs: [LushSprig] = []
@@ -175,7 +176,9 @@ struct LushSprig {
                 sprigs[spot].vertices.reserveCapacity(sprigs[spot].vertices.count + take * shape.points.count)
                 sprigs[spot].indices.reserveCapacity(sprigs[spot].indices.count + take * shape.corners.count)
                 for i in 0..<take {
-                    sprigs[spot].add(LushRoot(raw, at: start + (patch.first + i) * LushRoot.bytes), shape, rank: UInt8(i * 255 / max(take, 1)))
+                    let root = LushRoot(raw, at: start + (patch.first + i) * LushRoot.bytes)
+                    if let garden, patch.kind != .leaf, garden.isBare(root.at.x, root.at.z) { continue }
+                    sprigs[spot].add(root, shape, rank: UInt8(i * 255 / max(take, 1)))
                 }
             }
         }

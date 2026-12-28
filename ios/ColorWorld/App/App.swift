@@ -42,12 +42,11 @@ struct RootView: View {
                         }
                         // 许愿的泡泡已经在它头上了，就不再冒声波
                         if let who = model.cue?.speaker.role, model.board == nil, !(model.wishShown && model.wish?.who == who),
-                           // 想起来的那张画、小人的动作按钮也在头上，同样不叠
-                           model.days.thought?.who != who, !(who == Kid.id && model.kids.isMenuOpen) {
+                           // 想起来的那张画也在头上，同样不叠
+                           model.days.thought?.who != who {
                             TalkMark(world: world, who: who, mouth: { model.voice.mouth }).id(who).transition(.opacity)
                         }
                         DayOverlay(days: model.days, world: world, isClear: !model.mustStop(.day))
-                        KidMenu(kids: model.kids, talk: model.talk, world: world)
                         if let lit = model.lit, model.board == nil { TapRing(world: world, lit: lit).id(lit.id) }
                         if let pen = model.pen, model.board == nil, !Demo.isShot { PenPrompt(pen: pen, action: model.usePen).id(pen.id).transition(.asymmetric(insertion: .identity, removal: .opacity)) }
                         if let ripple = model.ripple, model.board == nil { TouchRipple(ripple: ripple).id(ripple.id) }
@@ -60,7 +59,12 @@ struct RootView: View {
                     .ignoresSafeArea()
                 }
                 // 世界还没画出第一帧时盖着加载画面：朝着她点的那座小岛飞过去，飞到了就穿进去
-                if model.loadError == nil, !model.worldVisible, !model.showUniverse {
+                if let island = model.island {
+                    IslandView(play: island)
+                        .allowsHitTesting(model.board == nil && !model.showUniverse && !model.showCreations)
+                        .transition(.opacity)
+                }
+                if model.loadError == nil, !model.worldVisible, !model.showUniverse, model.island == nil {
                     LoadingView(pack: model.loading, onTap: model.playedWhileWaiting)
                         .ignoresSafeArea()
                         .transition(.asymmetric(insertion: .opacity, removal: .dive(at: .center)))
@@ -70,6 +74,19 @@ struct RootView: View {
                 }
                 if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !Demo.isShot, let world = model.world {
                     TalkLayer(talk: model.talk, world: world).allowsHitTesting(model.worldTouchable).ignoresSafeArea()
+                    BuddyLayer(buddy: model.buddy).ignoresSafeArea()
+                    if let garden = world.pack.garden { SeedTray(gardener: model.gardener, garden: garden).allowsHitTesting(model.worldTouchable) }
+                    if world.pack.parade != nil { BalloonTray(play: model.parade).allowsHitTesting(model.worldTouchable) }
+                    if world.pack.tent != nil { TentTray(play: model.tent).allowsHitTesting(model.worldTouchable) }
+                    if world.pack.tale?.cheer != nil { TaleTray(play: model.tale).allowsHitTesting(model.worldTouchable) }
+                    if world.pack.tale?.skills != nil { SkillTray(play: model.tale).allowsHitTesting(model.worldTouchable) }
+                    if world.pack.movie != nil { MovieTray(play: model.movie).allowsHitTesting(model.worldTouchable) }
+                    DrawTray(play: model.draws).allowsHitTesting(model.worldTouchable)
+                    if world.pack.toys != nil { ToysTray(play: model.toys).allowsHitTesting(model.worldTouchable) }
+                    if world.pack.feast != nil { FeastTray(play: model.feast).allowsHitTesting(model.worldTouchable) }
+                    if world.pack.welcome != nil { WelcomeTray(play: model.welcome).allowsHitTesting(model.worldTouchable) }
+                    if world.pack.mirror != nil { MirrorView(play: model.mirror).allowsHitTesting(model.worldTouchable).ignoresSafeArea() }
+                    if world.pack.shop != nil { WardrobeTray(wardrobe: model.wardrobe).allowsHitTesting(model.worldTouchable) }
                 }
                 if let quest = model.quest {
                     if let give = quest.current?.give { FeedTray(quest: quest, give: give).ignoresSafeArea().transition(.opacity) }
@@ -139,6 +156,9 @@ struct RootView: View {
                 }
                 Demo.beforeWorld(model)
                 if Demo.screen == "universe" { return }
+                if Demo.screen == "island" { return await Demo.island(model) }
+                // 试覆盖安装：旧版搭的小岛，新版打开看看
+                if Demo.screen == "saved", UserDefaults.standard.string(forKey: "world") == "island" { return model.openIsland() }
                 if model.world == nil, let first = Demo.firstPack(model) { await model.enter(first) }
                 Demo.afterLaunch(model)
                 if Demo.screen == "tour" { await Demo.tour(model) }
@@ -166,7 +186,7 @@ struct RootView: View {
 /// 每天的惊喜：daygift 门口有颗蛋，dayhatch 蛋打开，dayguest、dayflower、dayletter 另外三种，daydusk 傍晚，daynight 晚上大家睡着。
 /// reenter 录像用：森林全涂好，去彩虹王国再回来，看加载画面和揭开的那一下。
 /// 森林画面：half 涂了一半（一半东西涂好，兔子和一棵树只画了一点）；repaint 录像用，一棵树涂好、重涂，再关掉、打开新画面。
-/// 小人：kid 在涂好的森林里走、过桥、坐下，kidmenu 头顶亮着动作按钮，kidboard 挑发型衣服，kidtalk 听口令（假耳朵）。
+/// 聊天：chats 森林里挨个聊、边说边做动作（假的回答，不联网），再点空地叫小动物过去；rabbitoff 连不上时。
 /// 小任务里玩的：feedwhat 它自己说想吃什么，feedwho 听给谁，feed 两样一起听，whojump 看谁在跳（见 DemoPlay.swift）。
 /// 开口说：talktap 没开麦克风，chatcall 叫名字，chatchoose 二选一，chatguess 猜包裹。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
@@ -189,9 +209,11 @@ enum Demo {
     @MainActor
     static func makeModel() -> AppModel {
         _ = began
+        // 试覆盖安装：打开模拟器里旧版留下的存档（tools/upgrade-test.sh）
+        if screen == "saved" { return AppModel() }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("demo-worlds", isDirectory: true)
         try? FileManager.default.removeItem(at: root)
-        return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(), progressFile: nil)
+        return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(drafts: wantsDrafts), progressFile: nil)
     }
 
     /// visit-farm 录 farm 这个世界（DemoPlay.swift），stories-farm 录它的小故事，pets-farm 凑近看每只动物；everyworld 把所有世界走一遍。
@@ -200,13 +222,34 @@ enum Demo {
         return nil
     }
 
+    /// 没定好的世界（world.json 的 draft）只有点名要看时才放进来。
+    static var wantsDrafts: Bool { screen?.hasPrefix("toy") == true || visited != nil || UserDefaults.standard.string(forKey: "world") != nil }
+
     /// 先进哪个世界：加了 -world farm 就是那个；rainbow、gems、wishrainbow、wishunicorn 和 skycastle 去有宝石的彩虹王国。
     /// 云端截图只能传一个名字，所以名字最后写 -世界 也行，例如 lush-home-rainbow。
     @MainActor
     static func firstPack(_ model: AppModel) -> WorldPack? {
         let names = [UserDefaults.standard.string(forKey: "world"), visited] + lushWords.map(Optional.init)
         if let chosen = model.packs.first(where: { names.contains($0.id) }) { return chosen }
-        return ["rainbow", "gems", "wishrainbow", "wishunicorn", "skycastle"].contains(screen ?? "") ? model.packs.first { !$0.gems.isEmpty } : model.packs.first
+        if screen == "shop" { return model.packs.first { $0.shop != nil } }
+        if screen == "wear" { return model.packs.first { $0.shop != nil } }
+        if screen?.hasPrefix("toy") == true { return model.packs.first { $0.toys != nil } }
+        if screen == "movie" || screen == "forget" || screen == "saystars" { return model.packs.first { $0.movie != nil } }
+        if screen == "tidy" { return model.packs.first { $0.tidy != nil } }
+        if screen == "tale" { return model.packs.first { $0.tale?.cheer != nil } }
+        if screen == "seek" { return model.packs.first { $0.tale?.seek != nil } }
+        if let screen, screen.hasPrefix("plot-") { return model.packs.first { $0.id == screen.dropFirst(5) } }
+        if screen == "skills" { return model.packs.first { $0.tale?.skills != nil } }
+        if screen == "feast" { return model.packs.first { $0.feast != nil } }
+        if screen == "patrol" { return model.packs.first { $0.patrol != nil } }
+        if screen == "welcome" { return model.packs.first { $0.welcome != nil } }
+        if screen == "tent" { return model.packs.first { $0.tent != nil } }
+        if screen == "doing" { return model.packs.first { $0.doing != nil } }
+        if screen == "parade" { return model.packs.first { $0.parade != nil } }
+        if screen == "mirror" { return model.packs.first { $0.mirror != nil } }
+        if screen == "spring" { return model.packs.first { $0.spring != nil } }
+        if screen == "garden" { return model.packs.first { $0.garden != nil } }
+        return ["rainbow", "gems", "wishrainbow", "wishunicorn", "skycastle"].contains(screen ?? "") ? model.packs.first { !$0.gems.isEmpty } : model.packs.first { $0.id == "forest" } ?? model.packs.first
     }
 
     /// 按演示要求摆好画面。
@@ -219,7 +262,7 @@ enum Demo {
             model.showUniverse = true
         case "parent":
             model.showParent = true
-        case "child":
+        case "child", "island":
             DemoLog.setUp(packs: model.packs)
         default:
             break
@@ -294,8 +337,8 @@ enum Demo {
                     model.finishBoard()
                 }
             }
-        case "kid", "kidmenu", "kidboard", "kidtalk":
-            Demo.kid(model)
+        case "chats":
+            Demo.chats(model)
         case "gems":
             // 宝石小任务：先凑近看一样东西，再出题，镜头要自己退回来，宝石都看得见。题目一直留着
             Task { @MainActor in
@@ -328,6 +371,69 @@ enum Demo {
         case "feedwhat", "feedwho", "feed", "whojump":
             // 喂食三步、看谁在做动作：反复出题，40 秒一次，截图总能拍到
             Demo.play(model)
+        case "animals":
+            // 涂色时陪聊、「它会不会」：先慢慢涂兔子，再一只只问
+            Demo.animals(model)
+        case "shop":
+            // 店里的玩法：客人来买、帮忙找被风吹跑的，小动物试穿
+            Demo.shop(model)
+        case "wear":
+            // 试穿：兔子把九件衣服一件件换上
+            Demo.wear(model)
+        case "toyshow", "toycup", "toybear", "toypuzzle":
+            // 玩具房：我带了什么、插笔筒、玩具熊没有玩具、拼图
+            Demo.toys(model, String(screen.dropFirst(3)))
+        case "toytea":
+            // 玩具茶会：和水果宴一样，盘子在野餐垫上
+            Demo.feast(model)
+        case "draw":
+            // 画什么就能玩什么：几种画，吃和坐都演一遍
+            Demo.draw(model)
+        case "movie", "forget", "saystars":
+            // 我的星空电影：挑三样放一段；forget 是帮它记起来
+            Demo.movie(model, isMovie: screen == "movie", speaks: screen == "saystars")
+        case "tidy":
+            // 一起收拾：文具乱飞，找到，听一句放哪里
+            Demo.tidy(model)
+        case "skills":
+            // 本领大集合：点一个动作，会的一起做
+            Demo.tale(model, skills: true)
+        case let name where name.hasPrefix("plot-"):
+            // 有几幕的小故事：plot-farm 录农场那个
+            Demo.tale(model)
+        case "tale", "seek":
+            // 要她帮忙的小故事：tale 是躲起来难过的，seek 是找妈妈
+            Demo.tale(model)
+        case "feast":
+            // 水果宴：盘子盖着露一点，猜是什么，掀开分给大家
+            Demo.feast(model)
+        case "patrol":
+            // 潜水艇巡游：问谁在哪里，灯照过去，说它在做什么
+            Demo.patrol(model)
+        case "welcome":
+            // 迎接客人：敲门、问好、说心情，难过的送样东西，最后跳舞
+            Demo.welcome(model)
+        case "tent":
+            // 帐篷里是谁：钻进去，露出一点，先猜错一次再猜对
+            Demo.tent(model)
+        case "doing":
+            // 它在做什么：一处处点，小动物去玩，再听动作找是谁
+            Demo.doing(model)
+        case "parade":
+            // 彩虹大游行：点气球摊，发气球，走一圈，气球飞上天
+            Demo.parade(model)
+        case "mirror":
+            // 照镜子：点镜子，随便点几处，再数有几个
+            Demo.mirror(model)
+        case "spring":
+            // 颜色喷泉：点喷泉，问什么颜色就喷什么颜色，最后成了彩虹
+            Demo.spring(model)
+        case "garden":
+            // 菜地：画一个长一排，摘一个数一声，小动物来要
+            Demo.garden(model)
+        case "rabbitoff":
+            // 会聊天的兔子连不上时：关着时照旧，打开后它睡一会儿，涂色照常
+            Demo.rabbitOff(model)
         case "wishsay":
             // 许愿说整句 "I want an apple!"：先让她会这几个词，停在泡泡亮着的时候（40 秒后它自己走开）
             for word in Food.all.map(\.word) {
@@ -422,13 +528,12 @@ enum Demo {
         await wait(4)
         await model.revealDoor()
         await wait(6)
-        guard let door = model.world?.doorEntity else { return }
+        guard let door = model.world?.doorEntity, let id = model.pack?.id, let next = model.nextWorld(after: id) else { return }
         model.tapped(door)
         await answer(model, count: 10)
         while !model.showUniverse { await wait(0.3) }
         while model.newWorld != nil { await wait(0.3) }
         await wait(5)
-        guard let id = model.pack?.id, let next = model.nextWorld(after: id) else { return }
         model.travel(to: next)
         while model.world?.pack.id != next.id || !model.worldVisible { await wait(0.3) }
         await wait(12)
@@ -620,12 +725,15 @@ enum Demo {
         let pack = world.pack
         let palette = ["#ff8fa3", "#5ac8fa", "#ffd60a", "#a259e6", "#34c759", "#ff9f0a", "#ff3b30", "#007aff", "#ffb3c7", "#8e5a3c"]
         for (i, element) in pack.elements.enumerated() where wanted(element.id, i) {
-            guard let sheet = pack.sheet(for: element) else { continue }
-            let engine = model.store.open(world: pack.id, element: element.id, sheet: sheet)
-            paint(engine, colors: backdrop(element.id) ?? palette.shuffled(), scribble: element.kind == .actor)
-            guard let image = engine.textureImage() else { continue }
-            model.store.save(world: pack.id, element: element.id, engine: engine, awake: true, texture: image)
-            world.wakeNow(element.id, image: image)
+            // 画完一个就放掉它的画纸，不然几十张一起占着，录像里的内存虚高
+            autoreleasepool { () -> Void in
+                guard let sheet = pack.sheet(for: element) else { return }
+                let engine = model.store.open(world: pack.id, element: element.id, sheet: sheet)
+                paint(engine, colors: backdrop(element.id) ?? palette.shuffled(), scribble: element.kind == .actor)
+                guard let image = engine.textureImage() else { return }
+                model.store.save(world: pack.id, element: element.id, engine: engine, awake: true, texture: image)
+                world.wakeNow(element.id, image: image)
+            }
         }
         model.updateCreated()
     }

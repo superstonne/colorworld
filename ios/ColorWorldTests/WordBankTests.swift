@@ -50,6 +50,7 @@ final class WordBankTests: XCTestCase {
             spoken.insert(shape.word)
         }
         for shape in [daily.egg, daily.letter] + daily.flowers + daily.friends where says(DayGift.answer(shape).en, shape.word) { spoken.insert(shape.word) }
+        for part in packs.flatMap(\.elements).flatMap({ $0.body ?? [] }) { spoken.insert(PaintChat.key(part.word)) }      // 涂色时陪聊
         for c in commands { spoken.insert(c.key) }      // 请她对小动物说："Say: Jump!"
         let groups = WordBank.groups(packs, foods: Food.all, daily: daily, commands: commands)
         for group in groups { for w in group.words { XCTAssertTrue(spoken.contains(w.key), "「\(group.title)」里的 \(w.en) 没有地方会念") } }

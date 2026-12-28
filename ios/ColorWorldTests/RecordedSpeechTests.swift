@@ -35,6 +35,31 @@ final class RecordedSpeechTests: XCTestCase {
         XCTAssertEqual(voice(.role("rabbit")), "rabbit")
         XCTAssertEqual(voice(.role("bear"), "bear-voice"), "bear-voice")
         XCTAssertNil(voice(.role("cat")))
+        // 大家共用的声音录过这句：自己有的先用自己的，没有的用共用的
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent(RecordedSpeech.shared), withIntermediateDirectories: true)
+        try Data().write(to: folder.appendingPathComponent(RecordedSpeech.shared).appendingPathComponent(name))
+        XCTAssertEqual(voice(.role("cat")), RecordedSpeech.shared)
+        XCTAssertEqual(voice(.role("rabbit")), "rabbit")
+    }
+
+    /// 整句没录就拆开放；test_voice_lines.py 里拆的是同样几句。
+    func testUnrecordedSentenceIsPlayedInPieces() throws {
+        XCTAssertEqual(RecordedSpeech.pieces("Look! A blue cat!"), ["Look!", "A blue cat!"])
+        XCTAssertEqual(RecordedSpeech.pieces("Red, yellow, blue!"), ["Red!", "Yellow!", "Blue!"])
+        XCTAssertEqual(RecordedSpeech.pieces("I'm a cat!"), [])
+        XCTAssertEqual(RecordedSpeech.pieces("Put it in the box, please"), [])
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), shared = folder.appendingPathComponent(RecordedSpeech.shared)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
+        for text in ["Look!", "A blue cat!"] { try Data().write(to: shared.appendingPathComponent(RecordedSpeech.number(text, language: .english) + ".m4a")) }
+        let speech = RecordedSpeech(folder: folder)
+        func count(_ text: String) -> Int {
+            speech.files(for: SpokenLine(cue: UUID(), text: text, language: .english, speaker: .host, sound: Cast.Sound(pitch: 1, rate: 0.4))).count
+        }
+        XCTAssertEqual(count("A blue cat!"), 1)
+        XCTAssertEqual(count("Look! A blue cat!"), 2)
+        XCTAssertEqual(count("Look! A red cat!"), 0, "差一段就整句交给系统朗读，不能一半一半")
     }
 
     /// 每天来的新朋友编号每次不同，也要找得到它那一种的录音；同一种每次声音一样。

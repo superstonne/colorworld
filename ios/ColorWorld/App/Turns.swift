@@ -5,7 +5,7 @@ import Foundation
 ///
 /// 先后规则：
 /// 1. 孩子自己的动作最大。她去涂色、开门、换页面，别的马上让开（AppModel.makeWay）。
-/// 2. 台上一次只有一件事：题目、开口说、许愿、惊喜、小人换装、门、活过来的仪式，谁先上台别人就等。
+/// 2. 台上一次只有一件事：题目、开口说、许愿、惊喜、小人换装、小动物穿衣服、种菜、门、活过来的仪式，谁先上台别人就等。
 /// 3. 一起到点时，每天的惊喜最先（它一天只来一次），然后才是门、小任务、许愿、小动物来说话。
 /// 4. 小故事是背景：有正事要用动物，它就早点散场。
 enum Turns {
@@ -41,9 +41,42 @@ enum Turns {
         static let relay = Busy(rawValue: 1 << 16)
         static let speech = Busy(rawValue: 1 << 17)
         static let story = Busy(rawValue: 1 << 18)
+        /// 她点了一只，正问着「它会不会」。她自己点别的，它马上让开，所以不算台上的。
+        static let asking = Busy(rawValue: 1 << 19)
+        /// 小动物正在换上她画的衣服（Wear/）。
+        static let wear = Busy(rawValue: 1 << 20)
+        /// 菜地里正长出来、正数着、小动物正来要（Garden/）。
+        static let garden = Busy(rawValue: 1 << 21)
+        /// 喷泉正喷着颜色，正问着是什么颜色（Spring/）。
+        static let spring = Busy(rawValue: 1 << 22)
+        /// 正照着镜子（Mirror/）。
+        static let mirror = Busy(rawValue: 1 << 23)
+        /// 正发气球、正游行（Parade/）。
+        static let parade = Busy(rawValue: 1 << 24)
+
+        /// 小动物正在各处玩，正问着它在做什么（Doing/）。
+        static let doing = Busy(rawValue: 1 << 25)
+        /// 正猜帐篷里是谁（Tent/）。
+        static let tent = Busy(rawValue: 1 << 26)
+        /// 客人正敲门、正问好（Welcome/）。
+        static let welcome = Busy(rawValue: 1 << 27)
+        /// 潜水艇正巡游（Patrol/）。
+        static let patrol = Busy(rawValue: 1 << 28)
+        /// 正开水果宴（Feast/）。
+        static let feast = Busy(rawValue: 1 << 29)
+        /// 正演要她帮忙的小故事（Tale/）。
+        static let tale = Busy(rawValue: 1 << 30)
+        /// 正一起收拾（Tidy/）。
+        static let tidy = Busy(rawValue: 1 << 31)
+        /// 正在玩具房里玩（Toys/）。
+        static let toys = Busy(rawValue: 1 << 32)
+        /// 正放她的电影（Movie/）。
+        static let movie = Busy(rawValue: 1 << 33)
+        /// 正玩她随便画的东西（Draw/）。
+        static let draw = Busy(rawValue: 1 << 34)
 
         /// 台上的：一次只能有一件。
-        static let stage: Busy = [.covered, .passage, .board, .awakening, .quest, .talk, .wish, .day, .kid]
+        static let stage: Busy = [.covered, .passage, .board, .awakening, .quest, .talk, .wish, .day, .kid, .wear, .garden, .spring, .mirror, .parade, .doing, .tent, .welcome, .patrol, .feast, .tale, .tidy, .toys, .movie, .draw]
         /// 她手上正忙着。
         static let hands: Busy = [.brush, .pen, .opening, .held]
         /// 过几秒自己就完的，不算「不能来」，只算「等一下」。
@@ -57,11 +90,15 @@ enum Turns {
         case talk
         /// 动物自己演的小故事；晚上一只只睡着；接力请她涂下一个时说的那句。
         case story, sleep, invite
+        /// 她点涂好的小动物，问「它会不会」。
+        case ask
+        /// 画好了一件衣服，或者在衣柜里挑了一件，小动物来换上。
+        case wear
     }
 
     /// 有这些事的时候，它先不来。
     static func blocks(_ play: Play) -> Busy {
-        let calm = Busy.stage.union(.hands).union([.relay, .speech])
+        let calm = Busy.stage.union(.hands).union([.relay, .speech, .asking])
         switch play {
         case .day: return calm.union([.story, .pointing])
         case .door, .kid: return calm.union([.dayNext, .bedtime, .pointing])
@@ -69,9 +106,12 @@ enum Turns {
         case .task: return calm.union([.dayNext, .bedtime, .pointing])
         case .wish, .invitation: return calm.union([.dayNext, .bedtime, .pointing, .story])
         case .talk: return Busy.stage.union([.dayNext, .bedtime, .brush, .pen])
-        case .story: return Busy.stage.union([.dayNext, .bedtime])
-        case .sleep: return Busy.stage.union(.speech)
-        case .invite: return .stage
+        case .story: return Busy.stage.union([.dayNext, .bedtime, .asking])
+        case .sleep: return Busy.stage.union([.speech, .asking])
+        case .invite: return Busy.stage.union(.asking)
+        // 等活过来的庆祝、正说着的话都完了再换，不抢；小画笔亮着没关系
+        case .wear: return calm.subtracting(.pen).union([.dayNext, .bedtime])
+        case .ask: return Busy.stage.union([.dayNext, .bedtime, .brush, .relay])
         }
     }
 

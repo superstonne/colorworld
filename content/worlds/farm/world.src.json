@@ -2,9 +2,16 @@
  "id": "farm",
  "name": "欢乐农场",
  "en": "Happy Farm",
- "level": 3,
+ "level": 6,
  "borrow": ["forest"],
  "lesson": {"rungs": ["word", "act", "give"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "heroesAwake", "asks": "heroNames", "questions": 10}},
+ "garden": {
+  "beds": [[-2.0, 1.3], [-1.6, 1.3], [-1.2, 1.3], [-0.8, 1.3], [-0.4, 1.3]], "plot": [-2.3, 1.02, -0.1, 1.58],
+  "basket": [0.4, 1.3], "guest": [1.5, 1.7],
+  "crops": ["carrot", "potato", "onion", "bean", "pineapple", "mango", "lemon"],
+  "sprout": {"parts": ["M750 1080C760 900 750 760 730 640L860 640C850 760 850 900 860 1080Z", "M790 660C620 660 400 560 340 300C580 260 780 380 790 660Z", "M800 680C780 420 960 220 1260 240C1250 500 1060 680 800 680Z"], "colors": ["#5faf4b", "#7ccb5a", "#97dd6b"]},
+  "crate": {"parts": ["M250 560L1350 560L1240 1120C1236 1140 1220 1150 1200 1150L400 1150C380 1150 364 1140 360 1120Z", "M276 700L1324 700L1300 820L300 820Z", "M324 930L1276 930L1254 1040L346 1040Z", "M200 480L1400 480C1420 480 1430 490 1430 510L1430 580C1430 600 1420 610 1400 610L200 610C180 610 170 600 170 580L170 510C170 490 180 480 200 480Z"], "colors": ["#d9a566", "#c58b4c", "#c58b4c", "#e8bd80"]}
+ },
  "moveRate": {"cow": 0.86, "pig": 1.02, "sheep": 0.88, "horse": 0.93, "chicken": 0.89},
  "heroes": ["cow", "chicken", "pig", "sheep", "horse", "duck"],
  "leads": {},
@@ -26,6 +33,15 @@
   "hay": {"name": "干草", "say": "hay"},
   "corn": {"name": "玉米", "say": "corn"},
   "carrots": {"name": "胡萝卜", "word": "carrot"},
+  "bench1": {"name": "木凳", "say": "bench", "type": "thing"},
+  "bench2": {"name": "木凳", "say": "bench", "type": "thing"},
+  "beans": {"name": "豆子", "word": "bean", "type": "thing"},
+  "onion": {"name": "洋葱", "word": "onion", "type": "thing"},
+  "potato": {"name": "土豆", "word": "potato", "type": "thing"},
+  "pineapple": {"name": "菠萝", "word": "pineapple", "type": "thing"},
+  "mango": {"name": "芒果", "word": "mango", "type": "thing"},
+  "lemon": {"name": "柠檬", "word": "lemon", "type": "thing"},
+  "grapes": {"name": "葡萄", "word": "grape", "type": "thing"},
   "milk": {"name": "牛奶", "word": "milk"},
   "eggs": {"name": "鸡蛋", "word": "egg"},
   "fence1": {"name": "栅栏", "say": "fence"},
@@ -47,5 +63,31 @@
   "horse": {"name": "小马", "word": "horse"},
   "chicken": {"name": "母鸡", "word": "chicken"},
   "duck": {"name": "小鸭子", "word": "duck"}
- }
+ },
+  "tale": {"by": "hay", "who": "chicken", "more": [{"by": "tractor", "who": "cow", "plot": {"cast": {"cow": [-0.3, 2.4]}, "needs": ["cow"], "shots": [
+    {"who": "cow", "en": "Where is my carrot?", "zh": "我的胡萝卜在哪里？", "key": "carrot", "act": {"cow": "gloom"}},
+    {"en": "It's under the tree!", "zh": "在树下面！", "key": "under", "sees": ["apple"], "thing": {"food": "carrot", "colors": ["#ff9500", "#ffb340", "#34c759", "#4cd96b"], "size": 0.6, "at": [4.7, 0.0, 1.0]}, "tap": ["thing"]},
+    {"who": "cow", "en": "My carrot! Thank you!", "zh": "我的胡萝卜！谢谢你！", "key": "tale:thanks", "thing": {"on": "cow"}, "act": {"cow": "hop"}},
+    {"act": {"cow": "eat"}},
+    {"thing": {"gone": true}},
+    {"who": "cow", "en": "Where is my lemon?", "zh": "我的柠檬在哪里？", "key": "lemon"},
+    {"en": "It's on the hay!", "zh": "在干草上面！", "key": "on", "sees": ["hay"], "thing": {"food": "lemon", "colors": ["#ffe45c", "#8b5a2b", "#34c759"], "size": 0.55, "at": [2.9, 1.05, -1.55]}, "tap": ["thing"]},
+    {"who": "cow", "en": "My lemon! Thank you!", "zh": "我的柠檬！谢谢你！", "key": "tale:thanks", "thing": {"on": "cow"}, "act": {"cow": "whirl"}},
+    {"act": {"cow": "eat"}},
+    {"thing": {"gone": true}},
+    {"who": "cow", "en": "I'm happy!", "zh": "我好开心！", "key": "feel:happy", "act": {"cow": "hop"}}
+  ]}}], "plot": {"cast": {"chicken": [1.6, 0.9], "pig": [-0.9, 1.2]}, "needs": ["chicken"], "shots": [
+    {"who": "chicken", "en": "I'm hungry!", "zh": "我饿了！", "key": "tale:hungry", "act": {"chicken": "gloom"}},
+    {"en": "What do you like?", "zh": "你喜欢吃什么？", "key": "tale:like"},
+    {"who": "chicken", "en": "I like corn!", "zh": "我喜欢玉米！", "key": "corn", "tap": ["corn"]},
+    {"en": "Here is the corn!", "zh": "玉米来了！", "key": "corn", "thing": {"food": "corn", "colors": ["#ffd60a", "#ffe45c", "#ffe45c", "#34c759", "#4cd96b"], "from": "corn", "on": "chicken"}},
+    {"who": "chicken", "en": "Yummy! Thank you!", "zh": "真好吃！谢谢你！", "key": "tale:thanks", "act": {"chicken": "eat"}},
+    {"thing": {"gone": true}, "act": {"chicken": "hop"}},
+    {"who": "pig", "en": "I'm hungry, too!", "zh": "我也饿了！", "key": "tale:hungry", "act": {"pig": "gloom"}},
+    {"who": "pig", "en": "I like milk!", "zh": "我喜欢牛奶！", "key": "milk", "tap": ["milk"]},
+    {"en": "Here is the milk!", "zh": "牛奶来了！", "key": "milk", "thing": {"food": "milk", "colors": ["#ffffff", "#bfe3ff", "#ff9eb5", "#5aa9ff"], "from": "milk", "on": "pig"}, "with": ["pig"]},
+    {"who": "pig", "en": "Yummy! Thank you!", "zh": "真好喝！谢谢你！", "key": "tale:thanks", "act": {"pig": "eat"}},
+    {"thing": {"gone": true}, "act": {"pig": "hop"}, "with": ["pig"]},
+    {"en": "We are happy!", "zh": "大家都好开心！", "key": "feel:happy", "act": {"chicken": "whirl", "pig": "hop"}}
+  ]}}
 }

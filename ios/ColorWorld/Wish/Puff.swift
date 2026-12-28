@@ -11,6 +11,18 @@ struct Puff {
     /// 有多高（米）。底边在 y = 0，左右居中，正面朝 +Z。
     var height: Float
 
+    /// 一把固定的尺子：一格多大（米）、左右的中间在第几格、底边在第几格。
+    /// 她画的东西被咬掉一口以后（Draw/），剩下的不能跟着变大、挪地方，就用没咬时的这一把。
+    struct Frame: Equatable {
+        let scale: Float, middle: Float, base: Float
+    }
+
+    /// 鼓得多陡、最多鼓多高（格）。平时鼓得像球，边上直直地立着，从上往下看时，下半边会被肚子挡住；
+    /// 她随便画的东西每一笔都要看得见（Draw/），就用这个压平一点。
+    struct Relief: Equatable {
+        let slope: Float, deep: Float
+    }
+
     /// 剪影缩到这么多格，第一行是纸的最上面，每格 0–1。
     static let columns = 200, rows = 150
 
@@ -46,7 +58,8 @@ struct Puff {
 
     /// 最长的一边是 size 米。什么都没画时是 nil。
     /// skip：边上这么多格不取色，改取再往里一点的。印好的外圈黑线到了侧面会被拉成一条宽带子，所以跳过它。
-    static func make(mask: [Float], size: Float, skip: Float = 0) -> Puff? {
+    /// frame：用这把尺子，不按这张画自己的大小来（size 就不看了）。
+    static func make(mask: [Float], size: Float, skip: Float = 0, frame: Frame? = nil, relief: Relief? = nil) -> Puff? {
         guard mask.count == columns * rows, let top = mask.max(), top > faint else { return nil }
         // 四周多留两格：画到纸边上的也鼓得起来。太细太淡的点整体加深，不让它消失
         let pad = 2, w = columns + pad * 2, h = rows + pad * 2, gain = top < 0.75 ? 1 / top : 1
@@ -62,7 +75,8 @@ struct Puff {
         }
         let u = swell(isInside, w, x0...x1, y0...y1)
 
-        let s = size / max(Float(max(x1 - x0, y1 - y0)), least), middle = Float(x0 + x1) / 2
+        let s = frame?.scale ?? size / max(Float(max(x1 - x0, y1 - y0)), least)
+        let middle = frame.map { $0.middle + Float(pad) } ?? Float(x0 + x1) / 2
         var puff = Puff(positions: [], normals: [], uvs: [], indices: [], height: 0)
         var front = [Int: UInt32](), back = [Int: UInt32]()
         func vertex(_ i: Int, _ isFront: Bool) -> UInt32 {
@@ -70,7 +84,7 @@ struct Puff {
             if let known = shared ? front[i] : back[i] { return known }
             var x = Float(i % w), y = Float(i / w), z: Float = 0
             if isInside[i] {
-                z = max(u[i], 0).squareRoot() * bulge * s * (isFront ? 1 : -1)
+                z = lift(u, i, w, relief) * s * (isFront ? 1 : -1)
             } else {
                 // 外面的点拉回到轮廓线上，边才圆滑
                 let gx = ((x + 1 < Float(w) ? f[i + 1] : 0) - (x > 0 ? f[i - 1] : 0)) / 2
@@ -99,7 +113,7 @@ struct Puff {
                 puff.indices += [b[0], b[1], b[2], b[0], b[2], b[3]]
             }
         }
-        puff.settle()
+        puff.settle(on: frame.map { -($0.base + Float(pad)) * s })
         return puff
     }
 
@@ -147,11 +161,27 @@ struct Puff {
         return u
     }
 
-    /// 落到地上，算好每个点朝哪。
-    private mutating func settle() {
-        let low = positions.map(\.y).min() ?? 0, high = positions.map(\.y).max() ?? 0
+    /// 这一格鼓多高（格）。
+    private static func lift(_ u: [Float], _ i: Int, _ w: Int, _ relief: Relief?) -> Float {
+        let round = max(u[i], 0).squareRoot() * bulge
+        guard let relief else { return round }
+        // 从 swell 的结果估出离边多远，比直接量的平滑，中间不会起棱
+        let half = max(u[i], 0) / 4, gx = (u[i + 1] - u[i - 1]) / 8, gy = (u[i + w] - u[i - w]) / 8, steep = gx * gx + gy * gy
+        let away = (steep + half * 2).squareRoot() - steep.squareRoot()
+        let flat = relief.deep * (1 - exp(-relief.slope * away / relief.deep))
+        return round * flat / max((round * round + flat * flat).squareRoot(), 1e-6)
+    }
+
+    /// 落到地上，算好每个点朝哪。floor：地面在哪；没给就是最低的那个点。
+    private mutating func settle(on floor: Float?) {
+        let low = floor ?? positions.map(\.y).min() ?? 0, high = positions.map(\.y).max() ?? 0
         for i in positions.indices { positions[i].y -= low }
         height = high - low
+        smooth()
+    }
+
+    /// 重新算每个点朝哪。挪过点以后叫一次。
+    mutating func smooth() {
         normals = [SIMD3<Float>](repeating: .zero, count: positions.count)
         for t in stride(from: 0, to: indices.count, by: 3) {
             let i = Int(indices[t]), j = Int(indices[t + 1]), k = Int(indices[t + 2])

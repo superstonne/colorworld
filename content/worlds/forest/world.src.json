@@ -2,7 +2,7 @@
  "id": "forest",
  "name": "生命森林",
  "en": "Forest of Life",
- "level": 1,
+ "level": 7,
  "symbol": "leaf.fill",
  "lesson": {"rungs": ["word", "act", "color", "give"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "heroesAwake", "asks": "heroNames", "questions": 10}},
  "moveRate": {"rabbit": 1.34, "cat": 1.26, "dog": 1.26},
@@ -50,18 +50,75 @@
   "leaves": {"name": "落叶", "word": "leaf", "zh": "叶子"},
   "mushrooms": {"name": "蘑菇", "say": "mushroom"},
   "fence": {"name": "篱笆", "say": "fence"},
-  "rabbit": {"name": "兔子", "word": "rabbit"},
-  "cat": {"name": "小猫", "word": "cat"},
-  "dog": {"name": "小狗", "word": "dog"},
-  "bird": {"name": "小鸟", "word": "bird"},
-  "fish": {"name": "小鱼", "word": "fish"},
-  "duck": {"name": "小鸭子", "word": "duck"},
-  "frog": {"name": "青蛙", "word": "frog"},
-  "butterfly": {"name": "蝴蝶", "word": "butterfly", "visitSound": true},
+  "rabbit": {"name": "兔子", "word": "rabbit",
+   "can": ["jump", "run"], "cannot": ["fly"],
+   "body": [
+    {"word": "ear", "name": "耳朵", "count": 2, "zh": "两只耳朵", "regions": [5, 8]},
+    {"word": "head", "name": "头", "zh": "一个头", "regions": [4]},
+    {"word": "arm", "name": "手臂", "count": 2, "zh": "两只手臂", "regions": [3, 6]},
+    {"word": "foot", "name": "脚", "count": 2, "zh": "两只脚", "regions": [2]}
+   ]},
+  "cat": {"name": "小猫", "word": "cat",
+   "can": ["run", "jump", "walk"], "cannot": ["fly"],
+   "body": [
+    {"word": "ear", "name": "耳朵", "count": 2, "zh": "两只耳朵", "regions": [2, 7]},
+    {"word": "head", "name": "头", "zh": "一个头", "regions": [4]},
+    {"word": "leg", "name": "腿", "count": 4, "zh": "四条腿", "regions": [3, 8]},
+    {"word": "tail", "name": "尾巴", "zh": "一条尾巴", "regions": [6]}
+   ]},
+  "dog": {"name": "小狗", "word": "dog",
+   "can": ["run", "jump", "walk"], "cannot": ["fly"],
+   "body": [
+    {"word": "ear", "name": "耳朵", "count": 2, "zh": "两只耳朵", "regions": [2, 7]},
+    {"word": "head", "name": "头", "zh": "一个头", "regions": [4]},
+    {"word": "leg", "name": "腿", "count": 4, "zh": "四条腿", "regions": [8]},
+    {"word": "tail", "name": "尾巴", "zh": "一条尾巴", "regions": [9]}
+   ]},
+  "bird": {"name": "小鸟", "word": "bird",
+   "can": ["fly"], "cannot": ["swim"],
+   "body": [
+    {"word": "wing", "name": "翅膀", "count": 2, "zh": "两只翅膀", "regions": [5]},
+    {"word": "foot", "name": "脚", "count": 2, "zh": "两只脚", "regions": [7]}
+   ]},
+  "fish": {"name": "小鱼", "word": "fish",
+   "can": ["swim"], "cannot": ["fly", "run", "walk"],
+   "body": [
+    {"word": "tail", "name": "尾巴", "zh": "一条尾巴", "regions": [2]},
+    {"word": "mouth", "name": "嘴巴", "zh": "一张嘴巴", "regions": [3]}
+   ]},
+  "duck": {"name": "小鸭子", "word": "duck",
+   "can": ["swim", "fly"]},
+  "frog": {"name": "青蛙", "word": "frog",
+   "can": ["jump", "swim"], "cannot": ["fly"]},
+  "butterfly": {"name": "蝴蝶", "word": "butterfly", "visitSound": true,
+   "can": ["fly"], "cannot": ["swim"]},
   "flower4": {"name": "花", "word": "flower"},
   "flower5": {"name": "花", "word": "flower"},
   "tuft3": {"name": "草丛", "word": "grass", "zh": "草"},
   "tuft4": {"name": "草丛", "word": "grass", "zh": "草"},
   "tuft5": {"name": "草丛", "word": "grass", "zh": "草"}
- }
+ },
+  "tale": {"by": "lily", "who": "rabbit", "skills": {"by": "cottage"}, "more": [{"by": "mushrooms", "who": "dog", "plot": {"cast": {"dog": [0.3, 2.9], "rabbit": [-1.2, 2.5]}, "needs": ["dog"], "shots": [
+    {"who": "dog", "en": "Look! I can jump!", "zh": "看！我会跳！", "key": "say:jump", "act": {"dog": "hop"}},
+    {"who": "dog", "en": "I'm hungry!", "zh": "我饿了！", "key": "tale:hungry", "act": {"dog": "gloom"}},
+    {"who": "dog", "en": "I like bananas!", "zh": "我喜欢香蕉！", "key": "banana", "tap": ["banana"]},
+    {"en": "Here is the banana!", "zh": "香蕉来了！", "key": "banana", "thing": {"food": "banana", "colors": ["#ffd60a", "#8b5a2b", "#8b5a2b"], "from": "banana", "on": "dog"}},
+    {"who": "dog", "en": "Yummy! Thank you!", "zh": "真好吃！谢谢你！", "key": "tale:thanks", "act": {"dog": "eat"}},
+    {"thing": {"gone": true}, "act": {"dog": "hop"}},
+    {"who": "rabbit", "en": "I'm hungry, too!", "zh": "我也饿了！", "key": "tale:hungry", "act": {"rabbit": "gloom"}},
+    {"who": "rabbit", "en": "I like oranges!", "zh": "我喜欢橙子！", "key": "orange", "tap": ["orange"]},
+    {"en": "Here is the orange!", "zh": "橙子来了！", "key": "orange", "thing": {"food": "orange", "colors": ["#ff9500", "#8b5a2b", "#34c759"], "from": "orange", "on": "rabbit"}, "with": ["rabbit"]},
+    {"who": "rabbit", "en": "Yummy! Thank you!", "zh": "真好吃！谢谢你！", "key": "tale:thanks", "act": {"rabbit": "eat"}},
+    {"thing": {"gone": true}, "act": {"rabbit": "whirl"}, "with": ["rabbit"]},
+    {"who": "dog", "en": "I'm happy!", "zh": "我好开心！", "key": "feel:happy", "act": {"dog": "whirl"}}
+  ]}}], "plot": {"cast": {"rabbit": [-0.3, 2.4], "cat": [-1.6, 2.7], "dog": [0.6, 2.8], "fish": [], "duck": [], "frog": []}, "needs": ["rabbit"], "shots": [
+    {"who": "rabbit", "en": "Look! An apple!", "zh": "看！一个苹果！", "key": "apple", "thing": {"food": "apple", "colors": ["#ff3b30", "#8b5a2b", "#34c759"], "at": [3.0, 0.0, 1.8]}},
+    {"who": "rabbit", "en": "I can't swim!", "zh": "我不会游泳！", "key": "swim", "act": {"rabbit": "gloom"}},
+    {"en": "Who can swim?", "zh": "谁会游泳？", "key": "swim", "tap": ["fish", "duck", "frog"]},
+    {"who": "tapped", "en": "I can swim!", "zh": "我会游泳！", "key": "swim", "act": {"tapped": "whirl"}},
+    {"who": "tapped", "en": "Here is your apple!", "zh": "给你苹果！", "key": "apple", "thing": {"on": "tapped"}},
+    {"who": "rabbit", "en": "Thank you!", "zh": "谢谢你！", "key": "tale:thanks", "thing": {"on": "rabbit"}, "act": {"rabbit": "hop"}},
+    {"who": "rabbit", "en": "I like apples!", "zh": "我喜欢苹果！", "key": "apple", "act": {"rabbit": "eat"}},
+    {"thing": {"gone": true}, "act": {"rabbit": "whirl", "cat": "hop", "dog": "hop", "tapped": "hop"}}
+  ]}}
 }

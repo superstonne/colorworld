@@ -77,7 +77,7 @@ struct FingerOverlay: View {
 /// 演示时 App 说了什么、什么时候换到下一步：写成带时间的记录。
 @MainActor
 enum DemoLog {
-    static var on: Bool { Demo.screen == "child" }
+    static var on: Bool { ["child", "animals", "rabbitoff", "shop", "chats", "garden", "spring", "mirror", "parade", "wear", "doing", "tent", "welcome", "patrol", "feast", "tale", "seek", "tidy", "toyshow", "toycup", "toybear", "toypuzzle", "toytea", "movie", "forget", "saystars", "skills", "draw", "island"].contains(Demo.screen ?? "") || Demo.screen?.hasPrefix("plot-") == true }
     private static var events: [[String: Any]] = []
     /// 英文词 → 中文名，从内容包里来。
     private static var names: [String: String] = [:]
@@ -441,6 +441,7 @@ extension Demo {
         DemoLog.step("我的宇宙")
         await wait(3)
         if let rainbow = model.packs.first(where: { $0.id == "rainbow" }) {
+            model.progress.unlock(rainbow.id)      // 门先开的是最靠前的那个，后面这段要用彩虹王国的宝石
             await tap("planet:\(rainbow.level)") { model.travel(to: rainbow) }
         }
         while model.world?.pack.id != "rainbow" || !model.worldVisible { await wait(0.3) }
@@ -455,8 +456,8 @@ extension Demo {
         await color(model, fills: ["#ff3b30", "#ff9f0a", "#0a84ff"], stroke: nil, maxRegions: 5)
         await wait(4)
 
-        // 宝石挑战：答几题再回到世界
-        DemoLog.step("宝石挑战")
+        // 彩虹的门：答几题再回到世界
+        DemoLog.step("彩虹的门")
         model.refreshDoor()
         model.world?.overview(around: nil)
         await wait(2.5)
