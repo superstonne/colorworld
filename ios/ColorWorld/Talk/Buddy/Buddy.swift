@@ -637,6 +637,7 @@ final class Buddy: ObservableObject {
         Task {
             if await Listener.ask() {
                 isOn = true
+                Task { await BuddyDictation.prepare() }
                 await join()
             } else { trouble = "没有麦克风或语音识别的权限。可以到系统「设置 → App → ColorWorld」里打开。" }
         }

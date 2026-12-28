@@ -89,7 +89,10 @@ struct BuddySettings: View {
         Section {
             Toggle("和小伙伴聊天（要联网）", isOn: Binding(get: { buddy.isOn }, set: { buddy.setOn($0) }))
                 // 开关早就开着、装了带配对码的新包，或者上次没连上网：打开这一页就再试
-                .onAppear { Task { await buddy.join() } }
+                .onAppear {
+                    Task { await buddy.join() }
+                    if buddy.isOn { Task { await BuddyDictation.prepare() } }
+                }
             if let deaf = buddy.deaf { Text(deaf).font(.footnote).foregroundStyle(.orange) }
             if let trouble = buddy.trouble, trouble != buddy.deaf { Text(trouble).font(.footnote).foregroundStyle(.orange) }
             if buddy.isOn {

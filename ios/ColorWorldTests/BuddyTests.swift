@@ -1,3 +1,4 @@
+import AVFoundation
 import RealityKit
 import simd
 import XCTest
@@ -513,6 +514,26 @@ final class BuddyTests: XCTestCase {
         XCTAssertTrue(buddy.deaf?.contains("启用听写") == true)
         buddy.heard("cat")
         XCTAssertNil(buddy.deaf, "听到了就不再提醒")
+    }
+
+    /// 录音一段段接起来，换成听写要的格式，长短不变、声音还在。
+    func testTapeIsJoined() throws {
+        let from = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1))
+        let to = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true))
+        var tape: [AVAudioPCMBuffer] = []
+        for n in 0..<50 {
+            let one = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: from, frameCapacity: 960)), samples = try XCTUnwrap(one.floatChannelData?[0])
+            one.frameLength = 960
+            for i in 0..<960 {
+                let turn: Float = Float(n * 960 + i) * 440 / 48000
+                samples[i] = 0.5 * sin(turn * 2 * Float.pi)
+            }
+            tape.append(one)
+        }
+        let whole = try XCTUnwrap(BuddyDictation.join(tape, as: to)), samples = try XCTUnwrap(whole.int16ChannelData?[0])
+        XCTAssertEqual(Double(whole.frameLength), 16000, accuracy: 200)
+        XCTAssertGreaterThan((0..<Int(whole.frameLength)).map { abs(Int(samples[$0])) }.max() ?? 0, 12000)
+        XCTAssertNil(BuddyDictation.join([], as: to))
     }
 
     /// 没说话和听写坏了要分得开；听出一种语言就能用；记录里不写她说的话。

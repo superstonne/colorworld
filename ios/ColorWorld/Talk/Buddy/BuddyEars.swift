@@ -83,7 +83,11 @@ final class BuddyEars: BuddyHearing {
     /// 录到的响度换成圆钮外圈的大小，0–1：小声说话也看得出在动。
     nonisolated static func swell(_ loud: Float) -> Float { min(max((20 * log10(max(loud, 0.000_01)) + 55) / 40, 0), 1) }
 
+    /// 旧的那套刚刚坏过、新的能用：以后直接用新的，不让她等两遍。
+    private static var prefersNew = false
+
     private var engine: AVAudioEngine?
+    private var changes: NSObjectProtocol?
     private var live: Hearing?
     private var tape = Tape()
     private var words: [String] = []
@@ -105,6 +109,10 @@ final class BuddyEars: BuddyHearing {
             input.installTap(onBus: 0, bufferSize: 1024, format: nil, block: Self.tap(into: live.request, tape, level))
             engine.prepare()
             try engine.start()
+            // 换成录音模式后，系统可能过一会儿才切好，那一下会把录音停掉：再打开
+            changes = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+                Task { @MainActor in self?.resume() }
+            }
             HearingLog.add("开始：\(Int(format.sampleRate)) Hz，\(format.channelCount) 声道，提示词 \(min(words.count, 100)) 个")
         } catch {
             let why = error as NSError
@@ -118,14 +126,41 @@ final class BuddyEars: BuddyHearing {
         guard let live, let en = Self.recognizers[1].1 else { return "" }
         let began = Date()
         closeMic()
-        let zh = await live.finish()
-        self.live = nil
-        guard !Task.isCancelled else { return "" }
-        let second = Hearing(en, words: words)
-        for buffer in tape.all { second.request.append(buffer) }
-        let length = tape.length, peak = tape.peak
+        let sound = tape.all, length = tape.length, peak = tape.peak
         tape = Tape()
-        let english = await second.finish()
+        var zh = Outcome(), english = Outcome()
+        if Self.prefersNew {
+            live.cancel()
+            self.live = nil
+        } else {
+            zh = await live.finish()
+            self.live = nil
+            guard !Task.isCancelled else { return "" }
+            let second = Hearing(en, words: words)
+            for buffer in sound { second.request.append(buffer) }
+            english = await second.finish()
+        }
+        guard !Task.isCancelled else { return "" }
+        let before = (zh: zh, english: english), wasNew = Self.prefersNew
+        // 旧的一个字也没听出来，可是录到了声音：用系统 26 的新听写再听一遍
+        if zh.heard.text.isEmpty, english.heard.text.isEmpty, peak >= Self.quiet {
+            let old = Self.fault(zh: zh, en: english)
+            if !wasNew { HearingLog.add("旧听写没听出来：中文 \(zh.brief)；英语 \(english.brief)。换新听写") }
+            zh = await BuddyDictation.listen("zh-CN", to: sound, words: words)
+            guard !Task.isCancelled else { return "" }
+            english = await BuddyDictation.listen("en-US", to: sound, words: words)
+            guard !Task.isCancelled else { return "" }
+            if zh.heard.text.isEmpty, english.heard.text.isEmpty {
+                // 新的也不行：下次还从旧的试起；模型没下载就趁现在下载
+                Self.prefersNew = false
+                Task { await BuddyDictation.prepare() }
+                HearingLog.add("新听写没听出来：中文 \(zh.brief)；英语 \(english.brief)")
+                // 是坏了还是没听清，照旧的那套算：新的没下载好模型，不能说成听写坏了
+                if !wasNew { (zh, english) = (before.zh, before.english) }
+            } else if old != nil {
+                Self.prefersNew = true
+            }
+        }
         let seconds = Date().timeIntervalSince(began)
         last = (zh, english, seconds, peak)
         HearingLog.add(String(format: "结束：录了 %.1f 秒，最响 %.4f，听写用了 %.1f 秒；", length, peak, seconds) + "中文 \(zh.brief)；英语 \(english.brief)")
@@ -140,7 +175,22 @@ final class BuddyEars: BuddyHearing {
         tape = Tape()
     }
 
+    /// 按着说话的时候录音被系统停了：接着录。
+    private func resume() {
+        guard let engine, !engine.isRunning else { return }
+        engine.prepare()
+        do {
+            try engine.start()
+            HearingLog.add("录音被系统停过一次，又打开了")
+        } catch {
+            let why = error as NSError
+            HearingLog.add("录音被系统停了，打不开：\(why.domain) \(why.code)")
+        }
+    }
+
     private func closeMic() {
+        if let changes { NotificationCenter.default.removeObserver(changes) }
+        changes = nil
         guard let engine else { return }
         self.engine = nil
         engine.inputNode.removeTap(onBus: 0)
