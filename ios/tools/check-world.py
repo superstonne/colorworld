@@ -124,6 +124,7 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
     check_doing(src, elements, r)
     check_tent(src, elements, r)
     check_welcome(src, elements, r)
+    check_patrol(src, elements, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
     for other in src.get("borrow", []):
@@ -411,6 +412,19 @@ def check_tent(src: dict, elements: dict, r: Report) -> None:
         return
     if tent.get("by") not in elements:
         r.bad(f"tent 的 by 写的 {tent.get('by')!r} 没有这个元素")
+
+
+def check_patrol(src: dict, elements: dict, r: Report) -> None:
+    """潜水艇巡游（patrol）：开到哪几处停下照灯。见 Patrol.swift。"""
+    patrol = src.get("patrol")
+    if patrol is None:
+        return
+    stops = patrol.get("stops") if isinstance(patrol, dict) else None
+    if not isinstance(stops, list) or not all(numbers(s, 3) for s in stops):
+        r.bad('patrol 要写成 {"by": 元素 id, "stops": [[x, y, z], …]}')
+        return
+    if patrol.get("by") not in elements:
+        r.bad(f"patrol 的 by 写的 {patrol.get('by')!r} 没有这个元素")
 
 
 def check_welcome(src: dict, elements: dict, r: Report) -> None:
@@ -977,7 +991,7 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             old.append(e["id"])
     if old:
         r.bad(f"内容包里的名字、词或类型是旧的（{'、'.join(old[:6])}{'……' if len(old) > 6 else ''}）：{words}")
-    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent", "welcome"):
+    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent", "welcome", "patrol"):
         if world.get(key) != src.get(key):
             r.bad(f"内容包里的 {key} 是旧的：{words}")
     for key in ("name", "en", "level", "heroes", "first", "leads"):

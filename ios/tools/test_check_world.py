@@ -227,6 +227,10 @@ class NewWorld(unittest.TestCase):
         self.world(lambda d: d.update(welcome={"at": [90, 90]}))
         self.finds("welcome [90, 90]")
 
+    def test_patrol(self):
+        self.source(lambda d: d.update(patrol={"by": "nothing", "stops": [[0, 1, 2]]}))
+        self.finds("内容包里的 patrol 是旧的", "'nothing' 没有这个元素")
+
     def test_lesson_needs_gems(self):
         self.world(lambda d: d.update(gems=[]))
         self.finds("lesson 要用魔法宝石，可是没有 gems")

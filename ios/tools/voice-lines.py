@@ -527,6 +527,27 @@ def tent(pack: dict, out: Lines) -> None:
             out.zh("host", f"它有{part['zh']}！")
 
 
+def patrol(pack: dict, out: Lines) -> None:
+    """潜水艇巡游（Patrol.swift 的 Lookout）。动作是 talk.json 里 shown 的那几个。"""
+    if not pack.get("patrol"):
+        return
+    out.add("host", "What is it doing?")
+    out.zh("host", "它在做什么呀？")
+    for e in pack["elements"]:
+        if e["kind"] == "actor" and e.get("word"):
+            name = e.get("zh") or e["name"]
+            for en, zh in ((f"Where is the {e['word']}?", f"{name}在哪里呀？"), (f"Here is the {e['word']}!", f"{name}在这里！"), (f"It's {article(e['word'])}!", f"是{name}！")):
+                out.add("host", en)
+                out.zh("host", zh)
+    talk = json.loads((ROOT / "ios/ColorWorld/Resources/talk.json").read_text(encoding="utf-8"))
+    for c in talk["commands"]:
+        if c.get("shown") and c.get("doing"):
+            zh = c.get("doingZh") or c["zh"]
+            for en, told in ((f"It's {c['doing']}!", f"它在{zh}！"), (f"It's {c['doing']}. What is it?", f"它在{zh}，它是谁呀？")):
+                out.add("host", en)
+                out.zh("host", told)
+
+
 FEELS = {"happy": ("很开心", "开心。"), "sad": ("有点难过", "难过。"), "fine": ("挺好的", "挺好的。")}
 
 
@@ -629,6 +650,7 @@ def world(world_id: str, out: Lines) -> None:
     doing(pack, out)
     tent(pack, out)
     welcome(pack, out)
+    patrol(pack, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:

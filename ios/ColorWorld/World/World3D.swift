@@ -100,6 +100,9 @@ final class World3D {
     var doing: DoingScene?
     /// 送给客人的花和王冠（Welcome/）。
     var welcome: WelcomeScene?
+    /// 潜水艇的灯（Patrol/）；它开出去了多远（世界里的米）。
+    var patrol: PatrolScene?
+    var cruise: (entity: Entity, offset: SIMD3<Float>)?
     /// 孩子自己操控的小人（Kid/），没有就是 nil。
     var kid: Kid?
     /// 正在请孩子涂的那个。
@@ -1524,6 +1527,7 @@ final class World3D {
             default:
                 break
             }
+            if let cruise, cruise.entity === entity { t.translation += entity.parent?.convert(direction: cruise.offset, from: nil) ?? cruise.offset }
             entity.transform = t
         }
         stepPops()
@@ -1563,6 +1567,7 @@ final class World3D {
         parade?.update(dt: dt)
         doing?.update(dt: dt)
         welcome?.update(dt: dt)
+        patrol?.update(dt: dt)
         lush?.update(dt: dt)
         mood.step(time: time, dt: dt, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {

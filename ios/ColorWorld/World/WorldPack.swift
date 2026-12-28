@@ -45,6 +45,8 @@ struct WorldPack: Decodable {
     let tent: Tent?
     /// 迎接客人（Welcome/）。没写就没有。
     let welcome: Welcome?
+    /// 潜水艇巡游（Patrol/）。没写就没有。
+    let patrol: Patrol?
     var heroes: [Element] { heroIDs.compactMap(element) }
     func isHero(_ id: String) -> Bool { heroIDs.contains(id) }
 
@@ -192,7 +194,7 @@ struct WorldPack: Decodable {
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, mirror, parade, doing, tent, welcome, heroIDs = "heroes" }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, mirror, parade, doing, tent, welcome, patrol, heroIDs = "heroes" }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -221,6 +223,7 @@ struct WorldPack: Decodable {
         doing = try c.decodeIfPresent(Doing.self, forKey: .doing)
         tent = try c.decodeIfPresent(Tent.self, forKey: .tent)
         welcome = try c.decodeIfPresent(Welcome.self, forKey: .welcome)
+        patrol = try c.decodeIfPresent(Patrol.self, forKey: .patrol)
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 
@@ -253,6 +256,11 @@ struct WorldPack: Decodable {
         if let mistake = garden?.mistake { try fail("garden：\(mistake)") }
         if let mistake = mirror?.mistake { try fail("mirror：\(mistake)") }
         if let mistake = parade?.mistake { try fail("parade：\(mistake)") }
+        if let patrol {
+            if let mistake = patrol.mistake { try fail("patrol：\(mistake)") }
+            // 只有自己会漂的才跟着开：位置每帧重算（World3D 的 motions）
+            guard let boat = element(patrol.by), boat.kind == .scenery, boat.motion == "drift" else { try fail("patrol 的 by 写的 \(patrol.by) 要是会漂（drift）的元素") }
+        }
         if let welcome {
             if let mistake = welcome.mistake { try fail("welcome：\(mistake)") }
             for id in [welcome.by] + welcome.gifts.map(\.by) where element(id)?.kind != .scenery { try fail("welcome 里写的 \(id) 要是不会动的元素") }

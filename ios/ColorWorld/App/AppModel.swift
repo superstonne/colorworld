@@ -37,6 +37,8 @@ final class AppModel: ObservableObject {
     private(set) lazy var tent = TentPlay(model: self)
     /// 迎接客人（Welcome/）。
     private(set) lazy var welcome = WelcomePlay(model: self)
+    /// 潜水艇巡游（Patrol/）。
+    private(set) lazy var patrol = PatrolPlay(model: self)
 
     @Published private(set) var world: World3D?
     @Published private(set) var loadError: String?
@@ -479,7 +481,7 @@ final class AppModel: ObservableObject {
             if world.hint != nil, !progress.isUnlocked(next.id) { return World3D.doorID }
         }
         // 门口的惊喜在招手，或者小动物正说着话：小手先不指别的
-        if days.isBusy || days.isPointing || days.isWindingDown || gardener.isBusy || spring.isBusy || mirror.isBusy || parade.isBusy || doing.isBusy || tent.isBusy || welcome.isBusy { return nil }
+        if days.isBusy || days.isPointing || days.isWindingDown || gardener.isBusy || spring.isBusy || mirror.isBusy || parade.isBusy || doing.isBusy || tent.isBusy || welcome.isBusy || patrol.isBusy { return nil }
         return created == 0 ? world?.invited : world?.hint
     }
 
@@ -496,7 +498,7 @@ final class AppModel: ObservableObject {
             return
         }
         // 小动物正在各处玩：没点中什么，接着玩
-        if doing.isBusy || tent.isBusy || welcome.isBusy { return ripple(at: point) }
+        if doing.isBusy || tent.isBusy || welcome.isBusy || patrol.isBusy { return ripple(at: point) }
         hidePen()
         if board == nil { ripple(at: point) }
         guard board == nil, quest == nil, !awakening, !isDelivering, let sky = pack?.sky else { return }
@@ -601,7 +603,7 @@ final class AppModel: ObservableObject {
         // 台上有别的事：没涂的那个先不招手，免得两边一起叫她
         world.relay.isStageTaken = { [weak self] in
             guard let self else { return false }
-            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking, .wear, .garden, .spring, .mirror, .parade, .doing, .tent, .welcome])
+            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking, .wear, .garden, .spring, .mirror, .parade, .doing, .tent, .welcome, .patrol])
         }
         world.wishes.onEvent = { [weak self, weak world] event in
             guard let self, let world, self.world === world else { return }
@@ -638,6 +640,7 @@ final class AppModel: ObservableObject {
         doing.enter(world)
         tent.enter(world)
         welcome.enter(world)
+        patrol.enter(world)
         mirror.enter(world)
         parade.enter(world)
         Task { [weak self] in
@@ -775,12 +778,12 @@ final class AppModel: ObservableObject {
             touched(element, at: point, in: world)
             return
         }
-        if quest == nil, !isDelivering, !world.isDoor(entity), let element = world.element(for: entity), spring.tapped(element) || tent.tapped(element) || welcome.tapped(element) || doing.tapped(element) {
+        if quest == nil, !isDelivering, !world.isDoor(entity), let element = world.element(for: entity), spring.tapped(element) || tent.tapped(element) || welcome.tapped(element) || patrol.tapped(element) || doing.tapped(element) {
             touched(element, at: point, in: world)
             return
         }
-        // 正猜帐篷里是谁、正迎接客人：点到别的只弹一下
-        if tent.isBusy || welcome.isBusy {
+        // 正猜帐篷里是谁、正迎接客人、潜水艇正巡游：点到别的只弹一下
+        if tent.isBusy || welcome.isBusy || patrol.isBusy {
             if let element = world.element(for: entity) { touched(element, at: point, in: world) }
             return
         }
@@ -1674,6 +1677,7 @@ final class AppModel: ObservableObject {
         add(.doing, doing.isBusy)
         add(.tent, tent.isBusy)
         add(.welcome, welcome.isBusy)
+        add(.patrol, patrol.isBusy)
         return now
     }
 
@@ -1702,6 +1706,7 @@ final class AppModel: ObservableObject {
         doing.stop()
         tent.stop()
         welcome.stop()
+        patrol.stop()
         mirror.stop()
         parade.stop()
         if quest?.kind == .task { leaveQuest() }
@@ -2361,6 +2366,7 @@ final class AppModel: ObservableObject {
             doing.leave()
             tent.leave()
             welcome.leave()
+            patrol.leave()
             mirror.leave()
             parade.leave()
             kids.leave()
@@ -2406,6 +2412,7 @@ final class AppModel: ObservableObject {
         doing.leave()
         tent.leave()
         welcome.leave()
+        patrol.leave()
         mirror.leave()
         parade.leave()
         store.clearAll()
