@@ -54,8 +54,7 @@ struct Crop: Codable, Equatable, Identifiable {
     var stored: Int { max(0, (picked ?? 0) - (given ?? 0)) }
 }
 
-/// 种菜时怎么说、长几个、小动物要几个。
-@MainActor
+/// 篮子里怎么摆。
 extension Garden {
     /// 篮子里第 kind 种的第 k 个摆在哪：[左右, 高, 前后]。一共 kinds 种。
     /// 篮子边高半米，第一层就露出大半个，上面的一层比一层高、一层比一层靠后：几个都看得见、数得清、点得到。
@@ -68,6 +67,8 @@ extension Garden {
     static let columns = 4
 }
 
+/// 种菜时怎么说、长几个、小动物要几个。
+@MainActor
 enum Harvest {
     static let frame = "garden:many", total = "garden:there", order = "garden:order", eating = "garden:eating"
 
