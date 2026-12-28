@@ -597,6 +597,28 @@ export class Actor {
     return null
   }
 
+  /** 挡着别人的路了：走到旁边最近的一处。clear：站在那里就不挡了。 */
+  stepAside(clear) {
+    const P = this.planner
+    if (this.medium !== 'land' || this.script || this.inCeremony || this.leap || this.guide || this.greeting != null || this.happyLeft > 0 || this.salute > 0 || this.element.spots || !P.grid) return
+    const end = this.path[this.path.length - 1], here = this.spot, crowd = this.crowd(this.near)
+    if (end && clear([end.x, end.z])) return // 已经在让了
+    const open = P.cells.map(c => P.grid.center(c)).filter(q => clear(q) && !crowd.some(c => Geo.distance(c.at, q) < c.radius + this.body)).sort((a, b) => Geo.distance(a, here) - Geo.distance(b, here))
+    for (const q of open.slice(0, 4)) {
+      const route = P.route(here, q, crowd)
+      if (!route) continue
+      this.part()
+      this.path = []
+      this.settle = null
+      this.stepping = 0
+      this.hail = this.happyAtHome = null
+      this.nap = 0
+      this.opening = false
+      this.follow(route, this.entity.position.y)
+      return
+    }
+  }
+
   /** 真的被困死了（贴着别的动物，很久一步也走不了）才挤出去。 */
   breakOut(others) {
     const B = RULES.blocked

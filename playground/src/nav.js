@@ -4,6 +4,11 @@ import { RULES } from './rules.js'
 
 export const Geo = {
   distance: (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]),
+  /** p 离线段 a–b 多远。 */
+  toSegment(p, a, b) {
+    const x = b[0] - a[0], z = b[1] - a[1], k = Math.min(Math.max(((p[0] - a[0]) * x + (p[1] - a[1]) * z) / Math.max(x * x + z * z, 1e-6), 0), 1)
+    return Math.hypot(p[0] - a[0] - x * k, p[1] - a[1] - z * k)
+  },
   length(start, path) {
     let p = start, sum = 0
     for (const q of path) { sum += Geo.distance(p, q); p = q }
