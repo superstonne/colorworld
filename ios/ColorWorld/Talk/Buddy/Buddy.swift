@@ -64,8 +64,8 @@ final class Buddy: ObservableObject {
     static let most = 8
     /// 按得太短，当成点了一下，不听。
     static let tap: TimeInterval = 0.35
-    /// 猜中的那个离它多远以内，镜头一起看。
-    static let reach: Float = 6
+    /// 猜中的那个离它多远以内，镜头一起看。再远两个都小得看不清。
+    static let reach: Float = 3.5
 
     init(model: AppModel, store: BuddyStore, link: BuddyLink? = nil, ears: BuddyHearing? = nil) {
         self.model = model
@@ -428,6 +428,7 @@ final class Buddy: ObservableObject {
         // 正在飞的先回到落脚的地方，再从那里做
         let isFlying = other.medium == .air && !other.isPerched, here = actor.entity.position
         let there: SIMD3<Float> = isFlying ? other.home : other.entity.position
+        let isNear = simd_distance(SIMD2<Float>(here.x, here.z), SIMD2<Float>(there.x, there.z)) < Self.reach
         let ways: [SIMD3<Float>] = isFlying ? [there + SIMD3<Float>(0, 0.8, 0)] : move.places(for: other, in: world)
         let helper = Role(actor: other, stories: world.stories, haste: 1.6), ready = TalkCue()
         guest = helper
@@ -441,7 +442,8 @@ final class Buddy: ObservableObject {
         queue([.face(SIMD2<Float>(there.x, there.z)),
                .run { [weak world] _ in
                    guard let world else { return }
-                   world.watch(who, over: [here, there] + ways)
+                   // 离得远就只看做动作的那只，不然两只都小得看不清
+                   if isNear { world.watch(who, over: [here, there] + ways) } else { world.watch(id, over: [there] + ways) }
                },
                .wait(0.9, always: true),
                .run { _ in ready.isGiven = true },
