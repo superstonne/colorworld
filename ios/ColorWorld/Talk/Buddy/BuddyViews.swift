@@ -88,9 +88,17 @@ struct BuddySettings: View {
     var body: some View {
         Section {
             Toggle("和小伙伴聊天（要联网）", isOn: Binding(get: { buddy.isOn }, set: { buddy.setOn($0) }))
+                // 开关早就开着、装了带配对码的新包，或者上次没连上网：打开这一页就再试
+                .onAppear { Task { await buddy.join() } }
             if let trouble = buddy.trouble { Text(trouble).font(.footnote).foregroundStyle(.orange) }
             if buddy.isOn {
-                if buddy.isPaired {
+                if buddy.isJoining {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("正在连接…").foregroundStyle(.secondary)
+                    }
+                } else if buddy.isPaired {
+                    if buddy.hasJoined { Label("连上了", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
                     Picker("小伙伴的声音", selection: $buddy.style) {
                         Text("原来的").tag("now")
                         Text("活泼一点").tag("warm")
@@ -104,6 +112,7 @@ struct BuddySettings: View {
                         status = ""
                     }
                 } else {
+                    if buddy.canJoin() { Button("再连一次") { run { await buddy.join() } }.disabled(isBusy) }
                     if BuddyLink.builtIn == nil {
                         TextField("中转地址", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
@@ -140,7 +149,7 @@ struct BuddySettings: View {
         }
     }
 
-    private var place: String { BuddyLink.builtIn?.absoluteString ?? address }
+    private var place: String { BuddyLink.builtIn?.address.absoluteString ?? address }
 
     private func run(_ body: @escaping () async -> Void) {
         isBusy = true

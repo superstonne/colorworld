@@ -23,6 +23,9 @@ final class Buddy: ObservableObject {
     @Published private(set) var isOn: Bool { didSet { UserDefaults.standard.set(isOn, forKey: "buddyOn") } }
     @Published var style = UserDefaults.standard.string(forKey: "buddyStyle") ?? "lively" { didSet { UserDefaults.standard.set(style, forKey: "buddyStyle") } }
     @Published private(set) var isPaired: Bool
+    /// 正在用包里带的配对码自动配对；刚自动配上了。
+    @Published private(set) var isJoining = false
+    @Published private(set) var hasJoined = false
     /// 给家长看的话：为什么打不开、为什么连不上。
     @Published private(set) var trouble: String?
 
@@ -565,7 +568,10 @@ final class Buddy: ObservableObject {
             return
         }
         Task {
-            if await Listener.ask() { isOn = true } else { trouble = "没有麦克风或语音识别的权限。可以到系统「设置 → App → ColorWorld」里打开。" }
+            if await Listener.ask() {
+                isOn = true
+                await join()
+            } else { trouble = "没有麦克风或语音识别的权限。可以到系统「设置 → App → ColorWorld」里打开。" }
         }
     }
 
@@ -612,6 +618,32 @@ final class Buddy: ObservableObject {
         cancel()
     }
 
+    /// 包里带的配对码用过没有：配上了，或者中转说它不对、过期，就不再用它。换了新码的包可以再试。
+    private static let usedKey = "buddyUsedCode"
+
+    func canJoin(_ packed: BuddyLink.Packed? = BuddyLink.builtIn) -> Bool {
+        guard isOn, !isPaired, !isJoining, let code = packed?.code else { return false }
+        return UserDefaults.standard.string(forKey: Self.usedKey) != code
+    }
+
+    /// 家长打开了开关、还没配对、包里带着配对码：自己配上，不用输字。没连上网不算用掉，下次再试。
+    func join(_ packed: BuddyLink.Packed? = BuddyLink.builtIn) async {
+        guard canJoin(packed), let packed, let code = packed.code else { return }
+        isJoining = true
+        defer { isJoining = false }
+        trouble = nil
+        do {
+            try await link.pair(address: packed.address.absoluteString, code: code)
+            hasJoined = true
+        } catch {
+            let why = error as? BuddyLink.Trouble ?? .server
+            trouble = why == .revoked ? Self.explain(.code) : Self.explain(why)
+            guard why == .code || why == .revoked else { return }
+        }
+        UserDefaults.standard.set(code, forKey: Self.usedKey)
+        isPaired = link.pass != nil
+    }
+
     /// 配上了返回 true。
     @discardableResult
     func pair(address: String, code: String) async -> Bool {
@@ -632,6 +664,7 @@ final class Buddy: ObservableObject {
         drop()
         link.forget()
         isPaired = false
+        hasJoined = false
     }
 
     /// 试一下连不连得上。返回给家长看的话。

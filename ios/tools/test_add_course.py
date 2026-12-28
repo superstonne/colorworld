@@ -29,6 +29,12 @@ class AddCourse(unittest.TestCase):
         for bad in (None, "", "relay.example.com", "http://relay.example.com", "https://a:b@relay.example.com", "https://relay.example.com/x"):
             self.assertRaises(ValueError, tool.relay, {"address": bad})
 
+    def test_relay_code(self) -> None:
+        place = "https://relay.example.com"
+        self.assertEqual(tool.relay({"address": place, "code": " abcd-ef23 "}), {"address": place, "code": "ABCDEF23"})
+        for bad in ("", "ABC", "ABCDEF234", "ABCDEF2!", None):
+            self.assertRaises(ValueError, tool.relay, {"address": place, "code": bad})
+
     def test_only_these_files_are_added(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             old, new = Path(folder) / "old.ipa", Path(folder) / "new.ipa"

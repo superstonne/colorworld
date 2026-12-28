@@ -5,13 +5,15 @@
 家长页填了学到第几单元，才知道该开哪些世界。给了中转地址，家长页配对时只填配对码。
 
 对照表是私人资料，只留在本机，不进仓库。里面要有 worlds：{"世界的中文名": [从第几单元, 到第几单元]}。
-relay.local.json 只有一项：{"address": "https://中转的域名"}，不带路径，也不进仓库。
+relay.local.json 写的是：{"address": "https://中转的域名"}，不带路径，也不进仓库。
+可以多写一项 "code"：刚要来的一次性配对码，家长打开开关就自动配上，不用输字。它会过期，每次装包前现填；不要了就删掉这一项。
 要在签名以前做；Sideloadly 会重新签名。原来的安装包不动。
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -37,7 +39,13 @@ def relay(book: dict) -> dict[str, str]:
     parts = urlsplit(address.strip()) if isinstance(address, str) else None
     if not parts or parts.scheme != "https" or not parts.hostname or parts.username or parts.path.strip("/") or parts.query or parts.fragment:
         raise ValueError('中转地址要写成 {"address": "https://域名"}，后面不带路径')
-    return {"address": f"https://{parts.netloc}"}
+    made = {"address": f"https://{parts.netloc}"}
+    if "code" in book:
+        code = re.sub(r"[\s-]", "", str(book["code"])).upper()
+        if not re.fullmatch(r"[A-Z0-9]{8}", code):
+            raise ValueError("配对码要正好 8 位，只有字母和数字")
+        made["code"] = code
+    return made
 
 
 def names(root: Path = ROOT) -> dict[str, str]:

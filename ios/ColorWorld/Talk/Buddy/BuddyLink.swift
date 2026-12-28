@@ -47,13 +47,23 @@ final class BuddyLink {
         return clean.url
     }
 
-    /// 装包时放进来的中转地址（relay.json，见 tools/add-course.py）。没放、写得不对就是 nil，家长自己填。
-    static let builtIn: URL? = packed(Bundle.main.url(forResource: "relay", withExtension: "json").flatMap { try? Data(contentsOf: $0) })
+    /// 装包时放进来的（relay.json，见 tools/add-course.py）：中转地址，和可有可无的一次性配对码。
+    struct Packed: Equatable {
+        let address: URL
+        let code: String?
+    }
 
-    nonisolated static func packed(_ data: Data?) -> URL? {
-        struct File: Decodable { let address: String }
-        guard let data, let file = try? JSONDecoder().decode(File.self, from: data) else { return nil }
-        return address(file.address)
+    /// 没放、地址写得不对就是 nil，家长自己填。
+    nonisolated static let builtIn: Packed? = packed(Bundle.main.url(forResource: "relay", withExtension: "json").flatMap { try? Data(contentsOf: $0) })
+
+    nonisolated static func packed(_ data: Data?) -> Packed? {
+        struct File: Decodable {
+            let address: String
+            let code: String?
+        }
+        guard let data, let file = try? JSONDecoder().decode(File.self, from: data), let place = address(file.address) else { return nil }
+        let code = tidy(code: file.code ?? "")
+        return Packed(address: place, code: code.count == 8 ? code : nil)
     }
 
     /// 配对码只有字母和数字：变大写，全角变半角，空格、横线这些都去掉。多打的不截掉，留给家长自己改。

@@ -128,7 +128,12 @@ final class BuddyTests: XCTestCase {
 
     /// 装包时放进来的地址：认得出就用，写坏了就当没有，家长还能自己填。
     func testBuiltInAddress() {
-        XCTAssertEqual(BuddyLink.packed(Data(#"{"address":"https://relay.example.com"}"#.utf8))?.absoluteString, "https://relay.example.com")
+        XCTAssertEqual(BuddyLink.packed(Data(#"{"address":"https://relay.example.com"}"#.utf8))?.address.absoluteString, "https://relay.example.com")
+        XCTAssertNil(BuddyLink.packed(Data(#"{"address":"https://relay.example.com"}"#.utf8))?.code)
+        XCTAssertEqual(BuddyLink.packed(Data(#"{"address":"https://relay.example.com","code":"abcd ef23"}"#.utf8))?.code, "ABCDEF23")
+        let short = BuddyLink.packed(Data(#"{"address":"https://relay.example.com","code":"ABC"}"#.utf8))
+        XCTAssertNotNil(short, "码写坏了，地址照样用")
+        XCTAssertNil(short?.code)
         for bad in ["", "{}", #"{"address":""}"#, #"{"address":"http://relay.example.com"}"#] {
             XCTAssertNil(BuddyLink.packed(Data(bad.utf8)), bad)
         }
@@ -156,6 +161,51 @@ final class BuddyTests: XCTestCase {
         XCTAssertFalse(isDone)
         XCTAssertNotNil(buddy.trouble)
         XCTAssertFalse(buddy.isPaired)
+    }
+
+    /// 包里带着配对码：没网不算用掉；中转说不对就只试这一次；换了新码再试，配上就不再试。
+    func testPackedCodePairsByItself() async throws {
+        let keys = ["buddyOn", "buddyUsedCode"], kept = keys.map { UserDefaults.standard.object(forKey: $0) }
+        defer { for (key, old) in zip(keys, kept) { UserDefaults.standard.set(old, forKey: key) } }
+        UserDefaults.standard.removeObject(forKey: "buddyUsedCode")
+        let place = try XCTUnwrap(URL(string: "https://relay.example.com"))
+        let first = BuddyLink.Packed(address: place, code: "ABCDEF23"), second = BuddyLink.Packed(address: place, code: "HJKMNP45")
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PretendRelay.self]
+        func make(isOn: Bool = true) -> Buddy {
+            UserDefaults.standard.set(isOn, forKey: "buddyOn")
+            return Buddy(model: AppModel(), store: BuddyStore(file: nil), link: BuddyLink(keychain: false, session: URLSession(configuration: config)))
+        }
+        PretendRelay.asked = 0
+
+        let off = make(isOn: false)
+        await off.join(first)
+        XCTAssertEqual(PretendRelay.asked, 0, "开关没打开，不许自己连")
+
+        let buddy = make()
+        await buddy.join(BuddyLink.Packed(address: place, code: nil))
+        XCTAssertEqual(PretendRelay.asked, 0, "没带码")
+
+        PretendRelay.status = nil
+        await buddy.join(first)
+        XCTAssertEqual(PretendRelay.asked, 1)
+        XCTAssertNotNil(buddy.trouble)
+        XCTAssertTrue(buddy.canJoin(first), "没网不算用掉")
+
+        PretendRelay.status = 403
+        await buddy.join(first)
+        XCTAssertFalse(buddy.isPaired)
+        XCTAssertFalse(buddy.canJoin(first))
+        await buddy.join(first)
+        XCTAssertEqual(PretendRelay.asked, 2, "不对的码只试一次")
+
+        PretendRelay.status = 200
+        await buddy.join(second)
+        XCTAssertTrue(buddy.isPaired)
+        XCTAssertTrue(buddy.hasJoined)
+        XCTAssertNil(buddy.trouble)
+        await buddy.join(second)
+        XCTAssertEqual(PretendRelay.asked, 3, "配上了就不再试")
     }
 
     func testNothingIsSentBeforePairing() async {
@@ -432,5 +482,26 @@ final class BuddyTests: XCTestCase {
         XCTAssertNotNil(buddy.store.record.learned)
         buddy.forget()
         XCTAssertNil(buddy.store.record.learned, "清空时练习记录也清掉")
+    }
+}
+
+/// 假的中转：不联网。status 是 nil 时当成没有网。
+private final class PretendRelay: URLProtocol {
+    static var status: Int?
+    static var asked = 0
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        Self.asked += 1
+        guard let status = Self.status, let url = request.url,
+              let reply = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
+        client?.urlProtocol(self, didReceive: reply, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"token":"t"}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
     }
 }
