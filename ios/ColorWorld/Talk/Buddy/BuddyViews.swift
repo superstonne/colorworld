@@ -124,12 +124,13 @@ struct BuddySettings: View {
                 }
             }
             if !store.record.cares.isEmpty { Button("提醒都看过了") { store.change { $0.cares = [] } } }
+            NavigationLink("她练过的英语（今天说了 \(BuddyLearned.read(store.record.learned, today: BuddyWire.day(Date())).map(\.today).reduce(0, +)) 次）") { BuddyLearnedList(store: store) }
             NavigationLink("小伙伴记得她的事（\(store.record.notes.count)）") { BuddyNotes(store: store) }
             NavigationLink("最近聊的话（\(store.record.rounds.count)）") { BuddyRounds(store: store) }
         } header: {
             Text("和小伙伴聊天")
         } footer: {
-            Text("默认关着。打开以后，点任何一个涂好的、会动的角色，就能按住说话和它聊天。换一个角色，它也记得刚才聊过什么。云、房子这些不会聊。\n录音只在这台 iPad 上变成文字，用完就丢，不上传。变成的文字、小伙伴记得她的事、世界里涂了什么，会经过中转发到阿里云，由 DeepSeek 想怎么回答；中转不保存。中转如果放在 Cloudflare，文字也会经过 Cloudflare。名字、电话、住址、学校会尽量遮掉，但不能保证每次都遮得到。\n聊过的话和小笔记只存在这台 iPad 里，可以在上面删掉。连不上时它会睡着，涂色和别的玩法照常。")
+            Text("默认关着。打开以后，点任何一个涂好的、会动的角色，它就会先开口，带她玩小游戏、练英语；按住大圆钮说话。换一个角色，它也记得刚才聊过什么。云、房子这些不会聊。\n录音只在这台 iPad 上变成文字，用完就丢，不上传。变成的文字、小伙伴记得她的事、练过哪些英语、世界里涂了什么，会经过中转发到阿里云，由 DeepSeek 想怎么回答；中转不保存。中转如果放在 Cloudflare，文字也会经过 Cloudflare。名字、电话、住址、学校会尽量遮掉，但不能保证每次都遮得到。\n聊过的话、小笔记和练习记录只存在这台 iPad 里。话和笔记可以在上面删掉，练习记录在清空作品和记录时一起清。连不上时它会睡着，涂色和别的玩法照常。")
         }
     }
 
@@ -165,7 +166,7 @@ private struct BuddyRounds: View {
             if store.record.rounds.isEmpty { Text("还没有").foregroundStyle(.secondary) }
             ForEach(Array(store.record.rounds.enumerated().reversed()), id: \.offset) { _, round in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("她：" + round.she)
+                    if !round.she.isEmpty { Text("她：" + round.she) }
                     Text((round.who ?? "兔子") + "：" + round.rabbit.map(\.text).joined(separator: " ")).foregroundStyle(.secondary)
                 }
             }

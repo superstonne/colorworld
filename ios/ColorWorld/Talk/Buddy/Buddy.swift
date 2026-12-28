@@ -1,6 +1,8 @@
 import AVFoundation
+import RealityKit
 import SwiftUI
 import UIKit
+import simd
 
 /// 会聊天的小伙伴：点一只涂好的、会动的，就和它聊；按住说话，点返回或者点别的地方结束，点另一只就换它来说。
 /// 大家共用一份记忆、难度和小笔记，换的只是「我是谁」（Friends.swift）。
@@ -43,19 +45,25 @@ final class Buddy: ObservableObject {
     private var fresh = 0
     /// 它走得到的地方：英文词 → 元素 id。
     private var places: [String: String] = [:]
-    private var pressed = Date(), touched = Date()
+    private var pressed = Date()
+    /// 等她多久、说完要不要收场。
+    private var pace = BuddyPace()
+    /// 正在问中转的是哪种；她一开口就不等了的，先记着，没说成再问。
+    private var asking: BuddyWire.Event?, cut: BuddyWire.Event?
+    /// 睡着了，等这个信号叫醒。
+    private var nap: TalkCue?
     /// 清空、关掉过几次：之前发出去还没回来的笔记就不要了。
     private var eras = 0
     /// 刚发生的事，说给它听一次；过几分钟就不算刚发生了。
     private var just: (text: String, at: Date)?
 
-    /// 多久没人理就收场（秒）。
-    static let quiet: TimeInterval = 60
     /// 隔了这么久再来，就不接着上次的话头了（秒）；最多带几轮话过去。
     static let stale: TimeInterval = 30 * 60
     static let most = 8
     /// 按得太短，当成点了一下，不听。
     static let tap: TimeInterval = 0.35
+    /// 猜中的那个离它多远以内，镜头一起看。
+    static let reach: Float = 6
 
     init(model: AppModel, store: BuddyStore, link: BuddyLink? = nil, ears: BuddyHearing? = nil) {
         self.model = model
@@ -68,6 +76,8 @@ final class Buddy: ObservableObject {
     }
 
     var isActive: Bool { stage != .none }
+    /// 睡着了，等她叫醒。
+    var isNapping: Bool { nap != nil }
     /// 它的嘴张多大，身体跟着动。
     var mouth: Float { stage == .speaking ? loudness : 0 }
     /// 她点过了，它还没腾出空来：小故事马上散场。
@@ -116,7 +126,7 @@ final class Buddy: ObservableObject {
             fresh = 0
         }
         if memory.step == nil { memory.step = store.record.step }
-        touched = Date()
+        pace = BuddyPace()
         model.isListening = true      // 音乐、音效和别人的话都停下，一按就能听
         setStage(.ready)
         watch = Task { [weak self, weak world] in
@@ -126,13 +136,17 @@ final class Buddy: ObservableObject {
                 guard let world, let model = self.model, model.world === world, !model.mustStop(.talk), self.role?.isGone == false,
                       UIApplication.shared.applicationState == .active || Demo.isOn else { return self.cancel() }
                 if self.stage == .hearing, Date().timeIntervalSince(self.pressed) > BuddyEars.longest { self.release() }
-                if self.stage == .ready, Date().timeIntervalSince(self.touched) > Self.quiet { return self.leave() }
+                guard self.stage == .ready else { continue }
+                if self.pace.isTired() { return self.leave() }
+                if self.pace.isDue() { self.send(.silence) }
             }
         }
+        // 它先开口，不等她按
+        send(.open)
         return true
     }
 
-    /// 聊天时点了世界里的东西。点正在聊的那只，它开心一下；点别的就收场，照平常那样处理（点到另一只就换它来聊）。返回 true 是这里管了。
+    /// 聊天时点了世界里的东西。点正在聊的那只，它动一下，也告诉它她点了；点别的就收场，照平常那样处理（点到另一只就换它来聊）。返回 true 是这里管了。
     func tapped(_ id: String?) -> Bool {
         guard isActive else {
             // 等它的时候点了别的：不等了
@@ -142,6 +156,11 @@ final class Buddy: ObservableObject {
         }
         if id == who, let id {
             model?.world?.pop(id)
+            // 正说着、正想着的时候点，只动一下
+            if stage == .ready {
+                pace.touch()
+                send(.tap)
+            }
             return true
         }
         cancel()
@@ -165,6 +184,9 @@ final class Buddy: ObservableObject {
         player = nil
         role?.dismiss()
         role = nil
+        nap = nil
+        asking = nil
+        cut = nil
         who = nil
         ended = Date()
         model?.world?.talk.turn(to: nil)
@@ -182,8 +204,10 @@ final class Buddy: ObservableObject {
         var old = memory
         old.notes = store.record.notes
         old.tab = store.record.tab
+        old.game = nil
         old.turns = Array(old.turns.suffix(fresh))
-        guard old.turns.count >= 2 else { return }
+        // 她没怎么开口就没什么可记的
+        guard old.turns.filter({ !$0.she.isEmpty }).count >= 2 else { return }
         fresh = 0
         let era = eras
         Task { [weak self, link, old] in
@@ -199,9 +223,15 @@ final class Buddy: ObservableObject {
 
     // MARK: 按住说话
 
+    /// 她还没说话，是它自己要开口：这时按下去也听她的。
+    private var isPrompting: Bool { stage == .thinking && asking != nil && asking != .say }
+
     /// 按下去。它正说着也可以插话。
     func press() {
-        guard stage == .ready || stage == .speaking else { return }
+        guard stage == .ready || stage == .speaking || isPrompting else { return }
+        cut = isPrompting ? asking : nil
+        asking = nil
+        pace.hold()
         work?.cancel()
         player?.stop()
         player = nil
@@ -219,11 +249,12 @@ final class Buddy: ObservableObject {
 
     func release() {
         guard stage == .hearing else { return }
-        touched = Date()
+        pace.touch()
         loudness = 0
         guard Date().timeIntervalSince(pressed) > Self.tap else {
             ears.stop()
-            return setStage(.ready)
+            if let cut { return send(cut) }
+            return settle()
         }
         setStage(.thinking)
         work = Task { [weak self] in
@@ -232,8 +263,8 @@ final class Buddy: ObservableObject {
             guard let self, !Task.isCancelled else { return }
             let text = await self.ears.finish().trimmingCharacters(in: .whitespacesAndNewlines)
             guard !Task.isCancelled else { return }
-            guard !text.isEmpty else { return self.setStage(.ready) }
-            await self.ask(text)
+            // 没听出字，也告诉它，让它换个办法逗她说
+            await self.ask(text.isEmpty ? self.cut ?? .silence : .say, text)
         }
     }
 
@@ -243,22 +274,45 @@ final class Buddy: ObservableObject {
         work?.cancel()
         player?.stop()
         player = nil
-        touched = Date()
-        setStage(.thinking)
-        work = Task { [weak self] in await self?.ask("我听不懂") }
+        pace.touch()
+        send(.say, "我听不懂")
     }
 
-    private func ask(_ text: String) async {
+    private func send(_ event: BuddyWire.Event, _ text: String = "") {
+        work?.cancel()
+        asking = event
+        pace.hold()
+        setStage(.thinking)
+        work = Task { [weak self] in await self?.ask(event, text) }
+    }
+
+    /// 这句说完了：该收场就收场，不然等她。
+    private func settle() {
+        if pace.isOver { return leave() }
+        pace.settle()
+        setStage(.ready)
+    }
+
+    private func ask(_ event: BuddyWire.Event, _ text: String) async {
+        guard !Task.isCancelled else { return }
         guard let me = card() else { return setStage(.ready) }
+        asking = event
+        pace.ask()
         var full = memory
+        full.game = full.game ?? .object([:])
         full.turns = Array(full.turns.suffix(Self.most))
         full.notes = store.record.notes
         full.tab = store.record.tab
         do {
-            let answer = try await link.talk(BuddyWire.Ask(heard: text, style: style, scene: scene(), memory: full, who: me, unit: model?.unit))
+            let answer = try await link.talk(BuddyWire.Ask(heard: text, style: style, scene: scene(), memory: full, who: me, unit: model?.unit,
+                                                               event: event, day: BuddyWire.day(Date()), record: store.record.learned ?? .object([:])))
             guard !Task.isCancelled else { return }
+            asking = nil
+            cut = nil
             just = nil
             memory = answer.memory
+            memory.game = answer.memory.game ?? full.game
+            pace.answered(wait: answer.wait, over: answer.over)
             fresh += 1
             trouble = nil
             store.change {
@@ -267,10 +321,12 @@ final class Buddy: ObservableObject {
                 $0.add(cares: answer.care, on: LanguageBook.dayNumber(Date()))
                 $0.step = answer.memory.step ?? $0.step
                 $0.tab = answer.memory.tab ?? $0.tab
+                $0.learned = answer.record ?? $0.learned
             }
             try await speak(answer, able: me.can)
-            touched = Date()
-            setStage(.ready)
+            // 等不到她、自己接着说的不算有人理，一直没人就按时收场
+            if event != .silence { pace.touch() }
+            settle()
         } catch is CancellationError {
         } catch {
             guard !Task.isCancelled else { return }
@@ -285,7 +341,7 @@ final class Buddy: ObservableObject {
         self.player = player
         setStage(.speaking)
         model?.world?.talk.turn(to: who)
-        if let (move, to) = BuddyWire.move(answer.action, gentle: answer.gentle, able: able, places: places) { act(move, to: to) }
+        perform(answer, able: able)
         while player.isPlaying {
             player.updateMeters()
             loudness = RecordedSpeech.open(decibels: player.averagePower(forChannel: 0))
@@ -294,9 +350,75 @@ final class Buddy: ObservableObject {
         loudness = 0
     }
 
+    /// 边说边做：先做动作，再亮出猜中的那个，最后摆好准备的样子。
+    private func perform(_ answer: BuddyWire.Answer, able: [String]) {
+        let action = BuddyWire.move(answer.action, gentle: answer.gentle, able: able, places: places)
+        // 睡着的等到她下一句才醒；还叫它睡就接着睡
+        if action?.move != .sleep { wake() }
+        if let action { act(action.move, to: action.to) }
+        guard !answer.gentle, nap == nil else { return }
+        if let word = answer.reveal { reveal(word) }
+        if let ready = answer.ready, able.contains(ready), let actor = role?.actor {
+            queue([.face(nil), .bounce(1, high: max(0.1, actor.height * 0.15))])
+        }
+    }
+
+    /// 接在后面做，做完站好看着她。
+    private func queue(_ steps: [Step]) {
+        guard let role else { return }
+        let next = TalkCue()
+        role.then(steps)
+        role.then(.face(nil), .cue(next))
+        cue.isGiven = true
+        cue = next
+    }
+
+    private func wake() {
+        nap?.isGiven = true
+        nap = nil
+    }
+
+    /// 猜中了：转过去看着它，镜头把两个都收进来，它跳一下或者闪一下，再回来。
+    private func reveal(_ word: String) {
+        guard let model, let world = model.world, let who, let actor = world.actors[who] else { return }
+        let all = world.pack.elements.filter { $0.word?.lowercased() == word.lowercased() && !$0.isBackdrop && world.entities[$0.id] != nil }
+        guard let one = all.first(where: { model.awakeIDs.contains($0.id) && $0.id != who }) ?? all.first(where: { model.awakeIDs.contains($0.id) }) ?? all.first else { return }
+        let id = one.id
+        if id == who { return queue([.hop(aloud: true)]) }
+        let isPainted = model.awakeIDs.contains(id), box = world.box(id), here = actor.entity.position
+        let there = world.actors[id]?.entity.position ?? SIMD3<Float>(box.center.x, here.y, box.center.z)
+        // 太远了收不进一个画面，就只转过去
+        let isNear = simd_distance(SIMD2<Float>(here.x, here.z), SIMD2<Float>(there.x, there.z)) < Self.reach
+        queue([.face(SIMD2<Float>(there.x, there.z)),
+               .run { [weak world] _ in
+                   guard let world, isNear else { return }
+                   world.watch(who, over: [here, there])
+               },
+               .wait(0.9, always: true),
+               .run { [weak world] _ in
+                   guard let world else { return }
+                   if isPainted { world.beckon(id) } else { world.pop(id) }
+               },
+               .wait(1.8, always: true),
+               .run { [weak world] _ in
+                   guard let world, isNear else { return }
+                   world.lookAtWisher(who)
+               }])
+    }
+
     /// 做一个动作，做完站回来继续看着她。
     private func act(_ move: Command.Move, to goal: String? = nil) {
         guard let world = model?.world, let role, let who, let actor = world.actors[who] else { return }
+        if move == .sleep {
+            guard nap == nil else { return }
+            let up = TalkCue()
+            nap = up
+            // 一直睡到她叫醒；睡太久自己醒了的，下次还能再睡
+            return queue([.sleep { _ in up.isGiven }, .run { [weak self] _ in
+                guard let self, self.nap === up else { return }
+                self.nap = nil
+            }, .hop(aloud: true)])
+        }
         let next = TalkCue(), way = move.places(for: actor, in: world, to: goal)
         role.then(move.steps(for: actor, in: world, to: goal))
         // 要跑一段、飞一圈：镜头退到整段路都看得见，做完再凑近
@@ -363,13 +485,17 @@ final class Buddy: ObservableObject {
     /// 可能会说到的词，听写时给系统参考。
     private var hints: [String] {
         guard let pack = model?.world?.pack else { return [] }
-        return Array(Set(pack.elements.flatMap { [$0.word, $0.chinese].compactMap { $0 } } + PaintColor.all.compactMap(\.en))).sorted()
+        let moves = Friends.acts + ["can", "can't", "It can", "I can", "Can you", "yes", "no", "wake up"]
+        var all = Set(moves)
+        for one in pack.elements { all.formUnion([one.word, one.chinese].compactMap { $0 }) }
+        all.formUnion(PaintColor.all.compactMap(\.en))
+        return all.sorted()
     }
 
     /// 演示用：当成家长打开了、配过对，她说什么都「听到」同一句，但连不上中转。
-    func pretendOffline() {
+    func pretendOffline(hearing text: String = "我们来玩吧") {
         guard Demo.isOn else { return }
-        ears = PretendBuddyEars()
+        ears = PretendBuddyEars(text: text)
         link.pretendPaired()
         isPaired = link.pass != nil
         isOn = true
@@ -394,19 +520,33 @@ final class Buddy: ObservableObject {
         }
     }
 
-    /// 演示用：不联网，每次换一个它会的动作做给她看。
-    func pretendChat() {
+    /// 演示、测试用：不联网，回答由这边现编。
+    func pretend(hearing text: String = "我们来玩吧", _ answer: @escaping @MainActor (BuddyWire.Ask) -> BuddyWire.Answer) {
         guard Demo.isOn else { return }
-        pretendOffline()
-        var round = 0
-        link.pretend = { ask in
+        pretendOffline(hearing: text)
+        link.pretend = answer
+    }
+
+    /// 演示用：它先开口、摆好准备的样子；她说一句就换一个它会的动作；等久了指一样东西给她看；说完第二句收场。
+    func pretendChat() {
+        var round = 0, said = 0
+        pretend { ask in
+            guard ask.event == .say else {
+                if ask.event == .open { said = 0 }
+                let painted = ask.scene.things.filter { !$0.color.isEmpty && $0.en != ask.who.en }
+                let ready = ask.who.can.first, reveal = ask.event == .silence && !painted.isEmpty ? painted[round % painted.count].en : nil
+                DemoLog.step("\(ask.who.zh) \(ask.event.rawValue)：准备 \(ready ?? "")，指 \(reveal ?? "")")
+                return BuddyWire.Answer(say: [BuddyWire.Line(en: "I'm a \(ask.who.en)!")], audio: Demo.silence(seconds: 3).base64EncodedString(), gentle: false, care: [],
+                                        memory: ask.memory, record: ask.record, ready: ready, reveal: reveal, wait: ask.event == .open ? 2 : nil)
+            }
+            said += 1
             let able = ask.who.can, move = able.isEmpty ? "" : able[round % able.count], to = move == "go" ? ask.who.places.first : nil
             round += 1
             let say = [BuddyWire.Line(en: "I'm a \(ask.who.en)! \(move)!")], action = BuddyWire.Action(move: move, to: to)
             var memory = ask.memory
             memory.turns.append(BuddyWire.Round(she: ask.heard, rabbit: say, who: ask.who.zh, act: [move, to].compactMap { $0 }.joined(separator: " ")))
             DemoLog.step("\(ask.who.zh)（\(ask.who.color)）记得 \(ask.memory.turns.count) 轮，做：\(move) \(to ?? "")；会 \(able.joined(separator: "、"))；不会 \(ask.who.cannot.joined(separator: "、"))")
-            return BuddyWire.Answer(say: say, action: action, audio: Demo.silence(seconds: 5).base64EncodedString(), gentle: false, care: [], memory: memory)
+            return BuddyWire.Answer(say: say, action: action, audio: Demo.silence(seconds: 5).base64EncodedString(), gentle: false, care: [], memory: memory, record: ask.record, over: said >= 2)
         }
     }
 
@@ -468,7 +608,9 @@ final class Buddy: ObservableObject {
 /// 演示用的耳朵：不碰麦克风。
 @MainActor
 private final class PretendBuddyEars: BuddyHearing {
+    private let text: String
+    init(text: String) { self.text = text }
     func start(words: [String], level: @escaping @MainActor (Float) -> Void) throws { level(0.08) }
-    func finish() async -> String { "我们来玩吧" }
+    func finish() async -> String { text }
     func stop() {}
 }

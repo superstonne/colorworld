@@ -51,7 +51,12 @@ enum BuddyWire {
         var notes: [String]?
         /// 中转记的这个月花了多少，带着签名，这边看不懂也改不了，下次原样带回去。清空记忆时也留着。
         var tab: String?
+        /// 小游戏玩到哪了。中转自己用的，这边原样存、原样带回；换玩法、加单元都不用改 App。
+        var game: JSON?
     }
+
+    /// 为什么问：刚点开它，等它先开口；她说了话；等了一阵她没出声；她点了它一下。
+    enum Event: String, Encodable { case open, say, silence, tap }
 
     struct Thing: Codable, Equatable {
         var en: String
@@ -75,6 +80,12 @@ enum BuddyWire {
         var who: Who
         /// 学到第几单元，家长填的。没填就用中转里记的。
         var unit: Int?
+        /// 除了 say，heard 都是空的。
+        var event = Event.say
+        /// 这台 iPad 上的今天，2026-12-28。
+        var day = ""
+        /// 她练过哪些英语，见 BuddyLearned。
+        var record = JSON.object([:])
     }
 
     struct Answer: Decodable {
@@ -85,6 +96,16 @@ enum BuddyWire {
         /// 要给家长看的提醒，只有哪一类，没有原话。
         var care: [String]
         var memory: Memory
+        /// 练过的，存下来下次带回去。
+        var record: JSON?
+        /// 摆好准备做这个动作的样子，先不做，等她说。
+        var ready: String?
+        /// 猜中了：世界里的这一样跳一下、闪一下。英文词。
+        var reveal: String?
+        /// 说完以后等几秒她还没出声，就再来问一次。没有就一直安静等她。
+        var wait: Double?
+        /// 这次聊完了，说完就收场。
+        var over = false
     }
 
     /// 世界里有什么：涂好的排前面，同一个词只说一次，最多 14 样，说多了它抓不住重点。
@@ -120,5 +141,54 @@ enum BuddyWire {
         guard !gentle, let action, let move = Command.Move(rawValue: action.move) else { return nil }
         if move == .go { return action.to.flatMap { places[$0] }.map { (move, $0) } }
         return able.contains(action.move) ? (move, nil) : nil
+    }
+
+    /// 今天，按 iPad 的时区，不管它用的是哪种日历。
+    static func day(_ date: Date, in zone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let d = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", d.year ?? 0, d.month ?? 0, d.day ?? 0)
+    }
+}
+
+extension BuddyWire.Memory {
+    /// 少了哪一项就当没有，不让整句话都作废。
+    init(from decoder: Decoder) throws {
+        let all = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        turns = ((try? all.decode([Lossy<BuddyWire.Round>].self, forKey: .turns)) ?? []).compactMap(\.value)
+        summary = (try? all.decode(String.self, forKey: .summary)) ?? ""
+        missed = (try? all.decode([String].self, forKey: .missed)) ?? []
+        step = try? all.decode(Int.self, forKey: .step)
+        misses = (try? all.decode(Int.self, forKey: .misses)) ?? 0
+        hits = (try? all.decode(Int.self, forKey: .hits)) ?? 0
+        doubt = (try? all.decode(Int.self, forKey: .doubt)) ?? 0
+        unclear = (try? all.decode(Int.self, forKey: .unclear)) ?? 0
+        soft = (try? all.decode(Int.self, forKey: .soft)) ?? 0
+        turn = (try? all.decode(Int.self, forKey: .turn)) ?? 0
+        notes = try? all.decode([String].self, forKey: .notes)
+        tab = try? all.decode(String.self, forKey: .tab)
+        game = try? all.decodeIfPresent(JSON.self, forKey: .game)
+    }
+}
+
+extension BuddyWire.Answer {
+    enum CodingKeys: String, CodingKey { case say, action, audio, gentle, care, memory, record, ready, reveal, wait, over }
+
+    /// 只有说的话和记忆是必须的。
+    init(from decoder: Decoder) throws {
+        let all = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(say: try all.decode([BuddyWire.Line].self, forKey: .say),
+                  action: try? all.decode(BuddyWire.Action.self, forKey: .action),
+                  audio: try? all.decode(String.self, forKey: .audio),
+                  gentle: (try? all.decode(Bool.self, forKey: .gentle)) ?? false,
+                  care: (try? all.decode([String].self, forKey: .care)) ?? [],
+                  memory: try all.decode(BuddyWire.Memory.self, forKey: .memory),
+                  record: try? all.decodeIfPresent(JSON.self, forKey: .record),
+                  ready: try? all.decode(String.self, forKey: .ready),
+                  reveal: try? all.decode(String.self, forKey: .reveal),
+                  wait: try? all.decode(Double.self, forKey: .wait),
+                  over: (try? all.decode(Bool.self, forKey: .over)) ?? false)
     }
 }
