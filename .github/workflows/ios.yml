@@ -95,6 +95,15 @@ jobs:
           path: ios/ColorWorld-unsigned.ipa
           retention-days: 14
 
+      # 只查编译时，测试代码也编一遍，不然要等到完整那轮才知道写错了
+      - name: 编译测试代码
+        if: ${{ inputs.pack_only }}
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project ColorWorld.xcodeproj -scheme ColorWorld -configuration Release ENABLE_TESTABILITY=YES \
+            ONLY_ACTIVE_ARCH=YES ARCHS=arm64 -destination "generic/platform=iOS Simulator" -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build.log | grep -E "error:|\*\* " || { tail -80 build.log; exit 1; }
+
       - name: 选一台 iPad 模拟器
         if: ${{ !inputs.pack_only }}
         run: |
