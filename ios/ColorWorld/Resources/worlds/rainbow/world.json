@@ -2444,8 +2444,8 @@
    "Where is the {}?"
   ],
   "door": {
-   "opens": "mastered",
-   "asks": "gems",
+   "opens": "heroesAwake",
+   "asks": "heroNames",
    "questions": 10
   }
  },

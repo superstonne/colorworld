@@ -32,10 +32,31 @@ final class DoorTests: XCTestCase {
         XCTAssertTrue(Ladder.isDoorDue(in: forest, awake: [], book: book))
     }
 
-    /// 考宝石的世界：没练过的听不懂，光涂完不开。
-    func testGemWorldsStillPractiseFirst() throws {
-        let rainbow = try pack("rainbow")
-        XCTAssertFalse(Ladder.isDoorDue(in: rainbow, awake: Set(rainbow.elements.map(\.id)), book: book))
+    /// 每个世界的门都一样：主角都涂活，当天就出现，考的是主角的名字。彩虹王国也是。
+    func testEveryDoorOpensTheSameWay() throws {
+        for pack in WorldPack.bundled() {
+            XCTAssertEqual(pack.doorRule.opens, .heroesAwake, pack.id)
+            XCTAssertEqual(pack.doorRule.asks, .heroNames, pack.id)
+            XCTAssertTrue(Ladder.isDoorDue(in: pack, awake: Set(pack.heroIDs), book: book), pack.id)
+            let asked = Quest.challenge(world: pack, book: book).questions
+            XCTAssertFalse(asked.isEmpty, pack.id)
+            XCTAssertTrue(asked.allSatisfy { !$0.usesGems }, pack.id)
+        }
+    }
+
+    /// 要考宝石的门：没练过的听不懂，光涂完不开。
+    func testGemDoorsStillPractiseFirst() throws {
+        let strict = try rainbow(door: ["opens": "mastered", "asks": "gems", "questions": 10])
+        XCTAssertFalse(Ladder.isDoorDue(in: strict, awake: Set(strict.elements.map(\.id)), book: book))
+    }
+
+    private func rainbow(door: [String: Any]) throws -> WorldPack {
+        let url = try pack("rainbow").folder.appendingPathComponent("world.json")
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var lesson = try XCTUnwrap(json["lesson"] as? [String: Any])
+        lesson["door"] = door
+        json["lesson"] = lesson
+        return try JSONDecoder().decode(WorldPack.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
     /// 开门规则在内容文件里选：同一个森林换成「先学会」，光涂完就不开，学会八成才开。
@@ -55,14 +76,9 @@ final class DoorTests: XCTestCase {
         for one in asked { XCTAssertEqual(one.prompt, "Touch the \(one.word).") }
     }
 
-    /// 彩虹王国换成「涂完就开」也行，而且只考名字时不必先练宝石。
+    /// 有宝石的世界只考名字时，名字会了就行，不必先练宝石。
     func testAGemWorldCanOpenEarlyToo() throws {
-        let url = try pack("rainbow").folder.appendingPathComponent("world.json")
-        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        var lesson = try XCTUnwrap(json["lesson"] as? [String: Any])
-        lesson["door"] = ["opens": "heroesAwake", "asks": "heroNames", "questions": 10] as [String: Any]
-        json["lesson"] = lesson
-        let early = try JSONDecoder().decode(WorldPack.self, from: JSONSerialization.data(withJSONObject: json))
+        let early = try pack("rainbow")
         XCTAssertTrue(Ladder.isDoorDue(in: early, awake: Set(early.heroIDs), book: book))
         XCTAssertFalse(Quest.challenge(world: early, book: book).questions.isEmpty)
         for w in early.coreWords { book.heard(w, in: "tap") }
