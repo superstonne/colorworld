@@ -222,6 +222,41 @@ extension Demo {
         }
     }
 
+    /// 录像用：星空电影。放电影挑前三张；记起来第二问先答反一次。
+    @MainActor
+    static func movie(_ model: AppModel, isMovie: Bool) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            paintAll(model)
+            // 别的世界也有她的画：每个世界挑几样会动的、能穿的和东西涂好
+            for pack in model.packs where pack.id != model.pack?.id {
+                let some = pack.elements.filter { $0.kind == .actor }.prefix(1) + pack.elements.filter { $0.wear != nil && !$0.isMany }.prefix(2)
+                for element in some {
+                    guard let sheet = pack.sheet(for: element) else { continue }
+                    let engine = model.store.open(world: pack.id, element: element.id, sheet: sheet)
+                    paint(engine, colors: ["#5ac8fa", "#ff3b30", "#ffd60a"].shuffled(), scribble: true)
+                    if let image = engine.textureImage() { model.store.save(world: pack.id, element: element.id, engine: engine, awake: true, texture: image) }
+                    await wait(0.05)
+                }
+            }
+            await wait(8)
+            guard let world = model.world, let movie = world.pack.movie, let start = world.pack.element(isMovie ? movie.by : movie.forget) else { return }
+            while !Task.isCancelled {
+                DemoLog.step("点\(start.name)：\(model.movie.tapped(start))")
+                var asked = 0
+                while model.movie.isBusy {
+                    await wait(1.6)
+                    guard model.movie.isAsking || !model.movie.cards.isEmpty else { continue }
+                    model.movie.demoStep(wrong: asked == 1)
+                    asked += 1
+                }
+                await wait(8)
+            }
+        }
+    }
+
     /// 录像用：玩具房。每次先点错一次再点对。
     @MainActor
     static func toys(_ model: AppModel, _ name: String) {

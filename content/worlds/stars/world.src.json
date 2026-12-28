@@ -8,6 +8,7 @@
  "moveRate": {"astronaut": 0.81, "robot": 0.7, "alien": 0.89},
  "heroes": ["rocket", "astronaut", "robot", "alien", "owl", "rabbit"],
  "leads": {"rocket": "astronaut"},
+ "movie": {"by": "telescope", "forget": "crystal_big", "who": "robot", "at": [0.2, 0.35, 0.9], "seats": [[-1.7, 2.0], [1.9, 2.75], [-1.4, 0.3], [2.0, 0.4]]},
  "elements": {
   "sky": {"name": "夜空", "say": "sky"},
   "cloud_base": {"name": "云朵", "word": "cloud"},

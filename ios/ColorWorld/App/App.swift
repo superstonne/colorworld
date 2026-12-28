@@ -75,6 +75,7 @@ struct RootView: View {
                     if world.pack.parade != nil { BalloonTray(play: model.parade).allowsHitTesting(model.worldTouchable) }
                     if world.pack.tent != nil { TentTray(play: model.tent).allowsHitTesting(model.worldTouchable) }
                     if world.pack.tale?.cheer != nil { TaleTray(play: model.tale).allowsHitTesting(model.worldTouchable) }
+                    if world.pack.movie != nil { MovieTray(play: model.movie).allowsHitTesting(model.worldTouchable) }
                     if world.pack.toys != nil { ToysTray(play: model.toys).allowsHitTesting(model.worldTouchable) }
                     if world.pack.feast != nil { FeastTray(play: model.feast).allowsHitTesting(model.worldTouchable) }
                     if world.pack.welcome != nil { WelcomeTray(play: model.welcome).allowsHitTesting(model.worldTouchable) }
@@ -221,6 +222,7 @@ enum Demo {
         if screen == "shop" { return model.packs.first { $0.shop != nil } }
         if screen == "wear" { return model.packs.first { $0.shop != nil } }
         if screen?.hasPrefix("toy") == true { return model.packs.first { $0.toys != nil } }
+        if screen == "movie" || screen == "forget" { return model.packs.first { $0.movie != nil } }
         if screen == "tidy" { return model.packs.first { $0.tidy != nil } }
         if screen == "tale" { return model.packs.first { $0.tale?.cheer != nil } }
         if screen == "seek" { return model.packs.first { $0.tale?.seek != nil } }
@@ -370,6 +372,9 @@ enum Demo {
         case "toytea":
             // 玩具茶会：和水果宴一样，盘子在野餐垫上
             Demo.feast(model)
+        case "movie", "forget":
+            // 我的星空电影：挑三样放一段；forget 是帮它记起来
+            Demo.movie(model, isMovie: screen == "movie")
         case "tidy":
             // 一起收拾：文具乱飞，找到，听一句放哪里
             Demo.tidy(model)
