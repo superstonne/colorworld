@@ -258,7 +258,7 @@ final class BuddyTests: XCTestCase {
     func testReadsRealAnswers() throws {
         let folder = Bundle(for: BuddyTests.self).url(forResource: "buddy", withExtension: nil, subdirectory: "Fixtures")
         let files = try folder.map { try FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) }?.filter { $0.pathExtension == "json" } ?? []
-        try XCTSkipIf(files.isEmpty, "还没有录下来的回答")
+        XCTAssertFalse(files.isEmpty, "录下来的回答没带进来")
         var hasEnded = false
         for file in files {
             let chat = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? NSDictionary), name = file.lastPathComponent
@@ -270,9 +270,9 @@ final class BuddyTests: XCTestCase {
                 XCTAssertFalse(answer.say.map(\.text).joined().isEmpty, "\(at)：没说话")
                 XCTAssertEqual(answer.say.count, (raw["say"] as? [Any])?.count, at)
                 // 认不出的动作会被悄悄丢掉，这里要叫出来
-                for move in [answer.action?.move, answer.ready].compactMap({ $0 }) { XCTAssertNotNil(Command.Move(rawValue: move), "\(at)：不认识的动作 \(move)") }
-                for key in ["action", "ready", "reveal", "wait", "record"] where raw[key] != nil && !(raw[key] is NSNull) {
-                    let isRead = ["action": answer.action != nil, "ready": answer.ready != nil, "reveal": answer.reveal != nil,
+                for move in [answer.action?.move, answer.ready, answer.show].compactMap({ $0 }) { XCTAssertNotNil(Command.Move(rawValue: move), "\(at)：不认识的动作 \(move)") }
+                for key in ["action", "ready", "reveal", "show", "wait", "record"] where raw[key] != nil && !(raw[key] is NSNull) {
+                    let isRead = ["action": answer.action != nil, "ready": answer.ready != nil, "reveal": answer.reveal != nil, "show": answer.show != nil,
                                   "wait": answer.wait != nil, "record": answer.record != nil][key] == true
                     XCTAssertTrue(isRead, "\(at)：\(key) 没读出来")
                 }

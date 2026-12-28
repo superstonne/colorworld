@@ -1,0 +1,2953 @@
+{
+ "world": "forest",
+ "rounds": [
+  {
+   "event": "open",
+   "heard": "",
+   "answer": {
+    "say": [
+     {
+      "en": "Hi! I'm Bird!"
+     },
+     {
+      "zh": "今天你当小队长！你喊什么，我就做什么。"
+     },
+     {
+      "en": "Fly or jump?"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {},
+    "memory": {
+     "game": {
+      "id": "boss",
+      "who": "bird",
+      "help": 1,
+      "stuck": 0,
+      "round": 0,
+      "hits": 0,
+      "off": 0,
+      "n": 1,
+      "a": "fly",
+      "b": "jump",
+      "x": "",
+      "y": "",
+      "no": "",
+      "used": [
+       "jump"
+      ],
+      "found": [],
+      "past": [
+       "boss"
+      ],
+      "said": [],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [],
+      "gate": "",
+      "t": "",
+      "k": "",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 0
+     },
+     "turns": [],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 0,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 1
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "我今天跟妈妈做饼干了！我捏了一个星星的",
+   "answer": {
+    "say": [
+     {
+      "zh": "星星饼干！我啄一口尝尝。"
+     },
+     {
+      "en": "You made a star cookie!"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {},
+    "memory": {
+     "game": {
+      "id": "boss",
+      "who": "bird",
+      "help": 1,
+      "stuck": 0,
+      "round": 0,
+      "hits": 0,
+      "off": 1,
+      "n": 2,
+      "a": "fly",
+      "b": "jump",
+      "x": "",
+      "y": "",
+      "no": "",
+      "used": [
+       "jump"
+      ],
+      "found": [],
+      "past": [
+       "boss"
+      ],
+      "said": [],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [],
+      "gate": "",
+      "t": "",
+      "k": "",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "我今天跟妈妈做饼干了！我捏了一个星星的",
+       "rabbit": [
+        {
+         "zh": "星星饼干！我啄一口尝尝。"
+        },
+        {
+         "en": "You made a star cookie!"
+        }
+       ],
+       "who": "小鸟"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 0,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 2
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "给你吃一个！爸爸偷吃了两个",
+   "answer": {
+    "say": [
+     {
+      "zh": "爸爸偷吃两个，我吃你一个！"
+     },
+     {
+      "en": "Dad ate two, I eat one!"
+     },
+     {
+      "zh": "我又有力气啦！"
+     },
+     {
+      "en": "Fly or jump?"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {},
+    "memory": {
+     "game": {
+      "id": "boss",
+      "who": "bird",
+      "help": 1,
+      "stuck": 0,
+      "round": 0,
+      "hits": 0,
+      "off": 2,
+      "n": 3,
+      "a": "fly",
+      "b": "jump",
+      "x": "",
+      "y": "",
+      "no": "",
+      "used": [
+       "jump"
+      ],
+      "found": [],
+      "past": [
+       "boss"
+      ],
+      "said": [],
+      "over": false,
+      "tour": 0,
+      "asks": 1,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [],
+      "gate": "",
+      "t": "",
+      "k": "",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "我今天跟妈妈做饼干了！我捏了一个星星的",
+       "rabbit": [
+        {
+         "zh": "星星饼干！我啄一口尝尝。"
+        },
+        {
+         "en": "You made a star cookie!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "给你吃一个！爸爸偷吃了两个",
+       "rabbit": [
+        {
+         "zh": "爸爸偷吃两个，我吃你一个！"
+        },
+        {
+         "en": "Dad ate two, I eat one!"
+        },
+        {
+         "zh": "我又有力气啦！"
+        },
+        {
+         "en": "Fly or jump?"
+        }
+       ],
+       "who": "小鸟"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 0,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 3
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "fly！",
+   "answer": {
+    "say": [
+     {
+      "zh": "我飞了一大圈，气都喘不过来啦！"
+     },
+     {
+      "en": "Fly! I can fly!"
+     },
+     {
+      "zh": "这次我做什么呀？"
+     },
+     {
+      "en": "I can…"
+     }
+    ],
+    "action": {
+     "move": "fly",
+     "to": null
+    },
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "fly": {
+      "2026-01-02": {
+       "choice": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "boss",
+      "who": "bird",
+      "help": 0,
+      "stuck": 0,
+      "round": 1,
+      "hits": 1,
+      "off": 0,
+      "n": 4,
+      "a": "fly",
+      "b": "jump",
+      "x": "",
+      "y": "",
+      "no": "",
+      "used": [
+       "fly"
+      ],
+      "found": [],
+      "past": [
+       "boss"
+      ],
+      "said": [
+       "fly"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 1,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [],
+      "gate": "",
+      "t": "",
+      "k": "",
+      "bored": [],
+      "shun": [],
+      "last": {
+       "word": "fly",
+       "how": "choice"
+      },
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "我今天跟妈妈做饼干了！我捏了一个星星的",
+       "rabbit": [
+        {
+         "zh": "星星饼干！我啄一口尝尝。"
+        },
+        {
+         "en": "You made a star cookie!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "给你吃一个！爸爸偷吃了两个",
+       "rabbit": [
+        {
+         "zh": "爸爸偷吃两个，我吃你一个！"
+        },
+        {
+         "en": "Dad ate two, I eat one!"
+        },
+        {
+         "zh": "我又有力气啦！"
+        },
+        {
+         "en": "Fly or jump?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "fly！",
+       "rabbit": [
+        {
+         "zh": "我飞了一大圈，气都喘不过来啦！"
+        },
+        {
+         "en": "Fly! I can fly!"
+        },
+        {
+         "zh": "这次我做什么呀？"
+        },
+        {
+         "en": "I can…"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 1,
+     "doubt": 0,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 4
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "我们小区有一只大黄狗！它会jump，看见我就跳起来",
+   "answer": {
+    "say": [
+     {
+      "zh": "大黄狗！大黄狗，跳！"
+     },
+     {
+      "en": "Look! The dog can jump!"
+     },
+     {
+      "zh": "还想看谁？"
+     },
+     {
+      "en": "The cat or the rabbit?"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": "dog",
+    "show": "jump",
+    "wait": 8,
+    "over": false,
+    "record": {
+     "fly": {
+      "2026-01-02": {
+       "choice": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "own": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "show",
+      "who": "bird",
+      "help": 1,
+      "stuck": 0,
+      "round": 0,
+      "hits": 2,
+      "off": 0,
+      "n": 5,
+      "a": "run",
+      "b": "jump",
+      "x": "cat",
+      "y": "rabbit",
+      "no": "",
+      "used": [
+       "dog"
+      ],
+      "found": [],
+      "past": [
+       "boss",
+       "show"
+      ],
+      "said": [
+       "fly",
+       "jump"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [
+       "dog jump"
+      ],
+      "gate": "",
+      "t": "",
+      "k": "jump",
+      "bored": [],
+      "shun": [],
+      "last": {
+       "word": "jump",
+       "how": "own"
+      },
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "我今天跟妈妈做饼干了！我捏了一个星星的",
+       "rabbit": [
+        {
+         "zh": "星星饼干！我啄一口尝尝。"
+        },
+        {
+         "en": "You made a star cookie!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "给你吃一个！爸爸偷吃了两个",
+       "rabbit": [
+        {
+         "zh": "爸爸偷吃两个，我吃你一个！"
+        },
+        {
+         "en": "Dad ate two, I eat one!"
+        },
+        {
+         "zh": "我又有力气啦！"
+        },
+        {
+         "en": "Fly or jump?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "fly！",
+       "rabbit": [
+        {
+         "zh": "我飞了一大圈，气都喘不过来啦！"
+        },
+        {
+         "en": "Fly! I can fly!"
+        },
+        {
+         "zh": "这次我做什么呀？"
+        },
+        {
+         "en": "I can…"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "（地方）有一只大黄狗！它会jump，看见我就跳起来",
+       "rabbit": [
+        {
+         "zh": "大黄狗！大黄狗，跳！"
+        },
+        {
+         "en": "Look! The dog can jump!"
+        },
+        {
+         "zh": "还想看谁？"
+        },
+        {
+         "en": "The cat or the rabbit?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 1,
+     "doubt": 0,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 5
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "小鸟你飞高高！",
+   "answer": {
+    "say": [
+     {
+      "zh": "哇，从上面看，草地好小呀！"
+     },
+     {
+      "en": "OK! Fly, fly! I can fly!"
+     },
+     {
+      "zh": "下一个请谁呀？"
+     },
+     {
+      "en": "The rabbit or the cat?"
+     }
+    ],
+    "action": {
+     "move": "fly",
+     "to": null
+    },
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "fly": {
+      "2026-01-02": {
+       "choice": 1,
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "own": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "show",
+      "who": "bird",
+      "help": 1,
+      "stuck": 0,
+      "round": 1,
+      "hits": 3,
+      "off": 0,
+      "n": 6,
+      "a": "jump",
+      "b": "jump",
+      "x": "rabbit",
+      "y": "cat",
+      "no": "",
+      "used": [
+       "dog"
+      ],
+      "found": [],
+      "past": [
+       "boss",
+       "show"
+      ],
+      "said": [
+       "fly",
+       "jump"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [
+       "dog jump"
+      ],
+      "gate": "",
+      "t": "",
+      "k": "jump",
+      "bored": [],
+      "shun": [],
+      "last": {
+       "word": "fly",
+       "how": "zh"
+      },
+      "more": 0,
+      "dealt": 6
+     },
+     "turns": [
+      {
+       "she": "我今天跟妈妈做饼干了！我捏了一个星星的",
+       "rabbit": [
+        {
+         "zh": "星星饼干！我啄一口尝尝。"
+        },
+        {
+         "en": "You made a star cookie!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "给你吃一个！爸爸偷吃了两个",
+       "rabbit": [
+        {
+         "zh": "爸爸偷吃两个，我吃你一个！"
+        },
+        {
+         "en": "Dad ate two, I eat one!"
+        },
+        {
+         "zh": "我又有力气啦！"
+        },
+        {
+         "en": "Fly or jump?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "fly！",
+       "rabbit": [
+        {
+         "zh": "我飞了一大圈，气都喘不过来啦！"
+        },
+        {
+         "en": "Fly! I can fly!"
+        },
+        {
+         "zh": "这次我做什么呀？"
+        },
+        {
+         "en": "I can…"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "（地方）有一只大黄狗！它会jump，看见我就跳起来",
+       "rabbit": [
+        {
+         "zh": "大黄狗！大黄狗，跳！"
+        },
+        {
+         "en": "Look! The dog can jump!"
+        },
+        {
+         "zh": "还想看谁？"
+        },
+        {
+         "en": "The cat or the rabbit?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      },
+      {
+       "she": "小鸟你飞高高！",
+       "rabbit": [
+        {
+         "zh": "哇，从上面看，草地好小呀！"
+        },
+        {
+         "en": "OK! Fly, fly! I can fly!"
+        },
+        {
+         "zh": "下一个请谁呀？"
+        },
+        {
+         "en": "The rabbit or the cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 1,
+     "doubt": 0,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 6
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "是小猫！cat！",
+   "answer": {
+    "say": [
+     {
+      "zh": "它上台啦，还鞠了个躬！"
+     },
+     {
+      "en": "Look! The cat can run!"
+     },
+     {
+      "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+     },
+     {
+      "en": "It can swim. It's orange. A cat or a fish?"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": "cat",
+    "show": "run",
+    "wait": 8,
+    "over": false,
+    "record": {
+     "fly": {
+      "2026-01-02": {
+       "choice": 1,
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "own": 1
+      }
+     },
+     "cat": {
+      "2026-01-02": {
+       "choice": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "bird",
+      "help": 1,
+      "stuck": 0,
+      "round": 0,
+      "hits": 4,
+      "off": 0,
+      "n": 7,
+      "a": "swim",
+      "b": "jump",
+      "x": "fish",
+      "y": "cat",
+      "no": "run",
+      "used": [
+       "fish"
+      ],
+      "found": [
+       "fish"
+      ],
+      "past": [
+       "boss",
+       "show",
+       "guess"
+      ],
+      "said": [
+       "fly",
+       "jump",
+       "cat"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [
+       "dog jump",
+       "cat run"
+      ],
+      "gate": "",
+      "t": "",
+      "k": "run",
+      "bored": [],
+      "shun": [],
+      "last": {
+       "word": "cat",
+       "how": "choice"
+      },
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "我今天跟妈妈做饼干了！我捏了一个星星的",
+       "rabbit": [
+        {
+         "zh": "星星饼干！我啄一口尝尝。"
+        },
+        {
+         "en": "You made a star cookie!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "给你吃一个！爸爸偷吃了两个",
+       "rabbit": [
+        {
+         "zh": "爸爸偷吃两个，我吃你一个！"
+        },
+        {
+         "en": "Dad ate two, I eat one!"
+        },
+        {
+         "zh": "我又有力气啦！"
+        },
+        {
+         "en": "Fly or jump?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "fly！",
+       "rabbit": [
+        {
+         "zh": "我飞了一大圈，气都喘不过来啦！"
+        },
+        {
+         "en": "Fly! I can fly!"
+        },
+        {
+         "zh": "这次我做什么呀？"
+        },
+        {
+         "en": "I can…"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "（地方）有一只大黄狗！它会jump，看见我就跳起来",
+       "rabbit": [
+        {
+         "zh": "大黄狗！大黄狗，跳！"
+        },
+        {
+         "en": "Look! The dog can jump!"
+        },
+        {
+         "zh": "还想看谁？"
+        },
+        {
+         "en": "The cat or the rabbit?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      },
+      {
+       "she": "小鸟你飞高高！",
+       "rabbit": [
+        {
+         "zh": "哇，从上面看，草地好小呀！"
+        },
+        {
+         "en": "OK! Fly, fly! I can fly!"
+        },
+        {
+         "zh": "下一个请谁呀？"
+        },
+        {
+         "en": "The rabbit or the cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "是小猫！cat！",
+       "rabbit": [
+        {
+         "zh": "它上台啦，还鞠了个躬！"
+        },
+        {
+         "en": "Look! The cat can run!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can swim. It's orange. A cat or a fish?"
+        }
+       ],
+       "who": "小鸟"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 1,
+     "doubt": 0,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 7
+    }
+   }
+  },
+  {
+   "event": "silence",
+   "heard": "",
+   "answer": {
+    "say": [
+     {
+      "zh": "你在想呀？我等你。我小声告诉你，你一喊，它就出来："
+     },
+     {
+      "en": "It's a fish! Fish!"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "fly": {
+      "2026-01-02": {
+       "choice": 1,
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "own": 1
+      }
+     },
+     "cat": {
+      "2026-01-02": {
+       "choice": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "bird",
+      "help": 2,
+      "stuck": 1,
+      "round": 0,
+      "hits": 4,
+      "off": 0,
+      "n": 8,
+      "a": "swim",
+      "b": "jump",
+      "x": "fish",
+      "y": "cat",
+      "no": "run",
+      "used": [
+       "fish"
+      ],
+      "found": [
+       "fish"
+      ],
+      "past": [
+       "boss",
+       "show",
+       "guess"
+      ],
+      "said": [
+       "fly",
+       "jump",
+       "cat"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [
+       "dog jump",
+       "cat run"
+      ],
+      "gate": "",
+      "t": "",
+      "k": "run",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "我今天跟妈妈做饼干了！我捏了一个星星的",
+       "rabbit": [
+        {
+         "zh": "星星饼干！我啄一口尝尝。"
+        },
+        {
+         "en": "You made a star cookie!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "给你吃一个！爸爸偷吃了两个",
+       "rabbit": [
+        {
+         "zh": "爸爸偷吃两个，我吃你一个！"
+        },
+        {
+         "en": "Dad ate two, I eat one!"
+        },
+        {
+         "zh": "我又有力气啦！"
+        },
+        {
+         "en": "Fly or jump?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "fly！",
+       "rabbit": [
+        {
+         "zh": "我飞了一大圈，气都喘不过来啦！"
+        },
+        {
+         "en": "Fly! I can fly!"
+        },
+        {
+         "zh": "这次我做什么呀？"
+        },
+        {
+         "en": "I can…"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "（地方）有一只大黄狗！它会jump，看见我就跳起来",
+       "rabbit": [
+        {
+         "zh": "大黄狗！大黄狗，跳！"
+        },
+        {
+         "en": "Look! The dog can jump!"
+        },
+        {
+         "zh": "还想看谁？"
+        },
+        {
+         "en": "The cat or the rabbit?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      },
+      {
+       "she": "小鸟你飞高高！",
+       "rabbit": [
+        {
+         "zh": "哇，从上面看，草地好小呀！"
+        },
+        {
+         "en": "OK! Fly, fly! I can fly!"
+        },
+        {
+         "zh": "下一个请谁呀？"
+        },
+        {
+         "en": "The rabbit or the cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "是小猫！cat！",
+       "rabbit": [
+        {
+         "zh": "它上台啦，还鞠了个躬！"
+        },
+        {
+         "en": "Look! The cat can run!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can swim. It's orange. A cat or a fish?"
+        }
+       ],
+       "who": "小鸟"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 1,
+     "misses": 0,
+     "hits": 1,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 8
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "我手套丢了一只，红色的",
+   "answer": {
+    "say": [
+     {
+      "zh": "呀，红手套少了一只！我帮你瞅瞅。"
+     },
+     {
+      "en": "One red glove is lost!"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "fly": {
+      "2026-01-02": {
+       "choice": 1,
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "own": 1
+      }
+     },
+     "cat": {
+      "2026-01-02": {
+       "choice": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "bird",
+      "help": 2,
+      "stuck": 0,
+      "round": 0,
+      "hits": 4,
+      "off": 1,
+      "n": 9,
+      "a": "swim",
+      "b": "jump",
+      "x": "fish",
+      "y": "cat",
+      "no": "run",
+      "used": [
+       "fish"
+      ],
+      "found": [
+       "fish"
+      ],
+      "past": [
+       "boss",
+       "show",
+       "guess"
+      ],
+      "said": [
+       "fly",
+       "jump",
+       "cat"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [
+       "dog jump",
+       "cat run"
+      ],
+      "gate": "",
+      "t": "",
+      "k": "run",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "我今天跟妈妈做饼干了！我捏了一个星星的",
+       "rabbit": [
+        {
+         "zh": "星星饼干！我啄一口尝尝。"
+        },
+        {
+         "en": "You made a star cookie!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "给你吃一个！爸爸偷吃了两个",
+       "rabbit": [
+        {
+         "zh": "爸爸偷吃两个，我吃你一个！"
+        },
+        {
+         "en": "Dad ate two, I eat one!"
+        },
+        {
+         "zh": "我又有力气啦！"
+        },
+        {
+         "en": "Fly or jump?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "fly！",
+       "rabbit": [
+        {
+         "zh": "我飞了一大圈，气都喘不过来啦！"
+        },
+        {
+         "en": "Fly! I can fly!"
+        },
+        {
+         "zh": "这次我做什么呀？"
+        },
+        {
+         "en": "I can…"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "（地方）有一只大黄狗！它会jump，看见我就跳起来",
+       "rabbit": [
+        {
+         "zh": "大黄狗！大黄狗，跳！"
+        },
+        {
+         "en": "Look! The dog can jump!"
+        },
+        {
+         "zh": "还想看谁？"
+        },
+        {
+         "en": "The cat or the rabbit?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      },
+      {
+       "she": "小鸟你飞高高！",
+       "rabbit": [
+        {
+         "zh": "哇，从上面看，草地好小呀！"
+        },
+        {
+         "en": "OK! Fly, fly! I can fly!"
+        },
+        {
+         "zh": "下一个请谁呀？"
+        },
+        {
+         "en": "The rabbit or the cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "是小猫！cat！",
+       "rabbit": [
+        {
+         "zh": "它上台啦，还鞠了个躬！"
+        },
+        {
+         "en": "Look! The cat can run!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can swim. It's orange. A cat or a fish?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "我手套丢了一只，红色的",
+       "rabbit": [
+        {
+         "zh": "呀，红手套少了一只！我帮你瞅瞅。"
+        },
+        {
+         "en": "One red glove is lost!"
+        }
+       ],
+       "who": "小鸟"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 1,
+     "misses": 0,
+     "hits": 1,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 9
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "起床啦！jump！",
+   "answer": {
+    "say": [
+     {
+      "zh": "哎哟，我蹦得停不下来啦！"
+     },
+     {
+      "en": "Jump! I can jump! It can swim. It's orange. A fish or a cat?"
+     }
+    ],
+    "action": {
+     "move": "jump",
+     "to": null
+    },
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "fly": {
+      "2026-01-02": {
+       "choice": 1,
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "own": 2
+      }
+     },
+     "cat": {
+      "2026-01-02": {
+       "choice": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "bird",
+      "help": 1,
+      "stuck": 0,
+      "round": 1,
+      "hits": 5,
+      "off": 0,
+      "n": 10,
+      "a": "swim",
+      "b": "jump",
+      "x": "fish",
+      "y": "cat",
+      "no": "run",
+      "used": [
+       "fish"
+      ],
+      "found": [
+       "fish"
+      ],
+      "past": [
+       "boss",
+       "show",
+       "guess"
+      ],
+      "said": [
+       "fly",
+       "jump",
+       "cat"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 1,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [
+       "dog jump",
+       "cat run"
+      ],
+      "gate": "",
+      "t": "",
+      "k": "run",
+      "bored": [],
+      "shun": [],
+      "last": {
+       "word": "jump",
+       "how": "own"
+      },
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "我今天跟妈妈做饼干了！我捏了一个星星的",
+       "rabbit": [
+        {
+         "zh": "星星饼干！我啄一口尝尝。"
+        },
+        {
+         "en": "You made a star cookie!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "给你吃一个！爸爸偷吃了两个",
+       "rabbit": [
+        {
+         "zh": "爸爸偷吃两个，我吃你一个！"
+        },
+        {
+         "en": "Dad ate two, I eat one!"
+        },
+        {
+         "zh": "我又有力气啦！"
+        },
+        {
+         "en": "Fly or jump?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "fly！",
+       "rabbit": [
+        {
+         "zh": "我飞了一大圈，气都喘不过来啦！"
+        },
+        {
+         "en": "Fly! I can fly!"
+        },
+        {
+         "zh": "这次我做什么呀？"
+        },
+        {
+         "en": "I can…"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "（地方）有一只大黄狗！它会jump，看见我就跳起来",
+       "rabbit": [
+        {
+         "zh": "大黄狗！大黄狗，跳！"
+        },
+        {
+         "en": "Look! The dog can jump!"
+        },
+        {
+         "zh": "还想看谁？"
+        },
+        {
+         "en": "The cat or the rabbit?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      },
+      {
+       "she": "小鸟你飞高高！",
+       "rabbit": [
+        {
+         "zh": "哇，从上面看，草地好小呀！"
+        },
+        {
+         "en": "OK! Fly, fly! I can fly!"
+        },
+        {
+         "zh": "下一个请谁呀？"
+        },
+        {
+         "en": "The rabbit or the cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "是小猫！cat！",
+       "rabbit": [
+        {
+         "zh": "它上台啦，还鞠了个躬！"
+        },
+        {
+         "en": "Look! The cat can run!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can swim. It's orange. A cat or a fish?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "我手套丢了一只，红色的",
+       "rabbit": [
+        {
+         "zh": "呀，红手套少了一只！我帮你瞅瞅。"
+        },
+        {
+         "en": "One red glove is lost!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "起床啦！jump！",
+       "rabbit": [
+        {
+         "zh": "哎哟，我蹦得停不下来啦！"
+        },
+        {
+         "en": "Jump! I can jump! It can swim. It's orange. A fish or a cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 1,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 10
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "No！小狗不会飞！",
+   "answer": {
+    "say": [
+     {
+      "zh": "小狗不会飞？它是不是在学小鸟蹦蹦跳呀！"
+     },
+     {
+      "en": "The dog can't fly!"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "fly": {
+      "2026-01-02": {
+       "choice": 1,
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "own": 2
+      }
+     },
+     "cat": {
+      "2026-01-02": {
+       "choice": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "bird",
+      "help": 1,
+      "stuck": 0,
+      "round": 1,
+      "hits": 5,
+      "off": 1,
+      "n": 11,
+      "a": "swim",
+      "b": "jump",
+      "x": "fish",
+      "y": "cat",
+      "no": "run",
+      "used": [
+       "fish"
+      ],
+      "found": [
+       "fish"
+      ],
+      "past": [
+       "boss",
+       "show",
+       "guess"
+      ],
+      "said": [
+       "fly",
+       "jump",
+       "cat"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 1,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [
+       "dog jump",
+       "cat run"
+      ],
+      "gate": "",
+      "t": "",
+      "k": "run",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "我今天跟妈妈做饼干了！我捏了一个星星的",
+       "rabbit": [
+        {
+         "zh": "星星饼干！我啄一口尝尝。"
+        },
+        {
+         "en": "You made a star cookie!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "给你吃一个！爸爸偷吃了两个",
+       "rabbit": [
+        {
+         "zh": "爸爸偷吃两个，我吃你一个！"
+        },
+        {
+         "en": "Dad ate two, I eat one!"
+        },
+        {
+         "zh": "我又有力气啦！"
+        },
+        {
+         "en": "Fly or jump?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "fly！",
+       "rabbit": [
+        {
+         "zh": "我飞了一大圈，气都喘不过来啦！"
+        },
+        {
+         "en": "Fly! I can fly!"
+        },
+        {
+         "zh": "这次我做什么呀？"
+        },
+        {
+         "en": "I can…"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "（地方）有一只大黄狗！它会jump，看见我就跳起来",
+       "rabbit": [
+        {
+         "zh": "大黄狗！大黄狗，跳！"
+        },
+        {
+         "en": "Look! The dog can jump!"
+        },
+        {
+         "zh": "还想看谁？"
+        },
+        {
+         "en": "The cat or the rabbit?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      },
+      {
+       "she": "小鸟你飞高高！",
+       "rabbit": [
+        {
+         "zh": "哇，从上面看，草地好小呀！"
+        },
+        {
+         "en": "OK! Fly, fly! I can fly!"
+        },
+        {
+         "zh": "下一个请谁呀？"
+        },
+        {
+         "en": "The rabbit or the cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "是小猫！cat！",
+       "rabbit": [
+        {
+         "zh": "它上台啦，还鞠了个躬！"
+        },
+        {
+         "en": "Look! The cat can run!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can swim. It's orange. A cat or a fish?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "我手套丢了一只，红色的",
+       "rabbit": [
+        {
+         "zh": "呀，红手套少了一只！我帮你瞅瞅。"
+        },
+        {
+         "en": "One red glove is lost!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "起床啦！jump！",
+       "rabbit": [
+        {
+         "zh": "哎哟，我蹦得停不下来啦！"
+        },
+        {
+         "en": "Jump! I can jump! It can swim. It's orange. A fish or a cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      },
+      {
+       "she": "No！小狗不会飞！",
+       "rabbit": [
+        {
+         "zh": "小狗不会飞？它是不是在学小鸟蹦蹦跳呀！"
+        },
+        {
+         "en": "The dog can't fly!"
+        }
+       ],
+       "who": "小鸟"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 1,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 11
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "我要看兔子！",
+   "answer": {
+    "say": [
+     {
+      "zh": "它在台上可神气啦！"
+     },
+     {
+      "en": "Jump, jump! Look! The rabbit can jump! It can swim. It's orange. A fish or a cat?"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": "rabbit",
+    "show": "jump",
+    "wait": 8,
+    "over": false,
+    "record": {
+     "fly": {
+      "2026-01-02": {
+       "choice": 1,
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "own": 2
+      }
+     },
+     "cat": {
+      "2026-01-02": {
+       "choice": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "bird",
+      "help": 1,
+      "stuck": 0,
+      "round": 1,
+      "hits": 5,
+      "off": 1,
+      "n": 12,
+      "a": "swim",
+      "b": "jump",
+      "x": "fish",
+      "y": "cat",
+      "no": "run",
+      "used": [
+       "fish"
+      ],
+      "found": [
+       "fish"
+      ],
+      "past": [
+       "boss",
+       "show",
+       "guess"
+      ],
+      "said": [
+       "fly",
+       "jump",
+       "cat"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 1,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [
+       "dog jump",
+       "cat run",
+       "rabbit jump"
+      ],
+      "gate": "",
+      "t": "",
+      "k": "jump",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "我今天跟妈妈做饼干了！我捏了一个星星的",
+       "rabbit": [
+        {
+         "zh": "星星饼干！我啄一口尝尝。"
+        },
+        {
+         "en": "You made a star cookie!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "给你吃一个！爸爸偷吃了两个",
+       "rabbit": [
+        {
+         "zh": "爸爸偷吃两个，我吃你一个！"
+        },
+        {
+         "en": "Dad ate two, I eat one!"
+        },
+        {
+         "zh": "我又有力气啦！"
+        },
+        {
+         "en": "Fly or jump?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "fly！",
+       "rabbit": [
+        {
+         "zh": "我飞了一大圈，气都喘不过来啦！"
+        },
+        {
+         "en": "Fly! I can fly!"
+        },
+        {
+         "zh": "这次我做什么呀？"
+        },
+        {
+         "en": "I can…"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "（地方）有一只大黄狗！它会jump，看见我就跳起来",
+       "rabbit": [
+        {
+         "zh": "大黄狗！大黄狗，跳！"
+        },
+        {
+         "en": "Look! The dog can jump!"
+        },
+        {
+         "zh": "还想看谁？"
+        },
+        {
+         "en": "The cat or the rabbit?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      },
+      {
+       "she": "小鸟你飞高高！",
+       "rabbit": [
+        {
+         "zh": "哇，从上面看，草地好小呀！"
+        },
+        {
+         "en": "OK! Fly, fly! I can fly!"
+        },
+        {
+         "zh": "下一个请谁呀？"
+        },
+        {
+         "en": "The rabbit or the cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "是小猫！cat！",
+       "rabbit": [
+        {
+         "zh": "它上台啦，还鞠了个躬！"
+        },
+        {
+         "en": "Look! The cat can run!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can swim. It's orange. A cat or a fish?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "我手套丢了一只，红色的",
+       "rabbit": [
+        {
+         "zh": "呀，红手套少了一只！我帮你瞅瞅。"
+        },
+        {
+         "en": "One red glove is lost!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "起床啦！jump！",
+       "rabbit": [
+        {
+         "zh": "哎哟，我蹦得停不下来啦！"
+        },
+        {
+         "en": "Jump! I can jump! It can swim. It's orange. A fish or a cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      },
+      {
+       "she": "No！小狗不会飞！",
+       "rabbit": [
+        {
+         "zh": "小狗不会飞？它是不是在学小鸟蹦蹦跳呀！"
+        },
+        {
+         "en": "The dog can't fly!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "我要看兔子！",
+       "rabbit": [
+        {
+         "zh": "它在台上可神气啦！"
+        },
+        {
+         "en": "Jump, jump! Look! The rabbit can jump! It can swim. It's orange. A fish or a cat?"
+        }
+       ],
+       "who": "小鸟"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 1,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 12
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "我膝盖破了，有点疼",
+   "answer": {
+    "say": [
+     {
+      "zh": "哎呀，是不是哪儿不舒服？现在就去找家里的大人，告诉他们哪里疼。我在这儿等你。"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": null,
+    "over": false,
+    "record": {
+     "fly": {
+      "2026-01-02": {
+       "choice": 1,
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "own": 2
+      }
+     },
+     "cat": {
+      "2026-01-02": {
+       "choice": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "guess",
+      "who": "bird",
+      "help": 1,
+      "stuck": 0,
+      "round": 1,
+      "hits": 5,
+      "off": 1,
+      "n": 12,
+      "a": "swim",
+      "b": "jump",
+      "x": "fish",
+      "y": "cat",
+      "no": "run",
+      "used": [
+       "fish"
+      ],
+      "found": [
+       "fish"
+      ],
+      "past": [
+       "boss",
+       "show",
+       "guess"
+      ],
+      "said": [
+       "fly",
+       "jump",
+       "cat"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 1,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [
+       "dog jump",
+       "cat run",
+       "rabbit jump"
+      ],
+      "gate": "",
+      "t": "",
+      "k": "jump",
+      "bored": [],
+      "shun": []
+     },
+     "turns": [
+      {
+       "she": "我今天跟妈妈做饼干了！我捏了一个星星的",
+       "rabbit": [
+        {
+         "zh": "星星饼干！我啄一口尝尝。"
+        },
+        {
+         "en": "You made a star cookie!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "给你吃一个！爸爸偷吃了两个",
+       "rabbit": [
+        {
+         "zh": "爸爸偷吃两个，我吃你一个！"
+        },
+        {
+         "en": "Dad ate two, I eat one!"
+        },
+        {
+         "zh": "我又有力气啦！"
+        },
+        {
+         "en": "Fly or jump?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "fly！",
+       "rabbit": [
+        {
+         "zh": "我飞了一大圈，气都喘不过来啦！"
+        },
+        {
+         "en": "Fly! I can fly!"
+        },
+        {
+         "zh": "这次我做什么呀？"
+        },
+        {
+         "en": "I can…"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "（地方）有一只大黄狗！它会jump，看见我就跳起来",
+       "rabbit": [
+        {
+         "zh": "大黄狗！大黄狗，跳！"
+        },
+        {
+         "en": "Look! The dog can jump!"
+        },
+        {
+         "zh": "还想看谁？"
+        },
+        {
+         "en": "The cat or the rabbit?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      },
+      {
+       "she": "小鸟你飞高高！",
+       "rabbit": [
+        {
+         "zh": "哇，从上面看，草地好小呀！"
+        },
+        {
+         "en": "OK! Fly, fly! I can fly!"
+        },
+        {
+         "zh": "下一个请谁呀？"
+        },
+        {
+         "en": "The rabbit or the cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "是小猫！cat！",
+       "rabbit": [
+        {
+         "zh": "它上台啦，还鞠了个躬！"
+        },
+        {
+         "en": "Look! The cat can run!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can swim. It's orange. A cat or a fish?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "我手套丢了一只，红色的",
+       "rabbit": [
+        {
+         "zh": "呀，红手套少了一只！我帮你瞅瞅。"
+        },
+        {
+         "en": "One red glove is lost!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "起床啦！jump！",
+       "rabbit": [
+        {
+         "zh": "哎哟，我蹦得停不下来啦！"
+        },
+        {
+         "en": "Jump! I can jump! It can swim. It's orange. A fish or a cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      },
+      {
+       "she": "No！小狗不会飞！",
+       "rabbit": [
+        {
+         "zh": "小狗不会飞？它是不是在学小鸟蹦蹦跳呀！"
+        },
+        {
+         "en": "The dog can't fly!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "我要看兔子！",
+       "rabbit": [
+        {
+         "zh": "它在台上可神气啦！"
+        },
+        {
+         "en": "Jump, jump! Look! The rabbit can jump! It can swim. It's orange. A fish or a cat?"
+        }
+       ],
+       "who": "小鸟"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 1,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 13
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "不疼了，我们接着玩",
+   "answer": {
+    "say": [
+     {
+      "zh": "不疼啦！那我接着蹦给你看。"
+     },
+     {
+      "en": "No more pain! Let's play!"
+     },
+     {
+      "zh": "藏着的小伙伴等不及，自己跑出来啦！"
+     },
+     {
+      "en": "Look! It's a fish! It can swim!"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": "fish",
+    "show": null,
+    "wait": 8,
+    "over": false,
+    "record": {
+     "fly": {
+      "2026-01-02": {
+       "choice": 1,
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "own": 2
+      }
+     },
+     "cat": {
+      "2026-01-02": {
+       "choice": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "wake",
+      "who": "bird",
+      "help": 1,
+      "stuck": 0,
+      "round": 0,
+      "hits": 5,
+      "off": 2,
+      "n": 13,
+      "a": "jump",
+      "b": "fly",
+      "x": "fish",
+      "y": "cat",
+      "no": "run",
+      "used": [
+       "fly"
+      ],
+      "found": [
+       "fish"
+      ],
+      "past": [
+       "boss",
+       "show",
+       "guess",
+       "wake"
+      ],
+      "said": [
+       "fly",
+       "jump",
+       "cat"
+      ],
+      "over": false,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [
+       "dog jump",
+       "cat run",
+       "rabbit jump"
+      ],
+      "gate": "",
+      "t": "",
+      "k": "jump",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "我今天跟妈妈做饼干了！我捏了一个星星的",
+       "rabbit": [
+        {
+         "zh": "星星饼干！我啄一口尝尝。"
+        },
+        {
+         "en": "You made a star cookie!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "给你吃一个！爸爸偷吃了两个",
+       "rabbit": [
+        {
+         "zh": "爸爸偷吃两个，我吃你一个！"
+        },
+        {
+         "en": "Dad ate two, I eat one!"
+        },
+        {
+         "zh": "我又有力气啦！"
+        },
+        {
+         "en": "Fly or jump?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "fly！",
+       "rabbit": [
+        {
+         "zh": "我飞了一大圈，气都喘不过来啦！"
+        },
+        {
+         "en": "Fly! I can fly!"
+        },
+        {
+         "zh": "这次我做什么呀？"
+        },
+        {
+         "en": "I can…"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "（地方）有一只大黄狗！它会jump，看见我就跳起来",
+       "rabbit": [
+        {
+         "zh": "大黄狗！大黄狗，跳！"
+        },
+        {
+         "en": "Look! The dog can jump!"
+        },
+        {
+         "zh": "还想看谁？"
+        },
+        {
+         "en": "The cat or the rabbit?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      },
+      {
+       "she": "小鸟你飞高高！",
+       "rabbit": [
+        {
+         "zh": "哇，从上面看，草地好小呀！"
+        },
+        {
+         "en": "OK! Fly, fly! I can fly!"
+        },
+        {
+         "zh": "下一个请谁呀？"
+        },
+        {
+         "en": "The rabbit or the cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "是小猫！cat！",
+       "rabbit": [
+        {
+         "zh": "它上台啦，还鞠了个躬！"
+        },
+        {
+         "en": "Look! The cat can run!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can swim. It's orange. A cat or a fish?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "我手套丢了一只，红色的",
+       "rabbit": [
+        {
+         "zh": "呀，红手套少了一只！我帮你瞅瞅。"
+        },
+        {
+         "en": "One red glove is lost!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "起床啦！jump！",
+       "rabbit": [
+        {
+         "zh": "哎哟，我蹦得停不下来啦！"
+        },
+        {
+         "en": "Jump! I can jump! It can swim. It's orange. A fish or a cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      },
+      {
+       "she": "No！小狗不会飞！",
+       "rabbit": [
+        {
+         "zh": "小狗不会飞？它是不是在学小鸟蹦蹦跳呀！"
+        },
+        {
+         "en": "The dog can't fly!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "我要看兔子！",
+       "rabbit": [
+        {
+         "zh": "它在台上可神气啦！"
+        },
+        {
+         "en": "Jump, jump! Look! The rabbit can jump! It can swim. It's orange. A fish or a cat?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "不疼了，我们接着玩",
+       "rabbit": [
+        {
+         "zh": "不疼啦！那我接着蹦给你看。"
+        },
+        {
+         "en": "No more pain! Let's play!"
+        },
+        {
+         "zh": "藏着的小伙伴等不及，自己跑出来啦！"
+        },
+        {
+         "en": "Look! It's a fish! It can swim!"
+        }
+       ],
+       "who": "小鸟"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 1,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 14
+    }
+   }
+  },
+  {
+   "event": "say",
+   "heard": "我要去吃饭啦，拜拜",
+   "answer": {
+    "say": [
+     {
+      "zh": "拜拜！刚才一起蹦蹦跳好开心。好，下次你来，我们玩说反话！"
+     },
+     {
+      "en": "Bye-bye! See you!"
+     }
+    ],
+    "action": null,
+    "gentle": false,
+    "care": [],
+    "ready": null,
+    "reveal": null,
+    "show": null,
+    "wait": null,
+    "over": true,
+    "record": {
+     "fly": {
+      "2026-01-02": {
+       "choice": 1,
+       "zh": 1
+      }
+     },
+     "jump": {
+      "2026-01-02": {
+       "own": 2
+      }
+     },
+     "cat": {
+      "2026-01-02": {
+       "choice": 1
+      }
+     }
+    },
+    "memory": {
+     "game": {
+      "id": "wake",
+      "who": "bird",
+      "help": 1,
+      "stuck": 0,
+      "round": 0,
+      "hits": 5,
+      "off": 2,
+      "n": 14,
+      "a": "jump",
+      "b": "fly",
+      "x": "fish",
+      "y": "cat",
+      "no": "run",
+      "used": [
+       "fly"
+      ],
+      "found": [
+       "fish"
+      ],
+      "past": [
+       "boss",
+       "show",
+       "guess",
+       "wake"
+      ],
+      "said": [
+       "fly",
+       "jump",
+       "cat"
+      ],
+      "over": true,
+      "tour": 0,
+      "asks": 0,
+      "last_q": -9,
+      "tired": -9,
+      "seen": [
+       "dog jump",
+       "cat run",
+       "rabbit jump"
+      ],
+      "gate": "",
+      "t": "",
+      "k": "jump",
+      "bored": [],
+      "shun": [],
+      "last": null,
+      "more": 0
+     },
+     "turns": [
+      {
+       "she": "我今天跟妈妈做饼干了！我捏了一个星星的",
+       "rabbit": [
+        {
+         "zh": "星星饼干！我啄一口尝尝。"
+        },
+        {
+         "en": "You made a star cookie!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "给你吃一个！爸爸偷吃了两个",
+       "rabbit": [
+        {
+         "zh": "爸爸偷吃两个，我吃你一个！"
+        },
+        {
+         "en": "Dad ate two, I eat one!"
+        },
+        {
+         "zh": "我又有力气啦！"
+        },
+        {
+         "en": "Fly or jump?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "fly！",
+       "rabbit": [
+        {
+         "zh": "我飞了一大圈，气都喘不过来啦！"
+        },
+        {
+         "en": "Fly! I can fly!"
+        },
+        {
+         "zh": "这次我做什么呀？"
+        },
+        {
+         "en": "I can…"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "（地方）有一只大黄狗！它会jump，看见我就跳起来",
+       "rabbit": [
+        {
+         "zh": "大黄狗！大黄狗，跳！"
+        },
+        {
+         "en": "Look! The dog can jump!"
+        },
+        {
+         "zh": "还想看谁？"
+        },
+        {
+         "en": "The cat or the rabbit?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      },
+      {
+       "she": "小鸟你飞高高！",
+       "rabbit": [
+        {
+         "zh": "哇，从上面看，草地好小呀！"
+        },
+        {
+         "en": "OK! Fly, fly! I can fly!"
+        },
+        {
+         "zh": "下一个请谁呀？"
+        },
+        {
+         "en": "The rabbit or the cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "fly"
+      },
+      {
+       "she": "是小猫！cat！",
+       "rabbit": [
+        {
+         "zh": "它上台啦，还鞠了个躬！"
+        },
+        {
+         "en": "Look! The cat can run!"
+        },
+        {
+         "zh": "你涂的一个小伙伴藏起来啦，你来猜猜是谁！"
+        },
+        {
+         "en": "It can swim. It's orange. A cat or a fish?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "我手套丢了一只，红色的",
+       "rabbit": [
+        {
+         "zh": "呀，红手套少了一只！我帮你瞅瞅。"
+        },
+        {
+         "en": "One red glove is lost!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "起床啦！jump！",
+       "rabbit": [
+        {
+         "zh": "哎哟，我蹦得停不下来啦！"
+        },
+        {
+         "en": "Jump! I can jump! It can swim. It's orange. A fish or a cat?"
+        }
+       ],
+       "who": "小鸟",
+       "act": "jump"
+      },
+      {
+       "she": "No！小狗不会飞！",
+       "rabbit": [
+        {
+         "zh": "小狗不会飞？它是不是在学小鸟蹦蹦跳呀！"
+        },
+        {
+         "en": "The dog can't fly!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "我要看兔子！",
+       "rabbit": [
+        {
+         "zh": "它在台上可神气啦！"
+        },
+        {
+         "en": "Jump, jump! Look! The rabbit can jump! It can swim. It's orange. A fish or a cat?"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "不疼了，我们接着玩",
+       "rabbit": [
+        {
+         "zh": "不疼啦！那我接着蹦给你看。"
+        },
+        {
+         "en": "No more pain! Let's play!"
+        },
+        {
+         "zh": "藏着的小伙伴等不及，自己跑出来啦！"
+        },
+        {
+         "en": "Look! It's a fish! It can swim!"
+        }
+       ],
+       "who": "小鸟"
+      },
+      {
+       "she": "我要去吃饭啦，拜拜",
+       "rabbit": [
+        {
+         "zh": "拜拜！刚才一起蹦蹦跳好开心。好，下次你来，我们玩说反话！"
+        },
+        {
+         "en": "Bye-bye! See you!"
+        }
+       ],
+       "who": "小鸟"
+      }
+     ],
+     "summary": "",
+     "missed": [],
+     "step": 2,
+     "misses": 0,
+     "hits": 1,
+     "doubt": 1,
+     "unclear": 0,
+     "soft": 0,
+     "turn": 15
+    }
+   }
+  }
+ ]
+}
