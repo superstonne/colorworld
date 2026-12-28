@@ -38,7 +38,8 @@
 ## 规矩
 
 - 存档里的坐标照最早那座 10×10 的岛数，多出来的地方是负数和 10 以上。改 `size` 要两边一样多（差是偶数），旧的房子才不挪地方（`testABiggerIslandKeepsEverythingWhereItWas`）。
-- 网格按 8×8 格分片，动一块只重做那一片。
+- 网格按 8×8 格分片，动一块只重做那一片。新做的东西要过一两帧才画得出来，所以旧的先留 3 帧再撤（`testTurningNeverBlinks`）。
+- 缩到头时镜头往地面以下看一点（`CameraRules.Scope.sink`），整座岛就在托盘上面。
 - 音效由 `ios/tools/island/sounds.py` 合成，没有用别人的录音。
 - 存档新加的字段都要是可选的；不认得的种类原样留着，不丢。
 - 每样东西都至少有一面把整张画露全（`testEveryPieceShowsTheWholePicture`）。

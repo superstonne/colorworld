@@ -240,6 +240,12 @@ final class IslandTests: XCTestCase {
             XCTAssertLessThan(filled, icon.width * icon.height * 9 / 10, "\(kind) 看不出形状")
             if ["block", "door", "window", "roof", "stairs", "fence"].contains(kind.rawValue) { XCTAssertGreaterThan(red, filled / 40, "\(kind) 没有她涂的颜色") }
             XCTAssertFalse(seen.contains(data))
+            if kind == .fence {
+                // 正面看：宽的比高的长，不是一根细棍
+                let on = (0..<icon.width * icon.height).filter { data[$0 * 4 + 3] > 200 }
+                let xs = on.map { $0 % icon.width }, ys = on.map { $0 / icon.width }
+                XCTAssertGreaterThan((xs.max() ?? 0) - (xs.min() ?? 0), (ys.max() ?? 0) - (ys.min() ?? 0), "栅栏侧过去了")
+            }
             seen.append(data)
         }
         XCTAssertNil(IslandIcon.draw(.thing, picture: try XCTUnwrap(IslandStore.cut(try XCTUnwrap(engine("block", "#ff3b30").textureImage(scale: 1)), square: content.square, side: 64))))
@@ -327,15 +333,61 @@ final class IslandTests: XCTestCase {
         }
         pinch(0.8, 20)
         let n = empty.size - 1
-        for c in [IslandCell(0, 0, 0), IslandCell(n, 0, 0), IslandCell(0, 0, n), IslandCell(n, 0, n)] {
-            let p = try XCTUnwrap(scene.screen(empty.floor(c)))
-            XCTAssertTrue(p.x > 0 && p.x < 1180 && p.y > 0 && p.y < 820, "缩到头还看不到 \(c)：\(p)")
+        // 托盘从 585 往下，上面一排按钮到 82；转到哪一面都不能挡住岛角
+        func check(_ name: String) throws {
+            for c in [IslandCell(0, 0, 0), IslandCell(n, 0, 0), IslandCell(0, 0, n), IslandCell(n, 0, n)] {
+                let p = try XCTUnwrap(scene.screen(empty.floor(c)))
+                XCTAssertTrue(p.x > 80 && p.x < 1100 && p.y > 82 && p.y < 575, "\(name) \(c) 被挡住了：\(p)")
+            }
         }
+        for k in 0..<8 {
+            try check("缩到头，转了 \(k) 次")
+            scene.grab()
+            scene.twist(by: .pi / 4)
+            scene.release(still: true)
+            for _ in 0..<60 { scene.update(dt: 1 / 60) }
+        }
+        scene.look(at: scene.overview, seconds: 0)
+        try check("飞到全景")
+        let before = scene.driver.pose
+        scene.grab()
+        scene.release(still: true)
+        scene.update(dt: 1 / 60)
+        XCTAssertEqual(scene.driver.pose.target.y, before.target.y, accuracy: 0.05, "一碰就跳")
         pinch(1.3, 20)
         XCTAssertLessThan(scene.driver.pose.distance, 1.5)
         for corner in [SIMD3<Float>(-11, 0, -11), SIMD3<Float>(11, 0, 11)] {
             scene.look(at: CameraPose(target: corner * (Float(empty.size) / 24), distance: 8, pitch: -0.6, yaw: 0.5), seconds: 0)
             XCTAssertEqual(scene.driver.pose.target.x, corner.x * (Float(empty.size) / 24), accuracy: 0.01)
+        }
+    }
+
+    /// 转方向、放下时，旧的等新的画出来了才撤：哪一刻都至少有一份已经在那儿两帧了。连着点也一样。
+    func testTurningNeverBlinks() throws {
+        try XCTSkipIf(World3D.unsupportedSimulator)
+        for kind in [IslandKind.stairs, .door] {
+            let c = IslandCell(5, 0, 5)
+            var grid = empty
+            XCTAssertTrue(grid.put(IslandPiece(kind: kind), at: c))
+            let scene = IslandScene(content: content, grid: empty)
+            scene.show(grid)
+            var last: [Set<String>] = []
+            func run(_ frames: Int) {
+                for _ in 0..<frames {
+                    scene.update(dt: 1 / 30)
+                    last.append(scene.copies(of: c))
+                    guard last.count > 2 else { continue }
+                    XCTAssertFalse(last[last.count - 1].intersection(last[last.count - 2]).intersection(last[last.count - 3]).isEmpty, "\(kind) 第 \(last.count) 帧空了一下")
+                }
+            }
+            run(30)
+            XCTAssertEqual(last.last, ["patch"])
+            for pause in [30, 4, 1, 12, 30] {
+                grid.turn(c, to: ((grid[c]?.turn ?? 0) + 1) % 4)
+                scene.show(grid)
+                run(pause)
+            }
+            XCTAssertEqual(last.last, ["patch"], "动完了没收好")
         }
     }
 

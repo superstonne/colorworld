@@ -18,6 +18,8 @@ struct CameraRules {
         var top = CameraRules.heights.upperBound
         /// 凑近时最远能看到离中心几米的地方。
         var roam = Hand.farthest
+        /// 缩到头时看着地面以下几米，整座岛就往画面上面挪，不被底下的托盘挡住；凑近了是 0。
+        var sink: Float = 0
     }
     var scope = Scope()
 
@@ -31,6 +33,16 @@ struct CameraRules {
     /// 镜头离地面至少这么高。
     static let above: Float = 0.3
 
+    /// 看着的地方最低到哪。
+    var bottom: Float { scope.sink > 0 ? -scope.sink : Self.heights.lowerBound }
+
+    /// 离这么远时要往下看几米。
+    func sink(at distance: Float) -> Float {
+        guard scope.sink > 0 else { return 0 }
+        let t = min(max((distance / home.distance - 0.4) / 0.6, 0), 1)
+        return scope.sink * t * t * (3 - 2 * t)
+    }
+
     var rig: ZoomRig { ZoomRig(farDistance: home.distance, farPitch: home.pitch, nearDistance: Self.distances.lowerBound) }
 
     /// 把任何姿态收进正常范围。
@@ -42,7 +54,8 @@ struct CameraRules {
         q.pitch = min(max(p.pitch, Self.pitches.lowerBound), Self.pitches.upperBound)
         q.target.x = min(max(p.target.x, -scope.reach), scope.reach)
         q.target.z = min(max(p.target.z, -scope.reach), scope.reach)
-        q.target.y = min(max(p.target.y, max(ground(q.target.x, q.target.z), Self.heights.lowerBound)), scope.top)
+        let low = scope.sink > 0 ? bottom : max(ground(q.target.x, q.target.z), Self.heights.lowerBound)
+        q.target.y = min(max(p.target.y, low), scope.top)
         // 镜头贴着地面时先抬高俯角，还不够再整个抬高
         for _ in 0..<4 {
             let e = q.eye, need = ground(e.x, e.z) + Self.above
@@ -59,7 +72,7 @@ struct CameraRules {
         return p.distance >= Self.distances.lowerBound - 0.001 && p.distance <= scope.farthest + 0.001
             && p.pitch >= Self.pitches.lowerBound - 0.003 && p.pitch <= Self.pitches.upperBound + 0.003
             && abs(p.target.x) <= scope.reach + slack && abs(p.target.z) <= scope.reach + slack
-            && p.target.y >= Self.heights.lowerBound - slack && p.target.y <= scope.top + slack
+            && p.target.y >= bottom - slack && p.target.y <= scope.top + slack
             && e.y >= (field?.ground(x: e.x, z: e.z) ?? 0) + Self.above - slack
     }
 

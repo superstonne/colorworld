@@ -69,10 +69,12 @@ final class IslandScene {
 
     private struct Leaf {
         let hinge: Entity
-        let turn: Int
+        var turn: Int
         let skin: String?
         var open: Float = 0
         var side: Float = 1
+        /// 门正在转方向，离转好还差多少弧度。
+        var spin: Float = 0
     }
     /// 刚放下的蹦出来，刚拿走的缩回去。
     private struct Pop {
@@ -81,11 +83,25 @@ final class IslandScene {
         let isIn: Bool
         /// 转方向的：从转过来以前的角度转到现在，不缩放。
         var spin: Float = 0
+        /// 转到哪个角度算转好了。连着点时接着这一份往下转，不重新做。
+        var goal: Float = 0
+        var angle: Float = 0
         var time: Float = 0
+        /// 等几帧再动：新做的东西要过一两帧才画得出来，先和旧的叠着。
+        var hold = 0
+        /// 动完了，大网格里已经有它了；再留几帧才撤掉。
+        var stay: Int?
     }
+    /// 新做的东西几帧以后一定画出来了。
+    private static let settle = 3
+    /// 等新的画出来以后再重做的那几片。
+    private var waiting: Set<Patch> = []
+    private var wait = 0
+    /// 每一片里现在有哪几格。
+    private var laid: [Patch: Set<IslandCell>] = [:]
 
     /// 缩到头：整座岛都在画面里。
-    private static func home(_ size: Int) -> CameraPose { CameraPose(target: SIMD3(0, 0.35, 0), distance: Float(size) * 1.95, pitch: -0.72, yaw: 0.5) }
+    private static func home(_ size: Int) -> CameraPose { CameraPose(target: SIMD3(0, 0.35, 0), distance: Float(size) * 2.42, pitch: -0.72, yaw: 0.5) }
     /// 刚打开时离多近。
     private static let close: Float = 15
 
@@ -93,7 +109,7 @@ final class IslandScene {
         self.content = content
         self.grid = grid
         var rules = CameraRules(home: Self.home(grid.size), halfView: 20 * .pi / 180)
-        rules.scope = CameraRules.Scope(farthest: rules.home.distance * 1.2, reach: Float(grid.size) / 2 + 1, top: Float(grid.height) + 0.5, roam: Float(grid.size) / 2)
+        rules.scope = CameraRules.Scope(farthest: rules.home.distance * 1.2, reach: Float(grid.size) / 2 + 1, top: Float(grid.height) + 0.5, roam: Float(grid.size) / 2, sink: Float(grid.size) * 0.4)
         driver = CameraDriver(rules: rules)
         // 这里没有提前算好的光：到处都晒得到太阳，永远是白天
         LightVolume.use(URL(fileURLWithPath: "/island-has-no-light.png"))
@@ -264,9 +280,9 @@ final class IslandScene {
                 }
             }
         }
-        // 正在动的那些只找一遍
-        let hidden = popping
-        for patch in patches { rebuild(patch, hidden) }
+        waiting.formUnion(patches)
+        // 第一次摆出来马上做；平时先留着旧的，等会动的那份画出来再换，中间不会空一下
+        if isQuiet { flush() } else { wait = Self.settle }
         hang()
         placeToys()
         isShadeStale = true
@@ -276,7 +292,22 @@ final class IslandScene {
         }
     }
 
-    private var popping: Set<IslandCell> { pops.reduce(into: []) { if $1.isIn { $0.formUnion($1.cells) } } }
+    private var popping: Set<IslandCell> { pops.reduce(into: []) { if $1.isIn, $1.stay == nil { $0.formUnion($1.cells) } } }
+
+    private func flush() {
+        // 正在动的那些只找一遍
+        let hidden = popping, patches = waiting
+        waiting = []
+        for patch in patches { rebuild(patch, hidden) }
+    }
+
+    /// 这一格现在画在哪几处，测试用：动着的那份、大网格里的那份。
+    func copies(of c: IslandCell) -> Set<String> {
+        var out: Set<String> = []
+        if pops.contains(where: { $0.cells.contains(c) }) { out.insert("pop") }
+        if laid.values.contains(where: { $0.contains(c) }) { out.insert("patch") }
+        return out
+    }
 
     private func rebuild(_ patch: Patch, _ hidden: Set<IslandCell>) {
         let look = patch.look, wide = Patch.wide
@@ -292,8 +323,10 @@ final class IslandScene {
         }
         guard !cells.isEmpty, let mesh = Self.mesh(IslandShape.make(cells, in: grid)) else {
             groups.removeValue(forKey: patch)?.removeFromParent()
+            laid[patch] = nil
             return
         }
+        laid[patch] = Set(cells)
         if let entity = groups[patch] {
             entity.model?.mesh = mesh
         } else {
@@ -307,20 +340,41 @@ final class IslandScene {
     /// 门扇：每扇门一个，走近了自己开。
     private func hang() {
         let doors = grid.pieces.filter { $0.value.kind == .door }
-        for (c, leaf) in leaves where doors[c]?.turn != leaf.turn || doors[c]?.skin != leaf.skin {
+        for (c, leaf) in leaves where doors[c] == nil || doors[c]?.skin != leaf.skin {
             leaf.hinge.removeFromParent()
             leaves[c] = nil
         }
+        // 转了方向的还用这一扇，跟着门框转
+        for (c, piece) in doors {
+            guard var leaf = leaves[c], leaf.turn != piece.turn else { continue }
+            leaf.turn = piece.turn
+            leaf.spin = spin(at: c)
+            place(leaf, at: c)
+            leaves[c] = leaf
+        }
         guard let leafMesh else { return }
         for (c, piece) in doors where leaves[c] == nil {
-            let hinge = Entity(), way = IslandCell.ways[piece.turn % 4], side = IslandShape.post + 0.005 - 0.5
-            // 合页在门洞的一边：朝 +x 时在 -z 那边，跟着门一起转
-            hinge.position = grid.floor(c) + SIMD3(-Float(way.z), 0, Float(way.x)) * side
+            let hinge = Entity()
             hinge.addChild(ModelEntity(mesh: leafMesh, materials: [material(Look(kind: .door, skin: piece.skin))]))
-            hinge.orientation = Self.swing(piece.turn, 0)
-            leaves[c] = Leaf(hinge: hinge, turn: piece.turn, skin: piece.skin)
+            let leaf = Leaf(hinge: hinge, turn: piece.turn, skin: piece.skin)
+            place(leaf, at: c)
+            leaves[c] = leaf
             board.addChild(hinge)
         }
+    }
+
+    private func place(_ leaf: Leaf, at c: IslandCell) {
+        let way = IslandCell.ways[leaf.turn % 4], side = IslandShape.post + 0.005 - 0.5
+        let more = simd_quatf(angle: leaf.spin, axis: [0, 1, 0])
+        // 合页在门洞的一边：朝 +x 时在 -z 那边，跟着门一起转
+        let off = SIMD3<Float>(-Float(way.z), 0, Float(way.x)) * side
+        leaf.hinge.position = grid.floor(c) + more.act(off)
+        leaf.hinge.orientation = more * Self.swing(leaf.turn, leaf.side * leaf.open * 1.6)
+    }
+
+    /// 这一格离转好还差多少。
+    private func spin(at c: IslandCell) -> Float {
+        pops.first { $0.isIn && $0.cells.contains(c) }.map { $0.angle - $0.goal } ?? 0
     }
 
     private static func swing(_ turn: Int, _ open: Float) -> simd_quatf {
@@ -360,6 +414,16 @@ final class IslandScene {
     private func pop(_ cells: Set<IslandCell>, in grid: IslandGrid, isIn: Bool, spin: Float = 0) {
         let solid = cells.filter { grid[$0]?.kind != .thing }
         guard !solid.isEmpty else { return }
+        // 连着点：那一份还在，接着往下转
+        if spin != 0, let i = pops.firstIndex(where: { $0.isIn && $0.cells == solid }) {
+            if pops[i].stay != nil { pops[i].hold = Self.settle }
+            pops[i].stay = nil
+            pops[i].entity.scale = .one
+            pops[i].goal -= spin
+            pops[i].spin = pops[i].angle - pops[i].goal
+            pops[i].time = 0
+            return
+        }
         let middle = solid.reduce(SIMD3<Float>.zero) { $0 + grid.floor($1) } / Float(solid.count)
         let holder = Entity()
         holder.position = middle
@@ -371,36 +435,47 @@ final class IslandScene {
         }
         if spin != 0 {
             holder.orientation = simd_quatf(angle: spin, axis: [0, 1, 0])
-            // 连着点：上一次还没转完的不要了
-            for old in pops where old.cells == solid { old.entity.removeFromParent() }
-            pops.removeAll { $0.cells == solid }
         } else if isIn { holder.scale = SIMD3(repeating: 0.3) }
         board.addChild(holder)
-        pops.append(Pop(cells: solid, entity: holder, isIn: isIn, spin: spin))
+        pops.append(Pop(cells: solid, entity: holder, isIn: isIn, spin: spin, angle: spin, hold: isIn && spin == 0 ? 0 : Self.settle))
     }
 
     private func stepPops(_ dt: Float) {
+        if !waiting.isEmpty {
+            wait -= 1
+            if wait <= 0 { flush() }
+        }
         guard !pops.isEmpty else { return }
-        var done: [Pop] = []
+        // 别处还有旧的等着换：并进大网格的先等一等，免得把旧的提前撤了
+        let isBusy = !waiting.isEmpty
+        var landed = false
         for i in pops.indices {
+            if let left = pops[i].stay {
+                pops[i].stay = left - 1
+                continue
+            }
+            guard pops[i].hold <= 0 else {
+                pops[i].hold -= 1
+                continue
+            }
             pops[i].time += dt / (pops[i].isIn ? 0.28 : 0.18)
             let t = min(pops[i].time, 1)
             // 冲过头一点再弹回来
             let s = pops[i].isIn ? 1 + 2.7 * pow(t - 1, 3) + 1.7 * pow(t - 1, 2) : 1 - t * t
             if pops[i].spin != 0 {
-                pops[i].entity.orientation = simd_quatf(angle: pops[i].spin * (1 - s), axis: [0, 1, 0])
+                pops[i].angle = pops[i].goal + pops[i].spin * (1 - s)
+                pops[i].entity.orientation = simd_quatf(angle: pops[i].angle, axis: [0, 1, 0])
             } else { pops[i].entity.scale = SIMD3(repeating: max(s, 0.02)) }
-            if t >= 1 { done.append(pops[i]) }
+            guard t >= 1, !pops[i].isIn || !isBusy else { continue }
+            // 缩没了的马上撤；放好的先并进大网格，过几帧再撤
+            pops[i].stay = pops[i].isIn ? Self.settle : 0
+            guard pops[i].isIn else { continue }
+            landed = true
+            for c in pops[i].cells { if let p = grid[c] { waiting.insert(Patch(c, p)) } }
         }
-        guard !done.isEmpty else { return }
-        pops.removeAll { $0.time >= 1 }
-        var patches: Set<Patch> = []
-        for pop in done {
-            pop.entity.removeFromParent()
-            for c in pop.cells { if pop.isIn, let p = grid[c] { patches.insert(Patch(c, p)) } }
-        }
-        let hidden = popping
-        for patch in patches { rebuild(patch, hidden) }
+        if landed { flush() }
+        for pop in pops where pop.stay.map({ $0 <= 0 }) == true { pop.entity.removeFromParent() }
+        pops.removeAll { $0.stay.map { $0 <= 0 } == true }
     }
 
     // MARK: 影子
@@ -494,7 +569,11 @@ final class IslandScene {
     }
 
     /// 整座岛都看得见的地方。
-    var overview: CameraPose { driver.rules.home }
+    var overview: CameraPose {
+        var pose = driver.rules.home
+        pose.target.y -= driver.rules.sink(at: pose.distance)
+        return pose
+    }
 
     /// 演示录像用：镜头飞过去。
     func look(at pose: CameraPose, seconds: Float) { driver.fly(to: pose, duration: seconds, slack: 100, around: around) }
@@ -530,10 +609,11 @@ final class IslandScene {
                 let way = IslandCell.ways[leaf.turn % 4], v = guest.holder.position - grid.floor(c)
                 leaf.side = v.x * Float(way.x) + v.z * Float(way.z) < 0 ? 1 : -1
             }
-            let want: Float = guest == nil ? 0 : 1
-            guard abs(want - leaf.open) > 0.001 else { continue }
+            let want: Float = guest == nil ? 0 : 1, left = spin(at: c)
+            guard abs(want - leaf.open) > 0.001 || left != leaf.spin else { continue }
+            leaf.spin = left
             leaf.open += min(max(want - leaf.open, -dt * 2), dt * 4)
-            leaf.hinge.orientation = Self.swing(leaf.turn, leaf.side * leaf.open * 1.6)
+            place(leaf, at: c)
             leaves[c] = leaf
         }
     }

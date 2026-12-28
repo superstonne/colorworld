@@ -75,6 +75,7 @@ struct Hand {
     /// 从一个镜头姿态接手（飞行结束、手指打断飞行时），画面不跳。
     mutating func take(_ p: CameraPose) {
         focus = p.target
+        focus.y += rules.sink(at: p.distance)
         distance = p.distance
         yaw = p.yaw
         tilt = p.pitch - rules.rig.pitch(at: p.distance)
@@ -95,7 +96,7 @@ struct Hand {
     /// 不管障碍物时镜头该在哪。
     var wish: CameraPose {
         let pitch = Self.clamp(rules.rig.pitch(at: distance) + tilt, CameraRules.pitches.lowerBound, CameraRules.pitches.upperBound)
-        return CameraPose(target: focus, distance: distance, pitch: pitch, yaw: yaw)
+        return CameraPose(target: focus - SIMD3<Float>(0, rules.sink(at: distance), 0), distance: distance, pitch: pitch, yaw: yaw)
     }
 
     // MARK: 手势
@@ -230,7 +231,7 @@ struct Hand {
         let aside: SIMD3<Float> = around.escape(p).target - p.target
         push += (aside - push) * (1 - exp(-dt * Self.pushRate))
         // 看着的地方不到地下
-        let lowest = CameraRules.heights.lowerBound - p.target.y
+        let lowest = rules.bottom - p.target.y
         push.y = max(push.y, lowest)
         // 离表面只剩一点点了：不等平滑，直接顶住，绝不钻进去
         var r = p.shifted(push)
