@@ -53,6 +53,10 @@ struct WorldPack: Decodable {
     let tale: Tale?
     /// 一起收拾（Tidy/）。没写就没有。
     let tidy: Tidy?
+    /// 玩具房的几样玩法（Toys/）。没写就没有。
+    let toys: Toys?
+    /// 还没定好排在第几个：孩子那边没有它，只有演示进得去。
+    let isDraft: Bool
     var heroes: [Element] { heroIDs.compactMap(element) }
     func isHero(_ id: String) -> Bool { heroIDs.contains(id) }
 
@@ -200,7 +204,7 @@ struct WorldPack: Decodable {
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, mirror, parade, doing, tent, welcome, patrol, feast, tale, tidy, heroIDs = "heroes" }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, mirror, parade, doing, tent, welcome, patrol, feast, tale, tidy, toys, isDraft = "draft", heroIDs = "heroes" }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -233,6 +237,8 @@ struct WorldPack: Decodable {
         feast = try c.decodeIfPresent(Feast.self, forKey: .feast)
         tale = try c.decodeIfPresent(Tale.self, forKey: .tale)
         tidy = try c.decodeIfPresent(Tidy.self, forKey: .tidy)
+        toys = try c.decodeIfPresent(Toys.self, forKey: .toys)
+        isDraft = try c.decodeIfPresent(Bool.self, forKey: .isDraft) ?? false
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 
@@ -265,6 +271,12 @@ struct WorldPack: Decodable {
         if let mistake = garden?.mistake { try fail("garden：\(mistake)") }
         if let mistake = mirror?.mistake { try fail("mirror：\(mistake)") }
         if let mistake = parade?.mistake { try fail("parade：\(mistake)") }
+        if let toys {
+            if let mistake = toys.mistake { try fail("toys：\(mistake)") }
+            for id in toys.things + (toys.cup?.things ?? []) where element(id)?.kind != .scenery || element(id)?.word == nil { try fail("toys 里写的 \(id) 要是不会动的、有词的元素") }
+            for id in [toys.show?.by, toys.cup?.by, toys.gift?.by, toys.puzzle?.by].compactMap({ $0 }) where element(id)?.kind != .scenery { try fail("toys 的 by 写的 \(id) 要是不会动的元素") }
+            if let who = toys.gift?.who, element(who)?.kind != .actor { try fail("toys 的 gift 写的 \(who) 要是会动的") }
+        }
         if let tidy {
             if let mistake = tidy.mistake { try fail("tidy：\(mistake)") }
             for id in [tidy.by] + tidy.things + tidy.spots.map({ $0.by }) + tidy.homes.map({ $0.by }) where element(id)?.kind != .scenery || element(id)?.spoken == nil {
@@ -329,7 +341,8 @@ struct WorldPack: Decodable {
     }
 
     /// App 自带的所有世界，按阶梯排好。
-    static func bundled() -> [WorldPack] {
+    /// drafts：连还没定好的一起要，录像和测试用。
+    static func bundled(drafts: Bool = false) -> [WorldPack] {
         guard let root = Bundle.main.resourceURL?.appendingPathComponent("worlds", isDirectory: true),
               let names = try? FileManager.default.contentsOfDirectory(atPath: root.path) else { return [] }
         return names.compactMap { name in
@@ -337,7 +350,7 @@ struct WorldPack: Decodable {
                 print("世界 \(name) 不可用：\(error)")
                 return nil
             }
-        }.sorted { $0.level < $1.level }
+        }.filter { drafts || !$0.isDraft }.sorted { $0.level < $1.level }
     }
 
     func element(_ id: String) -> Element? { elements.first { $0.id == id } }

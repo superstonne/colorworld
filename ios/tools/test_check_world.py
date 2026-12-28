@@ -243,6 +243,10 @@ class NewWorld(unittest.TestCase):
         self.source(lambda d: d.update(tidy={"by": "nothing", "things": ["tree1"], "spots": [{"how": "near", "by": "tree1", "at": [0, 0, 0]}], "homes": [{"how": "in", "by": "tree1", "at": []}]}))
         self.finds("内容包里的 tidy 是旧的", "'nothing' 没有这个元素", "spots 至少 4 处", "homes 每处至少写 3 个")
 
+    def test_toys(self):
+        self.source(lambda d: d.update(toys={"things": ["tree1", "nothing"], "show": {"by": "tree1", "spots": [[0]], "mine": [0, 0]}}))
+        self.finds("内容包里的 toys 是旧的", "'nothing' 没有这个元素", "站的地方写 [x, z]")
+
     def test_lesson_needs_gems(self):
         self.world(lambda d: d.update(gems=[]))
         self.finds("lesson 要用魔法宝石，可是没有 gems")

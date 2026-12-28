@@ -19,6 +19,8 @@ struct Feast: Decodable, Equatable {
     /// 两只盘子上原来摆着的元素：盖子盖在它们的位置上，别的水果上桌时它们先让开。
     let plates: [String]
     let fruits: [Fruit]
+    /// plates 就是盘子，不是盘子上的水果：盖上时盘子留着。
+    var keepsPlates: Bool? = nil
 
     /// 一次猜几样；下面摆几张。掀开以后来了几位客人就变成几个。
     static let rounds = 3, choices = 3

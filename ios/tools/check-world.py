@@ -128,6 +128,7 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
     check_feast(src, elements, r)
     check_tale(src, elements, r)
     check_tidy(src, elements, r)
+    check_toys(src, elements, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
     for other in src.get("borrow", []):
@@ -415,6 +416,26 @@ def check_tent(src: dict, elements: dict, r: Report) -> None:
         return
     if tent.get("by") not in elements:
         r.bad(f"tent 的 by 写的 {tent.get('by')!r} 没有这个元素")
+
+
+def check_toys(src: dict, elements: dict, r: Report) -> None:
+    """玩具房的几样玩法（toys）。见 Toys.swift。"""
+    toys = src.get("toys")
+    if toys is None:
+        return
+    if not isinstance(toys, dict) or not isinstance(toys.get("things"), list) or len(toys["things"]) < 2:
+        r.bad("toys 的 things 至少写两样玩具")
+        return
+    show, cup, gift, puzzle = (toys.get(k) or {} for k in ("show", "cup", "gift", "puzzle"))
+    for eid in [*toys["things"], *cup.get("things", []), *(one.get("by") for one in (show, cup, gift, puzzle) if one), *([gift.get("who")] if gift else [])]:
+        if eid not in elements:
+            r.bad(f"toys 里写的 {eid!r} 没有这个元素")
+    for eid in [*toys["things"], *cup.get("things", [])]:
+        if eid in elements and not elements[eid].get("word"):
+            r.bad(f"toys 里的 {eid} 要有 word")
+    spots = [*show.get("spots", []), *gift.get("friends", [])] + [one.get(k) for one, k in ((show, "mine"), (cup, "asker"), (gift, "at"), (puzzle, "at")) if one]
+    if not all(numbers(s, 2) for s in spots) or cup and not numbers(cup.get("at"), 3):
+        r.bad("toys 里站的地方写 [x, z]，cup 的 at 写 [x, y, z]")
 
 
 def check_tidy(src: dict, elements: dict, r: Report) -> None:
@@ -1063,7 +1084,7 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             old.append(e["id"])
     if old:
         r.bad(f"内容包里的名字、词或类型是旧的（{'、'.join(old[:6])}{'……' if len(old) > 6 else ''}）：{words}")
-    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent", "welcome", "patrol", "feast", "tale", "tidy"):
+    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent", "welcome", "patrol", "feast", "tale", "tidy", "toys", "draft"):
         if world.get(key) != src.get(key):
             r.bad(f"内容包里的 {key} 是旧的：{words}")
     for key in ("name", "en", "level", "heroes", "first", "leads"):
@@ -1103,6 +1124,8 @@ def check_app(root: Path, worlds: dict[str, dict], r: Report) -> dict[int, dict]
         r.bad("universe.json 里第一座要是 level 1：它摆在正中间")
     levels: dict[int, list[str]] = {}
     for world_id, world in worlds.items():
+        if world.get("draft"):      # 还没定好排在第几个，孩子那边没有它
+            continue
         levels.setdefault(world.get("level"), []).append(world_id)
     for level, ids in levels.items():
         if len(ids) > 1:

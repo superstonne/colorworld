@@ -75,6 +75,7 @@ struct RootView: View {
                     if world.pack.parade != nil { BalloonTray(play: model.parade).allowsHitTesting(model.worldTouchable) }
                     if world.pack.tent != nil { TentTray(play: model.tent).allowsHitTesting(model.worldTouchable) }
                     if world.pack.tale?.cheer != nil { TaleTray(play: model.tale).allowsHitTesting(model.worldTouchable) }
+                    if world.pack.toys != nil { ToysTray(play: model.toys).allowsHitTesting(model.worldTouchable) }
                     if world.pack.feast != nil { FeastTray(play: model.feast).allowsHitTesting(model.worldTouchable) }
                     if world.pack.welcome != nil { WelcomeTray(play: model.welcome).allowsHitTesting(model.worldTouchable) }
                     if world.pack.mirror != nil { MirrorView(play: model.mirror).allowsHitTesting(model.worldTouchable).ignoresSafeArea() }
@@ -199,7 +200,7 @@ enum Demo {
         _ = began
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("demo-worlds", isDirectory: true)
         try? FileManager.default.removeItem(at: root)
-        return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(), progressFile: nil)
+        return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(drafts: wantsDrafts), progressFile: nil)
     }
 
     /// visit-farm 录 farm 这个世界（DemoPlay.swift），stories-farm 录它的小故事；everyworld 把所有世界走一遍。
@@ -207,6 +208,9 @@ enum Demo {
         for kind in ["visit-", "stories-"] { if let screen, screen.hasPrefix(kind) { return String(screen.dropFirst(kind.count)) } }
         return nil
     }
+
+    /// 没定好的世界（world.json 的 draft）只有点名要看时才放进来。
+    static var wantsDrafts: Bool { screen?.hasPrefix("toy") == true || visited != nil || UserDefaults.standard.string(forKey: "world") != nil }
 
     /// 先进哪个世界：加了 -world farm 就是那个；rainbow、gems、wishrainbow、wishunicorn 和 skycastle 去有宝石的彩虹王国。
     /// 云端截图只能传一个名字，所以名字最后写 -世界 也行，例如 lush-home-rainbow。
@@ -216,6 +220,7 @@ enum Demo {
         if let chosen = model.packs.first(where: { names.contains($0.id) }) { return chosen }
         if screen == "shop" { return model.packs.first { $0.shop != nil } }
         if screen == "wear" { return model.packs.first { $0.shop != nil } }
+        if screen?.hasPrefix("toy") == true { return model.packs.first { $0.toys != nil } }
         if screen == "tidy" { return model.packs.first { $0.tidy != nil } }
         if screen == "tale" { return model.packs.first { $0.tale?.cheer != nil } }
         if screen == "seek" { return model.packs.first { $0.tale?.seek != nil } }
@@ -359,6 +364,12 @@ enum Demo {
         case "wear":
             // 试穿：兔子把九件衣服一件件换上
             Demo.wear(model)
+        case "toyshow", "toycup", "toybear", "toypuzzle":
+            // 玩具房：我带了什么、插笔筒、玩具熊没有玩具、拼图
+            Demo.toys(model, String(screen.dropFirst(3)))
+        case "toytea":
+            // 玩具茶会：和水果宴一样，盘子在野餐垫上
+            Demo.feast(model)
         case "tidy":
             // 一起收拾：文具乱飞，找到，听一句放哪里
             Demo.tidy(model)

@@ -222,6 +222,31 @@ extension Demo {
         }
     }
 
+    /// 录像用：玩具房。每次先点错一次再点对。
+    @MainActor
+    static func toys(_ model: AppModel, _ name: String) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            paintAll(model)
+            await wait(8)
+            guard let world = model.world, let toys = world.pack.toys else { return }
+            let all = ["show": toys.show?.by, "cup": toys.cup?.by, "bear": toys.gift?.by, "puzzle": toys.puzzle?.by]
+            guard let by = all[name] ?? nil, let start = world.pack.element(by) else { return }
+            while !Task.isCancelled {
+                DemoLog.step("点\(start.name)：\(model.toys.tapped(start))")
+                var steps = 0
+                while model.toys.isBusy {
+                    await wait(1.6)
+                    model.toys.demoStep(wrong: steps == 3)
+                    steps += 1
+                }
+                await wait(8)
+            }
+        }
+    }
+
     /// 录像用：一起收拾。头两问先点错再点对，后面的直接点对。
     @MainActor
     static func tidy(_ model: AppModel) {

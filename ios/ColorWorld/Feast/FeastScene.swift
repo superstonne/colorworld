@@ -39,13 +39,17 @@ final class FeastScene {
     }
 
     /// 盖住一只盘子。原来摆着的先藏起来，toy 放在盖子底下。
-    func cover(_ id: String, over toy: Entity) {
+    func cover(_ id: String, over toy: Entity, keeps: Bool = false) {
         uncover()
         guard let entity = world.entities[id] else { return }
         let box = world.box(id)
         plate = box.center - SIMD3<Float>(0, box.extents.y / 2, 0)
-        entity.isEnabled = false
-        hidden.append(entity)
+        if keeps {
+            plate.y += box.extents.y * 0.6
+        } else {
+            entity.isEnabled = false
+            hidden.append(entity)
+        }
         let piece = Piece()
         piece.holder.addChild(toy)
         piece.from = plate

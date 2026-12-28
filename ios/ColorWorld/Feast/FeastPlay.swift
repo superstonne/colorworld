@@ -170,7 +170,7 @@ final class FeastPlay: ObservableObject {
         hasMissed = false
         isFound = false
         hinted = nil
-        world.feast?.cover(plate, over: one.toy.clone(recursive: true))
+        world.feast?.cover(plate, over: one.toy.clone(recursive: true), keeps: world.pack.feast?.keepsPlates == true)
         guard await show.pause(0.7, now) else { return false }
         world.feast?.peek(Feast.peeks[0])
         say(Tasting.what, symbols: ["questionmark"])
