@@ -102,6 +102,8 @@ final class World3D {
     var welcome: WelcomeScene?
     /// 潜水艇的灯（Patrol/）；它开出去了多远（世界里的米）。
     var patrol: PatrolScene?
+    /// 宴会桌上的盖子和水果（Feast/）。
+    var feast: FeastScene?
     var cruise: (entity: Entity, offset: SIMD3<Float>)?
     /// 孩子自己操控的小人（Kid/），没有就是 nil。
     var kid: Kid?
@@ -334,6 +336,18 @@ final class World3D {
         guard let actor = actors[id], actor.medium == .air else { return middle(of: id) }
         return actor.home + SIMD3<Float>(0, actor.middle, 0)
     }
+    /// 照着一样东西复制一个小的，她画的都在上面：最长的一边 size 米，底边正中在原点。
+    func copy(of id: String, size: Float) -> Entity? {
+        guard let source = entities[id] else { return nil }
+        let box = self.box(of: source), copy = source.clone(recursive: true), middle = Entity(), k = size / max(box.extents.max(), 0.01)
+        copy.transform = Transform(matrix: still(source))
+        copy.isEnabled = true
+        middle.addChild(copy)
+        middle.scale = SIMD3(repeating: k)
+        middle.position = (SIMD3<Float>(0, box.extents.y / 2, 0) - box.center) * k
+        return middle
+    }
+
     func box(_ id: String) -> (center: SIMD3<Float>, extents: SIMD3<Float>) { entities[id].map { box(of: $0) } ?? (.zero, .zero) }
     func length(of id: String) -> Float { actors[id]?.size ?? box(id).extents.max() }
     /// 花草、石头这种小布景。
@@ -1568,6 +1582,7 @@ final class World3D {
         doing?.update(dt: dt)
         welcome?.update(dt: dt)
         patrol?.update(dt: dt)
+        feast?.update(dt: dt)
         lush?.update(dt: dt)
         mood.step(time: time, dt: dt, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {

@@ -548,6 +548,25 @@ def patrol(pack: dict, out: Lines) -> None:
                 out.zh("host", told)
 
 
+def feast(pack: dict, out: Lines) -> None:
+    """水果宴（Feast.swift 的 Tasting）。"""
+    if not pack.get("feast"):
+        return
+    foods = {f["word"]: f["zh"] for f in json.loads((ROOT / "ios/ColorWorld/Resources/wishes.json").read_text(encoding="utf-8"))["foods"]}
+    named = {e["id"]: e.get("zh") or e["name"] for e in pack["elements"]}
+    lines = [("What is it?", "这是什么呀？")]
+    for f in pack["feast"]["fruits"]:
+        zh, many = named[f["by"]] if "by" in f else foods[f["word"]], plural(f["word"])
+        lines += [(f"They are {many}!" if f.get("isMany") else f"It's {article(f['word'])}!", f"是{zh}！"), (f"They are {many}! Yummy!", f"好多{zh}！真好吃！")]
+    for en, zh in lines:
+        out.add("host", en)
+        out.zh("host", zh)
+    for e in pack["elements"]:
+        if e["kind"] == "actor" and e.get("behavior") == "walk":
+            out.add(e["id"], "Yummy! Thank you!")
+    out.zh("host", "真好吃！谢谢你！")
+
+
 FEELS = {"happy": ("很开心", "开心。"), "sad": ("有点难过", "难过。"), "fine": ("挺好的", "挺好的。")}
 
 
@@ -651,6 +670,7 @@ def world(world_id: str, out: Lines) -> None:
     tent(pack, out)
     welcome(pack, out)
     patrol(pack, out)
+    feast(pack, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:
