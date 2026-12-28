@@ -351,6 +351,8 @@ final class Buddy: ObservableObject {
             loudness = RecordedSpeech.open(decibels: player.averagePower(forChannel: 0))
             try await Task.sleep(nanoseconds: 50_000_000)
         }
+        // 她正好这时按下去插话，声音也停了：不能当成自己说完了，不然她这句就白说了
+        try Task.checkCancellation()
         loudness = 0
     }
 

@@ -377,12 +377,24 @@ final class BuddyTests: XCTestCase {
             XCTAssertGreaterThan(far, 0.1, "小猫没动")
             XCTAssertNil(cat.script, "做完没放它走")
         }
-        next = BuddyWire.Answer(say: [], gentle: false, care: [], memory: .init(), over: true)
+        // 它正说着，她按下去插话：她这句要听进去。先卡一下，让它那边正好醒着
+        next = BuddyWire.Answer(say: [], gentle: false, care: [], memory: .init())
+        await pass(5) { buddy.stage == .ready }
+        XCTAssertTrue(buddy.tapped("rabbit"))
+        await pass(3) { buddy.stage == .speaking }
+        XCTAssertEqual(buddy.stage, .speaking)
+        usleep(120_000)
+        buddy.press()
+        await pass(0.6)
+        XCTAssertEqual(buddy.stage, .hearing, "按着说话，被它说完的那一下打断了")
+        buddy.release()
+        await pass(5) { asks.last?.event == .say && buddy.stage == .ready }
+        next.over = true
         buddy.press()
         await pass(0.6)
         buddy.release()
         await pass(5) { !buddy.isActive }
-        XCTAssertEqual(events(), [.open, .silence, .tap, .tap, .tap, .say])
+        XCTAssertEqual(events(), [.open, .silence, .tap, .tap, .tap, .tap, .say, .say])
         XCTAssertEqual(asks.last?.heard, "我们来玩吧")
         XCTAssertFalse(buddy.isActive, "聊完了没收场")
         XCTAssertNotNil(buddy.store.record.learned)
