@@ -1388,8 +1388,14 @@ extension Actor {
     /// 手上没有要紧事，可以来演。flying：会飞的正飞着、正停在半空也行。
     func canPlay(flying: Bool = false) -> Bool { script == nil && !isAnswering && isReady(flying: flying) }
 
+    /// 放得下手上的事，马上能来：正招手、正和伙伴打招呼、正带路、正挤过去的都放得下（enterStage 会放下）。
+    /// 只有正在活过来、正跳在半空的不行；会飞的要停着，flying 时飞着也行。
+    func canDrop(flying: Bool) -> Bool {
+        awake && !inCeremony && leap == nil && (medium != .air || flying || isPerched)
+    }
+
     /// 身体腾得出来；不管是不是正在演小故事、正在回应她。
-    func isReady(flying: Bool) -> Bool {
+    private func isReady(flying: Bool) -> Bool {
         guard awake, !inCeremony, !opening else { return false }
         guard leap == nil, hail == nil, guide == nil, happyAtHome == nil else { return false }
         return squeeze <= 0 && (medium == .air && flying || hover <= 0 && (medium != .air || isPerched))
@@ -1406,6 +1412,11 @@ extension Actor {
         // 还在演别的：先正式退出那边，不然那个故事会一直等它，永远散不了场
         if let old = script, old !== role { old.leave() }
         stop()
+        // 正招手、正带路的也放下，不然演完了还接着做那半件
+        hail = nil
+        guide = nil
+        happyAtHome = nil
+        opening = false
         hover = 0
         blocked = 0
         yields = 0

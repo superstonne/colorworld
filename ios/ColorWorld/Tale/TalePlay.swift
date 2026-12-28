@@ -95,26 +95,56 @@ final class TalePlay: ObservableObject {
         guard model.awakeIDs.contains(element.id) else { return refuse("\(element.id) 还没涂") }
         door = element.id
         if isSkills { return startSkills(in: world) }
+        // 正问着「它会不会」的那只也要腾出来
+        model.stopAskingCan()
         if let extra {
             let plot = extra.plot, who = extra.who
-            guard let here = self.ready(for: plot, in: world) else { return refuse(missing(Array(plot.cast.keys), flying: true, in: world)) }
-            model.worldTouched()
-            show.begin(in: world) { [weak self] now in await self?.perform(plot, who, here, now, in: world) }
-            return true
+            guard ready(for: plot, in: world, isLater: true) != nil else { return refuse(missing(Array(plot.cast.keys), flying: true, in: world)) }
+            return begin(who, in: world) { [weak self] in
+                guard let self, let here = self.ready(for: plot, in: world) else { return nil }
+                return { now in await self.perform(plot, who, here, now, in: world) }
+            }
         }
-        let ready = world.actors.filter { model.awakeIDs.contains($0.key) && world.canCome($0.key, flying: tale.seek != nil) }.map { $0.key }.sorted()
-        guard ready.contains(tale.who) else { return refuse(missing([tale.who], flying: tale.seek != nil, in: world)) }
+        let who = tale.who
+        guard model.awakeIDs.contains(who) else { return refuse(missing([who], flying: true, in: world)) }
         if let seek = tale.seek {
-            guard ready.contains(seek.goal), ready.count >= 3 else { return refuse("能来的只有 \(ready)") }
-            model.worldTouched()
-            show.begin(in: world) { [weak self] now in await self?.search(tale.who, seek, ready, now, in: world) }
-            return true
+            let awake = world.actors.keys.filter { model.awakeIDs.contains($0) }
+            guard awake.contains(seek.goal), awake.count >= 3 else { return refuse("涂好的只有 \(awake.sorted())") }
+            return begin(who, in: world) { [weak self] in
+                guard let self else { return nil }
+                let all = awake.filter { world.canCome($0, flying: true) }.sorted()
+                guard all.contains(who), all.contains(seek.goal), all.count >= 3 else { return nil }
+                return { now in await self.search(who, seek, all, now, in: world) }
+            }
         }
         guard let cheer = tale.cheer else { return false }
-        let walkers = show.nearest(show.free(in: world).filter { ready.contains($0) && $0 != tale.who }, to: cheer.front, in: world)
-        guard !walkers.isEmpty, show.free(in: world).contains(tale.who) else { return refuse("能来的只有 \(ready)") }
+        guard world.wishes.walkers.contains(where: { $0 != who }) else { return refuse("没有朋友能来") }
+        return begin(who, in: world) { [weak self] in
+            guard let self else { return nil }
+            let free = self.show.free(in: world), friends = self.show.nearest(free.filter { $0 != who }, to: cheer.front, in: world)
+            guard free.contains(who), !friends.isEmpty else { return nil }
+            return { now in await self.comfort(who, cheer, Array(friends.prefix(cheer.friends.count)), now, in: world) }
+        }
+    }
+
+    private typealias Act = @MainActor (Int) async -> Void
+
+    /// 她点了，就一定开始：能来的马上演；要紧的正走不开（在桥上），先应一声，等它下来再演。
+    private func begin(_ who: String, in world: World3D, _ prepare: @escaping @MainActor () -> Act?) -> Bool {
         model.worldTouched()
-        show.begin(in: world) { [weak self] now in await self?.comfort(tale.who, cheer, Array(walkers.prefix(cheer.friends.count)), now, in: world) }
+        if let act = prepare() {
+            show.begin(in: world, act)
+            return true
+        }
+        if DemoLog.on { DemoLog.step("先应一声：\(who) 他们正走不开") }
+        show.begin(in: world) { [weak self] now in
+            var act: Act?
+            guard await self?.show.hold(for: who, now, until: {
+                act = prepare()
+                return act != nil
+            }) == true, let act else { return }
+            await act(now)
+        }
         return true
     }
 

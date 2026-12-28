@@ -3,11 +3,11 @@ import SwiftUI
 
 /// 有几幕的小故事怎么演（Plot.swift）。TalePlay 管开始、点到什么、收场。
 extension TalePlay {
-    /// 能来的有谁。少了要紧的，返回 nil。
-    func ready(for plot: Plot, in world: World3D) -> Set<String>? {
+    /// 能来的有谁。少了要紧的，返回 nil。isLater：现在走不开、等一下能来的也算。
+    func ready(for plot: Plot, in world: World3D, isLater: Bool = false) -> Set<String>? {
         let here = Set(plot.cast.keys.filter { id -> Bool in
             guard let actor = world.actors[id], model.awakeIDs.contains(id) else { return false }
-            return world.canCome(id, flying: actor.medium != .land)
+            return isLater || world.canCome(id, flying: actor.medium != .land)
         })
         guard plot.needs.allSatisfy({ here.contains($0) || plot.cast[$0] == nil && model.awakeIDs.contains($0) }) else { return nil }
         // 每一幕要点的，至少有一个在

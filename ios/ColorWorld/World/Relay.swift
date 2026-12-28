@@ -346,6 +346,8 @@ final class Relay {
             let next = choose(after: id)
             if next == nil { last = nil } else { call(next) }
         }
+        // 请的那个已经涂好了：换下一个，不再替它招手
+        if let done = world.invited, !busy, world.awakeIDs.contains(done) { call(choose(after: done)) }
         idle += dt
         nudge -= dt
         if nudge <= 0, let next = world.invited {
