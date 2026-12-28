@@ -205,6 +205,37 @@ extension Demo {
         }
     }
 
+    /// 录像用：试穿。衣架上的都涂好，兔子一套一套地换：短袖短裤、毛衣短裙、连衣裙、长裤。
+    @MainActor
+    static func wear(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            paintAll(model)
+            await wait(8)
+            guard let world = model.world, let pack = model.pack else { return }
+            let sets = [["tshirt", "shorts", "socks", "shoes", "cap"], ["sweater", "skirt"], ["dress"], ["tshirt", "pants"]]
+            while !Task.isCancelled {
+                for set in sets {
+                    for id in set {
+                        guard let thing = pack.element(id), thing.wear != nil else { continue }
+                        // 台上空了再点，点了自己会来穿
+                        for _ in 0..<60 where !Turns.Busy.stage.isDisjoint(with: model.busy) || model.voice.isBusy { await wait(0.5) }
+                        model.wardrobe.close()
+                        model.wardrobe.tapped(thing)
+                        await wait(2)
+                        for _ in 0..<60 where model.wardrobe.isBusy { await wait(0.5) }
+                        DemoLog.step("换上 \(id)，穿着：\(world.actors.keys.sorted().flatMap { model.wardrobe.wears($0).map(\.en) })")
+                    }
+                    model.wardrobe.close()
+                    // 让它自己走一走，看走路和转身时有没有穿出来
+                    await wait(8)
+                }
+            }
+        }
+    }
+
     /// 录像用：彩虹大游行。要什么发什么，每只先拿错一次颜色。走完歇一会儿再来。
     @MainActor
     static func parade(_ model: AppModel) {

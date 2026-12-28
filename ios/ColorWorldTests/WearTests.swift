@@ -154,6 +154,20 @@ final class WearTests: XCTestCase {
         }
     }
 
+    /// 衣架上的每一件都有动物能穿；那只动物不能是长毛的，毛会从衣服里戳出来（docs/WEAR.md）。
+    func testEveryGarmentFitsSomeone() throws {
+        let world = try town(), animals = world.elements.filter { $0.kind == .actor }
+        XCTAssertGreaterThanOrEqual(world.garments.count, 9)
+        for thing in world.garments where thing.id != "hat" {
+            let who = animals.filter { world.wearFile(thing.id, by: $0.id) != nil }
+            XCTAssertFalse(who.isEmpty, "\(thing.id) 没有谁能穿")
+            for one in who {
+                XCTAssertFalse(FileManager.default.fileExists(atPath: world.url("fur/actors/\(one.id).usdz").path), "\(one.id) 是长毛的，不能穿衣服")
+            }
+            XCTAssertFalse(thing.lost?.isEmpty ?? true, "\(thing.id) 会被风吹到哪")
+        }
+    }
+
     // MARK: 存
 
     func testEveryVersionIsKept() throws {

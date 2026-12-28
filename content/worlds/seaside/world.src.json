@@ -5,8 +5,8 @@
  "level": 5,
  "borrow": ["forest"],
  "lesson": {"rungs": ["word", "act", "number", "place", "give"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "heroesAwake", "asks": "heroNames", "questions": 10}},
- "shop": {"counter": [2.8, 0.2], "fit": [1.8, 0.8], "guests": ["mother", "father", "doctor", "teacher"]},
- "moveRate": {},
+ "shop": {"counter": [2.8, 0.2], "fit": [1.8, 0.8], "guests": ["rabbit", "mother", "father", "doctor", "teacher"]},
+ "moveRate": {"rabbit": 1.34},
  "heroes": ["mother", "father", "doctor", "teacher", "cat", "duck"],
  "leads": {},
  "elements": {
@@ -33,6 +33,23 @@
   "book": {"name": "书", "word": "book", "where": {"on": "chair"}},
   "shoes": {"name": "鞋子", "word": "shoe", "zh": "鞋子", "count": 2, "where": {"under": "chair"}, "wear": "shoes",
    "lost": [{"how": "under", "by": "umbrella", "at": [3.85, 0.0, -0.35]}, {"how": "under", "by": "palm1", "at": [-5.0, 0.0, 2.45]}]},
+  "rack": {"name": "衣架", "say": "clothes rack", "type": "thing"},
+  "tshirt": {"name": "短袖", "word": "t-shirt", "type": "thing", "wear": "top",
+   "lost": [{"how": "under", "by": "umbrella", "at": [3.85, 0.0, -0.35]}, {"how": "under", "by": "palm1", "at": [-5.0, 0.0, 2.45]}]},
+  "sweater": {"name": "毛衣", "word": "sweater", "type": "thing", "wear": "top",
+   "lost": [{"how": "under", "by": "palm1", "at": [-5.0, 0.0, 2.45]}, {"how": "under", "by": "umbrella", "at": [3.85, 0.0, -0.35]}]},
+  "dress": {"name": "连衣裙", "word": "dress", "type": "thing", "wear": "whole",
+   "lost": [{"how": "under", "by": "umbrella", "at": [3.85, 0.0, -0.35]}, {"how": "under", "by": "palm1", "at": [-5.0, 0.0, 2.45]}]},
+  "skirt": {"name": "短裙", "word": "skirt", "type": "thing", "wear": "bottom",
+   "lost": [{"how": "on", "by": "table", "at": [1.62, 0.79, 3.88]}, {"how": "under", "by": "umbrella", "at": [3.85, 0.0, -0.35]}]},
+  "shorts": {"name": "短裤", "word": "shorts", "type": "thing", "wear": "bottom",
+   "lost": [{"how": "on", "by": "table", "at": [1.62, 0.79, 3.88]}, {"how": "under", "by": "palm1", "at": [-5.0, 0.0, 2.45]}]},
+  "pants": {"name": "裤子", "word": "pants", "type": "thing", "wear": "bottom",
+   "lost": [{"how": "under", "by": "palm1", "at": [-5.0, 0.0, 2.45]}, {"how": "under", "by": "umbrella", "at": [3.85, 0.0, -0.35]}]},
+  "cap": {"name": "棒球帽", "word": "cap", "type": "thing", "wear": "head",
+   "lost": [{"how": "on", "by": "table", "at": [1.62, 0.79, 3.88]}, {"how": "under", "by": "palm1", "at": [-5.0, 0.0, 2.45]}]},
+  "socks": {"name": "袜子", "word": "sock", "count": 2, "type": "thing", "wear": "socks",
+   "lost": [{"how": "on", "by": "table", "at": [1.62, 0.79, 3.88]}, {"how": "under", "by": "umbrella", "at": [3.85, 0.0, -0.35]}]},
   "shells3": {"name": "三个贝壳", "word": "shell", "zh": "贝壳", "count": 3},
   "shells2": {"name": "两个贝壳", "word": "shell", "zh": "贝壳", "count": 2},
   "flower1": {"name": "花", "word": "flower"},
@@ -51,6 +68,7 @@
   "doctor": {"name": "医生", "word": "doctor"},
   "teacher": {"name": "老师", "word": "teacher"},
   "cat": {"name": "小猫", "word": "cat"},
-  "duck": {"name": "小鸭子", "word": "duck"}
+  "duck": {"name": "小鸭子", "word": "duck"},
+  "rabbit": {"name": "兔子", "word": "rabbit"}
  }
 }
