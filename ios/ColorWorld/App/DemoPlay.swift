@@ -110,7 +110,7 @@ extension Demo {
         }
     }
 
-    /// 录像用：八只小动物挨个聊，一只换到下一只不先点返回；每只说两次，边说边做动作。聊完点几处空地，最近的走过去。
+    /// 录像用：八只小动物挨个聊，一只换到下一只不先点返回；它先开口，等她久了指一样东西；每只说两次，边说边做动作，说完第二次自己收场。聊完点几处空地，最近的走过去。
     @MainActor
     static func chats(_ model: AppModel) {
         Task { @MainActor in
@@ -120,7 +120,7 @@ extension Demo {
             await wait(6)
             guard let world = model.world, let pack = model.pack else { return }
             model.buddy.pretendChat()
-            for one in pack.elements where one.kind == .actor {
+            for (n, one) in pack.elements.filter({ $0.kind == .actor }).enumerated() {
                 guard let body = world.entities[one.id] else { continue }
                 for _ in 0..<12 {
                     if model.buddy.who != one.id, !model.buddy.isComing { model.tapped(body) }
@@ -129,13 +129,15 @@ extension Demo {
                 }
                 DemoLog.step("点了\(one.chinese)，在聊的是 \(model.buddy.who ?? "没有")")
                 guard model.buddy.who == one.id else { continue }
-                await wait(2)
+                // 开场白 3 秒，等 2 秒，它指一样东西给她看。前两只等完，后面的早点开口
+                await wait(n < 2 ? 10 : 4)
                 for _ in 0..<2 {
                     model.buddy.press()
                     await wait(1)
                     model.buddy.release()
                     await wait(8)
                 }
+                DemoLog.step("说完以后还在聊：\(model.buddy.isActive)")
             }
             model.buddy.leave()
             await wait(3)

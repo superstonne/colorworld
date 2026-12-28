@@ -1,3 +1,4 @@
+import RealityKit
 import XCTest
 @testable import ColorWorld
 
@@ -170,5 +171,162 @@ final class BuddyTests: XCTestCase {
         XCTAssertFalse(model.buddy.isOn)
         XCTAssertFalse(model.buddy.isActive)
         XCTAssertFalse(model.buddy.tapped("rabbit"), "没在聊天时，点东西照平常那样")
+    }
+
+    // MARK: 英语陪练
+
+    private static let answer = #"{"say":[{"en":"Fly or jump?"}],"memory":{"turns":[],"game":{"name":"moves","step":3,"done":[true,null,1.5],"new":{"a":"b"}}},"record":{"fly":{"2026-12-28":{"free":1}},"_later":[1,"x"]},"action":null,"ready":"fly","reveal":"fish","wait":8,"over":true}"#
+
+    /// 没见过的字段也原样存、原样带回，以后加单元不用改 App。
+    func testGameAndRecordGoRoundUntouched() throws {
+        let answer = try JSONDecoder().decode(BuddyWire.Answer.self, from: Data(Self.answer.utf8))
+        XCTAssertEqual(answer.ready, "fly")
+        XCTAssertEqual(answer.reveal, "fish")
+        XCTAssertEqual(answer.wait, 8)
+        XCTAssertTrue(answer.over)
+        XCTAssertNil(answer.action)
+        XCTAssertFalse(answer.gentle)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        BuddyStore(file: file).change { $0.learned = answer.record }
+        let ask = BuddyWire.Ask(heard: "", style: "lively", scene: .init(place: "", time: "", things: [], just: ""), memory: answer.memory,
+                                who: .init(en: "bird", zh: "小鸟", color: "红色", can: [], cannot: [], places: []),
+                                event: .silence, day: "2026-12-28", record: try XCTUnwrap(BuddyStore(file: file).record.learned))
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(ask)) as? NSDictionary)
+        let came = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(Self.answer.utf8)) as? NSDictionary)
+        XCTAssertEqual(sent["record"] as? NSDictionary, came["record"] as? NSDictionary)
+        XCTAssertEqual((sent["memory"] as? NSDictionary)?["game"] as? NSDictionary, (came["memory"] as? NSDictionary)?["game"] as? NSDictionary)
+        XCTAssertEqual(sent["event"] as? String, "silence")
+        XCTAssertEqual(sent["day"] as? String, "2026-12-28")
+    }
+
+    /// 存档里有一条坏了，别的都还在。
+    func testOneBadLineDoesNotLoseTheRecord() throws {
+        let json = #"{"notes":"?","rounds":[{"she":1},{"she":"你好","rabbit":[]}],"tab":"9.x","learned":{"fly":{}}}"#
+        let record = try JSONDecoder().decode(BuddyRecord.self, from: Data(json.utf8))
+        XCTAssertEqual(record.rounds.map(\.she), ["你好"])
+        XCTAssertEqual(record.tab, "9.x")
+        XCTAssertEqual(record.learned, .object(["fly": .object([:])]))
+    }
+
+    func testDay() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        XCTAssertEqual(BuddyWire.day(Date(timeIntervalSince1970: 1_798_473_600), in: zone), "2026-12-29", "过了半夜就是新的一天")
+        XCTAssertEqual(BuddyWire.day(Date(timeIntervalSince1970: 1_798_473_599), in: zone), "2026-12-28")
+    }
+
+    func testParentsSeeWhatSheSaid() throws {
+        let json = #"{"fly":{"2026-12-25":{"echo":2},"2026-12-28":{"free":1,"choice":2,"zh":4}},"jump":{"2026-12-27":{"own":1},"2026-12-28":{"own":1}},"swim":{"2026-12-28":{"tap":3}},"odd":7,"none":{"x":{"free":1}}}"#
+        let all = BuddyLearned.read(try JSONDecoder().decode(JSON.self, from: Data(json.utf8)), today: "2026-12-28")
+        XCTAssertEqual(all.map(\.word), ["fly", "jump", "swim"])
+        XCTAssertEqual(all[0].said, 5)
+        XCTAssertEqual(all[0].own, 1)
+        XCTAssertEqual(all[0].today, 3)
+        XCTAssertTrue(all[0].isKept, "隔了三天自己说出来")
+        XCTAssertFalse(all[1].isKept, "昨天刚练过不算")
+        XCTAssertEqual(all[2].said, 0)
+        XCTAssertEqual(BuddyLearned.read(nil, today: "2026-12-28"), [])
+    }
+
+    func testPace() {
+        let start = Date()
+        func after(_ s: Double) -> Date { start.addingTimeInterval(s) }
+        var pace = BuddyPace()
+        pace.touch(start)
+        pace.answered(wait: 8, over: false)
+        XCTAssertFalse(pace.isDue(after(20)), "还没说完不计时")
+        pace.settle(start)
+        XCTAssertFalse(pace.isDue(after(7.9)))
+        XCTAssertTrue(pace.isDue(after(8)))
+        XCTAssertFalse(pace.isDue(after(9)), "只逗一次")
+        pace.settle(start)
+        pace.hold()
+        XCTAssertFalse(pace.isDue(after(9)), "按着说话不计时")
+        pace.settle(after(40))
+        XCTAssertFalse(pace.isDue(after(48)), "快收场了不再逗")
+        XCTAssertFalse(pace.isTired(after(59)))
+        XCTAssertTrue(pace.isTired(after(61)))
+        pace.answered(wait: nil, over: false)
+        pace.settle(start)
+        XCTAssertFalse(pace.isDue(after(30)), "没说要等就安静等她")
+    }
+
+    /// 真的和一只小动物聊：它先开口；没人理只逗一次；连着点只算一次；睡着等下一句才醒；说完就收场。
+    func testCoachRunsAChat() async throws {
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil || World3D.unsupportedSimulator, "没有 GPU")
+        let keys = [LushSwitch.key, "voiceOn", "buddyOn"], kept = keys.map { UserDefaults.standard.object(forKey: $0) }
+        defer { for (key, old) in zip(keys, kept) { UserDefaults.standard.set(old, forKey: key) } }
+        UserDefaults.standard.set(false, forKey: LushSwitch.key)
+        let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "forest" })
+        let model = AppModel(store: ArtStore(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)),
+                             book: LanguageBook(file: nil), packs: [pack], progressFile: nil)
+        model.voiceOn = true
+        await model.enter(pack)
+        let world = try XCTUnwrap(model.world), buddy = model.buddy
+        func pass(_ seconds: Double, until isDone: () -> Bool = { false }) async {
+            let start = Date()
+            while Date().timeIntervalSince(start) < seconds, !isDone() {
+                world.update(dt: 1.0 / 30)
+                try? await Task.sleep(nanoseconds: 15_000_000)
+            }
+        }
+        await pass(60) { model.worldVisible }
+        XCTAssertTrue(model.worldVisible)
+        model.days.leave()
+        Demo.paintAll(model) { id, _ in ["rabbit", "tree1"].contains(id) }
+        let rabbit = try XCTUnwrap(pack.element("rabbit"))
+        var asks: [BuddyWire.Ask] = [], next = BuddyWire.Answer(say: [], gentle: false, care: [], memory: .init())
+        buddy.pretend { ask in
+            asks.append(ask)
+            var answer = next
+            answer.say = [.init(en: "Hi!")]
+            answer.audio = Demo.silence(seconds: 1).base64EncodedString()
+            answer.memory = ask.memory
+            answer.memory.game = .object(["n": .int(asks.count)])
+            answer.record = .object(["fly": .object(["2026-12-28": .object(["free": .int(asks.count)])])])
+            return answer
+        }
+        func events() -> [BuddyWire.Event] { asks.map(\.event) }
+        next.wait = 1
+        // 刚进来可能正在开心、正说着别的，等它有空
+        for _ in 0..<20 where !buddy.isActive {
+            if !buddy.isComing { _ = buddy.start(rabbit, in: world) }
+            await pass(1) { buddy.isActive }
+        }
+        XCTAssertTrue(buddy.isActive, "开始不了")
+        await pass(5) { asks.count >= 1 }
+        XCTAssertEqual(events(), [.open], "它先开口")
+        XCTAssertEqual(asks.first?.memory.game, .object([:]), "第一次也要带上空的")
+        next.wait = nil
+        next.action = .init(move: "sleep")
+        await pass(6) { asks.count >= 2 }
+        await pass(4)
+        XCTAssertEqual(events(), [.open, .silence], "没让再等就不再问")
+        XCTAssertEqual(asks.last?.heard, "")
+        XCTAssertEqual(asks.last?.memory.game, .object(["n": .int(1)]))
+        XCTAssertEqual(asks.last?.record, .object(["fly": .object(["2026-12-28": .object(["free": .int(1)])])]))
+        XCTAssertTrue(buddy.isNapping, "一直睡到她下一句")
+        next.action = nil
+        next.reveal = "tree"
+        next.ready = "jump"
+        XCTAssertTrue(buddy.tapped("rabbit"))
+        XCTAssertTrue(buddy.tapped("rabbit"))
+        await pass(0.5) { asks.count >= 3 }
+        XCTAssertTrue(buddy.tapped("rabbit"))
+        await pass(3) { buddy.stage == .ready }
+        XCTAssertEqual(events(), [.open, .silence, .tap], "连着点只算一次")
+        XCTAssertFalse(buddy.isNapping)
+        await pass(5)
+        next = BuddyWire.Answer(say: [], gentle: false, care: [], memory: .init(), over: true)
+        buddy.press()
+        await pass(0.6)
+        buddy.release()
+        await pass(5) { !buddy.isActive }
+        XCTAssertEqual(events(), [.open, .silence, .tap, .say])
+        XCTAssertEqual(asks.last?.heard, "我们来玩吧")
+        XCTAssertFalse(buddy.isActive, "聊完了没收场")
+        XCTAssertNotNil(buddy.store.record.learned)
+        buddy.forget()
+        XCTAssertNil(buddy.store.record.learned, "清空时练习记录也清掉")
     }
 }

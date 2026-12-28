@@ -11,6 +11,8 @@ struct BuddyRecord: Codable, Equatable {
     var step: Int?
     /// 中转记账用的（BuddyWire.Memory.tab），里面没有她说的话。家长清空记录时也留着。
     var tab: String?
+    /// 练过哪些英语、哪天、怎么说出来的，没有原话。中转写，这边原样存，见 BuddyLearned。
+    var learned: JSON?
 
     struct Care: Codable, Equatable {
         let day: Int
@@ -29,6 +31,20 @@ struct BuddyRecord: Codable, Equatable {
     mutating func add(cares kinds: [String], on day: Int) {
         for kind in kinds where !cares.contains(Care(day: day, kind: kind)) { cares.append(Care(day: day, kind: kind)) }
         cares = Array(cares.suffix(Self.mostCares))
+    }
+}
+
+extension BuddyRecord {
+    /// 哪一项读不懂，就只有那一项从头来。
+    init(from decoder: Decoder) throws {
+        let all = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        notes = (try? all.decode([String].self, forKey: .notes)) ?? []
+        rounds = ((try? all.decode([Lossy<BuddyWire.Round>].self, forKey: .rounds)) ?? []).compactMap(\.value)
+        cares = ((try? all.decode([Lossy<Care>].self, forKey: .cares)) ?? []).compactMap(\.value)
+        step = try? all.decode(Int.self, forKey: .step)
+        tab = try? all.decode(String.self, forKey: .tab)
+        learned = try? all.decodeIfPresent(JSON.self, forKey: .learned)
     }
 }
 
