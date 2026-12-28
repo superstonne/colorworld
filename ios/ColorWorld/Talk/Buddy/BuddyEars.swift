@@ -2,10 +2,13 @@ import AVFoundation
 import os
 import Speech
 
-/// 按住说话时的耳朵。
+/// 听她说话的耳朵。
 @MainActor
 protocol BuddyHearing: AnyObject {
-    func start(words: [String], level: @escaping @MainActor (Float) -> Void) throws
+    /// isWaiting：先开着麦克风等她开口，只留最后一小段；begin 以后才开始听写。level 给响度和这一小段有多长（秒）。
+    func start(words: [String], isWaiting: Bool, level: @escaping @MainActor (Float, Double) -> Void) throws
+    /// 等着的时候她开口了：从刚才那一小段接着听写。
+    func begin()
     /// 松开了：给出她说的话。没说话、没听清是空的；系统的听写根本没工作就抛出 HearingFault。
     func finish() async throws -> String
     func stop()
@@ -24,7 +27,7 @@ struct HearingFault: Error, Equatable {
     /// 给家长看的话。
     var advice: String {
         let how = "请到系统「设置 → 通用 → 键盘」里打开「启用听写」，加上中文和英语键盘，连着 Wi-Fi 等几分钟，再到下面「试一试离线听写」说一句。"
-        return isClosed ? "系统的「启用听写」没有打开，所以小伙伴听不到她说话。" + how : "系统的离线听写没能工作（\(domain) \(code)），所以小伙伴听不到她说话。" + how
+        return isClosed ? "系统的「启用听写」没有打开，所以小伙伴听不到她说话。" + how + "要是本来就开着，也可能是「屏幕使用时间」里的内容限制关掉了 Siri 与听写。" : "系统的离线听写没能工作（\(domain) \(code)），所以小伙伴听不到她说话。" + how
     }
 }
 
@@ -92,9 +95,10 @@ final class BuddyEars: BuddyHearing {
     private var tape = Tape()
     private var words: [String] = []
 
-    func start(words: [String], level: @escaping @MainActor (Float) -> Void) throws {
+    func start(words: [String], isWaiting: Bool, level: @escaping @MainActor (Float, Double) -> Void) throws {
         stop()
-        guard Self.missing.isEmpty, let zh = Self.recognizers[0].1 else { throw Trouble.notOnDevice }
+        guard Self.missing.isEmpty else { throw Trouble.notOnDevice }
+        let began = Date()
         self.words = words
         do {
             let session = AVAudioSession.sharedInstance()
@@ -103,17 +107,17 @@ final class BuddyEars: BuddyHearing {
             let engine = AVAudioEngine(), input = engine.inputNode, format = input.outputFormat(forBus: 0)
             self.engine = engine
             guard format.sampleRate > 0, format.channelCount > 0 else { throw Trouble.noInput }
-            let live = Hearing(zh, words: words), tape = Tape()
-            self.live = live
+            let tape = Tape()
             self.tape = tape
-            input.installTap(onBus: 0, bufferSize: 1024, format: nil, block: Self.tap(into: live.request, tape, level))
+            if !isWaiting { begin() }
+            input.installTap(onBus: 0, bufferSize: 1024, format: nil, block: Self.tap(into: tape, level))
             engine.prepare()
             try engine.start()
             // 换成录音模式后，系统可能过一会儿才切好，那一下会把录音停掉：再打开
             changes = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
                 Task { @MainActor in self?.resume() }
             }
-            HearingLog.add("开始：\(Int(format.sampleRate)) Hz，\(format.channelCount) 声道，提示词 \(min(words.count, 100)) 个")
+            HearingLog.add((isWaiting ? "等她开口：" : "开始：") + String(format: "开麦用了 %.2f 秒，", Date().timeIntervalSince(began)) + "\(Int(format.sampleRate)) Hz，\(format.channelCount) 声道，提示词 \(min(words.count, 100)) 个")
         } catch {
             let why = error as NSError
             HearingLog.add("打不开：\(why.domain) \(why.code)")
@@ -122,8 +126,18 @@ final class BuddyEars: BuddyHearing {
         }
     }
 
+    func begin() {
+        guard live == nil, let zh = Self.recognizers[0].1 else { return }
+        let live = Hearing(zh, words: words)
+        self.live = live
+        tape.feed(live.request)
+    }
+
     func finish() async throws -> String {
-        guard let live, let en = Self.recognizers[1].1 else { return "" }
+        guard let live, let en = Self.recognizers[1].1 else {
+            stop()
+            return ""
+        }
         let began = Date()
         closeMic()
         let sound = tape.all, length = tape.length, peak = tape.peak
@@ -200,17 +214,16 @@ final class BuddyEars: BuddyHearing {
     }
 
     /// 系统在录音的线程回调，闭包不能带着主线程的身份。
-    private nonisolated static func tap(into request: SFSpeechAudioBufferRecognitionRequest, _ tape: Tape, _ level: @escaping @MainActor (Float) -> Void) -> AVAudioNodeTapBlock {
+    private nonisolated static func tap(into tape: Tape, _ level: @escaping @MainActor (Float, Double) -> Void) -> AVAudioNodeTapBlock {
         { buffer, _ in
             guard tape.keep(buffer) else { return }
-            request.append(buffer)
             guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
             let count = Int(buffer.frameLength)
             var sum: Float = 0
             for i in 0..<count { sum += samples[i] * samples[i] }
-            let loud = (sum / Float(count)).squareRoot()
+            let loud = (sum / Float(count)).squareRoot(), seconds = Double(count) / buffer.format.sampleRate
             tape.note(loud)
-            Task { @MainActor in level(loud) }
+            Task { @MainActor in level(loud, seconds) }
         }
     }
 
@@ -221,6 +234,17 @@ final class BuddyEars: BuddyHearing {
         var all: [AVAudioPCMBuffer] { lock.withLock { buffers } }
         var length: Double { lock.withLock { seconds } }
         var peak: Float { lock.withLock { loudest } }
+
+        /// 正在听写的那一边。没有时是在等她开口，只留最后一小段，免得丢了第一个字。
+        private var request: SFSpeechAudioBufferRecognitionRequest?
+        private static let before = 0.8
+
+        func feed(_ new: SFSpeechAudioBufferRecognitionRequest) {
+            lock.withLock {
+                for buffer in buffers { new.append(buffer) }
+                request = new
+            }
+        }
 
         func note(_ loud: Float) { lock.withLock { loudest = max(loudest, loud) } }
 
@@ -234,6 +258,16 @@ final class BuddyEars: BuddyHearing {
                 guard seconds < BuddyEars.longest else { return false }
                 seconds += Double(buffer.frameLength) / buffer.format.sampleRate
                 buffers.append(copy)
+                if let request {
+                    request.append(copy)
+                } else {
+                    while let first = buffers.first, buffers.count > 1 {
+                        let long = Double(first.frameLength) / first.format.sampleRate
+                        guard seconds - long >= Self.before else { break }
+                        buffers.removeFirst()
+                        seconds -= long
+                    }
+                }
                 return true
             }
         }

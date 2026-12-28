@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 聊天时盖在世界上面的东西：按住说话的大圆钮、「没听懂」、返回。没有字。
+/// 聊天时盖在世界上面的东西：大圆钮（轮到她说时变绿、一呼一吸，跟着她的声音变大；也可以按住说）、「没听懂」、返回。没有字。
 struct BuddyLayer: View {
     @Environment(\.unit) private var u
     @ObservedObject var buddy: Buddy
@@ -33,6 +33,7 @@ struct BuddyLayer: View {
 
     private var symbol: String {
         switch buddy.stage {
+        case .ready where buddy.isOpen: return "ear.fill"
         case .none, .ready: return "mic.fill"
         case .hearing: return "ear.fill"
         case .thinking: return "ellipsis"
@@ -44,6 +45,7 @@ struct BuddyLayer: View {
     private var tint: Color {
         switch buddy.stage {
         case .hearing: return Color.hex("#34c759")
+        case .ready where buddy.isOpen: return Color.hex("#34c759")
         case .asleep: return Color.hex("#7d86c9")
         default: return Color.hex("#ff6f91")
         }
@@ -52,13 +54,14 @@ struct BuddyLayer: View {
     private var mic: some View {
         let size = max(132 * u, 110), isHearing = buddy.stage == .hearing
         return circle(symbol, size: size, tint: .white, fill: tint)
+            .background { if buddy.isOpen { Breath(tint: tint) } }
             .background { Circle().fill(tint.opacity(isHearing ? 0.5 : 0.3)).scaleEffect(1.08 + CGFloat(buddy.loudness) * 0.6).animation(Ease.quick, value: buddy.loudness) }
             .scaleEffect(isHearing ? 1.1 : 1)
             .contentShape(Circle())
             // 用 GestureState：手势被系统打断（例如来电话）时也会自己回到「没按」
             .gesture(DragGesture(minimumDistance: 0).updating($isDown) { _, state, _ in state = true })
             .onChange(of: isDown) { _, down in if down { buddy.press() } else { buddy.release() } }
-            .accessibilityLabel("按住说话")
+            .accessibilityLabel(buddy.isOpen ? "轮到你说了" : "按住说话")
             .accessibilityAddTraits(.isButton)
     }
 
@@ -71,6 +74,23 @@ struct BuddyLayer: View {
             .background(Circle().fill(fill))
             .overlay(Circle().stroke(Color.white, lineWidth: 5 * u))
             .shadow(color: .black.opacity(0.18), radius: 12 * u, y: 5 * u)
+    }
+}
+
+/// 轮到她说时，圆钮外面一圈一呼一吸。
+private struct Breath: View {
+    let tint: Color
+    @State private var isBig = false
+
+    var body: some View {
+        Circle().fill(tint.opacity(0.35)).scaleEffect(isBig ? 1.32 : 1.05)
+            .onAppear {
+                guard !UIAccessibility.isReduceMotionEnabled else {
+                    isBig = true
+                    return
+                }
+                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { isBig = true }
+            }
     }
 }
 
@@ -103,6 +123,7 @@ struct BuddySettings: View {
                     }
                 } else if buddy.isPaired {
                     if buddy.hasJoined { Label("连上了", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+                    Toggle("它说完自动听她说", isOn: $buddy.isAuto)
                     Picker("小伙伴的声音", selection: $buddy.style) {
                         Text("原来的").tag("now")
                         Text("活泼一点").tag("warm")
@@ -150,7 +171,7 @@ struct BuddySettings: View {
         } header: {
             Text("和小伙伴聊天")
         } footer: {
-            Text("默认关着。打开以后，点任何一个涂好的、会动的角色，它就会先开口，带她玩小游戏、练英语；按住大圆钮说话。换一个角色，它也记得刚才聊过什么。云、房子这些不会聊。\n录音只在这台 iPad 上变成文字，用完就丢，不上传。变成的文字、小伙伴记得她的事、练过哪些英语、世界里涂了什么，会经过中转发到阿里云，由 DeepSeek 想怎么回答；中转不保存。中转如果放在 Cloudflare，文字也会经过 Cloudflare。名字、电话、住址、学校会尽量遮掉，但不能保证每次都遮得到。\n聊过的话、小笔记和练习记录只存在这台 iPad 里。话和笔记可以在上面删掉，练习记录在清空作品和记录时一起清。连不上时它会睡着，涂色和别的玩法照常。")
+            Text("默认关着。打开以后，点任何一个涂好的、会动的角色，它就会先开口，带她玩小游戏、练英语。它说完，圆钮变绿，就轮到她说；停下来一会儿，它就回答。圆钮随时也可以按住说，松手就算说完。周围太吵时，这次聊天会自己改成只用按住说。麦克风只在聊天时、轮到她说的时候开着。换一个角色，它也记得刚才聊过什么。云、房子这些不会聊。\n录音只在这台 iPad 上变成文字，用完就丢，不上传。变成的文字、小伙伴记得她的事、练过哪些英语、世界里涂了什么，会经过中转发到阿里云，由 DeepSeek 想怎么回答；中转不保存。中转如果放在 Cloudflare，文字也会经过 Cloudflare。名字、电话、住址、学校会尽量遮掉，但不能保证每次都遮得到。\n聊过的话、小笔记和练习记录只存在这台 iPad 里。话和笔记可以在上面删掉，练习记录在清空作品和记录时一起清。连不上时它会睡着，涂色和别的玩法照常。")
         }
     }
 
@@ -241,7 +262,7 @@ private struct BuddyEarTest: View {
         } else {
             do {
                 loudness = 0
-                try ears.start(words: []) { loudness = BuddyEars.swell($0) }
+                try ears.start(words: [], isWaiting: false) { loud, _ in loudness = BuddyEars.swell(loud) }
                 isOpen = true
                 lines = []
             } catch { lines = ["没能打开：这台 iPad 现在不能离线听写，或者麦克风被占用。"] }

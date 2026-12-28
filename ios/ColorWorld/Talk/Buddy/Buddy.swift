@@ -22,6 +22,10 @@ final class Buddy: ObservableObject {
     /// 家长的开关，默认关。
     @Published private(set) var isOn: Bool { didSet { UserDefaults.standard.set(isOn, forKey: "buddyOn") } }
     @Published var style = UserDefaults.standard.string(forKey: "buddyStyle") ?? "lively" { didSet { UserDefaults.standard.set(style, forKey: "buddyStyle") } }
+    /// 它说完就自动听她说，不用按着；关掉就只有按住说话。
+    @Published var isAuto: Bool { didSet { UserDefaults.standard.set(isAuto, forKey: "buddyAuto") } }
+    /// 轮到她说了：麦克风开着，等她开口。
+    @Published private(set) var isOpen = false
     @Published private(set) var isPaired: Bool
     /// 正在用包里带的配对码自动配对；刚自动配上了。
     @Published private(set) var isJoining = false
@@ -51,6 +55,13 @@ final class Buddy: ObservableObject {
     private var said: LineSource?
     /// 连着几次没听出字。
     private var unclear = 0
+    /// 自动收音时判断她开口没有、说完没有；太吵了，这次聊天改成按住说话。
+    private var gate = BuddyGate()
+    private var isNoisy = false
+    /// 这一句是按着说的。
+    private var isByHand = false
+    /// 第几次听。上一次迟到的响度不算数。
+    private var turn = 0
     /// 大家共用的。换一只、换个世界都接着聊；隔了很久才从头来，只留小笔记和难度。
     private var memory = BuddyWire.Memory()
     /// 上次聊完是什么时候；还有几轮没拿去记笔记。
@@ -87,6 +98,7 @@ final class Buddy: ObservableObject {
         self.link = link
         self.ears = ears ?? BuddyEars()
         isPaired = link.pass != nil
+        isAuto = UserDefaults.standard.object(forKey: "buddyAuto") as? Bool ?? true
         isOn = UserDefaults.standard.bool(forKey: "buddyOn")
     }
 
@@ -143,6 +155,8 @@ final class Buddy: ObservableObject {
         if memory.step == nil { memory.step = store.record.step }
         pace = BuddyPace()
         unclear = 0
+        isNoisy = false
+        gate = BuddyGate()
         model.isListening = true      // 音乐、音效和别人的话都停下，一按就能听
         setStage(.ready)
         watch = Task { [weak self, weak world] in
@@ -195,6 +209,7 @@ final class Buddy: ObservableObject {
         guard isActive else { return }
         watch?.cancel()
         work?.cancel()
+        shut("收场")
         ears.stop()
         hush()
         role?.dismiss()
@@ -238,6 +253,51 @@ final class Buddy: ObservableObject {
         if let model, model.talking != isActive || new == .none { model.talking = isActive || model.talk.isActive }
     }
 
+    // MARK: 自动收音
+
+    /// 它说完了，轮到她：开着麦克风等她开口。hops：跳一下，告诉她「该你说啦」。
+    private func open(hops: Bool = true) {
+        guard isAuto, !isNoisy, stage == .ready, !isOpen else { return }
+        turn += 1
+        let mine = turn
+        gate = BuddyGate(floor: gate.floor)
+        do {
+            try ears.start(words: hints, isWaiting: true) { [weak self] loud, seconds in self?.follow(loud, seconds, mine) }
+        } catch { return deafen("麦克风或者离线听写没能打开。") }
+        isOpen = true
+        isByHand = false
+        if hops, nap == nil, let actor = role?.actor { queue([.face(nil), .bounce(1, high: max(0.1, actor.height * 0.15))]) }
+    }
+
+    /// 不等了：关掉麦克风。
+    private func shut(_ why: String) {
+        guard isOpen else { return }
+        isOpen = false
+        turn += 1
+        ears.stop()
+        loudness = 0
+        HearingLog.add("自动收音关了：\(why)；\(gate.brief)")
+    }
+
+    private func follow(_ loud: Float, _ seconds: Double, _ mine: Int) {
+        guard mine == turn, isOpen || stage == .hearing else { return }
+        loudness = BuddyEars.swell(loud)
+        // 按住了就等她松手，不管停顿
+        guard !isByHand else { return }
+        switch gate.hear(loud, seconds) {
+        case .none: break
+        case .began:
+            guard isOpen else { return }
+            pace.hold()
+            cut = nil
+            isOpen = false
+            pressed = Date()
+            ears.begin()
+            setStage(.hearing)
+        case .ended: release(because: gate.isTooLong ? "太长了" : "停下来了")
+        }
+    }
+
     // MARK: 按住说话
 
     /// 她还没说话，是它自己要开口：这时按下去也听她的。
@@ -245,7 +305,10 @@ final class Buddy: ObservableObject {
 
     /// 按下去。它正说着也可以插话。
     func press() {
+        if isOpen || stage == .hearing && !isByHand { return takeOver() }
         guard stage == .ready || stage == .speaking || isPrompting else { return }
+        turn += 1
+        isByHand = true
         cut = isPrompting ? asking : nil
         asking = nil
         pace.hold()
@@ -253,8 +316,8 @@ final class Buddy: ObservableObject {
         hush()
         pressed = Date()
         do {
-            try ears.start(words: hints) { [weak self] loud in
-                guard let self, self.stage == .hearing else { return }
+            try ears.start(words: hints, isWaiting: false) { [weak self, mine = turn] loud, _ in
+                guard let self, self.stage == .hearing, self.turn == mine else { return }
                 self.loudness = BuddyEars.swell(loud)
             }
             setStage(.hearing)
@@ -263,11 +326,33 @@ final class Buddy: ObservableObject {
         }
     }
 
-    func release() {
+    /// 自动收音开着的时候按住了：麦克风不关，接着用，同一句不听两遍。从这时起松手才算说完。
+    private func takeOver() {
+        isByHand = true
+        cut = nil
+        pace.hold()
+        if isOpen {
+            isOpen = false
+            pressed = Date()
+            ears.begin()
+            setStage(.hearing)
+        } else {
+            // 她已经在说了，点一下也算说完，不能当成没说
+            pressed = min(pressed, Date().addingTimeInterval(-Self.tap - 0.05))
+        }
+    }
+
+    func release() { release(because: "松手了") }
+
+    private func release(because why: String) {
         guard stage == .hearing else { return }
-        pace.touch()
+        turn += 1
+        let byHand = isByHand, spoken = gate.spoken
+        // 自动听到的可能是别的声音，听出字才算她理它了
+        if byHand { pace.touch() }
         loudness = 0
-        guard Date().timeIntervalSince(pressed) > Self.tap else {
+        HearingLog.add("说完了：\(why)" + (byHand ? "" : "；\(gate.brief)"))
+        guard !byHand || Date().timeIntervalSince(pressed) > Self.tap else {
             ears.stop()
             if let cut { return send(cut) }
             return settle()
@@ -275,7 +360,7 @@ final class Buddy: ObservableObject {
         setStage(.thinking)
         work = Task { [weak self] in
             // 最后一个字常常压着松手的那一下
-            try? await Task.sleep(nanoseconds: 200_000_000)
+            if byHand { try? await Task.sleep(nanoseconds: 200_000_000) }
             guard let self, !Task.isCancelled else { return }
             let text: String
             do { text = try await self.ears.finish().trimmingCharacters(in: .whitespacesAndNewlines) } catch {
@@ -284,10 +369,24 @@ final class Buddy: ObservableObject {
             }
             guard !Task.isCancelled else { return }
             self.heard(text)
+            if !byHand {
+                if text.isEmpty { return await self.missed(spoken) }
+                self.pace.touch()
+            }
             // 头一次没听清，请她再说一次；接连听不清就告诉中转，让它换个办法逗她说
             if text.isEmpty, self.cut == nil, self.unclear == 1 { return await self.sayAgain() }
             await self.ask(text.isEmpty ? self.cut ?? .silence : .say, text)
         }
+    }
+
+    /// 自动收音听到了声音，却没有字：可能是没听清，也可能是电视、别人在说话。头一次请她再说；再有就不出声，接着等；连着三次，这次聊天改成按住说话。
+    private func missed(_ spoken: Double) async {
+        if unclear >= 3 {
+            isNoisy = true
+            HearingLog.add("太吵了，这次聊天改成按住说话")
+        }
+        if unclear == 1, spoken >= 0.5 { return await sayAgain() }
+        settle(hops: false)
     }
 
     /// 听完一次记一下，给家长看。家长中心「试一试」听完也算。
@@ -346,6 +445,7 @@ final class Buddy: ObservableObject {
     }
 
     private func send(_ event: BuddyWire.Event, _ text: String = "") {
+        shut("轮到它说")
         work?.cancel()
         asking = event
         pace.hold()
@@ -354,10 +454,11 @@ final class Buddy: ObservableObject {
     }
 
     /// 这句说完了：该收场就收场，不然等她。
-    private func settle() {
+    private func settle(hops: Bool = true) {
         if pace.isOver { return leave() }
         pace.settle()
         setStage(.ready)
+        open(hops: hops)
     }
 
     private func ask(_ event: BuddyWire.Event, _ text: String) async {
@@ -546,6 +647,7 @@ final class Buddy: ObservableObject {
     /// 连不上：它睡着了，过一会儿收场，别的照样能玩。
     private func sleep(because why: String) {
         trouble = why
+        shut("睡着了")
         ears.stop()
         loudness = 0
         setStage(.asleep)
@@ -615,9 +717,12 @@ final class Buddy: ObservableObject {
     }
 
     /// 测试用：换一双耳朵，听到这句、什么也没听清，或者系统的听写坏了。
-    func pretendEars(hearing text: String = "", fault: HearingFault? = nil) {
+    /// levels 是自动收音时听到的响度，每个 0.1 秒，只放一遍。
+    func pretendEars(hearing text: String = "", fault: HearingFault? = nil, levels: [Float] = []) {
         guard Demo.isOn else { return }
-        ears = PretendBuddyEars(text: text, fault: fault)
+        shut("换耳朵")
+        ears = PretendBuddyEars(text: text, fault: fault, levels: levels)
+        open()
     }
 
     // MARK: 家长中心
@@ -768,14 +873,29 @@ final class Buddy: ObservableObject {
 @MainActor
 private final class PretendBuddyEars: BuddyHearing {
     private let text: String, fault: HearingFault?
-    init(text: String, fault: HearingFault? = nil) {
+    private var levels: [Float], play: Task<Void, Never>?
+    init(text: String, fault: HearingFault? = nil, levels: [Float] = []) {
         self.text = text
         self.fault = fault
+        self.levels = levels
     }
-    func start(words: [String], level: @escaping @MainActor (Float) -> Void) throws { level(0.08) }
+    func start(words: [String], isWaiting: Bool, level: @escaping @MainActor (Float, Double) -> Void) throws {
+        play?.cancel()
+        guard isWaiting else { return level(0.08, 0.1) }
+        let all = levels
+        levels = []
+        play = Task {
+            for loud in all {
+                try? await Task.sleep(nanoseconds: 10_000_000)
+                guard !Task.isCancelled else { return }
+                level(loud, 0.1)
+            }
+        }
+    }
+    func begin() {}
     func finish() async throws -> String {
         if let fault { throw fault }
         return text
     }
-    func stop() {}
+    func stop() { play?.cancel() }
 }
