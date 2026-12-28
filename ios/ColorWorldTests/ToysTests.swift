@@ -2,15 +2,17 @@ import simd
 import XCTest
 @testable import ColorWorld
 
-/// 玩具房：站的地方走得到、笔插在筒里、拼图、怎么说，还有孩子那边看不到没定好的世界。不加载模型，不用 GPU。
+/// 玩具房：站的地方走得到、笔插在筒里、拼图、怎么说，还有它已经放进地图。不加载模型，不用 GPU。
 @MainActor
 final class ToysTests: XCTestCase {
     private func room() throws -> WorldPack { try XCTUnwrap(WorldPack.bundled(drafts: true).first { $0.toys != nil }) }
 
-    func testDraftWorldIsHidden() throws {
+    /// 做好了就放进地图；还写着 draft 的，孩子那边看不到。
+    func testRoomIsOnTheMap() throws {
         let pack = try room()
-        XCTAssertEqual(pack.isDraft, true)
-        XCTAssertFalse(WorldPack.bundled().contains { $0.id == pack.id })
+        XCTAssertFalse(pack.isDraft)
+        XCTAssertTrue(WorldPack.bundled().contains { $0.id == pack.id })
+        XCTAssertFalse(WorldPack.bundled().contains { $0.isDraft })
     }
 
     func testEverySpotCanBeReached() throws {
