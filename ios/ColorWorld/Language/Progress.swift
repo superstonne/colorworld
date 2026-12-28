@@ -10,6 +10,11 @@ struct Progress: Codable, Equatable {
     var current: String?
     /// 第一次打开的星空进场放过了。
     var sawIntro = false
+    /// 走完过门、已经打开过一个新世界的世界。旧存档里没有。
+    var doors: [String]?
+
+    /// 这个世界的门走完过了。
+    func isDone(_ world: String) -> Bool { guarded.contains(world) || doors?.contains(world) == true }
 }
 
 @MainActor
@@ -42,6 +47,13 @@ final class ProgressStore: ObservableObject {
 
     func passed(_ world: String) {
         if !progress.guarded.contains(world) { progress.guarded.append(world) }
+        save()
+    }
+
+    /// 走完了这个世界的门。
+    func finished(_ world: String) {
+        guard progress.doors?.contains(world) != true else { return }
+        progress.doors = (progress.doors ?? []) + [world]
         save()
     }
 

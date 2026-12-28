@@ -2,7 +2,7 @@
  "id": "ocean",
  "name": "神秘海底",
  "en": "Ocean Mystery",
- "level": 6,
+ "level": 5,
  "lesson": {"rungs": ["word", "act", "size", "number", "place", "give"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "heroesAwake", "asks": "heroNames", "questions": 10}},
  "moveRate": {},
  "heroes": ["whale", "dolphin", "shark", "octopus", "turtle_big", "turtle_small"],

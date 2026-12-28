@@ -2,7 +2,7 @@
  "id": "farm",
  "name": "欢乐农场",
  "en": "Happy Farm",
- "level": 3,
+ "level": 6,
  "borrow": ["forest"],
  "lesson": {"rungs": ["word", "act", "give"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "heroesAwake", "asks": "heroNames", "questions": 10}},
  "garden": {

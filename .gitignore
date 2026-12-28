@@ -14,3 +14,6 @@ docs/source/
 # Blender 工作目录：审过之后再决定哪些入库
 content/worlds/*/blender/
 playground/public/sounds
+# 每个世界从第几单元练起：私人资料，装之前用 tools/add-course.py 放进安装包
+course.json
+*.local.json

@@ -2,7 +2,7 @@
  "id": "seaside",
  "name": "海边小镇",
  "en": "Seaside Town",
- "level": 5,
+ "level": 8,
  "borrow": ["forest"],
  "lesson": {"rungs": ["word", "act", "number", "place", "give"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "heroesAwake", "asks": "heroNames", "questions": 10}},
  "shop": {"counter": [2.8, 0.2], "fit": [1.8, 0.8], "guests": ["rabbit", "mother", "father", "doctor", "teacher"]},

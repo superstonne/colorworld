@@ -2,7 +2,7 @@
  "id": "toyroom",
  "name": "树屋玩具房",
  "en": "Treehouse Playroom",
- "level": 9,
+ "level": 2,
  "borrow": ["stars", "forest"],
  "lesson": {"rungs": ["word", "act"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "heroesAwake", "asks": "heroNames", "questions": 10}},
  "moveRate": {"teddy_bear": 0.77, "doll": 0.75, "robot": 0.7, "rabbit": 1.34},

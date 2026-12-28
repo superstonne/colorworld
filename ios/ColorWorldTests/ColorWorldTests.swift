@@ -985,14 +985,14 @@ final class PackTests: XCTestCase {
 
     func testRainbowKingdomPack() throws {
         let pack = try XCTUnwrap(WorldPack.bundled().first { $0.id == "rainbow" }, "彩虹王国内容包读不出来")
-        XCTAssertEqual(pack.level, 2)
+        XCTAssertEqual(pack.level, 3)
         XCTAssertEqual(pack.gems.count, 10, "挑战用 10 颗魔法宝石")
         let rainbow = try XCTUnwrap(pack.element("rainbow").flatMap { pack.sheet(for: $0) })
         XCTAssertEqual(rainbow.bands.count, 7, "彩虹七条色带")
         let quest = Quest.challenge(world: pack, book: LanguageBook(file: nil))
         XCTAssertEqual(quest.questions.count, 10)
         XCTAssertTrue(quest.questions.allSatisfy { $0.prompt.hasPrefix("Find the ") && $0.targets.first?.hasPrefix("gem:") == true })
-        XCTAssertEqual(WorldPack.bundled().prefix(2).map(\.id), ["forest", "rainbow"], "按阶梯排序")
+        XCTAssertEqual(WorldPack.bundled().prefix(3).map(\.id), ["castle", "toyroom", "rainbow"], "按阶梯排序")
     }
 
     func testWorldLoadsInRealityKit() async throws {

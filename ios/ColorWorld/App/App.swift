@@ -235,7 +235,7 @@ enum Demo {
         if screen == "mirror" { return model.packs.first { $0.mirror != nil } }
         if screen == "spring" { return model.packs.first { $0.spring != nil } }
         if screen == "garden" { return model.packs.first { $0.garden != nil } }
-        return ["rainbow", "gems", "wishrainbow", "wishunicorn", "skycastle"].contains(screen ?? "") ? model.packs.first { !$0.gems.isEmpty } : model.packs.first
+        return ["rainbow", "gems", "wishrainbow", "wishunicorn", "skycastle"].contains(screen ?? "") ? model.packs.first { !$0.gems.isEmpty } : model.packs.first { $0.id == "forest" } ?? model.packs.first
     }
 
     /// 按演示要求摆好画面。
@@ -505,13 +505,12 @@ enum Demo {
         await wait(4)
         await model.revealDoor()
         await wait(6)
-        guard let door = model.world?.doorEntity else { return }
+        guard let door = model.world?.doorEntity, let id = model.pack?.id, let next = model.nextWorld(after: id) else { return }
         model.tapped(door)
         await answer(model, count: 10)
         while !model.showUniverse { await wait(0.3) }
         while model.newWorld != nil { await wait(0.3) }
         await wait(5)
-        guard let id = model.pack?.id, let next = model.nextWorld(after: id) else { return }
         model.travel(to: next)
         while model.world?.pack.id != next.id || !model.worldVisible { await wait(0.3) }
         await wait(12)

@@ -2,7 +2,7 @@
  "id": "stars",
  "name": "星空历险",
  "en": "Star Adventure",
- "level": 8,
+ "level": 9,
  "borrow": ["forest"],
  "lesson": {"rungs": ["word", "act", "size"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "heroesAwake", "asks": "heroNames", "questions": 10}},
  "moveRate": {"astronaut": 0.81, "robot": 0.7, "alien": 0.89},
