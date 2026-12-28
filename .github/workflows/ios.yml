@@ -35,6 +35,9 @@ on:
       upgrade:
         description: 试覆盖安装：填旧版的完整提交号，先装旧版画几样，再装这一版，看画和世界在不在（约 25 分钟）
         default: ""
+      repeat:
+        description: 测试跑完后，哪一条再单独跑 20 遍，例如 StoryTests/testEveryoneReachesTheBridge（查时过时不过的）
+        default: ""
 
 permissions:
   contents: read
@@ -129,12 +132,26 @@ jobs:
             -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
             2>&1 | tee build.log | grep -E "error:|warning: .*swift|Test Case|\*\* |Executed" || { tail -80 build.log; exit 1; }
 
+      # 只记下几遍没过，不影响这一轮算不算通过
+      - name: 时过时不过的测试多跑几遍
+        if: ${{ !cancelled() && !inputs.pack_only && !inputs.no_tests && inputs.repeat != '' }}
+        env:
+          REPEAT: ${{ inputs.repeat }}
+        run: |
+          xcodebuild test-without-building -project ColorWorld.xcodeproj -scheme ColorWorld -configuration Release \
+            -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
+            -only-testing:"ColorWorldTests/$REPEAT" -test-iterations 20 > repeat.log 2>&1 || true
+          grep -E "error:|Test Case.*(passed|failed)" repeat.log || tail -40 repeat.log
+          echo "过了 $(grep -cE "Test Case.*passed" repeat.log) 遍，没过 $(grep -cE "Test Case.*failed" repeat.log) 遍"
+
       # 后面的录像要一个多小时，测试结果先传上来，不用等
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && !inputs.pack_only && !inputs.no_tests }}
         with:
           name: ColorWorld-tests
-          path: ios/build.log
+          path: |
+            ios/build.log
+            ios/repeat.log
           retention-days: 14
 
       - name: 编译截图录像用的 App
