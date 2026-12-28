@@ -359,6 +359,43 @@ def shop(world_id: str, pack: dict, out: Lines) -> None:
         out.zh("host", f"{elements[who].get('zh') or elements[who]['name']}说谢谢你！")
 
 
+def garden(pack: dict, out: Lines) -> None:
+    """菜地：长出来、数一数、小动物来要（Garden.swift 的 Harvest）。"""
+    plot = pack.get("garden")
+    if not plot:
+        return
+    foods = {f["word"]: f for f in json.loads((APP / "Resources" / "wishes.json").read_text(encoding="utf-8"))["foods"]}
+    numbers, units, most = counting()[0], measures(), len(plot["beds"])
+    guests = [e for e in pack["elements"] if e["kind"] == "actor" and e.get("behavior") == "walk"]
+    chinese = "一两三四五"
+    for n in range(1, most + 1):
+        out.add("host", capital(numbers[n - 1]) + "!")
+        out.zh("host", ("二" if n == 2 else chinese[n - 1]) + "！")
+    out.add("host", "It's eating!")
+    out.zh("host", "它在吃呢！")
+    for word in plot["crops"]:
+        food, many = foods[word], plural(word)
+        zh, unit = food["zh"], units.get(word, "个")
+        out.add("host", f"They are {many}!")
+        out.zh("host", f"是{zh}！")
+        out.add("host", f"How many {many} are there?")
+        out.zh("host", f"有几{unit}{zh}呀？")
+        out.add("host", describe(article(word)))
+        for n in range(2, most + 1):
+            out.add("host", f"There are {numbers[n - 1]} {many}!")
+            out.zh("host", f"有{chinese[n - 1]}{unit}{zh}！")
+        for tone, en in [(None, None)] + painted():
+            bare = " ".join(p for p in (en, word) if p)
+            out.add("host", f"That's {article(bare)}!")
+            for n in (1, 2, 3):
+                for who in guests:
+                    out.add(who["id"], f"{capital(numbers[n - 1])} {plural(bare) if n > 1 else bare}, please!")
+        for who in guests:
+            if food.get("taste"):
+                out.add(who["id"], food["taste"]["en"])
+                out.zh("host", f"{who.get('zh') or who['name']}说：{food['taste']['zh']}")
+
+
 def world(world_id: str, out: Lines) -> None:
     pack = json.loads((APP / "Resources" / "worlds" / world_id / "world.json").read_text(encoding="utf-8"))
     colors = sorted({en for _, en in palette() if en})
@@ -424,6 +461,7 @@ def world(world_id: str, out: Lines) -> None:
     groups(pack, rungs, askers, colors, out)
     animals(pack, askers, out)
     shop(world_id, pack, out)
+    garden(pack, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:

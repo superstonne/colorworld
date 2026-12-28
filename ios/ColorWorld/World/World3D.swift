@@ -88,6 +88,8 @@ final class World3D {
     var extras: [Presence] = []
     /// 谁身上穿着衣服（Wear/）。
     var clothes: [String: Clothes] = [:]
+    /// 菜地（Garden/）。
+    var garden: GardenScene?
     /// 孩子自己操控的小人（Kid/），没有就是 nil。
     var kid: Kid?
     /// 正在请孩子涂的那个。
@@ -1184,6 +1186,19 @@ final class World3D {
         fly(to: free ?? CameraPose(target: target, distance: d, pitch: -0.5, yaw: yaw), duration: 0.8, slack: 0.8)
     }
 
+    /// 看着地上的几处，都收进画面。
+    func look(over places: [SIMD3<Float>]) {
+        guard !isHeld, let first = places.first else { return }
+        var low = first, high = first
+        for p in places {
+            low = simd_min(low, p)
+            high = simd_max(high, p)
+        }
+        let target = (low + high) / 2 + SIMD3<Float>(0, 0.25, 0), d = 1.4 + simd_distance(low, high) * 1.15, pitches: [Float] = [-0.45, -0.6, -0.8]
+        let pose = clearView(places, target: target, distance: d, pitches: pitches) ?? CameraPose(target: target, distance: d, pitch: -0.5, yaw: yaw)
+        fly(to: pose, duration: 0.9, slack: 0.8)
+    }
+
     /// 看完了，镜头回到原来的地方。
     func goBack(to pose: CameraPose) { fly(to: pose, duration: 1.2, slack: 100) }
 
@@ -1514,8 +1529,9 @@ final class World3D {
         if isMakingRoom {
             for actor in actors.values { actor.giveWay() }
         }
+        let beds = garden?.presences ?? []
         for actor in actors.values where !Demo.isShot {      // 云端截图时站在家里不动，每次拍的才好比
-            let others = actors.values.filter { $0 !== actor }.map(\.presence) + extras + (kid.map { [$0.presence] } ?? [])
+            let others = actors.values.filter { $0 !== actor }.map(\.presence) + extras + beds + (kid.map { [$0.presence] } ?? [])
             actor.eye = driver.pose.eye
             actor.update(dt: dt, among: others)
         }
@@ -1531,6 +1547,7 @@ final class World3D {
         onFrame?(dt)
         kid?.update(dt: dt, in: self)
         clothes.values.forEach { $0.update() }
+        garden?.update(dt: dt)
         lush?.update(dt: dt)
         mood.step(time: time, dt: dt, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {

@@ -5,7 +5,7 @@ import Foundation
 ///
 /// 先后规则：
 /// 1. 孩子自己的动作最大。她去涂色、开门、换页面，别的马上让开（AppModel.makeWay）。
-/// 2. 台上一次只有一件事：题目、开口说、许愿、惊喜、小人换装、小动物穿衣服、门、活过来的仪式，谁先上台别人就等。
+/// 2. 台上一次只有一件事：题目、开口说、许愿、惊喜、小人换装、小动物穿衣服、种菜、门、活过来的仪式，谁先上台别人就等。
 /// 3. 一起到点时，每天的惊喜最先（它一天只来一次），然后才是门、小任务、许愿、小动物来说话。
 /// 4. 小故事是背景：有正事要用动物，它就早点散场。
 enum Turns {
@@ -45,9 +45,11 @@ enum Turns {
         static let asking = Busy(rawValue: 1 << 19)
         /// 小动物正在换上她画的衣服（Wear/）。
         static let wear = Busy(rawValue: 1 << 20)
+        /// 菜地里正长出来、正数着、小动物正来要（Garden/）。
+        static let garden = Busy(rawValue: 1 << 21)
 
         /// 台上的：一次只能有一件。
-        static let stage: Busy = [.covered, .passage, .board, .awakening, .quest, .talk, .wish, .day, .kid, .wear]
+        static let stage: Busy = [.covered, .passage, .board, .awakening, .quest, .talk, .wish, .day, .kid, .wear, .garden]
         /// 她手上正忙着。
         static let hands: Busy = [.brush, .pen, .opening, .held]
         /// 过几秒自己就完的，不算「不能来」，只算「等一下」。

@@ -31,6 +31,8 @@ struct WorldPack: Decodable {
     let symbol: String?
     /// 服装店：客人站哪、在哪试穿、谁来买（Wear/）。没写就没有这些玩法。
     let shop: Shop?
+    /// 菜地：种什么、长在哪、篮子放哪（Garden/）。没写就没有。
+    let garden: Garden?
     var heroes: [Element] { heroIDs.compactMap(element) }
     func isHero(_ id: String) -> Bool { heroIDs.contains(id) }
 
@@ -170,7 +172,7 @@ struct WorldPack: Decodable {
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, heroIDs = "heroes" }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, heroIDs = "heroes" }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -192,6 +194,7 @@ struct WorldPack: Decodable {
         lesson = try c.decodeIfPresent(Lesson.self, forKey: .lesson) ?? .words
         symbol = try c.decodeIfPresent(String.self, forKey: .symbol)
         shop = try c.decodeIfPresent(Shop.self, forKey: .shop)
+        garden = try c.decodeIfPresent(Garden.self, forKey: .garden)
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 
@@ -221,6 +224,7 @@ struct WorldPack: Decodable {
         if let shop {
             guard shop.counter.count == 2, shop.fit.count == 2, !shop.guests.isEmpty, shop.guests.allSatisfy({ element($0)?.kind == .actor }) else { try fail("shop 要写 counter、fit 两个地方和会动的 guests") }
         }
+        if let mistake = garden?.mistake { try fail("garden：\(mistake)") }
         for e in elements {
             if e.wear != nil || e.lost != nil, e.kind != .scenery || e.word == nil { try fail("\(e.id) 写了 wear 或 lost，要是不会动的，还要有 word") }
             for spot in e.lost ?? [] {

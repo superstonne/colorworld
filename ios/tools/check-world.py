@@ -117,6 +117,7 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
     check_animals(elements, r)
     check_groups(elements, r)
     check_shop(src, elements, r)
+    check_garden(src, root, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
     for other in src.get("borrow", []):
@@ -274,6 +275,42 @@ def check_shop(src: dict, elements: dict, r: Report) -> None:
         r.bad("有 shop，能穿的（wear）至少要两种不同的词，不然不用听就知道买哪件")
     if not {"act", "give"} & set((src.get("lesson") or {}).get("rungs") or []):
         r.bad("有 shop，lesson 的 rungs 里要有 act 或 give，不然轮不到店里的题")
+
+
+def check_garden(src: dict, root: Path, r: Report) -> None:
+    """菜地（garden）：她画一个，长出一排。见 Garden.swift、docs/GARDEN.md。"""
+    garden = src.get("garden")
+    if garden is None:
+        return
+    if not isinstance(garden, dict):
+        r.bad("garden 要写成 {...}，见 docs/GARDEN.md")
+        return
+    beds, plot = garden.get("beds"), garden.get("plot")
+    if not isinstance(beds, list) or not 2 <= len(beds) <= 5 or not all(numbers(b, 2) for b in beds):
+        r.bad("garden 的 beds 要写 2 到 5 个 [x, z]")
+        beds = []
+    if not numbers(plot, 4) or plot[0] >= plot[2] or plot[1] >= plot[3]:
+        r.bad("garden 的 plot 要写 [左, 后, 右, 前]")
+    elif not all(plot[0] < x < plot[2] and plot[1] < z < plot[3] for x, z in beds):
+        r.bad("garden 的 beds 有的不在 plot 里，草会从菜中间长出来")
+    for key in ("basket", "guest"):
+        if not numbers(garden.get(key), 2):
+            r.bad(f"garden 缺少 {key}：[x, z]")
+    try:
+        foods = {f["word"] for f in json.loads((root / "ios" / "ColorWorld" / "Resources" / "wishes.json").read_text(encoding="utf-8"))["foods"]}
+    except (OSError, ValueError, KeyError):
+        foods = None
+    crops = garden.get("crops")
+    if not isinstance(crops, list) or len(crops) < 2:
+        r.bad("garden 的 crops 至少要两样")
+    elif foods is not None:
+        for one in crops:
+            if one not in foods:
+                r.bad(f"garden 的 crops 里没有 {one!r} 这样吃的，先加进 wishes.json")
+    for key in ("sprout", "crate"):
+        prop = garden.get(key)
+        if not isinstance(prop, dict) or not prop.get("parts") or len(prop["parts"]) != len(prop.get("colors") or []):
+            r.bad(f"garden 的 {key} 每块要有一个颜色：parts、colors 一样多")
 
 
 def check_heroes(src: dict, elements: dict, r: Report) -> None:
@@ -704,6 +741,14 @@ def check_nav(world: dict, elements: list[dict], r: Report) -> None:
         col, row = (int((spot[k] - nav["origin"][k]) // nav["cell"]) for k in (0, 1))
         if not (0 <= row < len(grids[0]) and 0 <= col < len(grids[0][0])) or int(grids[0][row][col]) * nav["unit"] < 0.25:
             r.bad(f"shop 的 {key} {spot} 离障碍不到 0.25 米，小动物站不过去")
+    garden = world.get("garden") if isinstance(world.get("garden"), dict) else {}
+    beds = garden.get("beds") if isinstance(garden.get("beds"), list) else []
+    for name, spot, room in [("guest", garden.get("guest"), 0.25), ("basket", garden.get("basket"), 0.1)] + [("beds", b, 0.1) for b in beds]:
+        if not numbers(spot, 2):
+            continue
+        col, row = (int((spot[k] - nav["origin"][k]) // nav["cell"]) for k in (0, 1))
+        if not (0 <= row < len(grids[0]) and 0 <= col < len(grids[0][0])) or int(grids[0][row][col]) * nav["unit"] < room:
+            r.bad(f"garden 的 {name} {spot} 和别的东西挤在一起，换个空一点的地方")
 
 
 def check_lush(folder: Path, ids: set[str], r: Report) -> None:
@@ -792,7 +837,7 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             old.append(e["id"])
     if old:
         r.bad(f"内容包里的名字、词或类型是旧的（{'、'.join(old[:6])}{'……' if len(old) > 6 else ''}）：{words}")
-    for key in ("symbol", "lesson", "shop"):
+    for key in ("symbol", "lesson", "shop", "garden"):
         if world.get(key) != src.get(key):
             r.bad(f"内容包里的 {key} 是旧的：{words}")
     for key in ("name", "en", "level", "heroes", "first", "leads"):
