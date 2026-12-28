@@ -7,6 +7,8 @@ struct BuddyRecord: Codable, Equatable {
     var rounds: [BuddyWire.Round] = []
     /// 她说到了可能要紧的事：哪一天、哪一类。不记原话。
     var cares: [Care] = []
+    /// 说到第几级，下次打开接着来。以前的存档没有。
+    var step: Int?
 
     struct Care: Codable, Equatable {
         let day: Int

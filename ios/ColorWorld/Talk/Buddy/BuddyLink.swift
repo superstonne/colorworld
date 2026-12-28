@@ -72,9 +72,16 @@ final class BuddyLink {
         let _: Out = try await send("hello", [String: String]())
     }
 
-    func talk(_ ask: BuddyWire.Ask) async throws -> BuddyWire.Answer { try await send("talk", ask) }
+    /// 演示用：不联网，现编一个回答。
+    var pretend: (@MainActor (BuddyWire.Ask) -> BuddyWire.Answer)?
+
+    func talk(_ ask: BuddyWire.Ask) async throws -> BuddyWire.Answer {
+        if let pretend { return pretend(ask) }
+        return try await send("talk", ask)
+    }
 
     func notes(_ memory: BuddyWire.Memory) async throws -> [String] {
+        if pretend != nil { return [] }
         struct Out: Decodable { let notes: [String] }
         let out: Out = try await send("notes", ["memory": memory])
         return out.notes

@@ -42,12 +42,11 @@ struct RootView: View {
                         }
                         // 许愿的泡泡已经在它头上了，就不再冒声波
                         if let who = model.cue?.speaker.role, model.board == nil, !(model.wishShown && model.wish?.who == who),
-                           // 想起来的那张画、小人的动作按钮也在头上，同样不叠
-                           model.days.thought?.who != who, !(who == Kid.id && model.kids.isMenuOpen) {
+                           // 想起来的那张画也在头上，同样不叠
+                           model.days.thought?.who != who {
                             TalkMark(world: world, who: who, mouth: { model.voice.mouth }).id(who).transition(.opacity)
                         }
                         DayOverlay(days: model.days, world: world, isClear: !model.mustStop(.day))
-                        KidMenu(kids: model.kids, talk: model.talk, world: world)
                         if let lit = model.lit, model.board == nil { TapRing(world: world, lit: lit).id(lit.id) }
                         if let pen = model.pen, model.board == nil, !Demo.isShot { PenPrompt(pen: pen, action: model.usePen).id(pen.id).transition(.asymmetric(insertion: .identity, removal: .opacity)) }
                         if let ripple = model.ripple, model.board == nil { TouchRipple(ripple: ripple).id(ripple.id) }
@@ -166,7 +165,7 @@ struct RootView: View {
 /// 每天的惊喜：daygift 门口有颗蛋，dayhatch 蛋打开，dayguest、dayflower、dayletter 另外三种，daydusk 傍晚，daynight 晚上大家睡着。
 /// reenter 录像用：森林全涂好，去彩虹王国再回来，看加载画面和揭开的那一下。
 /// 森林画面：half 涂了一半（一半东西涂好，兔子和一棵树只画了一点）；repaint 录像用，一棵树涂好、重涂，再关掉、打开新画面。
-/// 小人：kid 在涂好的森林里走、过桥、坐下，kidmenu 头顶亮着动作按钮，kidboard 挑发型衣服，kidtalk 听口令（假耳朵）。
+/// 聊天：chats 森林里挨个聊、边说边做动作（假的回答，不联网），再点空地叫小动物过去；rabbitoff 连不上时。
 /// 小任务里玩的：feedwhat 它自己说想吃什么，feedwho 听给谁，feed 两样一起听，whojump 看谁在跳（见 DemoPlay.swift）。
 /// 开口说：talktap 没开麦克风，chatcall 叫名字，chatchoose 二选一，chatguess 猜包裹。
 /// 作品放在临时文件夹，不会碰孩子真正的画；不出声音。
@@ -294,8 +293,8 @@ enum Demo {
                     model.finishBoard()
                 }
             }
-        case "kid", "kidmenu", "kidboard", "kidtalk":
-            Demo.kid(model)
+        case "chats":
+            Demo.chats(model)
         case "gems":
             // 宝石小任务：先凑近看一样东西，再出题，镜头要自己退回来，宝石都看得见。题目一直留着
             Task { @MainActor in

@@ -129,11 +129,11 @@ final class TalkDirector: ObservableObject {
     // MARK: 什么时候玩
 
     /// 有没有涂好的、现在有空的动物可以说话。
-    private var canTalk: Bool { isFree && model?.voiceOn == true && (!speakers.isEmpty || model?.kids.partner != nil) }
+    private var canTalk: Bool { isFree && model?.voiceOn == true && !speakers.isEmpty }
 
     private func refreshOffers() {
         guard isFree else { return }      // 忙着的时候按钮本来就不在
-        let talks = content != nil && model?.voiceOn == true && (model?.kids.partner != nil || model?.world.map { world in world.actors.keys.contains(where: world.awakeIDs.contains) } == true)
+        let talks = content != nil && model?.voiceOn == true && model?.world.map { world in world.actors.keys.contains(where: world.awakeIDs.contains) } == true
         let teaches = content != nil && lesson(visit: store.record.visits) != nil
         if talks != offersTalk { offersTalk = talks }
         if teaches != offersTeach { offersTeach = teaches }
@@ -327,27 +327,22 @@ extension TalkDirector {
             if kind != nil || talks % 2 == 0, startChat(kind, in: world) { return true }
         }
         let turns = store.record.turns
-        // 小人也算一个，大约三次里有一次轮到它；点它头上的麦克风就是专门找它。
-        // 请她说的一次只多一个新的，但是它会的她随时说都算：它听她的
-        if let kid = model.kids.partner, one == Kid.id || one == nil && lastWho != Kid.id && (speakers.isEmpty || Int.random(in: 0..<3) == 0) {
-            let able = kid.content.commands(from: content.commands, in: world.pack.id), open = TalkPlan.open(able, turns: turns)
-            guard let command = able.first(where: { $0.id == wanted }) ?? TalkPlan.next(for: KidContent.behavior, open: open, turns: turns, last: lastCommand) else { return false }
-            start(command, line: command.say + "!", with: kid, known: able, noun: nil, in: world)
-            return true
-        }
         // 只算这个世界里有动物会做的口令，别的世界的不挡路
         let behaviors = Set(world.actors.values.map { $0.element.behavior ?? "walk" })
-        let open = TalkPlan.open(content.commands.filter { c in behaviors.contains { c.fits($0) } }, turns: turns)
+        // 「走到树那儿」排在最后，别的都玩过了才来
+        let all = content.commands + (Friends.bundled?.goals(in: world.pack.id) ?? [])
+        let open = TalkPlan.open(all.filter { c in behaviors.contains { c.fits($0) } }, turns: turns)
         let able = speakers.filter { one == nil || $0.element.id == one }
         let others = able.filter { $0.element.id != lastWho }
         guard let actor = (others.isEmpty ? able : others).randomElement(),
-              let command = content.commands.first(where: { $0.id == wanted })
-                ?? TalkPlan.next(for: actor.element.behavior, open: open, turns: turns, last: lastCommand) else { return false }
+              case let near = open.filter({ $0.to == nil || Command.Move.way(to: $0.to ?? "", for: actor, in: world) != nil }),
+              let command = all.first(where: { $0.id == wanted })
+                ?? TalkPlan.next(for: actor.element.behavior, open: near,  turns: turns, last: lastCommand) else { return false }
         let e = actor.element
         let line = TalkPlan.line(command, noun: e.word, size: e.also == nil ? e.size : nil, turns: turns[command.id, default: 0]) {
             model.book.level($0) >= .m3
         }
-        let known = open.filter { $0.fits(e.behavior) } + (open.contains(command) ? [] : [command])
+        let known = near.filter { $0.fits(e.behavior) } + (near.contains(command) ? [] : [command])
         start(command, line: line, with: TalkAnimal(actor, in: world), known: known, noun: e.word, in: world)
         return true
     }

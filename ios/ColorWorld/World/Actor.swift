@@ -703,6 +703,17 @@ final class Actor {
         social = max(social, 3)
     }
 
+    /// 走得到的地方里离 point 最近的一处。最近的也比 far 远（隔着河、在水里），或者它不在地上走，就是 nil。
+    func footing(near point: SIMD2<Float>, within far: Float) -> SIMD2<Float>? {
+        guard medium == .land, spots.isEmpty, let grid = planner.grid else { return nil }
+        var best: (at: SIMD2<Float>, far: Float)?
+        for i in planner.cells {
+            let q = grid.center(i), d = Geo.distance(q, point)
+            if d < best?.far ?? .infinity { best = (q, d) }
+        }
+        return best.flatMap { $0.far <= far ? $0.at : nil }
+    }
+
     /// 东西可以掉在哪，最合适的在前：附近走得到、看得见（在画面里偏左或偏右）、旁边没别的动物的几块空地。right 是画面的右边。
     func landings(right: SIMD3<Float>) -> [SIMD3<Float>] {
         let here = spot, y = entity.position.y

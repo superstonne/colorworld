@@ -50,8 +50,31 @@ final class PlayScene {
         let role = Role(actor: actor, stories: world.stories, haste: 1.6)
         actor.enterStage(role)
         role.then(.face(nil))
-        role.then(command.move.steps(for: actor, in: world))
+        role.then(command.move.steps(for: actor, in: world, to: command.to))
         return true
+    }
+
+    /// 点了空地：离那里最近的、涂好又闲着的小动物走过去，到了看着她跳一下。刚叫过来的那只还没走到，就让它改去新的地方。
+    /// 没有谁过得去就是 nil。
+    @discardableResult
+    static func call(to point: SIMD2<Float>, in world: World3D) -> String? {
+        func send(_ role: Role, to spot: SIMD2<Float>) { role.then(.go(spot), .face(nil), .hop(aloud: true)) }
+        if let role = world.called, !role.isGone, let spot = role.actor.footing(near: point, within: 0.8) {
+            role.restart()
+            role.actor.stop()
+            send(role, to: spot)
+            return role.actor.element.id
+        }
+        let free = world.actors.values.compactMap { actor -> (actor: Actor, spot: SIMD2<Float>, far: Float)? in
+            guard actor.canPlay(), let spot = actor.footing(near: point, within: 0.8) else { return nil }
+            return (actor, spot, Geo.distance(actor.spot, spot))
+        }
+        guard let one = free.min(by: { $0.far < $1.far }) else { return nil }
+        let role = Role(actor: one.actor, stories: world.stories, haste: 1.8)
+        one.actor.enterStage(role)
+        send(role, to: one.spot)
+        world.called = role
+        return one.actor.element.id
     }
 
     /// 先站好看着孩子，要做什么等会儿再加，go 给了信号才动。问「它会不会」时用，免得问到一半它走开了。
