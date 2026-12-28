@@ -63,6 +63,10 @@ class NewWorld(unittest.TestCase):
         shutil.copy2(REPO / "content" / "types.json", self.root / "content" / "types.json")
         shutil.copytree(REPO / "ios" / "ColorWorld" / "Resources" / "ui", self.root / "ios" / "ColorWorld" / "Resources" / "ui")
         shutil.copy2(REPO / "ios" / "ColorWorld" / "Resources" / "universe.json", self.root / "ios" / "ColorWorld" / "Resources" / "universe.json")
+        # 真的先后以后还会换，这里固定成第 1、第 2
+        for level, name in enumerate(("forest", "rainbow"), 1):
+            for file in (self.root / "content" / "worlds" / name / "world.src.json", self.root / "ios" / "ColorWorld" / "Resources" / "worlds" / name / "world.json"):
+                self.edit(file, lambda d, level=level: d.update(level=level))
         self.home = self.root / "content" / "worlds" / "third"
         self.pack = self.root / "ios" / "ColorWorld" / "Resources" / "worlds" / "third"
         shutil.copytree(self.root / "content" / "worlds" / "rainbow", self.home)
@@ -290,12 +294,12 @@ class NewWorld(unittest.TestCase):
         self.finds("缺少 内容包的 cast.json")
 
     def test_order_and_universe(self):
-        for level, wanted in ((2, "都是第 2 个世界"), (5, "没有第 3 个"), (9, "universe.json 里没有这座岛")):
+        for level, wanted in ((2, "都是第 2 个世界"), (5, "没有第 3 个"), (99, "universe.json 里没有这座岛")):
             for file in (self.home / "world.src.json", self.pack / "world.json"):
                 self.edit(file, lambda d: d.update(level=level))
             self.finds(wanted)
         (self.root / "ios" / "ColorWorld" / "Resources" / "ui" / "island-farm.png").unlink()
-        self.finds("第 3 座岛缺少图片")
+        self.finds("座岛缺少图片 Resources/ui/island-farm.png")
 
     def test_broken_json_says_where(self):
         (self.home / "world.src.json").write_text('{"id": "third",\n "name": }', encoding="utf-8")

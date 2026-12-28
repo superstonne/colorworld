@@ -163,7 +163,10 @@ final class AppModel: ObservableObject {
     }
     /// 画板化成光点的那一下。
     @Published private(set) var sparkles: UUID?
-    @Published var showParent = false
+    @Published var showParent = false {
+        // 家长看完关上时才照着单元开世界：选的时候滑过头还来得及改
+        didSet { if oldValue, !showParent { openLearned() } }
+    }
     /// 主界面「我的宇宙」。真正打开 App 时一上来就是它，点小岛才进世界。
     @Published var showUniverse = false
     /// 正飞过去的世界，加载画面上飘着它的小岛。
@@ -329,6 +332,7 @@ final class AppModel: ObservableObject {
         wishes = WishStore(works: store)
         progress = ProgressStore(file: progressFile, first: packs.first?.id)
         tune()
+        openLearned()
         showUniverse = !Demo.isOn
         voice.onTurn = { [weak self] line in self?.turned(to: line) }
         startRestTimer()
@@ -488,7 +492,7 @@ final class AppModel: ObservableObject {
         if let world, world.hasDoor, let next = nextWorld(after: world.pack.id) {
             if progress.progress.attempts[world.pack.id, default: 0] == 0 { return World3D.doorID }
             // 进去过又出来的：她停下来时才指
-            if world.hint != nil, !progress.isUnlocked(next.id) { return World3D.doorID }
+            if world.hint != nil, !progress.isUnlocked(next.id), !progress.progress.isDone(world.pack.id) { return World3D.doorID }
         }
         // 门口的惊喜在招手，或者小动物正说着话：小手先不指别的
         if days.isBusy || days.isPointing || days.isWindingDown || gardener.isBusy || spring.isBusy || mirror.isBusy || parade.isBusy || doing.isBusy || tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy || toys.isBusy || movie.isBusy { return nil }
@@ -2149,8 +2153,11 @@ final class AppModel: ObservableObject {
             return
         }
         // 走完就开门。马上记下来：这时退出去，新世界也已经是她的了
-        let counts = q.book === book, next = nextWorld(after: q.world)
-        if counts, q.passed { progress.passed(q.world) }
+        let counts = q.book === book, next = counts ? nextWorld(after: q.world) : following(q.world)
+        if counts {
+            if q.passed { progress.passed(q.world) }
+            progress.finished(q.world)
+        }
         let isNew = next.map { !progress.isUnlocked($0.id) || !counts } ?? false
         if let next {
             progress.unlock(next.id)
@@ -2175,6 +2182,8 @@ final class AppModel: ObservableObject {
     /// 已经解锁、但还没当着孩子的面打开的小岛：宇宙里先画成锁着的，再开锁。
     @Published private(set) var newWorld: String?
     private var passing: Task<Void, Never>?
+    /// 这次穿过门要去的世界。
+    private var bound: WorldPack?
     /// 光涨满要几秒。
     static let lightSeconds = 0.6
 
@@ -2184,6 +2193,7 @@ final class AppModel: ObservableObject {
         dropWish()
         hidePen()
         passage = .opening
+        bound = next
         world.relay.hands = false
         world.watchDoor()
         world.gate.open()
@@ -2207,9 +2217,9 @@ final class AppModel: ObservableObject {
 
     /// 点一下跳过开门。
     func skipPassage() {
-        guard passage == .opening, let id = world?.pack.id else { return }
+        guard passage == .opening, world != nil else { return }
         passing?.cancel()
-        land(in: nextWorld(after: id))
+        land(in: bound)
     }
 
     /// 光后面换成宇宙，光再慢慢散开。世界收拾好，回来时和平常一样。
@@ -2245,7 +2255,7 @@ final class AppModel: ObservableObject {
             self.leaveQuest()
             self.showCreations = false
             // 后面没有世界的，过场看不全：去有下一个世界的那座
-            let target = self.pack.flatMap { self.nextWorld(after: $0.id) == nil ? nil : $0 } ?? self.packs.first
+            let target = self.pack.flatMap { self.following($0.id) == nil ? nil : $0 } ?? self.packs.first
             guard let target else { return }
             if self.pack?.id != target.id { self.travel(to: target) } else { withAnimation(Ease.page) { self.showUniverse = false } }
             while self.world?.pack.id != target.id || !self.worldVisible {
@@ -2263,7 +2273,7 @@ final class AppModel: ObservableObject {
                 try? await Task.sleep(nanoseconds: 2_200_000_000)
                 self.startChallenge(rehearsal: true)
             case .passage:
-                guard let next = self.nextWorld(after: target.id) else { return }
+                guard let next = self.following(target.id) else { return }
                 self.progress.unlock(next.id)
                 self.newWorld = next.id
                 self.pass(to: next)
@@ -2519,8 +2529,20 @@ final class AppModel: ObservableObject {
         for p in packs { progress.unlock(p.id) }
     }
 
+    /// 走完它的门以后去哪，规则在 WorldOrder.swift。
     func nextWorld(after id: String) -> WorldPack? {
-        guard let level = packs.first(where: { $0.id == id })?.level else { return nil }
-        return packs.first { $0.level == level + 1 }
+        WorldOrder.next(after: id, in: packs.map(\.id), progress: progress.progress).flatMap { next in packs.first { $0.id == next } }
+    }
+
+    /// 排在它后面的那个，不管开没开：家长先看一遍时用，不占孩子自己开的那一次。
+    private func following(_ id: String) -> WorldPack? {
+        WorldOrder.following(id, in: packs.map(\.id)).flatMap { next in packs.first { $0.id == next } }
+    }
+
+    /// 家长填了学到第几单元：到那里为止的世界都打开，当复习。只开不收。
+    private func openLearned() { openLearned(unit: unit, starts: WorldOrder.starts) }
+
+    func openLearned(unit: Int?, starts: [String: Int]) {
+        for id in WorldOrder.learned(unit, starts: starts, in: packs.map(\.id)) { progress.unlock(id) }
     }
 }

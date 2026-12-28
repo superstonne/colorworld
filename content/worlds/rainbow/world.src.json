@@ -2,7 +2,7 @@
  "id": "rainbow",
  "name": "彩虹王国",
  "en": "Rainbow Kingdom",
- "level": 2,
+ "level": 3,
  "borrow": ["forest"],
  "lesson": {"rungs": ["word", "act", "size", "color", "give", "shape", "pair", "trio"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "mastered", "asks": "gems", "questions": 10}},
  "spring": {"by": "fountain", "top": [1.95, 1.66, 1.55], "pool": 0.62, "low": 0.36, "guest": [0.55, 2.2]},

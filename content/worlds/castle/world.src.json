@@ -2,7 +2,7 @@
  "id": "castle",
  "name": "梦幻城堡",
  "en": "Dream Castle",
- "level": 7,
+ "level": 1,
  "borrow": ["rainbow"],
  "lesson": {"rungs": ["word", "act", "size"], "prompts": ["Find the {}.", "Where is the {}?"], "door": {"opens": "heroesAwake", "asks": "heroNames", "questions": 10}},
  "feast": {"by": "table", "seats": [[0.0, 4.1], [-0.95, 4.1], [0.95, 4.1]], "plates": ["pear", "grapes"], "fruits": [{"by": "pear", "word": "pear"}, {"by": "grapes", "word": "grape", "isMany": true}, {"word": "apple", "colors": ["#ff3b30", "#8b5a2b", "#34c759"]}, {"word": "banana", "colors": ["#ffd60a", "#8b5a2b", "#8b5a2b"]}, {"word": "orange", "colors": ["#ff9500", "#8b5a2b", "#34c759"]}, {"word": "strawberry", "colors": ["#ff2d55", "#34c759", "#ffe08a", "#ffe08a", "#ffe08a", "#ffe08a", "#ffe08a"]}]},

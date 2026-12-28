@@ -3,7 +3,7 @@
  "version": 1,
  "name": "欢乐农场",
  "en": "Happy Farm",
- "level": 3,
+ "level": 6,
  "heroes": [
   "cow",
   "chicken",

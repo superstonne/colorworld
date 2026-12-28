@@ -1,10 +1,8 @@
 # 树屋玩具房
 
-内容包已经在 `ios/ColorWorld/Resources/worlds/toyroom/`，但 `world.src.json` 里写着 `"draft": true`：孩子那边看不到，不进解锁顺序，只有演示进得去（`-demo toyshow / toycup / toybear / toypuzzle / toytea`）。
-`pack/` 是建模交付时的那一份，玩法的字段（`feast`、`toys`、`draft`）只在 Resources 那份里。
+内容包在 `ios/ColorWorld/Resources/worlds/toyroom/`，排在第 2 个，在城堡后面。演示：`-demo toyshow / toycup / toybear / toypuzzle / toytea`。
+`pack/` 是建模交付时的那一份，玩法的字段（`feast`、`toys`）只在 Resources 那份里。
 
-定好放在第几座岛以后：
-1. 在 `ios/ColorWorld/Resources/universe.json` 里加上它的岛，放好 `ui/island-toyroom.png` 和 `ui/island-toyroom-big.png`。
-2. 顺序要改的话，改 `world.src.json` 的 `level`。
-3. 删掉 `world.src.json` 和内容包 `world.json` 里的 `draft`。
-4. 跑 `ios/tools/check-world.py`。
+小岛在 `universe.json` 里，位置 `"at": [0.71, 0.795]`（右下，灯塔和狐狸之间；再往右下，牌子会碰到「My Growth」）。换顺序要同时改 `world.src.json`、内容包 `world.json` 和 `universe.json` 的 `level`，再跑 `ios/tools/check-world.py`。
+
+小岛图是从玩具房的模型渲染的：先在 `blender/src_v1` 里跑 `python ios/tools/island/parts.py parts.npz`，再用 Blender 跑 `ios/tools/island/render.py -- parts.npz out.png 128`，裁掉空边，缩到宽 1024 和 407。

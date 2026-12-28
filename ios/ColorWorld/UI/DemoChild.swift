@@ -441,6 +441,7 @@ extension Demo {
         DemoLog.step("我的宇宙")
         await wait(3)
         if let rainbow = model.packs.first(where: { $0.id == "rainbow" }) {
+            model.progress.unlock(rainbow.id)      // 门先开的是最靠前的那个，后面这段要用彩虹王国的宝石
             await tap("planet:\(rainbow.level)") { model.travel(to: rainbow) }
         }
         while model.world?.pack.id != "rainbow" || !model.worldVisible { await wait(0.3) }
