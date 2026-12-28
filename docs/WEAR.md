@@ -69,6 +69,6 @@
 - `wear.py`：`python ios/tools/wear/wear.py seaside <画板文件夹>`，写出 `content/worlds/seaside/wear/rabbit/<id>.usdz`，并报每件的三角形数，和纸上能涂的地方有多少看得到（现在 93% 到 99%，剩下的是墨线边上的窄边）。
 - `portrait.py`：在 Blender 里给兔子穿上，按几个动作出图。
 
-毛茸茸的兔子（毛约 0.03 米长）不穿衣服：衣服只比身子大 0.01 米左右，长毛会从衣服里戳出来。所以有服装店的世界用短毛的兔子，不要放 `fur/actors/<动物>.usdz`，`WearTests` 会查。
+毛茸茸的兔子也能穿：衣服只比身子大 0.01 米左右，长毛会戳出来，所以穿上哪一类，压在那一类底下的毛就整片不画，脱了再放出来（`Toon.tuck`）。哪片毛被哪一类压着，是 `fur.py` 照着 `wear/` 里的衣服算好写进模型的：**衣服的形状改了、加了新的，要重跑一次 `python ios/tools/fur.py seaside rabbit`**，`WearTests` 会查。
 
 录像演示 `-demo wear`：兔子把九件一套一套换上。

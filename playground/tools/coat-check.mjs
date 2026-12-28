@@ -6,6 +6,7 @@ import { chromium } from 'playwright-core'
 import { APP } from '../test/play.mjs'
 let h = fs.readFileSync(path.join(APP, '../ios/ColorWorld/World/CoatShared.h'), 'utf8').replace(/\r/g, '')
 h = h.slice(h.indexOf('static float3 coatSun'), h.lastIndexOf('#endif'))
+h = h.replace(/thread float4 &/g, 'inout vec4 ').replace(/params\.material_constants\(\)\.opacity_threshold\(\)/g, '(0.25 + 5.0 / 256.0)')
 h = h.replace(/realitykit::surface_parameters params/g, 'int params').replace(/params\.geometry\(\)\.(\w+)\(\)/g, 'g_$1').replace(/params\.surface\(\)\.set_(\w+)\(/g, 's_$1(')
   .replace(/params\.textures\(\)\.base_color\(\)\.sample\(s, (.*), level\(0\.0\)\)\.rgb/g, 'near6($1)').replace(/constexpr sampler[^\n]*\n/g, '\n').replace(/\bstatic /g, '').replace(/(\d)h\b/g, '$1')
   .replace(/\b(half|float)([234])\b/g, 'vec$2').replace(/\bhalf\b/g, 'float').replace(/\bfmod\b/g, 'mod').replace(/\batan2\b/g, 'atan').replace(/pow\(max\(near, 0\.0\), 1\.0 \/ 2\.2\)/g, 'pow(max(near, 0.0), vec3(1.0 / 2.2))')
@@ -24,7 +25,7 @@ void main() {
   vec3 paint = vec3(0.2 + 0.7 * at.x, 0.3 + 0.4 * at.y, 0.25); vec3 sun = normalize(vec3(-0.62, 0.8, 0.42));
   g_normal = normalize(vec3(at - 0.5, 0.45)); g_view_direction = normalize(vec3(0.2, 0.1, 1.0)); g_uv0 = at; g_custom_attribute = vec4(at * 2.0 - 1.0, 0.03, 0.04);
   vec3 n = g_normal, v = g_view_direction, mine, theirs; vec4 tip = vec4(at, seed, 1.0);
-  if (which < 0.5) { vec2 p = furThread(tip), q = w_furStrand(tip.xy, seed); furGap(0, p); mine = vec3(p, 0.0); theirs = vec3(q, 0.0); }
+  if (which < 0.5) { tip.w = 1.0 + 2.0 * 8.0; vec4 under = vec4(at, seed, 2.0 * 1.0); vec2 p = furThread(0, tip), q = w_furStrand(tip.xy, seed); if (furThread(0, under).x > 0.0 || tip.w != 1.0) p = vec2(9.0); furGap(0, p); mine = vec3(p, 0.0); theirs = vec3(q, 0.0); }
   else if (which < 1.5) { mine = furSeen(0, paint, tip, 0.3); theirs = w_furTone(paint, tip.xy, 0.3, seed); }
   else if (which < 2.5) { tip.z = 128.0; vec3 c = at.x > 0.5 ? vec3(0.9, 0.35, 0.35) : vec3(0.1); mine = furSeen(0, c, tip, 0.0); theirs = w_furMouth(c, at.x, at.y, n, v, sun); }
   else if (which < 3.5) { mine = furLit(0, paint * 0.8, paint, tip); theirs = w_furGlow(paint * 0.8, paint, n, v, sun, 1.0, at.y); }

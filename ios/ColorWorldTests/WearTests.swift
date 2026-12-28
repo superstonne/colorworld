@@ -154,18 +154,53 @@ final class WearTests: XCTestCase {
         }
     }
 
-    /// 衣架上的每一件都有动物能穿；那只动物不能是长毛的，毛会从衣服里戳出来（docs/WEAR.md）。
-    func testEveryGarmentFitsSomeone() throws {
+    /// 衣架上的每一件都有动物能穿；那只动物长着毛的，压在衣服底下的毛要能收起来，不然会从衣服里戳出来（docs/WEAR.md）。
+    @MainActor
+    func testEveryGarmentFitsSomeone() async throws {
         let world = try town(), animals = world.elements.filter { $0.kind == .actor }
         XCTAssertGreaterThanOrEqual(world.garments.count, 9)
         for thing in world.garments where thing.id != "hat" {
             let who = animals.filter { world.wearFile(thing.id, by: $0.id) != nil }
             XCTAssertFalse(who.isEmpty, "\(thing.id) 没有谁能穿")
             for one in who {
-                XCTAssertFalse(FileManager.default.fileExists(atPath: world.url("fur/actors/\(one.id).usdz").path), "\(one.id) 是长毛的，不能穿衣服")
+                guard let file = world.furry(one), let slot = thing.wear, let bit = Wear.Slot.allCases.firstIndex(of: slot) else { continue }
+                let marks = try await hides(file)
+                XCTAssertTrue(marks.contains { $0 >> bit & 1 == 1 }, "\(one.id) 穿 \(thing.id) 时没有毛收起来：衣服改过以后要重跑 fur.py")
+                XCTAssertTrue(marks.contains(0), "\(one.id) 的毛全收起来了")
             }
             XCTAssertFalse(thing.lost?.isEmpty ?? true, "\(thing.id) 会被风吹到哪")
         }
+    }
+
+    /// 每个角的毛记着穿哪几类时要收起来（fur.py 写在贴图坐标里）。
+    @MainActor
+    private func hides(_ file: URL) async throws -> Set<Int> {
+        func meshes(_ e: Entity) -> [ModelComponent] { (e.components[ModelComponent.self].map { [$0] } ?? []) + e.children.flatMap(meshes) }
+        let model = try await Entity(contentsOf: file)
+        Toon.apply(to: model, hasFur: true)
+        var out: Set<Int> = []
+        for one in meshes(model) {
+            let isFur = one.materials.map { ($0 as? CustomMaterial).flatMap(Toon.coat(of:)) == .fur }
+            for part in one.mesh.contents.models.flatMap({ Array($0.parts) }) where isFur.indices.contains(part.materialIndex) && isFur[part.materialIndex] {
+                for spot in part.textureCoordinates?.elements ?? [] where spot.y < 32 { out.insert(Int(floor(spot.x)) / 16) }
+            }
+        }
+        return out
+    }
+
+    /// 穿着哪几类记在材质的镂空门槛里：总在 0 和 1 中间，每一种穿法都不一样。
+    @MainActor
+    func testWornBitsFitInTheCutout() {
+        let all = Wear.Slot.allCases
+        var seen: Set<Float> = []
+        for bits in 0..<(1 << all.count) {
+            let level = Toon.Coat.threshold(worn: Set(all.enumerated().filter { bits >> $0.offset & 1 == 1 }.map(\.element)))
+            XCTAssertEqual(((level - 0.25) * 256).rounded(), Float(bits))
+            XCTAssertTrue((0.2...0.8).contains(level))
+            seen.insert(level)
+        }
+        XCTAssertEqual(seen.count, 1 << all.count)
+        XCTAssertEqual(all, [.top, .bottom, .whole, .head, .socks, .shoes], "先后变了，fur.py 的 SLOTS 也要改，再重跑")
     }
 
     // MARK: 存

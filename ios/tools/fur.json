@@ -1,5 +1,5 @@
 {
-  "说明": "哪些动物长毛、长什么样的毛，给 fur.py 用。kinds 是毛的样子，like 是在哪一种上改；长短宽窄都是身高的几倍。bald 是不长毛的色块，regions 是这几块的毛有几倍长（编号就是涂色纸 labels.bin 里的）；lines 是这几块上印的线也留着（鸭子的嘴）。down 是往哪边倒（往前、往上、往左）。",
+  "说明": "哪些动物长毛、长什么样的毛，给 fur.py 用。kinds 是毛的样子，like 是在哪一种上改；长短宽窄都是身高的几倍。bald 是不长毛的色块，regions 是这几块的毛有几倍长（编号就是涂色纸 labels.bin 里的）；lines 是这几块上印的线也留着（鸭子的嘴）；blush 是 0 就不留腮红。down 是往哪边倒（往前、往上、往左）。",
   "kinds": {
     "plush": {
       "layers": 5.5, "most": 7000, "wide": 0.034, "length": 0.062, "lift": 0.13, "mess": 0.3, "clump": 0.45, "bare": 2, "fade": 26, "nose": 0.22, "cheek": 0.8, "chest": 0.9,
@@ -46,6 +46,6 @@
     "castle": { "swan": { "like": "bird", "length": 0.06, "bald": [2, 6], "lines": [2] }, "unicorn": { "like": "pony", "bald": [2, 3, 7], "regions": { "11": 2.25, "4": 2.55, "8": 2.55, "12": 2.55 } } },
     "seaside": { "cat": "cat", "rabbit": "rabbit", "duck": { "like": "bird", "bald": [2], "lines": [2] } },
     "stars": { "rabbit": "rabbit", "owl": { "like": "bird", "bald": [5, 6, 9], "regions": { "2": 0.6 } } },
-    "toyroom": { "rabbit": "rabbit", "teddy_bear": { "like": "plush", "length": 0.04, "wide": 0.026, "long": { "ear": 0.03, "arm": 0.036, "leg": 0.036 }, "bald": [8, 12], "regions": { "6": 0.55, "11": 0.55, "9": 0.8, "3": 0.7 }, "lines": [6] } }
+    "toyroom": { "rabbit": "rabbit", "teddy_bear": { "like": "plush", "length": 0.04, "wide": 0.026, "long": { "ear": 0.03, "arm": 0.036, "leg": 0.036 }, "bald": [8, 12], "regions": { "6": 0.55, "11": 0.55, "9": 0.8, "3": 0.7 }, "blush": 0 } }
   }
 }

@@ -378,6 +378,9 @@ class Coat:
             # 斜着的脸：鼻孔和嘴，用骨头认，别处的（身上的花纹）不算
             self.kept = [m for m in free if m not in self.eyes and m["cy"] > low + self.eyes[0]["h"] * 0.3 and self.locate(m["cx"], m["cy"]) is not None and abs(m["cx"] - mid) < wide * 9]
 
+        if self.style.get("blush") == 0:      # 腮红只认得出近的那边：两边都不留，不要只红一边
+            self.kept = [m for m in self.kept if sheet.lines[sheet.blobs == m["id"]][:, :3].mean(0).min() < 120]
+
     # MARK: 毛
 
     def grow(self):
