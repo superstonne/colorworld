@@ -29,6 +29,10 @@ sleep 8
 xcrun simctl io "$UDID" screenshot "$OUT/1-old.png"
 xcrun simctl terminate "$UDID" $APP
 sleep 2
+# 演示里没有小人，照旧版的格式放一份打扮好的：小人不出来了，她打扮过的样子也要留着
+mkdir -p "$DOCS/worlds/_kid"
+echo '{"hair":"bun","outfit":"star","fills":{"3":"#ff8fa3"},"isReady":true}' > "$DOCS/worlds/_kid/look.json"
+cp "$DOCS/worlds/forest/rabbit/brush.png" "$DOCS/worlds/_kid/now.png"
 cp -R "$DOCS" "$OUT/before"
 
 # 直接装上去，不先删

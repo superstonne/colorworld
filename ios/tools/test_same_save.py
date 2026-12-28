@@ -21,6 +21,8 @@ class SameSaveTests(unittest.TestCase):
         (cat / "brush.png").write_bytes(b"png")
         (old / "progress.json").write_text(json.dumps({"unlocked": ["forest", "rainbow"], "guarded": ["forest"]}))
         (old / "language.json").write_text(json.dumps({"cat": {"heard": 3, "trials": [1]}}))
+        (old / "worlds/_kid").mkdir()
+        (old / "worlds/_kid/look.json").write_text(json.dumps({"hair": "bun"}))
         self.old, self.new = old, self.root / "new"
         shutil.copytree(old, self.new)
 
@@ -35,6 +37,12 @@ class SameSaveTests(unittest.TestCase):
         self.change("worlds/forest/cat/art.json", look=5, painted=["2", "1"], more=1)
         self.change("progress.json", unlocked=["forest", "rainbow", "farm"])
         self.assertEqual(same_save.compare(self.old, self.new), ([], 1))
+
+    def test_the_kid_is_kept(self):
+        self.change("worlds/_kid/look.json", hair="long")
+        self.assertEqual(self.wrong(), ["worlds/_kid/look.json 变了"])
+        (self.new / "worlds/_kid/look.json").unlink()
+        self.assertEqual(self.wrong(), ["worlds/_kid/look.json 没了"])
 
     def test_lost_things_are_found(self):
         self.change("worlds/forest/cat/art.json", fills={}, isAwake=False)

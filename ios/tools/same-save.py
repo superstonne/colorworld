@@ -45,9 +45,13 @@ def compare(old, new):
             wrong.append(f"{name}：笔迹变了")
         if (art.parent / "texture.png").exists() and not (here / "texture.png").exists():
             wrong.append(f"{name}：贴图没了")
-    for path in sorted((old / "worlds").rglob("*.json")):
-        if path.name in ("wish.json", "gift.json") and not (new / path.relative_to(old)).exists():
+    # 许过的愿、收到的惊喜、小人打扮好的样子：文件一个都不能少
+    for path in sorted((old / "worlds").rglob("*")):
+        here = new / path.relative_to(old)
+        if path.is_file() and not path.name.startswith(".") and path.name not in ("art.json", "brush.png", "texture.png") and not here.exists():
             wrong.append(f"{path.relative_to(old).as_posix()} 没了")
+        elif path.name == "look.json" and load(path) != load(here):
+            wrong.append(f"{path.relative_to(old).as_posix()} 变了")
     if (old / "progress.json").exists():
         before, after = load(old / "progress.json"), load(new / "progress.json") if (new / "progress.json").exists() else {}
         for key in ("unlocked", "guarded"):
