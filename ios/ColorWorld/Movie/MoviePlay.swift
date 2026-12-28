@@ -175,6 +175,12 @@ final class MoviePlay: ObservableObject {
         return (teller: teller, there: there)
     }
 
+    /// 台上演的、要她猜的，看客不挡着。
+    private func clearStage(_ movie: Movie, _ teller: Role) {
+        let at = movie.at.vec3
+        show.keepClear([-0.7, 0, 0.7].map { at + SIMD3<Float>($0, 0.3, 0) }, keeping: teller)
+    }
+
     private func play(_ movie: Movie, _ now: Int, in world: World3D) async {
         guard let (teller, there) = seat(movie, in: world) else { return }
         let hand = await deal(await gather(now), now)
@@ -182,6 +188,7 @@ final class MoviePlay: ObservableObject {
         _ = await show.wait(for: there, teller, now, most: Self.walk)
         // 讲的那只没走到也照样开始
         guard show.isGoing(now) else { return }
+        clearStage(movie, teller)
         say(Playroom.what, as: movie.who, symbols: ["questionmark"])
         chosen = []
         isFound = false
@@ -220,6 +227,7 @@ final class MoviePlay: ObservableObject {
         _ = await show.wait(for: there, teller, now, most: Self.walk)
         // 讲的那只没走到也照样开始
         guard show.isGoing(now) else { return }
+        clearStage(movie, teller)
         for (turn, star) in stars.shuffled().prefix(Movie.rounds).enumerated() {
             world.movie?.clear()
             guard prepare(star, 0, in: world) else { continue }

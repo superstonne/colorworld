@@ -44,6 +44,18 @@ final class Aisle {
         }
     }
 
+    /// 这只现在挡不挡着这几处。
+    func isBlocked(_ spots: [SIMD3<Float>], by actor: Actor) -> Bool {
+        Self.blocks(actor.spot, reach: actor.presence.reach, top: actor.entity.position.y + actor.height, eye: world.destination.eye, spots: spots)
+    }
+
+    /// 要看的常常只给了四边几个角，中间也不能站人：补上正中间，和每个角到正中间的一半。
+    nonisolated static func filled(_ spots: [SIMD3<Float>]) -> [SIMD3<Float>] {
+        guard spots.count > 1 else { return spots }
+        let middle = spots.reduce(SIMD3<Float>.zero, +) / Float(spots.count)
+        return spots + [middle] + spots.map { ($0 + middle) / 2 }
+    }
+
     /// 站在 at 的那只（转一圈扫到 reach，头顶高 top），挡不挡着从 eye 看过去的哪一处，或者就站在那一处上。
     nonisolated static func blocks(_ at: SIMD2<Float>, reach: Float, top: Float, eye: SIMD3<Float>, spots: [SIMD3<Float>]) -> Bool {
         spots.contains { spot in
