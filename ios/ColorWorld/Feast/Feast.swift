@@ -50,7 +50,7 @@ enum Tasting {
     static let end = line("Yummy! Thank you!", "真好吃！谢谢你！", key: "feast:thanks")
 
     static func one(_ fruit: Feast.Fruit, _ zh: String) -> Wish.Line {
-        fruit.isMany == true ? line("They are \(Count.plural(fruit.word))!", "是\(zh)！", key: fruit.word) : line("It's \(Voice.article(fruit.word))!", "是\(zh)！", key: fruit.word)
+        fruit.isMany == true ? line("They are \(Count.plural(fruit.word))!", "是\(zh)！", key: fruit.word) : line("\(Voice.itIs(fruit.word))!", "是\(zh)！", key: fruit.word)
     }
     /// 掀开以后变成好几个。
     static func many(_ fruit: Feast.Fruit, _ zh: String) -> Wish.Line { line("They are \(Count.plural(fruit.word))! Yummy!", "好多\(zh)！真好吃！", key: fruit.word) }

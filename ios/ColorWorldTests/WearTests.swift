@@ -116,7 +116,7 @@ final class WearTests: XCTestCase {
         let hat = try XCTUnwrap(asked.first { $0.word == "hat" }), shoes = try XCTUnwrap(world.element("shoes"))
         let quest = Quest(kind: .task, world: world.id, questions: [hat], book: book)
         guard case .other(let word) = quest.answer(element: "shoes", word: Ladder.tapped(shoes, for: hat, painted: painted["shoes"])) else { return XCTFail("点的不是帽子") }
-        XCTAssertEqual(word.map(Count.thats), "That's two shoes!")
+        XCTAssertEqual(word.map(Count.thats), "Those are two shoes!")
         guard case .correct = quest.answer(element: "hat", word: "hat") else { return XCTFail("点对了") }
     }
 
