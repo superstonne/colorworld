@@ -43,9 +43,6 @@ final class Buddy: ObservableObject {
     private var fresh = 0
     /// 它走得到的地方：英文词 → 元素 id。
     private var places: [String: String] = [:]
-    /// 它身上穿着什么、学到第几单元：由外面接上。
-    var wears: (String) -> [BuddyWire.Wear] = { _ in [] }
-    var unit: () -> Int? = { nil }
     private var pressed = Date(), touched = Date()
     /// 清空、关掉过几次：之前发出去还没回来的笔记就不要了。
     private var eras = 0
@@ -255,7 +252,7 @@ final class Buddy: ObservableObject {
         full.turns = Array(full.turns.suffix(Self.most))
         full.notes = store.record.notes
         do {
-            let answer = try await link.talk(BuddyWire.Ask(heard: text, style: style, scene: scene(), memory: full, who: me, unit: unit()))
+            let answer = try await link.talk(BuddyWire.Ask(heard: text, style: style, scene: scene(), memory: full, who: me, unit: model?.unit))
             guard !Task.isCancelled else { return }
             just = nil
             memory = answer.memory
@@ -335,11 +332,11 @@ final class Buddy: ObservableObject {
 
     private func card() -> BuddyWire.Who? {
         guard let model, let world = model.world, let element = who.flatMap({ world.pack.element($0) }) else { return nil }
-        return Self.card(element, color: BuddyWire.colorName(model.store.art(world: world.pack.id, element: element.id)?.mainColor), places: places.keys.sorted(), wears: wears(element.id))
+        return Self.card(element, color: BuddyWire.colorName(model.store.art(world: world.pack.id, element: element.id)?.mainColor), places: places.keys.sorted(), wears: model.wardrobe.wears(element.id))
     }
 
     /// 「我是谁」这一张。
-    static func card(_ element: WorldPack.Element, color: String, places: [String], wears: [BuddyWire.Wear], friends: Friends? = Friends.bundled, commands: [Command] = Command.all) -> BuddyWire.Who? {
+    static func card(_ element: WorldPack.Element, color: String, places: [String], wears: [Wear.Worn], friends: Friends? = Friends.bundled, commands: [Command] = Command.all) -> BuddyWire.Who? {
         guard let word = element.word else { return nil }
         let card = friends?.cards[word], able = Friends.able(element, commands: commands)
         return BuddyWire.Who(en: word, zh: element.chinese, name: card?.name, color: color, note: card?.note, can: able + (places.isEmpty ? [] : ["go"]),

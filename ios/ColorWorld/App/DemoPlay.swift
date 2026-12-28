@@ -205,6 +205,79 @@ extension Demo {
         }
     }
 
+    /// 录像用：服装店。先画好一件看小动物来不来穿，再客人来买（点错一次再点对）、找被风吹跑的，最后点衣服换一版。反复演。
+    @MainActor
+    static func shop(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            paintAll(model)
+            await wait(8)
+            guard let world = model.world, let pack = model.pack, let shop = pack.shop else { return }
+            /// 等台上空了，最多 30 秒。
+            func quiet() async { for _ in 0..<60 where model.quest != nil || model.awakening || model.wardrobe.isBusy { await wait(0.5) } }
+            func tap(_ id: String) { if let entity = world.entities[id] { model.tapped(entity) } }
+            let colors = ["#ff3b30", "#0a84ff", "#ffd60a", "#34c759"]
+            var round = 0
+            while !Task.isCancelled {
+                for (k, thing) in pack.garments.enumerated() {
+                    let color = colors[(round + k) % colors.count]
+                    model.open(thing)
+                    await wait(3)
+                    if let engine = model.board?.engine { paint(engine, colors: [color], scribble: true) }
+                    await wait(1.5)
+                    model.finishBoard()
+                    await wait(4)
+                    await quiet()
+                    DemoLog.step("画好 \(thing.id)，穿着：\(world.actors.keys.sorted().flatMap { model.wardrobe.wears($0).map(\.en) })")
+                    // 有模型的，多等一会儿，看它走过去、转圈、说话
+                    let canWear = world.actors.keys.contains { pack.wearFile(thing.id, by: $0) != nil }
+                    if canWear {
+                        await wait(14)
+                        await quiet()
+                        tap(thing.id)
+                        await wait(3)
+                        if let old = model.wardrobe.rack?.items.last { model.wardrobe.choose(old.id) }
+                        await wait(14)
+                        await quiet()
+                    }
+                    // 客人来买
+                    let main = Voice.english(color), order = Wear.order(thing, color: main), who = shop.guests[(round + k) % shop.guests.count]
+                    model.demoTask(Quest.Question(word: thing.word ?? thing.id, prompt: order.en, targets: [thing.id], phrase: order.thing, chinese: order.zh,
+                                                  play: .buy(who: who), cheer: order.thing.capitalizedFirst + "!"))
+                    DemoLog.step("\(who) 来买 \(thing.id)：\(model.quest != nil)")
+                    if model.quest != nil {
+                        for _ in 0..<24 where !model.isAsking { await wait(0.5) }
+                        await wait(5)
+                        if let wrong = pack.garments.first(where: { $0.id != thing.id }) { tap(wrong.id) }
+                        await wait(6)
+                        tap(thing.id)
+                        await wait(8)
+                        model.leaveQuest()
+                        await wait(3)
+                    }
+                    // 风把它吹跑
+                    if let spot = thing.lost.flatMap({ $0.isEmpty ? nil : $0[round % $0.count] }), let by = pack.element(spot.by)?.spoken {
+                        let name = thing.isMany ? Count.plural(thing.word ?? "") : thing.word ?? ""
+                        model.demoTask(Quest.Question(word: thing.word ?? thing.id, prompt: "Where \(thing.isMany ? "are" : "is") my \(name)?", targets: [thing.id], phrase: name,
+                                                      chinese: "我的\(thing.chinese)在哪里？", play: .seek(Seek(id: thing.id, who: who, spot: spot)),
+                                                      cheer: "\(thing.isMany ? "They're" : "It's") \(spot.how) the \(by)!"))
+                        DemoLog.step("吹跑 \(thing.id)：\(model.quest != nil)")
+                        if model.quest != nil {
+                            await wait(7)
+                            tap(thing.id)
+                            await wait(8)
+                            model.leaveQuest()
+                            await wait(4)
+                        }
+                    }
+                }
+                round += 1
+            }
+        }
+    }
+
     /// 录像用：从第一个世界起一个个走过去，每个都涂好、长完、绕一小圈，看门都通、默认都是实景。
     @MainActor
     static func everyWorld(_ model: AppModel) async {

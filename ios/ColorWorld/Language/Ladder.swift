@@ -172,6 +172,11 @@ enum Ladder {
         guard here != .nobody else { return find(in: world, book: book, painted: painted, variant: variant) }
         let turn = variant / every(in: world)
         if isPlayTurn(variant, in: world) {
+            // 有店的世界隔一次轮到店里：客人来买、帮忙找被风吹跑的，轮着来
+            if world.shop != nil, turn % 2 == 0 {
+                let buy = { buys(in: world, book: book, painted: painted, here: here) }, seek = { seeks(in: world, book: book, here: here) }
+                if let play = turn % 4 == 0 ? buy() ?? seek() : seek() ?? buy() { return play }
+            }
             // 喂食要听名字、听吃的，三次里占两次；看动作不练名字，占一次
             let act = { acts(in: world, book: book, here: here) }, give = { gives(in: world, book: book, here: here, turn: turn) }
             if let play = turn % 3 != 2 ? give() ?? act() : act() ?? give() { return play }
@@ -347,6 +352,33 @@ enum Ladder {
         }
     }
 
+    // MARK: 店里的（Wear/）
+
+    /// "Two blue socks, please!" 名字听熟了才来买；至少两种衣服，才要听是哪一种。颜色说的是她自己涂的。
+    private static func buys(in world: WorldPack, book: LanguageBook, painted: [String: Painted], here: Here) -> Quest.Question? {
+        let goods = world.garments.filter { book.level($0.word ?? "") >= .m2 }
+        guard let shop = world.shop, Set(goods.compactMap(\.word)).count >= 2, let who = shop.guests.filter({ here.actors[$0] != nil }).randomElement(),
+              let thing = soonest(goods, by: { $0.word ?? "" }, book), let word = thing.word else { return nil }
+        let color = painted[thing.id]?.main.flatMap { $0 == "white" ? nil : $0 }
+        let same = world.garments.filter { $0.word == word }, order = Wear.order(thing, color: color)
+        // 同一种有好几件时，说了颜色、数目就只有一样的算对
+        let targets = same.filter { $0.count == thing.count && (color == nil || painted[$0.id]?.main == color) }.map(\.id)
+        return Quest.Question(word: word, prompt: order.en, targets: Set(targets), phrase: order.thing.hasPrefix("a ") ? String(order.thing.dropFirst(2)) : order.thing,
+                              skills: color.map { targets.count < same.count ? [Self.color($0)] : [] } ?? [], chinese: order.zh,
+                              play: .buy(who: who), cheer: order.thing.capitalizedFirst + "!")
+    }
+
+    /// "Where is my hat?" 涂好了的才会被风吹跑，不然她找不出来。
+    private static func seeks(in world: WorldPack, book: LanguageBook, here: Here) -> Quest.Question? {
+        let light = world.elements.filter { $0.lost?.isEmpty == false && here.awake.contains($0.id) && book.level($0.word ?? "") >= .m2 }
+        guard let shop = world.shop, let who = shop.guests.filter({ here.actors[$0] != nil }).randomElement(),
+              let thing = soonest(light, by: { $0.word ?? "" }, book), let word = thing.word, let spot = thing.lost?.randomElement(),
+              let by = world.element(spot.by), let near = by.spoken else { return nil }
+        let isMany = thing.isMany || Count.isPair(word), name = isMany ? Count.plural(word) : word
+        return Quest.Question(word: word, prompt: "Where \(isMany ? "are" : "is") my \(name)?", targets: [thing.id], phrase: name, chinese: "我的\(thing.chinese)在哪里？",
+                              play: .seek(Seek(id: thing.id, who: who, spot: spot)), cheer: "\(isMany ? "They're" : "It's") \(spot.how) the \(near)!")
+    }
+
     /// 玩的题不等复习日子：今天问得最少的先来，再是还不会的，再看到期多久、熟不熟。喂食、看动作的时候，名字和吃的也跟着复习了。
     private static func soonest<T>(_ list: [T], by key: (T) -> String, _ book: LanguageBook) -> T? {
         let day = book.today()
@@ -432,7 +464,7 @@ enum Ladder {
         guard let word = element.word else { return element.spoken }
         if element.isMany || question?.rung == .number, let n = element.count { return Count.phrase(n, word) }
         if question?.rung == .size, element.also == nil, let s = element.size { return "\(s) \(word)" }
-        if question?.rung == .color, let c = painted?.main { return "\(c) \(word)" }
+        if question?.rung == .color || question?.isBuying == true, let c = painted?.main { return "\(c) \(word)" }
         return word
     }
 }

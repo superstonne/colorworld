@@ -234,6 +234,45 @@ final class Actor {
         }
     }
 
+    // MARK: 身上的衣服（Wear/Clothes.swift）
+
+    /// 骨头和时间轴都和它一样、跟着它一起动的模型。
+    private struct Follower {
+        let model: Entity
+        let clips: [String: AnimationResource]
+        var player: AnimationPlaybackController?
+    }
+    private var followers: [Follower] = []
+    /// 身体最近一次放的是哪一段，衣服半路穿上时从同一刻接着放。
+    private var now: (name: String, player: AnimationPlaybackController)?
+
+    /// 身体的模型在世界里的位置和大小。
+    var place: simd_float4x4 { model.transformMatrix(relativeTo: nil) }
+
+    /// 让一件衣服跟着一起动。它没有动作、少了几段，就不穿，免得身体动了衣服留在原地。
+    func join(_ other: Entity) -> Bool {
+        guard let timeline = other.availableAnimations.first ?? other.findAnimated()?.availableAnimations.first else { return false }
+        var made: [String: AnimationResource] = [:]
+        for name in clips.keys {
+            guard let range = element.anims?[name], range.count == 2 else { continue }
+            let view = AnimationView(source: timeline.definition, repeatMode: name == "happy" ? .none : .repeat,
+                                     trimStart: Double(range[0] - 1) / 24, trimEnd: Double(range[1]) / 24)
+            made[name] = try? AnimationResource.generate(with: view)
+        }
+        guard made.count == clips.count else { return false }
+        var new = Follower(model: other, clips: made)
+        if let now, let clip = made[now.name] {
+            let player = (other.findAnimated() ?? other).playAnimation(clip, transitionDuration: 0, startsPaused: false)
+            player.speed = now.player.speed
+            player.time = now.player.time
+            new.player = player
+        }
+        followers.append(new)
+        return true
+    }
+
+    func part(with other: Entity) { followers.removeAll { $0.model === other } }
+
     /// 每只动物的脾气：从 id 算出来的固定的数，和试玩版算出来一样。
     nonisolated static func trait(_ kind: Trait, of id: String) -> Float {
         var h: UInt32 = 2_166_136_261
@@ -317,6 +356,14 @@ final class Actor {
         controller.speed = speed ?? tempo
         if phase > 0 { controller.time = TimeInterval(phase * element.seconds(of: name)) }
         mover = name == "move" ? controller : nil
+        now = (name, controller)
+        for i in followers.indices {
+            guard let same = followers[i].clips[name] else { continue }
+            let one = followers[i].model, player = (one.findAnimated() ?? one).playAnimation(same, transitionDuration: blend, startsPaused: false)
+            player.speed = controller.speed
+            if phase > 0 { player.time = controller.time }
+            followers[i].player = player
+        }
     }
 
     private func playMove(phase: Float = 0) { play("move", speed: (element.moveRate ?? 1) * vigor, phase: phase) }
@@ -325,7 +372,9 @@ final class Actor {
     private func keepStep(_ share: Float) {
         guard strides, playing == "move" else { return }
         // 跑的时候有一半时间在半空，脚不用倒腾那么快
-        mover?.speed = (element.moveRate ?? 1) * vigor * share * (isRunning ? 0.7 : 1)
+        guard let mover else { return }
+        mover.speed = (element.moveRate ?? 1) * vigor * share * (isRunning ? 0.7 : 1)
+        for one in followers { one.player?.speed = mover.speed }
     }
 
     private var strides: Bool { element.behavior == "walk" }

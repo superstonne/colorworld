@@ -30,13 +30,7 @@ enum BuddyWire {
         var likes: Friends.Food?
         /// 走得到的地方，英文词。
         var places: [String]
-        var wears: [Wear] = []
-    }
-
-    struct Wear: Codable, Equatable {
-        var en: String
-        var zh: String
-        var color: String
+        var wears: [Wear.Worn] = []
     }
 
     /// 边说边做：move 是动作，to 是走去哪（英文词）。

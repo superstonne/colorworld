@@ -6,6 +6,17 @@ enum TaskPlay: Equatable {
     case act(command: String, who: String)
     /// 把吃的给小动物："Give the rabbit an apple."
     case give(Give)
+    /// 客人走到店门口，点她要的那件："A red t-shirt, please!"
+    case buy(who: String)
+    /// 风把一样东西吹跑了，who 请她帮忙找："Where is my hat?"
+    case seek(Seek)
+}
+
+/// 被风吹跑的一样东西。
+struct Seek: Equatable {
+    let id: String
+    let who: String
+    let spot: LostSpot
 }
 
 /// 一次喂食。

@@ -166,6 +166,20 @@ class NewWorld(unittest.TestCase):
         self.finds("garden1：count 写的 12", "garden1：where 要写成", "garden2：where 里的 'nothing'", "unicorn：会动的不能写",
                    "要教 place，可是没有能问的")
 
+    def test_shop(self):
+        shop = {"counter": [0, 2], "fit": [0.5, 2], "guests": ["unicorn"]}
+        self.source(lambda d: d.update(shop=shop))
+        self.finds("内容包里的 shop 是旧的", "能穿的（wear）至少要两种")
+
+        def bad(d):
+            d["shop"] = {"counter": [90, 90], "fit": [0, 2], "guests": ["nobody"]}
+            d["elements"]["garden1"].update(wear="nose", lost=[{"how": "under", "by": "nothing", "at": [0, 0, 0]}])
+            d["elements"]["garden2"].update(lost={"how": "beside"})
+            d["elements"]["unicorn"].update(wear="head")
+        self.source(bad)
+        self.world(lambda d: d.update(shop={"counter": [90, 90], "fit": [0, 2], "guests": ["nobody"]}))
+        self.finds("garden1：wear 写的 'nose'", "garden1：lost 里的 'nothing'", "garden2：lost 要写成", "unicorn：会动的不能写 wear", "'nobody'", "shop 的 counter")
+
     def test_lesson_needs_gems(self):
         self.world(lambda d: d.update(gems=[]))
         self.finds("lesson 要用魔法宝石，可是没有 gems")

@@ -29,6 +29,8 @@ struct WorldPack: Decodable {
     let lesson: Lesson
     /// 名牌上的小图标（SF Symbols）。
     let symbol: String?
+    /// 服装店：客人站哪、在哪试穿、谁来买（Wear/）。没写就没有这些玩法。
+    let shop: Shop?
     var heroes: [Element] { heroIDs.compactMap(element) }
     func isHero(_ id: String) -> Bool { heroIDs.contains(id) }
 
@@ -107,6 +109,10 @@ struct WorldPack: Decodable {
         /// 这只动物会什么、不会什么（talk.json 里口令的 id）。两边都没写的是说不清，不拿来问。见 CanPlan。
         let can: [String]?
         let cannot: [String]?
+        /// 能穿的：穿在哪，见 Wear.Slot。
+        let wear: Wear.Slot?
+        /// 会被风吹跑的：可能落在哪几处。问 "Where is my hat?" 用。
+        let lost: [LostSpot]?
         /// 身体的部位，见 PaintChat。
         let body: [BodyPart]?
         /// 涂色纸文件夹：labels.bin、lines.png、sheet.json。
@@ -164,7 +170,7 @@ struct WorldPack: Decodable {
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, heroIDs = "heroes" }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, heroIDs = "heroes" }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -185,6 +191,7 @@ struct WorldPack: Decodable {
         leads = try c.decodeIfPresent([String: String].self, forKey: .leads) ?? [:]
         lesson = try c.decodeIfPresent(Lesson.self, forKey: .lesson) ?? .words
         symbol = try c.decodeIfPresent(String.self, forKey: .symbol)
+        shop = try c.decodeIfPresent(Shop.self, forKey: .shop)
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 
@@ -211,7 +218,14 @@ struct WorldPack: Decodable {
         guard !lesson.prompts.isEmpty, lesson.prompts.allSatisfy({ $0.contains("{}") }), lesson.door.questions > 0 else { try fail("lesson 的问法或题数") }
         if lesson.door.asks == .gems, gems.isEmpty { try fail("门要考宝石，可是没有宝石") }
         for id in heroIDs where element(id) == nil { try fail("主角里没有这个元素：\(id)") }
+        if let shop {
+            guard shop.counter.count == 2, shop.fit.count == 2, !shop.guests.isEmpty, shop.guests.allSatisfy({ element($0)?.kind == .actor }) else { try fail("shop 要写 counter、fit 两个地方和会动的 guests") }
+        }
         for e in elements {
+            if e.wear != nil || e.lost != nil, e.kind != .scenery || e.word == nil { try fail("\(e.id) 写了 wear 或 lost，要是不会动的，还要有 word") }
+            for spot in e.lost ?? [] {
+                guard spot.at.count == 3, Count.places.contains(spot.how), spot.by != e.id, element(spot.by)?.spoken != nil else { try fail("\(e.id) 的 lost 要写 how、by、at") }
+            }
             if let n = e.count, e.kind == .actor || !(1...10).contains(n) { try fail("\(e.id) 的 count 要是 1 到 10，会动的不能写") }
             if let spot = e.where {
                 guard e.kind == .scenery, spot.count == 1, let (how, by) = spot.first, Count.places.contains(how), by != e.id, let thing = element(by), thing.kind == .scenery, thing.spoken != nil

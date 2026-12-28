@@ -40,14 +40,6 @@
    "sheet": "elements/grass1",
    "entity": "el_grass1",
    "motion": "none",
-   "zh": "草",
-   "place": "ground",
-   "backdrop": true,
-   "tone": [
-    0.945,
-    0.935,
-    0.91
-   ],
    "paintCamera": {
     "position": [
      -3.12815,
@@ -65,7 +57,15 @@
      -1.0
     ],
     "orthoHeight": 13.06707
-   }
+   },
+   "zh": "草",
+   "place": "ground",
+   "backdrop": true,
+   "tone": [
+    0.945,
+    0.935,
+    0.91
+   ]
   },
   {
    "id": "sand1",
@@ -76,13 +76,6 @@
    "sheet": "elements/sand1",
    "entity": "el_sand1",
    "motion": "none",
-   "place": "ground",
-   "backdrop": true,
-   "tone": [
-    0.96,
-    0.945,
-    0.915
-   ],
    "paintCamera": {
     "position": [
      3.17415,
@@ -100,7 +93,14 @@
      -1.0
     ],
     "orthoHeight": 13.10954
-   }
+   },
+   "place": "ground",
+   "backdrop": true,
+   "tone": [
+    0.96,
+    0.945,
+    0.915
+   ]
   },
   {
    "id": "grass2",
@@ -111,14 +111,6 @@
    "sheet": "elements/grass2",
    "entity": "el_grass2",
    "motion": "none",
-   "zh": "草",
-   "place": "ground",
-   "backdrop": true,
-   "tone": [
-    0.945,
-    0.935,
-    0.91
-   ],
    "paintCamera": {
     "position": [
      0.57687,
@@ -136,7 +128,15 @@
      -1.0
     ],
     "orthoHeight": 7.44925
-   }
+   },
+   "zh": "草",
+   "place": "ground",
+   "backdrop": true,
+   "tone": [
+    0.945,
+    0.935,
+    0.91
+   ]
   },
   {
    "id": "cloud_base",
@@ -147,13 +147,6 @@
    "sheet": "elements/cloud_base",
    "entity": "el_cloud_base",
    "motion": "none",
-   "place": "ground",
-   "backdrop": true,
-   "tone": [
-    0.95,
-    0.95,
-    0.97
-   ],
    "paintCamera": {
     "position": [
      0.10431,
@@ -171,7 +164,14 @@
      -0.21486
     ],
     "orthoHeight": 11.08441
-   }
+   },
+   "place": "ground",
+   "backdrop": true,
+   "tone": [
+    0.95,
+    0.95,
+    0.97
+   ]
   },
   {
    "id": "path",
@@ -182,12 +182,6 @@
    "sheet": "elements/path",
    "entity": "el_path",
    "motion": "none",
-   "place": "ground",
-   "tone": [
-    0.985,
-    0.97,
-    0.94
-   ],
    "paintCamera": {
     "position": [
      -0.06596,
@@ -205,7 +199,13 @@
      -0.94386
     ],
     "orthoHeight": 6.70474
-   }
+   },
+   "place": "ground",
+   "tone": [
+    0.985,
+    0.97,
+    0.94
+   ]
   },
   {
    "id": "pond",
@@ -216,14 +216,6 @@
    "sheet": "elements/pond",
    "entity": "el_pond",
    "motion": "flow",
-   "zh": "水",
-   "place": "water",
-   "backdrop": true,
-   "tone": [
-    0.8,
-    0.87,
-    0.9
-   ],
    "paintCamera": {
     "position": [
      3.59693,
@@ -241,7 +233,15 @@
      -0.97014
     ],
     "orthoHeight": 2.93937
-   }
+   },
+   "zh": "水",
+   "place": "water",
+   "backdrop": true,
+   "tone": [
+    0.8,
+    0.87,
+    0.9
+   ]
   },
   {
    "id": "sky",
@@ -252,13 +252,6 @@
    "sheet": "elements/sky",
    "entity": "el_sky",
    "motion": "none",
-   "place": "sky",
-   "backdrop": true,
-   "tone": [
-    0.95,
-    0.93,
-    0.98
-   ],
    "paintCamera": {
     "position": [
      0.0,
@@ -277,7 +270,14 @@
     ],
     "orthoHeight": 52.0
    },
-   "blank": "model"
+   "blank": "model",
+   "place": "sky",
+   "backdrop": true,
+   "tone": [
+    0.95,
+    0.93,
+    0.98
+   ]
   },
   {
    "id": "lighthouse",
@@ -400,12 +400,6 @@
    "sheet": "elements/palm1",
    "entity": "el_palm1",
    "motion": "sway",
-   "zh": "树",
-   "tone": [
-    0.945,
-    0.935,
-    0.905
-   ],
    "paintCamera": {
     "position": [
      -3.71002,
@@ -423,7 +417,13 @@
      -0.38703
     ],
     "orthoHeight": 3.33762
-   }
+   },
+   "zh": "树",
+   "tone": [
+    0.945,
+    0.935,
+    0.905
+   ]
   },
   {
    "id": "palm2",
@@ -434,12 +434,6 @@
    "sheet": "elements/palm2",
    "entity": "el_palm2",
    "motion": "sway",
-   "zh": "树",
-   "tone": [
-    0.945,
-    0.935,
-    0.905
-   ],
    "paintCamera": {
     "position": [
      3.89097,
@@ -457,7 +451,13 @@
      -0.34179
     ],
     "orthoHeight": 3.80996
-   }
+   },
+   "zh": "树",
+   "tone": [
+    0.945,
+    0.935,
+    0.905
+   ]
   },
   {
    "id": "umbrella",
@@ -552,9 +552,6 @@
    "sheet": "elements/cup",
    "entity": "el_cup",
    "motion": "none",
-   "where": {
-    "on": "table"
-   },
    "paintCamera": {
     "position": [
      1.35437,
@@ -572,6 +569,9 @@
      -0.47796
     ],
     "orthoHeight": 0.51782
+   },
+   "where": {
+    "on": "table"
    }
   },
   {
@@ -583,9 +583,6 @@
    "sheet": "elements/hat",
    "entity": "el_hat",
    "motion": "none",
-   "where": {
-    "under": "table"
-   },
    "paintCamera": {
     "position": [
      1.33972,
@@ -603,7 +600,31 @@
      -0.51598
     ],
     "orthoHeight": 0.65253
-   }
+   },
+   "where": {
+    "under": "table"
+   },
+   "wear": "head",
+   "lost": [
+    {
+     "how": "under",
+     "by": "umbrella",
+     "at": [
+      3.85,
+      0.0,
+      -0.35
+     ]
+    },
+    {
+     "how": "under",
+     "by": "palm1",
+     "at": [
+      -5.0,
+      0.0,
+      2.45
+     ]
+    }
+   ]
   },
   {
    "id": "chair",
@@ -642,9 +663,6 @@
    "sheet": "elements/book",
    "entity": "el_book",
    "motion": "none",
-   "where": {
-    "on": "chair"
-   },
    "paintCamera": {
     "position": [
      -1.3673,
@@ -662,6 +680,9 @@
      -0.4736
     ],
     "orthoHeight": 0.68254
+   },
+   "where": {
+    "on": "chair"
    }
   },
   {
@@ -673,11 +694,6 @@
    "sheet": "elements/shoes",
    "entity": "el_shoes",
    "motion": "none",
-   "zh": "鞋子",
-   "count": 2,
-   "where": {
-    "under": "chair"
-   },
    "paintCamera": {
     "position": [
      -1.43349,
@@ -695,7 +711,33 @@
      -0.50268
     ],
     "orthoHeight": 0.45407
-   }
+   },
+   "zh": "鞋子",
+   "count": 2,
+   "where": {
+    "under": "chair"
+   },
+   "wear": "shoes",
+   "lost": [
+    {
+     "how": "under",
+     "by": "umbrella",
+     "at": [
+      3.85,
+      0.0,
+      -0.35
+     ]
+    },
+    {
+     "how": "under",
+     "by": "palm1",
+     "at": [
+      -5.0,
+      0.0,
+      2.45
+     ]
+    }
+   ]
   },
   {
    "id": "shells3",
@@ -706,8 +748,6 @@
    "sheet": "elements/shells3",
    "entity": "el_shells3",
    "motion": "none",
-   "zh": "贝壳",
-   "count": 3,
    "paintCamera": {
     "position": [
      1.45427,
@@ -725,7 +765,9 @@
      -0.39452
     ],
     "orthoHeight": 1.34479
-   }
+   },
+   "zh": "贝壳",
+   "count": 3
   },
   {
    "id": "shells2",
@@ -736,8 +778,6 @@
    "sheet": "elements/shells2",
    "entity": "el_shells2",
    "motion": "none",
-   "zh": "贝壳",
-   "count": 2,
    "paintCamera": {
     "position": [
      2.72069,
@@ -755,7 +795,9 @@
      -0.47981
     ],
     "orthoHeight": 1.16346
-   }
+   },
+   "zh": "贝壳",
+   "count": 2
   },
   {
    "id": "flower1",
@@ -766,11 +808,6 @@
    "sheet": "elements/flower1",
    "entity": "el_flower1",
    "motion": "bloom",
-   "tone": [
-    0.97,
-    0.95,
-    0.92
-   ],
    "paintCamera": {
     "position": [
      -2.3776,
@@ -788,7 +825,12 @@
      -0.50211
     ],
     "orthoHeight": 0.74955
-   }
+   },
+   "tone": [
+    0.97,
+    0.95,
+    0.92
+   ]
   },
   {
    "id": "flower2",
@@ -799,11 +841,6 @@
    "sheet": "elements/flower2",
    "entity": "el_flower2",
    "motion": "bloom",
-   "tone": [
-    0.97,
-    0.95,
-    0.92
-   ],
    "paintCamera": {
     "position": [
      -3.17771,
@@ -821,7 +858,12 @@
      -0.40019
     ],
     "orthoHeight": 0.73827
-   }
+   },
+   "tone": [
+    0.97,
+    0.95,
+    0.92
+   ]
   },
   {
    "id": "flower3",
@@ -832,11 +874,6 @@
    "sheet": "elements/flower3",
    "entity": "el_flower3",
    "motion": "bloom",
-   "tone": [
-    0.97,
-    0.95,
-    0.92
-   ],
    "paintCamera": {
     "position": [
      3.91013,
@@ -854,7 +891,12 @@
      -0.44001
     ],
     "orthoHeight": 0.8322
-   }
+   },
+   "tone": [
+    0.97,
+    0.95,
+    0.92
+   ]
   },
   {
    "id": "flower4",
@@ -865,11 +907,6 @@
    "sheet": "elements/flower4",
    "entity": "el_flower4",
    "motion": "bloom",
-   "tone": [
-    0.97,
-    0.95,
-    0.92
-   ],
    "paintCamera": {
     "position": [
      -4.07992,
@@ -887,7 +924,12 @@
      -0.43601
     ],
     "orthoHeight": 0.72674
-   }
+   },
+   "tone": [
+    0.97,
+    0.95,
+    0.92
+   ]
   },
   {
    "id": "tuft1",
@@ -898,11 +940,6 @@
    "sheet": "elements/tuft1",
    "entity": "el_tuft1",
    "motion": "sway",
-   "tone": [
-    0.93,
-    0.915,
-    0.87
-   ],
    "paintCamera": {
     "position": [
      -3.24786,
@@ -920,7 +957,12 @@
      -0.46202
     ],
     "orthoHeight": 0.71443
-   }
+   },
+   "tone": [
+    0.93,
+    0.915,
+    0.87
+   ]
   },
   {
    "id": "tuft2",
@@ -931,11 +973,6 @@
    "sheet": "elements/tuft2",
    "entity": "el_tuft2",
    "motion": "sway",
-   "tone": [
-    0.93,
-    0.915,
-    0.87
-   ],
    "paintCamera": {
     "position": [
      4.98118,
@@ -953,7 +990,12 @@
      -0.36096
     ],
     "orthoHeight": 0.75058
-   }
+   },
+   "tone": [
+    0.93,
+    0.915,
+    0.87
+   ]
   },
   {
    "id": "tuft3",
@@ -964,11 +1006,6 @@
    "sheet": "elements/tuft3",
    "entity": "el_tuft3",
    "motion": "sway",
-   "tone": [
-    0.93,
-    0.915,
-    0.87
-   ],
    "paintCamera": {
     "position": [
      -2.71858,
@@ -986,7 +1023,12 @@
      -0.39073
     ],
     "orthoHeight": 0.70913
-   }
+   },
+   "tone": [
+    0.93,
+    0.915,
+    0.87
+   ]
   },
   {
    "id": "sun",
@@ -997,12 +1039,6 @@
    "sheet": "elements/sun",
    "entity": "el_sun",
    "motion": "glow",
-   "place": "aloft",
-   "tone": [
-    0.98,
-    0.965,
-    0.93
-   ],
    "paintCamera": {
     "position": [
      -6.97963,
@@ -1020,7 +1056,13 @@
      -0.16481
     ],
     "orthoHeight": 3.33595
-   }
+   },
+   "place": "aloft",
+   "tone": [
+    0.98,
+    0.965,
+    0.93
+   ]
   },
   {
    "id": "cloud1",
@@ -1031,12 +1073,6 @@
    "sheet": "elements/cloud1",
    "entity": "el_cloud1",
    "motion": "drift",
-   "place": "aloft",
-   "tone": [
-    0.98,
-    0.975,
-    0.97
-   ],
    "paintCamera": {
     "position": [
      -10.94582,
@@ -1054,7 +1090,13 @@
      -0.16366
     ],
     "orthoHeight": 1.86202
-   }
+   },
+   "place": "aloft",
+   "tone": [
+    0.98,
+    0.975,
+    0.97
+   ]
   },
   {
    "id": "cloud2",
@@ -1065,12 +1107,6 @@
    "sheet": "elements/cloud2",
    "entity": "el_cloud2",
    "motion": "drift",
-   "place": "aloft",
-   "tone": [
-    0.98,
-    0.975,
-    0.97
-   ],
    "paintCamera": {
     "position": [
      -2.79953,
@@ -1088,7 +1124,13 @@
      -0.15916
     ],
     "orthoHeight": 2.24181
-   }
+   },
+   "place": "aloft",
+   "tone": [
+    0.98,
+    0.975,
+    0.97
+   ]
   },
   {
    "id": "cloud3",
@@ -1099,12 +1141,6 @@
    "sheet": "elements/cloud3",
    "entity": "el_cloud3",
    "motion": "drift",
-   "place": "aloft",
-   "tone": [
-    0.98,
-    0.975,
-    0.97
-   ],
    "paintCamera": {
     "position": [
      11.21704,
@@ -1122,7 +1158,13 @@
      -0.15018
     ],
     "orthoHeight": 1.89674
-   }
+   },
+   "place": "aloft",
+   "tone": [
+    0.98,
+    0.975,
+    0.97
+   ]
   },
   {
    "id": "mother",
@@ -1592,24 +1634,6 @@
   }
  ],
  "gems": [],
- "lesson": {
-  "rungs": [
-   "word",
-   "act",
-   "number",
-   "place",
-   "give"
-  ],
-  "prompts": [
-   "Find the {}.",
-   "Where is the {}?"
-  ],
-  "door": {
-   "opens": "heroesAwake",
-   "asks": "heroNames",
-   "questions": 10
-  }
- },
  "nav": {
   "origin": [
    -7.0,
@@ -1900,6 +1924,40 @@
    "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
    "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
    "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ]
+ },
+ "lesson": {
+  "rungs": [
+   "word",
+   "act",
+   "number",
+   "place",
+   "give"
+  ],
+  "prompts": [
+   "Find the {}.",
+   "Where is the {}?"
+  ],
+  "door": {
+   "opens": "heroesAwake",
+   "asks": "heroNames",
+   "questions": 10
+  }
+ },
+ "shop": {
+  "counter": [
+   2.8,
+   0.2
+  ],
+  "fit": [
+   1.8,
+   0.8
+  ],
+  "guests": [
+   "mother",
+   "father",
+   "doctor",
+   "teacher"
   ]
  }
 }
