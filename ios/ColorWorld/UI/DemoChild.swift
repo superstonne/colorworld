@@ -456,8 +456,8 @@ extension Demo {
         await color(model, fills: ["#ff3b30", "#ff9f0a", "#0a84ff"], stroke: nil, maxRegions: 5)
         await wait(4)
 
-        // 宝石挑战：答几题再回到世界
-        DemoLog.step("宝石挑战")
+        // 彩虹的门：答几题再回到世界
+        DemoLog.step("彩虹的门")
         model.refreshDoor()
         model.world?.overview(around: nil)
         await wait(2.5)
