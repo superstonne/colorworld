@@ -242,6 +242,18 @@ struct Surroundings {
         return true
     }
 
+    /// 从镜头往 way 看 far 米，跟前是不是空的。贴着东西走也算不空：树叶比模型蓬出来一点。地面不算挡。
+    func isOpen(from eye: SIMD3<Float>, along way: SIMD3<Float>, for far: Float) -> Bool {
+        guard let field else { return true }
+        var s: Float = 0.1
+        while s < far {
+            let p = eye + way * s
+            if p.y > field.ground(x: p.x, z: p.z) + 0.25, field.distance(p) < 0.2 { return false }
+            s += 0.08
+        }
+        return true
+    }
+
     /// 想把镜头放到 pose：那里在东西里面或者被挡住时，换个角度、换个远近；都不行就停在最近的空处。
     /// tidy 把每个候选收进正常范围。
     func place(_ pose: CameraPose, slack: Float, tidy: (CameraPose) -> CameraPose = { $0 }) -> CameraPose {

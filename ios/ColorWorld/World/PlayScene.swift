@@ -101,26 +101,43 @@ final class PlayScene {
     }
 
     /// 点了空地：离那里最近的、涂好又闲着的小动物走过去，到了看着她跳一下。刚叫过来的那只还没走到，就让它改去新的地方。
-    /// 没有谁过得去就是 nil。
+    /// 谁都过不去（隔着河）：离那里最近的朝那边走到头，再叫 short，让它开口说一句。
+    /// 在地上走的都忙着、或者这个世界没有在地上走的，才是 nil。
     @discardableResult
-    static func call(to point: SIMD2<Float>, in world: World3D) -> String? {
-        func send(_ role: Role, to spot: SIMD2<Float>) { role.then(.go(spot), .face(nil), .hop(aloud: true)) }
-        if let role = world.called, !role.isGone, let spot = role.actor.footing(near: point, within: 0.8) {
+    static func call(to point: SIMD2<Float>, in world: World3D, short: (@MainActor (String) -> Void)? = nil) -> String? {
+        func send(_ role: Role, to spot: SIMD2<Float>, isShort: Bool = false) {
+            role.then(.go(spot), .face(nil))
+            // 要开口的就不叫了，免得叫声和话叠在一起
+            if isShort, let short { role.then(.run { short($0.actor.element.id) }, .hop()) } else { role.then(.hop(aloud: true)) }
+        }
+        let now = world.called.flatMap { $0.isGone ? nil : $0 }
+        func turn(_ role: Role, to spot: SIMD2<Float>, isShort: Bool = false) -> String {
             role.restart()
             role.actor.stop()
-            send(role, to: spot)
+            send(role, to: spot, isShort: isShort)
             return role.actor.element.id
         }
+        if let now, let spot = now.actor.footing(near: point, within: 0.8) { return turn(now, to: spot) }
         let free = world.actors.values.compactMap { actor -> (actor: Actor, spot: SIMD2<Float>, far: Float)? in
             guard actor.canPlay(), let spot = actor.footing(near: point, within: 0.8) else { return nil }
             return (actor, spot, Geo.distance(actor.spot, spot))
         }
-        guard let one = free.min(by: { $0.far < $1.far }) else { return nil }
+        guard let one = free.min(by: { $0.far < $1.far }) ?? nearest(to: point, in: world, or: now?.actor) else { return nil }
+        let isShort = Geo.distance(one.spot, point) > 0.8
+        if let now, one.actor === now.actor { return turn(now, to: one.spot, isShort: isShort) }
         let role = Role(actor: one.actor, stories: world.stories, haste: 1.8)
         one.actor.enterStage(role)
-        send(role, to: one.spot)
+        send(role, to: one.spot, isShort: isShort)
         world.called = role
         return one.actor.element.id
+    }
+
+    /// 谁都到不了 point 时派谁去：现在离得最近的，走到它够得着的最近一处。busy 是刚叫过来、还在路上的那只，也算。
+    static func nearest(to point: SIMD2<Float>, in world: World3D, or busy: Actor? = nil) -> (actor: Actor, spot: SIMD2<Float>, far: Float)? {
+        world.actors.values.compactMap { actor -> (actor: Actor, spot: SIMD2<Float>, far: Float)? in
+            guard actor.canPlay() || actor === busy, let spot = actor.footing(near: point, within: .infinity) else { return nil }
+            return (actor, spot, Geo.distance(actor.spot, point))
+        }.min { $0.far < $1.far }
     }
 
     /// 先站好看着孩子，要做什么等会儿再加，go 给了信号才动。问「它会不会」时用，免得问到一半它走开了。
@@ -129,6 +146,7 @@ final class PlayScene {
         guard let actor = world.actors[id], actor.canPlay(flying: true) else { return nil }
         let role = Role(actor: actor, stories: world.stories, haste: 1.6), go = TalkCue()
         actor.enterStage(role)
+        actor.surface()
         if actor.medium == .air, !actor.isPerched { role.then(.fly { $0.actor.home }, .run { $0.isAway = false }) }
         role.then(.face(nil), .cue(go))
         return (role, go)
