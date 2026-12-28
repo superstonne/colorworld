@@ -1615,6 +1615,14 @@ extension Actor {
         return simd_distance(p, point) < 0.03
     }
 
+    /// 坐在她画的东西上（Draw/）：座位在哪就在哪，跟着它转、跟着它一颠一颠地歪。
+    func sit(on point: SIMD3<Float>, heading: Float, lean: Float, dt: Float) {
+        stand(dt: dt)
+        tilt = lean
+        turn(toward: heading, dt: dt, rate: 9)
+        entity.position = point
+    }
+
     /// 停在一个会动的东西上。
     func ride(_ point: SIMD3<Float>, dt: Float) {
         rest = 0

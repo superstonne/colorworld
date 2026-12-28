@@ -75,6 +75,7 @@ struct RootView: View {
                     if world.pack.tent != nil { TentTray(play: model.tent).allowsHitTesting(model.worldTouchable) }
                     if world.pack.tale?.cheer != nil { TaleTray(play: model.tale).allowsHitTesting(model.worldTouchable) }
                     if world.pack.movie != nil { MovieTray(play: model.movie).allowsHitTesting(model.worldTouchable) }
+                    DrawTray(play: model.draws).allowsHitTesting(model.worldTouchable)
                     if world.pack.toys != nil { ToysTray(play: model.toys).allowsHitTesting(model.worldTouchable) }
                     if world.pack.feast != nil { FeastTray(play: model.feast).allowsHitTesting(model.worldTouchable) }
                     if world.pack.welcome != nil { WelcomeTray(play: model.welcome).allowsHitTesting(model.worldTouchable) }
@@ -373,6 +374,9 @@ enum Demo {
         case "toytea":
             // 玩具茶会：和水果宴一样，盘子在野餐垫上
             Demo.feast(model)
+        case "draw":
+            // 画什么就能玩什么：几种画，吃和坐都演一遍
+            Demo.draw(model)
         case "movie", "forget":
             // 我的星空电影：挑三样放一段；forget 是帮它记起来
             Demo.movie(model, isMovie: screen == "movie")

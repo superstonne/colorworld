@@ -11,6 +11,12 @@ struct Puff {
     /// 有多高（米）。底边在 y = 0，左右居中，正面朝 +Z。
     var height: Float
 
+    /// 一把固定的尺子：一格多大（米）、左右的中间在第几格、底边在第几格。
+    /// 她画的东西被咬掉一口以后（Draw/），剩下的不能跟着变大、挪地方，就用没咬时的这一把。
+    struct Frame: Equatable {
+        let scale: Float, middle: Float, base: Float
+    }
+
     /// 剪影缩到这么多格，第一行是纸的最上面，每格 0–1。
     static let columns = 200, rows = 150
 
@@ -46,7 +52,8 @@ struct Puff {
 
     /// 最长的一边是 size 米。什么都没画时是 nil。
     /// skip：边上这么多格不取色，改取再往里一点的。印好的外圈黑线到了侧面会被拉成一条宽带子，所以跳过它。
-    static func make(mask: [Float], size: Float, skip: Float = 0) -> Puff? {
+    /// frame：用这把尺子，不按这张画自己的大小来（size 就不看了）。
+    static func make(mask: [Float], size: Float, skip: Float = 0, frame: Frame? = nil) -> Puff? {
         guard mask.count == columns * rows, let top = mask.max(), top > faint else { return nil }
         // 四周多留两格：画到纸边上的也鼓得起来。太细太淡的点整体加深，不让它消失
         let pad = 2, w = columns + pad * 2, h = rows + pad * 2, gain = top < 0.75 ? 1 / top : 1
@@ -62,7 +69,8 @@ struct Puff {
         }
         let u = swell(isInside, w, x0...x1, y0...y1)
 
-        let s = size / max(Float(max(x1 - x0, y1 - y0)), least), middle = Float(x0 + x1) / 2
+        let s = frame?.scale ?? size / max(Float(max(x1 - x0, y1 - y0)), least)
+        let middle = frame.map { $0.middle + Float(pad) } ?? Float(x0 + x1) / 2
         var puff = Puff(positions: [], normals: [], uvs: [], indices: [], height: 0)
         var front = [Int: UInt32](), back = [Int: UInt32]()
         func vertex(_ i: Int, _ isFront: Bool) -> UInt32 {
@@ -99,7 +107,7 @@ struct Puff {
                 puff.indices += [b[0], b[1], b[2], b[0], b[2], b[3]]
             }
         }
-        puff.settle()
+        puff.settle(on: frame.map { -($0.base + Float(pad)) * s })
         return puff
     }
 
@@ -147,11 +155,16 @@ struct Puff {
         return u
     }
 
-    /// 落到地上，算好每个点朝哪。
-    private mutating func settle() {
-        let low = positions.map(\.y).min() ?? 0, high = positions.map(\.y).max() ?? 0
+    /// 落到地上，算好每个点朝哪。floor：地面在哪；没给就是最低的那个点。
+    private mutating func settle(on floor: Float?) {
+        let low = floor ?? positions.map(\.y).min() ?? 0, high = positions.map(\.y).max() ?? 0
         for i in positions.indices { positions[i].y -= low }
         height = high - low
+        smooth()
+    }
+
+    /// 重新算每个点朝哪。挪过点以后叫一次。
+    mutating func smooth() {
         normals = [SIMD3<Float>](repeating: .zero, count: positions.count)
         for t in stride(from: 0, to: indices.count, by: 3) {
             let i = Int(indices[t]), j = Int(indices[t + 1]), k = Int(indices[t + 2])

@@ -49,6 +49,8 @@ final class AppModel: ObservableObject {
     private(set) lazy var toys = ToysPlay(model: self)
     /// 我的星空电影（Movie/）。
     private(set) lazy var movie = MoviePlay(model: self)
+    /// 画什么就能玩什么（Draw/）。
+    private(set) lazy var draws = DrawPlay(model: self)
 
     @Published private(set) var world: World3D?
     @Published private(set) var loadError: String?
@@ -226,9 +228,11 @@ final class AppModel: ObservableObject {
         var gift: DayGift?
         /// 正在画的、要种到地里的。
         var crop: Crop?
+        /// 正在白纸上随便画的。
+        var drawn: Drawn?
         /// 正在给小人涂色、挑发型和衣服。
         var isKid = false
-        var id: String { element?.id ?? wish?.id ?? gift?.id ?? crop?.id ?? (isKid ? "kid" : "") }
+        var id: String { element?.id ?? wish?.id ?? gift?.id ?? crop?.id ?? drawn?.id ?? (isKid ? "kid" : "") }
     }
 
     /// 小动物正在许的愿。
@@ -498,7 +502,7 @@ final class AppModel: ObservableObject {
             if world.hint != nil, !progress.isUnlocked(next.id), !progress.progress.isDone(world.pack.id) { return World3D.doorID }
         }
         // 门口的惊喜在招手，或者小动物正说着话：小手先不指别的
-        if days.isBusy || days.isPointing || days.isWindingDown || gardener.isBusy || spring.isBusy || mirror.isBusy || parade.isBusy || doing.isBusy || tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy || toys.isBusy || movie.isBusy { return nil }
+        if days.isBusy || days.isPointing || days.isWindingDown || gardener.isBusy || spring.isBusy || mirror.isBusy || parade.isBusy || doing.isBusy || tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy || toys.isBusy || movie.isBusy || draws.isBusy { return nil }
         return created == 0 ? world?.invited : world?.hint
     }
 
@@ -507,7 +511,7 @@ final class AppModel: ObservableObject {
     func tappedSky(at point: CGPoint) {
         talk.cancel()
         buddy.cancel()
-        if days.tapped(at: point) || gardener.tapped(at: point) || gardener.isBusy || mirror.tapped(at: point) || mirror.isBusy || parade.tapped(at: point) || parade.isBusy { return }
+        if days.tapped(at: point) || gardener.tapped(at: point) || gardener.isBusy || mirror.tapped(at: point) || mirror.isBusy || parade.tapped(at: point) || parade.isBusy || draws.tapped(at: point) { return }
         // 喷泉正问颜色：点天空也说天空是什么颜色
         if spring.isBusy {
             ripple(at: point)
@@ -515,7 +519,7 @@ final class AppModel: ObservableObject {
             return
         }
         // 小动物正在各处玩：没点中什么，接着玩
-        if doing.isBusy || tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy || toys.isBusy || movie.isBusy { return ripple(at: point) }
+        if doing.isBusy || tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy || toys.isBusy || movie.isBusy || draws.isBusy { return ripple(at: point) }
         hidePen()
         if board == nil { ripple(at: point) }
         guard board == nil, quest == nil, !awakening, !isDelivering, let sky = pack?.sky else { return }
@@ -620,7 +624,7 @@ final class AppModel: ObservableObject {
         // 台上有别的事：没涂的那个先不招手，免得两边一起叫她
         world.relay.isStageTaken = { [weak self] in
             guard let self else { return false }
-            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking, .wear, .garden, .spring, .mirror, .parade, .doing, .tent, .welcome, .patrol, .feast, .tale, .tidy, .toys, .movie])
+            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking, .wear, .garden, .spring, .mirror, .parade, .doing, .tent, .welcome, .patrol, .feast, .tale, .tidy, .toys, .movie, .draw])
         }
         world.wishes.onEvent = { [weak self, weak world] event in
             guard let self, let world, self.world === world else { return }
@@ -663,6 +667,7 @@ final class AppModel: ObservableObject {
         tidy.enter(world)
         toys.enter(world)
         movie.enter(world)
+        draws.enter(world)
         mirror.enter(world)
         parade.enter(world)
         Task { [weak self] in
@@ -793,7 +798,7 @@ final class AppModel: ObservableObject {
         }
         if talk.tapped(kids.isKid(entity) ? Kid.id : world.element(for: entity)?.id) { return }
         if buddy.tapped(world.element(for: entity)?.id) { return }
-        if days.tapped(at: point, over: entity) || gardener.tapped(at: point, over: entity) || mirror.tapped(at: point, over: entity) || parade.tapped(at: point, over: entity) { return }
+        if days.tapped(at: point, over: entity) || gardener.tapped(at: point, over: entity) || mirror.tapped(at: point, over: entity) || parade.tapped(at: point, over: entity) || draws.tapped(at: point, over: entity) { return }
         // 菜地里正忙着、正要照镜子、正游行：点到别的只弹一下、念名字，没点中也不会跑去画别的
         if gardener.isBusy || mirror.isBusy || parade.isBusy, !world.isDoor(entity) {
             guard let element = world.element(for: entity) else { return }
@@ -806,7 +811,7 @@ final class AppModel: ObservableObject {
         }
         // 正猜帐篷里是谁、正迎接客人、潜水艇正巡游、正开水果宴、正演小故事、正收拾：点到别的只弹一下
         // 点门是要进去，马上让开；同一样还没涂的连着点两下，是想涂它，也让开
-        if tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy || toys.isBusy || movie.isBusy, !world.isDoor(entity) {
+        if tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy || toys.isBusy || movie.isBusy || draws.isBusy, !world.isDoor(entity) {
             guard let element = world.element(for: entity) else { return }
             guard wantsToPaint(element) else { return touched(element, at: point, in: world) }
             stopPlays()
@@ -1384,6 +1389,11 @@ final class AppModel: ObservableObject {
                 withAnimation(Ease.page) { self.board = nil }
                 return gardener.painted(crop, engine: board.engine)
             }
+            if let drawn = board.drawn {
+                sparkles = UUID()
+                withAnimation(Ease.page) { self.board = nil }
+                return draws.painted(drawn, engine: board.engine)
+            }
             return board.gift == nil ? serve(board) : unwrap(board)
         }
         let engine = board.engine
@@ -1628,6 +1638,22 @@ final class AppModel: ObservableObject {
         withAnimation(Ease.page) { board = Board(element: nil, engine: engine, crop: crop) }
     }
 
+    /// 拿一张白纸，想画什么就画什么。上次没画完的接着画。
+    func drawAnything() {
+        guard board == nil, quest == nil, !awakening, !isDelivering, let world, draws.canDraw else { return }
+        let one = draws.store.draft(in: world.pack.id)
+        guard let engine = draws.paper(for: one) else { return }
+        makeWay()
+        engine.stayInside = stayInside
+        engine.onEdit = { [weak self, weak engine] in
+            guard let self, let engine else { return }
+            self.voice.cancelLater()
+            self.draws.store.save(one, engine: engine)
+        }
+        boardSpot = UnitPoint(x: 0.86, y: 0.9)
+        withAnimation(Ease.page) { board = Board(element: nil, engine: engine, drawn: one) }
+    }
+
     /// 画好了：画板化成光点，回到门口打开它。
     private func unwrap(_ board: Board) {
         guard let gift = board.gift else { return closeBoard() }
@@ -1738,6 +1764,7 @@ final class AppModel: ObservableObject {
         add(.tidy, tidy.isBusy)
         add(.toys, toys.isBusy)
         add(.movie, movie.isBusy)
+        add(.draw, draws.isBusy)
         return now
     }
 
@@ -1762,6 +1789,7 @@ final class AppModel: ObservableObject {
         tidy.stop()
         toys.stop()
         movie.stop()
+        draws.stop()
         mirror.stop()
         parade.stop()
     }
@@ -2472,6 +2500,7 @@ final class AppModel: ObservableObject {
             tidy.leave()
             toys.leave()
             movie.leave()
+            draws.leave()
             mirror.leave()
             parade.leave()
             kids.leave()
@@ -2523,6 +2552,7 @@ final class AppModel: ObservableObject {
         tidy.leave()
         toys.leave()
         movie.leave()
+        draws.forget()
         mirror.leave()
         parade.leave()
         store.clearAll()

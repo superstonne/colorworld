@@ -271,6 +271,87 @@ extension Demo {
         }
     }
 
+    /// 录像用：画什么就能玩什么。小车、乱画一团、几个散开的点、很细的一圈，轮着吃和坐；坐完停下，再点它一次。
+    @MainActor
+    static func draw(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            paintAll(model)
+            await wait(8)
+            let play = model.draws
+            /// 等它问，点一样；问不到就算了。
+            @MainActor func choose(_ use: DrawnShape.Use) async -> Bool {
+                for _ in 0..<40 where play.choices.isEmpty { await wait(0.5) }
+                await wait(1.2)
+                play.pick(use)
+                for _ in 0..<120 where play.choices.isEmpty && play.isBusy { await wait(0.5) }
+                return play.isBusy
+            }
+            var round = 0
+            while !Task.isCancelled {
+                let name = scribbles[round % scribbles.count].name
+                model.drawAnything()
+                await wait(2.5)
+                guard let engine = model.board?.engine else {
+                    DemoLog.step("白纸没打开")
+                    await wait(5)
+                    continue
+                }
+                scribble(round, on: engine)
+                await wait(1.5)
+                model.finishBoard()
+                let isEating = round % 2 == 1
+                DemoLog.step("画了\(name)，\(isEating ? "吃" : "坐")")
+                let isAsking = await choose(isEating ? .eat : .ride)
+                DemoLog.step("演完，又在问：\(isAsking)")
+                if isAsking {
+                    // 坐完一圈：先不玩了，停到一边，再点它，这次吃掉
+                    play.stop()
+                    await wait(4)
+                    DemoLog.step("点停着的：\(play.demoTap())")
+                    _ = await choose(.eat)
+                }
+                for _ in 0..<40 where play.isBusy { await wait(0.5) }
+                await wait(4)
+                round += 1
+            }
+        }
+    }
+
+    /// 录像和测试用的几种画：纸面坐标占整张纸的几成，一笔一串点。
+    static let scribbles: [(name: String, strokes: [(color: String, size: CGFloat, points: [CGPoint])])] = {
+        func ring(_ x: Double, _ y: Double, _ r: Double) -> [CGPoint] {
+            (0...28).map { k in
+                let a = Double(k) / 28 * 2 * Double.pi
+                return CGPoint(x: x + cos(a) * r * 0.75, y: y + sin(a) * r)
+            }
+        }
+        func path(_ points: [(Double, Double)]) -> [CGPoint] { points.map { CGPoint(x: $0.0, y: $0.1) } }
+        let car = [(color: "#ff3b30", size: CGFloat(30), points: path([(0.2, 0.6), (0.2, 0.45), (0.35, 0.44), (0.42, 0.3), (0.6, 0.3), (0.67, 0.44), (0.82, 0.46), (0.82, 0.6), (0.2, 0.6)])),
+                   (color: "#0a84ff", size: CGFloat(30), points: ring(0.35, 0.64, 0.08)), (color: "#0a84ff", size: CGFloat(30), points: ring(0.68, 0.64, 0.08))]
+        let mess = [(color: "#34c759", size: CGFloat(40), points: (0...60).map { k in CGPoint(x: 0.5 + 0.22 * sin(Double(k) * 1.7), y: 0.5 + 0.26 * cos(Double(k) * 2.3)) })]
+        let dots = [(0.15, 0.2), (0.8, 0.25), (0.5, 0.55), (0.25, 0.8), (0.85, 0.8)].map { p in (color: "#ffd60a", size: CGFloat(40), points: path([(p.0, p.1), (p.0 + 0.01, p.1)])) }
+        let thin = [(color: "#af52de", size: CGFloat(8), points: ring(0.5, 0.5, 0.3))]
+        return [(name: "小车", strokes: car), (name: "乱画一团", strokes: mess), (name: "散开的点", strokes: dots), (name: "细细一圈", strokes: thin)]
+    }()
+
+    /// 用画笔一笔一笔画上去。
+    @MainActor
+    static func scribble(_ k: Int, on engine: PaperEngine) {
+        engine.tool = .pen
+        for stroke in scribbles[k % scribbles.count].strokes {
+            engine.color = stroke.color
+            engine.size = stroke.size
+            let points = stroke.points.map { CGPoint(x: $0.x * Paper.size.width, y: $0.y * Paper.size.height) }
+            guard let first = points.first else { continue }
+            engine.begin(at: first)
+            for p in points.dropFirst() { engine.move(to: p) }
+            engine.end()
+        }
+    }
+
     /// 录像用：星空电影。放电影挑前三张；记起来第二问先答反一次。
     @MainActor
     static func movie(_ model: AppModel, isMovie: Bool) {
