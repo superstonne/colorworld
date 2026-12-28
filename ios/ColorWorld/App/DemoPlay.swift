@@ -191,6 +191,37 @@ extension Demo {
         }
     }
 
+    /// 录像用：它在做什么。一处处点，问是谁时先点错一次。散场后歇一会儿，从下一处开始再来。
+    @MainActor
+    static func doing(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            paintAll(model)
+            await wait(8)
+            guard let world = model.world, let spots = world.pack.doing?.spots else { return }
+            var next = 0
+            while !Task.isCancelled {
+                repeat {
+                    if let element = world.pack.element(spots[next % spots.count].by) { DemoLog.step("去 \(element.id)：\(model.doing.tapped(element))") }
+                    next += 1
+                    await wait(3)
+                    while model.doing.isBusy, !model.doing.isSettled { await wait(0.5) }
+                    // 说完了，看看要不要找是谁
+                    await wait(5)
+                    if model.doing.isAsking {
+                        _ = model.doing.demoAnswer(wrong: true)
+                        await wait(4)
+                        _ = model.doing.demoAnswer()
+                        await wait(3)
+                    }
+                } while model.doing.isBusy
+                await wait(8)
+            }
+        }
+    }
+
     /// 录像用：彩虹大游行。要什么发什么，每只先拿错一次颜色。走完歇一会儿再来。
     @MainActor
     static func parade(_ model: AppModel) {

@@ -209,6 +209,12 @@ class NewWorld(unittest.TestCase):
         self.world(lambda d: d.update(parade={"way": [[90, 90], [0, 0]]}))
         self.finds("parade 的 [90, 90]")
 
+    def test_doing(self):
+        self.source(lambda d: d.update(doing={"spots": [{"by": "nothing", "act": "swim", "from": [0, 0]}, {"by": "tree1", "act": "swim", "from": [0]}, {"by": "tree2", "act": "run", "from": [0, 0]}]}))
+        self.finds("内容包里的 doing 是旧的", "'swim' 写了 2 次", "'nothing' 要是不会动的", "游泳要写 at 和 loop", "from 写 [x, z]", "跑和走要写 way")
+        self.world(lambda d: d.update(doing={"spots": [{"by": "tree1", "from": [90, 90]}]}))
+        self.finds("tree1 [90, 90]")
+
     def test_lesson_needs_gems(self):
         self.world(lambda d: d.update(gems=[]))
         self.finds("lesson 要用魔法宝石，可是没有 gems")

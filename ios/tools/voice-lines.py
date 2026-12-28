@@ -479,6 +479,27 @@ def parade(pack: dict, out: Lines) -> None:
         out.add("host", capital(numbers[n]) + "!")
 
 
+DOING = {"swim": ("swimming", "游泳"), "sleep": ("sleeping", "睡觉"), "eat": ("eating", "吃东西"), "jump": ("jumping", "跳"),
+         "run": ("running", "跑"), "walk": ("walking", "走路"), "fly": ("flying", "飞")}
+
+
+def doing(pack: dict, out: Lines) -> None:
+    """它在做什么（Doing.swift 的 Playtime）。"""
+    if not pack.get("doing"):
+        return
+    out.add("host", "What is it doing?")
+    out.zh("host", "它在做什么呀？")
+    for spot in pack["doing"]["spots"]:
+        ing, zh = DOING[spot["act"]]
+        for en, told in ((f"It's {ing}!", f"它在{zh}！"), (f"It's {ing}. What is it?", f"它在{zh}，它是谁呀？")):
+            out.add("host", en)
+            out.zh("host", told)
+    for e in pack["elements"]:
+        if e["kind"] == "actor" and e.get("word"):
+            out.add("host", f"It's {article(e['word'])}!")
+            out.zh("host", f"是{e.get('zh') or e['name']}！")
+
+
 def world(world_id: str, out: Lines) -> None:
     pack = json.loads((APP / "Resources" / "worlds" / world_id / "world.json").read_text(encoding="utf-8"))
     colors = sorted({en for _, en in palette() if en})
@@ -548,6 +569,7 @@ def world(world_id: str, out: Lines) -> None:
     spring(pack, out)
     mirror(pack, out)
     parade(pack, out)
+    doing(pack, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:

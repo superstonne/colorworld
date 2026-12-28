@@ -39,6 +39,8 @@ struct WorldPack: Decodable {
     let mirror: Mirror?
     /// 彩虹大游行（Parade/）。没写就没有。
     let parade: Parade?
+    /// 它在做什么（Doing/）。没写就没有。
+    let doing: Doing?
     var heroes: [Element] { heroIDs.compactMap(element) }
     func isHero(_ id: String) -> Bool { heroIDs.contains(id) }
 
@@ -186,7 +188,7 @@ struct WorldPack: Decodable {
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, mirror, parade, heroIDs = "heroes" }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, mirror, parade, doing, heroIDs = "heroes" }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -212,6 +214,7 @@ struct WorldPack: Decodable {
         spring = try c.decodeIfPresent(Spring.self, forKey: .spring)
         mirror = try c.decodeIfPresent(Mirror.self, forKey: .mirror)
         parade = try c.decodeIfPresent(Parade.self, forKey: .parade)
+        doing = try c.decodeIfPresent(Doing.self, forKey: .doing)
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 
@@ -244,6 +247,10 @@ struct WorldPack: Decodable {
         if let mistake = garden?.mistake { try fail("garden：\(mistake)") }
         if let mistake = mirror?.mistake { try fail("mirror：\(mistake)") }
         if let mistake = parade?.mistake { try fail("parade：\(mistake)") }
+        if let doing {
+            if let mistake = doing.mistake { try fail("doing：\(mistake)") }
+            for spot in doing.spots where element(spot.by)?.kind != .scenery { try fail("doing 的 by 写的 \(spot.by) 要是不会动的元素") }
+        }
         if let spring {
             if let mistake = spring.mistake { try fail("spring：\(mistake)") }
             if element(spring.by) == nil { try fail("spring 的 by 写的 \(spring.by) 没有这个元素") }

@@ -11,7 +11,7 @@ final class TurnsTests: XCTestCase {
 
     private let stage: [(name: String, busy: Busy)] = [
         ("看不到世界", .covered), ("门", .passage), ("画板", .board), ("活过来", .awakening), ("题目", .quest),
-        ("开口说", .talk), ("许愿", .wish), ("惊喜", .day), ("小人换装", .kid), ("小动物穿衣服", .wear), ("种菜", .garden), ("喷泉", .spring), ("照镜子", .mirror), ("大游行", .parade),
+        ("开口说", .talk), ("许愿", .wish), ("惊喜", .day), ("小人换装", .kid), ("小动物穿衣服", .wear), ("种菜", .garden), ("喷泉", .spring), ("照镜子", .mirror), ("大游行", .parade), ("它在做什么", .doing),
     ]
 
     func testNothingStartsWhileTheStageIsTaken() {
