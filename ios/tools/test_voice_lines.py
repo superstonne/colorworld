@@ -1,6 +1,8 @@
 """voice-lines.py 的测试。运行：python -m unittest discover -s ios/tools -p "test_*.py" """
 import importlib.util
+import json
 import re
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -288,6 +290,14 @@ class VoiceLines(unittest.TestCase):
             self.assertTrue(tool.covers(listed, text, slow=True), text)
         self.assertFalse(tool.covers(listed, "Is it a tractor beam?"))
         self.assertFalse(tool.covers(listed, "Look! A tractor beam!"))
+
+    def test_old_app_recordings_are_skipped(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in (("shots/a-log.json", "A tractor beam!"), ("shots/upgrade/b-log.json", "Color the bird!")):
+                file = Path(folder) / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(json.dumps([{"kind": "say", "text": text}]), encoding="utf-8")
+            self.assertEqual(tool.unlisted([folder]), ["A tractor beam!"])
 
     def test_island_lines_match_what_the_app_says(self):
         """小岛（IslandWish.swift）：a / an、单复数、还差几个，都和 App 说的一样。"""

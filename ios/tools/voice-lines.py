@@ -1179,6 +1179,9 @@ def unlisted(logs: list[str]) -> list[str]:
     listed, said = everything(), set()
     for one in map(Path, logs):
         for file in sorted(one.rglob("*-log.json")) if one.is_dir() else [one]:
+            # 升级测试先跑的是旧版 App，那时的说法不算
+            if one.is_dir() and "upgrade" in file.relative_to(one).parts:
+                continue
             said |= {e["text"] for e in json.loads(file.read_text(encoding="utf-8")) if e.get("kind") == "say"}
     if not said:
         sys.exit("这些文件里一句话也没有，没法检查")
