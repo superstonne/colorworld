@@ -25,7 +25,7 @@
   "turtle": {"likes": {"en": "grass", "zh": "水草"}, "cannot": ["fly", "run"]},
   "elephant": {"likes": {"en": "banana", "zh": "香蕉"}, "cannot": ["fly"]},
   "lion": {"cannot": ["fly"], "note": "你很友好，不咬人"},
-  "snake": {"likes": {"en": "apple", "zh": "苹果"}, "cannot": ["fly"], "note": "你很友好，不咬人"},
+  "snake": {"likes": {"en": "apple", "zh": "苹果"}, "cannot": ["fly", "run", "walk"], "note": "你很友好，不咬人"},
   "bear": {"likes": {"en": "honey", "zh": "蜂蜜"}, "cannot": ["fly"]},
   "mother": {"likes": {"en": "apple", "zh": "苹果"}, "cannot": ["fly"], "note": "你是镇上的一位妈妈，不是她的妈妈"},
   "father": {"likes": {"en": "bread", "zh": "面包"}, "cannot": ["fly"], "note": "你是镇上的一位爸爸，不是她的爸爸"},
