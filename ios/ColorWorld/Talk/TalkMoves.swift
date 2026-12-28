@@ -48,8 +48,9 @@ extension Command.Move {
     @MainActor
     static func way(to id: String, for actor: Actor, in world: World3D) -> SIMD2<Float>? {
         guard world.entities[id] != nil else { return nil }
-        let there = world.middle(of: id)
-        return actor.footing(near: SIMD2(there.x, there.z), within: 1.6)
+        let box = world.box(id)
+        return actor.footing(near: SIMD2(box.center.x, box.center.z), half: SIMD2(box.extents.x, box.extents.z) / 2,
+                             eye: SIMD2(world.eye.x, world.eye.z), within: 0.6)
     }
 
     /// 跑和走各快几倍。课上就是要分清 run 和 walk，差得少了看不出来。

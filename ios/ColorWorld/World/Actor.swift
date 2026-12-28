@@ -753,14 +753,19 @@ final class Actor {
     }
 
     /// 走得到的地方里离 point 最近的一处。最近的也比 far 远（隔着河、在水里），或者它不在地上走，就是 nil。
-    func footing(near point: SIMD2<Float>, within far: Float) -> SIMD2<Float>? {
+    /// half 是那样东西从中心往左右、前后各占多大：大东西走到它边上就算到了，不拿它的中心量。
+    /// eye 是镜头在哪：给了就尽量站在朝着镜头的这一面，别走到树后面看不见。
+    func footing(near point: SIMD2<Float>, half: SIMD2<Float> = .zero, eye: SIMD2<Float>? = nil, within far: Float) -> SIMD2<Float>? {
         guard medium == .land, spots.isEmpty, let grid = planner.grid else { return nil }
-        var best: (at: SIMD2<Float>, far: Float)?
+        var best: (at: SIMD2<Float>, score: Float)?
         for i in planner.cells {
-            let q = grid.center(i), d = Geo.distance(q, point)
-            if d < best?.far ?? .infinity { best = (q, d) }
+            let q = grid.center(i), gap = simd_max(simd_abs(q - point) - half, .zero)
+            guard simd_length(gap) <= far else { continue }
+            let isBehind = eye.map { simd_dot(q - point, $0 - point) < 0 } ?? false
+            let score = Geo.distance(q, point) + (isBehind ? 10 : 0)
+            if score < best?.score ?? .infinity { best = (q, score) }
         }
-        return best.flatMap { $0.far <= far ? $0.at : nil }
+        return best?.at
     }
 
     /// 东西可以掉在哪，最合适的在前：附近走得到、看得见（在画面里偏左或偏右）、旁边没别的动物的几块空地。right 是画面的右边。

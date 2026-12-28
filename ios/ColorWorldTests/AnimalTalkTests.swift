@@ -73,23 +73,20 @@ final class AnimalTalkTests: XCTestCase {
         }
     }
 
-    /// 走到树、走到房子：森林里地上走的，至少有一只过得去；水里、天上的不去。
+    /// 走到树、走到房子：每个有这句口令的世界，都至少有一只走得到它边上；水里、天上的不去。
     func testWalkersReachTheTree() async throws {
-        let pack = try forest(), root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let world = World3D(pack: pack, store: ArtStore(root: root))
-        try await world.load()
-        for _ in 0..<200 where !world.isMeasured { try await Task.sleep(nanoseconds: 100_000_000) }
-        for goal in try XCTUnwrap(Friends.bundled).goals(in: "forest") {
-            let to = try XCTUnwrap(goal.to), able = world.actors.values.filter { Command.Move.way(to: to, for: $0, in: world) != nil }.map(\.element.id)
-            let there = world.middle(of: to)
-            print("走得到 \(to)：\(able.sorted())；它在 \(there)，大小 \(world.box(to).extents)")
-            // 走不到时看得出差多远
-            for actor in world.actors.values where actor.element.behavior == "walk" {
-                let near = actor.footing(near: SIMD2(there.x, there.z), within: 100)
-                print("  \(actor.element.id)：最近能站在 \(String(describing: near))，差 \(near.map { Geo.distance($0, SIMD2(there.x, there.z)) } ?? -1) 米")
+        let friends = try XCTUnwrap(Friends.bundled)
+        for pack in WorldPack.bundled() where !friends.goals(in: pack.id).isEmpty {
+            let world = World3D(pack: pack, store: ArtStore(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
+            try await world.load()
+            for goal in friends.goals(in: pack.id) {
+                let to = try XCTUnwrap(goal.to)
+                XCTAssertNotNil(world.entities[to], "\(pack.id) 里没有 \(to)")
+                let spots = world.actors.compactMapValues { Command.Move.way(to: to, for: $0, in: world) }, box = world.box(to)
+                print("\(pack.id) 走得到 \(to)（中心 \(box.center)，大小 \(box.extents)）：\(spots)")
+                XCTAssertFalse(spots.isEmpty, "\(pack.id) \(to)")
+                XCTAssertTrue(spots.keys.allSatisfy { world.actors[$0]?.element.behavior == "walk" }, "\(pack.id) \(to)")
             }
-            XCTAssertFalse(able.isEmpty, to)
-            XCTAssertTrue(Set(able).isDisjoint(with: ["fish", "duck", "bird", "butterfly", "frog"]))
         }
     }
 
