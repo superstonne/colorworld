@@ -37,13 +37,13 @@
  },
  "goals": {
   "forest": [
-   {"id": "go-tree", "say": "Go to the tree", "zh": "走到树那儿", "move": "go", "to": "tree1", "for": ["walk"], "hears": ["go to the tree", "tree", "trees", "three", "free", "chree"]},
+   {"id": "go-tree", "say": "Go to the tree", "zh": "走到树那儿", "move": "go", "to": "tree3", "for": ["walk"], "hears": ["go to the tree", "tree", "trees", "three", "free", "chree"]},
    {"id": "go-house", "say": "Go to the house", "zh": "走到房子那儿", "move": "go", "to": "cottage", "for": ["walk"], "hears": ["go to the house", "house", "home", "horse", "how"]}
   ],
   "rainbow": [{"id": "go-tree", "say": "Go to the tree", "zh": "走到树那儿", "move": "go", "to": "tree_big", "for": ["walk"], "hears": ["go to the tree", "tree", "trees", "three", "free", "chree"]}],
   "farm": [{"id": "go-tree", "say": "Go to the tree", "zh": "走到树那儿", "move": "go", "to": "tree1", "for": ["walk"], "hears": ["go to the tree", "tree", "trees", "three", "free", "chree"]}],
   "park": [{"id": "go-tree", "say": "Go to the tree", "zh": "走到树那儿", "move": "go", "to": "tree1", "for": ["walk"], "hears": ["go to the tree", "tree", "trees", "three", "free", "chree"]}],
   "seaside": [{"id": "go-tree", "say": "Go to the tree", "zh": "走到树那儿", "move": "go", "to": "palm1", "for": ["walk"], "hears": ["go to the tree", "tree", "trees", "three", "free", "chree"]}],
-  "stars": [{"id": "go-tree", "say": "Go to the tree", "zh": "走到树那儿", "move": "go", "to": "tree1", "for": ["walk"], "hears": ["go to the tree", "tree", "trees", "three", "free", "chree"]}]
+  "stars": [{"id": "go-tree", "say": "Go to the tree", "zh": "走到树那儿", "move": "go", "to": "tree2", "for": ["walk"], "hears": ["go to the tree", "tree", "trees", "three", "free", "chree"]}]
  }
 }
