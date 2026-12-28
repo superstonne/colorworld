@@ -1,3 +1,4 @@
+import RealityKit
 import SwiftUI
 
 extension Demo {
@@ -802,6 +803,30 @@ extension Demo {
         }
     }
 
+    /// 录像用：凑近一只动物，镜头一直跟着它，慢慢转过去看另一面。它走开了也拍得到。
+    @MainActor
+    private static func closeUp(_ id: String, in world: World3D, seconds: Double) async {
+        guard let actor = world.actors[id] else { return DemoLog.step("\(id) 不在世界里，没拍") }
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        actor.stay(for: Float(seconds) + 4)
+        world.ceremonyView(id)
+        await wait(1.3)
+        var yaw = world.yaw, seen = actor.center
+        let pitch = min(world.pitch, -0.3), distance = world.distance, steps = Int(seconds * 30)
+        DemoLog.step("近看 \(id)")
+        for k in 0..<steps {
+            // 走远了：从新地方重新挑一个没东西挡着的角度
+            if simd_distance(actor.center, seen) > 1.5 {
+                world.ceremonyView(id, duration: 0.4)
+                await wait(0.5)
+                (yaw, seen) = (world.yaw, actor.center)
+            }
+            let turn = Float(k) / Float(max(steps - 1, 1)) * 1.2 - 0.3
+            world.setCamera(yaw: yaw + turn, pitch: pitch, distance: distance, target: actor.center)
+            await wait(1.0 / 30)
+        }
+    }
+
     /// 录像用，例如 pets-farm：没涂的先凑近看一眼，全涂好后每只动物看两个角度，最后开一次画板看小预览。
     @MainActor
     static func pets(_ model: AppModel) async {
@@ -810,25 +835,17 @@ extension Demo {
         guard let world = model.world, let pack = model.pack else { return }
         let animals = pack.elements.filter { $0.kind == .actor && pack.furry($0) != nil }
         await wait(6)
-        for one in animals.prefix(2) {
-            world.ceremonyView(one.id)
-            await wait(4)
-        }
+        for one in animals.prefix(2) { await closeUp(one.id, in: world, seconds: 5) }
         paintAll(model)
         await wait(12)
-        for one in animals {
-            world.ceremonyView(one.id)
-            await wait(5)
-            world.setCamera(yaw: world.yaw + 1.1, pitch: world.pitch, distance: world.distance)
-            await wait(3)
-        }
+        for one in animals { await closeUp(one.id, in: world, seconds: 9) }
         // 毛改用半透明那一路再看两只，和上面比：只有上面还漏底色时才需要换成这一种
         for one in animals.prefix(2) {
             if let entity = world.model(of: one.id) {
                 Lush.change(entity) { m in if Toon.coat(of: m) == .fur { m.blending = .transparent(opacity: .init(scale: 1, texture: nil)) } }
             }
-            world.ceremonyView(one.id)
-            await wait(5)
+            DemoLog.step("\(one.id) 的毛换成半透明那一路")
+            await closeUp(one.id, in: world, seconds: 6)
         }
         guard let first = animals.first else { return }
         model.open(first)
