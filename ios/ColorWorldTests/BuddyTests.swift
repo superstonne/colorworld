@@ -209,6 +209,24 @@ final class BuddyTests: XCTestCase {
         XCTAssertEqual(PretendRelay.asked, 3, "配上了就不再试")
     }
 
+    /// 叫醒中转：只发一次 hello，不成也不出声；没配对就不发。
+    func testWakingTheRelay() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PretendRelay.self]
+        let link = BuddyLink(keychain: false, session: URLSession(configuration: config))
+        PretendRelay.asked = 0
+        XCTAssertNil(link.wake())
+        PretendRelay.status = 200
+        try await link.pair(address: "https://relay.example.com", code: "ABCDEF23")
+        for (n, status) in [200, 429, 500, nil].enumerated() {
+            PretendRelay.status = status
+            await link.wake()?.value
+            XCTAssertEqual(PretendRelay.asked, n + 2)
+            XCTAssertEqual(PretendRelay.path, "/hello")
+        }
+        XCTAssertNotNil(link.pass, "没叫醒，配对还在")
+    }
+
     func testNothingIsSentBeforePairing() async {
         let link = BuddyLink(keychain: false)
         do {
@@ -638,12 +656,14 @@ final class BuddyTests: XCTestCase {
 private final class PretendRelay: URLProtocol {
     static var status: Int?
     static var asked = 0
+    static var path: String?
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
     override func startLoading() {
         Self.asked += 1
+        Self.path = request.url?.path
         guard let status = Self.status, let url = request.url,
               let reply = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else {
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
