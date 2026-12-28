@@ -189,6 +189,8 @@ enum Demo {
     @MainActor
     static func makeModel() -> AppModel {
         _ = began
+        // 试覆盖安装：打开模拟器里旧版留下的存档（tools/upgrade-test.sh）
+        if screen == "saved" { return AppModel() }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("demo-worlds", isDirectory: true)
         try? FileManager.default.removeItem(at: root)
         return AppModel(store: ArtStore(root: root), book: LanguageBook(file: nil), packs: WorldPack.bundled(), progressFile: nil)

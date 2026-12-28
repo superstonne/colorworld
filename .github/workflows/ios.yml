@@ -28,6 +28,9 @@ on:
       demo:
         description: 录哪段：tour 完整流程（约 4 分钟），alive 全部涂好后绕岛转（约 2.5 分钟），child 孩子试玩验收（约 11 分钟）；可以写几个，空格隔开
         default: tour
+      upgrade:
+        description: 试覆盖安装：填旧版的完整提交号，先装旧版画几样，再装这一版，看画和世界在不在（约 25 分钟）
+        default: ""
 
 permissions:
   contents: read
@@ -114,7 +117,7 @@ jobs:
             2>&1 | tee build.log | grep -E "error:|warning: .*swift|Test Case|\*\* |Executed" || { tail -80 build.log; exit 1; }
 
       - name: 编译截图录像用的 App
-        if: ${{ !cancelled() && !inputs.pack_only && (inputs.screens != '' || inputs.video) }}
+        if: ${{ !cancelled() && !inputs.pack_only && (inputs.screens != '' || inputs.video || inputs.upgrade != '') }}
         run: |
           # 编译选项和安装包完全一样，只是给模拟器用
           xcodebuild build -project ColorWorld.xcodeproj -scheme ColorWorld -configuration Release \
@@ -168,6 +171,13 @@ jobs:
               if box:
                   im.crop(box).save(f)
           PY2
+
+      - name: 旧存档覆盖安装
+        if: ${{ !cancelled() && !inputs.pack_only && inputs.upgrade != '' }}
+        timeout-minutes: 40
+        env:
+          OLD: ${{ inputs.upgrade }}
+        run: bash tools/upgrade-test.sh "$OLD"
 
       # 录像偶尔会把云端的 Mac 卡死，连带最后的上传也做不了：截图和测试日志先传一份
       - uses: actions/upload-artifact@v4
