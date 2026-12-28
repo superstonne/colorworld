@@ -10,6 +10,9 @@
 - 她在别的世界涂过的树、花、球，会出现在托盘最后一格里。
 - 小动物（她涂过的先来）会从门进屋睡觉、爬楼梯、在岛上走；它们站的地方被放了东西就跳开。
 
+- 再打开小岛，每种手里拿着最近画的那张花纹。
+- 要几样东西时，没放够就接着说还差几个，拿走的不算；够了才谢谢她。45 秒没动静就算了。
+
 ## 代码在哪
 
 | 文件 | 管什么 |
@@ -23,6 +26,7 @@
 | `Island/IslandScene.swift` | 3D 画面：同种同花纹的合成一个网格 |
 | `Island/IslandWalker.swift` | 小动物 |
 | `Island/IslandWish.swift` | 小动物要什么，只用她听过的词 |
+| `Island/IslandEase.swift` | 转不动时降哪些细节（纯规则） |
 | `Island/IslandPlay.swift` | 手里拿着什么、画花纹、说话 |
 | `Island/IslandView.swift` | 按钮和托盘 |
 | `Island/IslandDemo.swift` | `-demo island` 的录像和量快慢 |
@@ -34,3 +38,4 @@
 - 小动物只沿格子中间的直线走，不穿墙（`testAnimalsNeverWalkThroughWalls`）。
 - 开着小岛时没有别的世界，不占两份内存；离开就放掉（`testTheIslandIsFreedAfterLeaving`）。
 - 首页的小岛图由 `ios/tools/island/mine.py` 渲染。
+- 连着两段（每段 3 秒）每秒不到 27 帧就降一档：先关边缘平滑，再去掉云和影子；只降不升，离开小岛才重来（`testDetailDropsOnlyWhenItStaysSlow`）。演示录像不自动降，最后专门量一次最低档。
