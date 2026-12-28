@@ -106,7 +106,7 @@ enum Playtime {
     static func answer(_ act: Doing.Act) -> Wish.Line { line("It's \(act.ing)!", "它在\(act.zh)！", key: act.key) }
     /// 大家都忙起来了：听动作，找是谁。
     static func who(_ act: Doing.Act) -> Wish.Line { line("It's \(act.ing). What is it?", "它在\(act.zh)，它是谁呀？", key: act.key) }
-    static func found(_ word: String, _ zh: String) -> Wish.Line { line("It's \(Voice.article(word))!", "是\(zh)！", key: word) }
+    static func found(_ word: String, _ zh: String) -> Wish.Line { line("\(Voice.itIs(word))!", "是\(zh)！", key: word) }
     /// 最后把大家在做的都说一遍："Swimming, sleeping, jumping!"
     static func all(_ acts: [Doing.Act]) -> String { acts.map(\.ing).joined(separator: ", ").capitalizedFirst + "!" }
 

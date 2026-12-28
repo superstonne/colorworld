@@ -44,6 +44,18 @@ def is_pair(phrase: str) -> bool:
     return phrase.split(" ")[-1] in PAIRS
 
 
+def named(phrase: str) -> str:
+    """说它是什么时用：It's milk，不说 It's some milk。和 Voice.named 一样。"""
+    return phrase if phrase.split(" ")[-1] in UNCOUNTED else article(phrase)
+
+
+def it_is(phrase: str, is_many: bool = False) -> str:
+    """和 Voice.itIs 一样。"""
+    if is_many:
+        return "They're " + plural(phrase)
+    return ("They're " if is_pair(phrase) else "It's ") + named(phrase)
+
+
 def article(phrase: str) -> str:
     if is_pair(phrase):
         return phrase
@@ -58,7 +70,7 @@ def article(phrase: str) -> str:
 
 def thats(phrase: str) -> str:
     """单个东西：点到时说它是什么。和 Count.thats 一样，一组的见 groups。"""
-    return f"Those are {phrase}!" if is_pair(phrase) else f"That's {article(phrase)}!"
+    return f"Those are {phrase}!" if is_pair(phrase) else f"That's {named(phrase)}!"
 
 
 def capital(text: str) -> str:
@@ -239,7 +251,7 @@ def groups(pack: dict, rungs: set[str], askers: list[str], colors: list[str], ou
         many = plural(word)
         if e.get("count"):
             phrase = f"{numbers[n - 1]} {word if n == 1 else many}"
-            out.add("host", f"That's {phrase}!")
+            out.add("host", ("Those are " if n > 1 or is_pair(word) else "That's ") + phrase + "!")
             if "number" in rungs:
                 out.add("host", capital(phrase) + "!")
             if "number" in rungs and n > 1:
@@ -275,7 +287,7 @@ def animals(pack: dict, askers: list[str], out: Lines) -> None:
         if not shown:
             continue
         out.add("host", "What is it?", first=True)
-        out.add("host", f"It's {article(e['word'])}!", first=True)
+        out.add("host", f"{it_is(e['word'])}!", first=True)
         out.add("host", "Yes! Look!", first=True)
         out.zh("host", "会！你看！", first=True)
         for c in shown + (e.get("cannot") or []):
@@ -393,7 +405,7 @@ def garden(pack: dict, out: Lines) -> None:
             out.zh("host", f"有{chinese[n - 1]}{unit}{zh}！")
         for tone, en in [(None, None)] + painted():
             bare = " ".join(p for p in (en, word) if p)
-            out.add("host", f"That's {article(bare)}!")
+            out.add("host", thats(bare))
             for n in (1, 2, 3):
                 for who in guests:
                     out.add(who["id"], f"{capital(numbers[n - 1])} {plural(bare) if n > 1 else bare}, please!")
@@ -440,7 +452,7 @@ def mirror(pack: dict, out: Lines) -> None:
         parts = [p for p in e.get("body") or [] if p.get("spots")]
         if len(parts) < 2 or e["kind"] != "actor":
             continue
-        out.add("host", f"Look! It's {article(e.get('word') or e.get('say'))}!")
+        out.add("host", f"Look! {it_is(e.get('word') or e.get('say'))}!")
         out.zh("host", f"看！是{e.get('zh') or e['name']}！")
         out.add(e["id"], "Bye-bye!")
         for p in parts:
@@ -503,7 +515,7 @@ def doing(pack: dict, out: Lines) -> None:
             out.zh("host", told)
     for e in pack["elements"]:
         if e["kind"] == "actor" and e.get("word"):
-            out.add("host", f"It's {article(e['word'])}!")
+            out.add("host", f"{it_is(e['word'])}!")
             out.zh("host", f"是{e.get('zh') or e['name']}！")
 
 
@@ -523,7 +535,7 @@ def tent(pack: dict, out: Lines) -> None:
         if e["kind"] != "actor" or not e.get("word"):
             continue
         name = e.get("zh") or e["name"]
-        for en, zh in ((f"It's {article(e['word'])}!", f"是{name}！"), (thats(e["word"]), f"这是{name}。")):
+        for en, zh in ((f"{it_is(e['word'])}!", f"是{name}！"), (thats(e["word"]), f"这是{name}。")):
             out.add("host", en)
             out.zh("host", zh)
         for part in e.get("body") or []:
@@ -543,7 +555,7 @@ def patrol(pack: dict, out: Lines) -> None:
     for e in pack["elements"]:
         if e["kind"] == "actor" and e.get("word"):
             name = e.get("zh") or e["name"]
-            for en, zh in ((f"Where is the {e['word']}?", f"{name}在哪里呀？"), (f"Here is the {e['word']}!", f"{name}在这里！"), (f"It's {article(e['word'])}!", f"是{name}！")):
+            for en, zh in ((f"Where is the {e['word']}?", f"{name}在哪里呀？"), (f"Here is the {e['word']}!", f"{name}在这里！"), (f"{it_is(e['word'])}!", f"是{name}！")):
                 out.add("host", en)
                 out.zh("host", zh)
     talk = json.loads((ROOT / "ios/ColorWorld/Resources/talk.json").read_text(encoding="utf-8"))
@@ -564,7 +576,7 @@ def feast(pack: dict, out: Lines) -> None:
     lines = [("What is it?", "这是什么呀？")]
     for f in pack["feast"]["fruits"]:
         zh, many = named[f["by"]] if "by" in f else foods[f["word"]], plural(f["word"])
-        lines += [(f"They are {many}!" if f.get("isMany") else f"It's {article(f['word'])}!", f"是{zh}！"), (f"They are {many}! Yummy!", f"好多{zh}！真好吃！")]
+        lines += [(f"They are {many}!" if f.get("isMany") else f"{it_is(f['word'])}!", f"是{zh}！"), (f"They are {many}! Yummy!", f"好多{zh}！真好吃！")]
     for en, zh in lines:
         out.add("host", en)
         out.zh("host", zh)
@@ -631,13 +643,13 @@ def toys(pack: dict, out: Lines) -> None:
     units, numbers = measures(), counting()[0]
     tells = [("What do you have?", "你有什么呀？"), ("Let's play!", "一起玩吧！"), ("How are you?", "你今天怎么样呀？")]
     for i in one["things"]:
-        tells += [(f"You have {article(word(i))}! Wow!", f"你有{name(i)}！哇！"), (f"Who has the {word(i)}?", f"{name(i)}在谁那里呀？"), (f"It's {article(word(i))}!", f"是{name(i)}！")]
+        tells += [(f"You have {article(word(i))}! Wow!", f"你有{name(i)}！哇！"), (f"Who has the {word(i)}?", f"{name(i)}在谁那里呀？"), (f"{it_is(word(i))}!", f"是{name(i)}！")]
         for a in who:
             out.add(a, f"I have {article(word(i))}!")
             out.zh("host", f"{name(a)}说：我有{name(i)}！")
     for i in (one.get("cup") or {}).get("things", []):
         unit = units.get(word(i), "个")
-        tells += [(f"How many {plural(word(i))} are there?", f"一共有几{unit}{name(i)}呀？"), (f"It's {article(word(i))}!", f"是{name(i)}！")]
+        tells += [(f"How many {plural(word(i))} are there?", f"一共有几{unit}{name(i)}呀？"), (f"{it_is(word(i))}!", f"是{name(i)}！")]
         for n in (2, 3, 4, 5):
             some = "一两三四五"[n - 1] + unit + name(i)
             for a in who:
@@ -677,7 +689,7 @@ def tidy(pack: dict, out: Lines) -> None:
     asks += [(f"Put it {h['how']} the {word(h['by'])}, please!", f"请把它放到{name(h['by'])}{side[h['how']]}！") for h in one["homes"]]
     tells = [("All done! Hooray!", "收拾好啦！太棒啦！")]
     tells += [(f"It's {s['how']} the {word(s['by'])}!", f"在{name(s['by'])}{side[s['how']]}！") for s in one["spots"]]
-    tells += [(f"It's {article(word(i))}!", f"是{name(i)}！") for i in [*one["things"], *{s["by"]: 0 for s in one["spots"]}]]
+    tells += [(f"{it_is(word(i))}!", f"是{name(i)}！") for i in [*one["things"], *{s["by"]: 0 for s in one["spots"]}]]
     for en, zh in asks + tells:
         out.add("host", en)
         out.zh("host", zh)
@@ -772,12 +784,12 @@ def world(world_id: str, out: Lines) -> None:
             for s in sorted(sizes.get(noun, ())):
                 if OPPOSITE[s] in sizes[noun]:
                     ask(f"{s} {noun}", SIZE_ZH[s] + zh)
-                    out.add("host", f"That's {article(f'{s} {noun}')}!")
+                    out.add("host", thats(f"{s} {noun}"))
         if "color" in rungs and sum((e.get("word") == noun or e.get("also") == noun) for e in pack["elements"]) > 1:
             for c in colors:
                 if c != "white":
                     ask(f"{c} {noun}", None)
-                out.add("host", f"That's {article(f'{c} {noun}')}!")
+                out.add("host", thats(f"{c} {noun}"))
     groups(pack, rungs, askers, colors, out)
     animals(pack, askers, out)
     shop(world_id, pack, out)

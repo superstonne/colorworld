@@ -36,7 +36,7 @@ enum Lookout {
     static func find(_ word: String, _ zh: String) -> Wish.Line { line("Where is the \(word)?", "\(zh)在哪里呀？", key: word) }
     /// 照对了；照到别的只说照到的是谁。
     static func here(_ word: String, _ zh: String) -> Wish.Line { line("Here is the \(word)!", "\(zh)在这里！", key: word) }
-    static func other(_ word: String, _ zh: String) -> Wish.Line { line("It's \(Voice.article(word))!", "是\(zh)！", key: word) }
+    static func other(_ word: String, _ zh: String) -> Wish.Line { line("\(Voice.itIs(word))!", "是\(zh)！", key: word) }
     static let what = line("What is it doing?", "它在做什么呀？", key: "doing:what")
     static func answer(_ ing: String, _ zh: String, key: String) -> Wish.Line { line("It's \(ing)!", "它在\(zh)！", key: key) }
     /// 都找到了，听动作找是谁。

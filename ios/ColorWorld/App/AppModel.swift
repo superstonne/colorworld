@@ -1003,10 +1003,10 @@ final class AppModel: ObservableObject {
             if !plan.usesName {
                 self.say("What is it?", symbols: ["questionmark"], picture: face)
                 guard await self.pause(now, 1.2, in: world) else { return }
-                self.say("It's \(Voice.article(noun))!", picture: face, word: noun, chinese: element.chinese, waits: false, interrupts: false)
+                self.say("\(Voice.itIs(noun))!", picture: face, word: noun, chinese: element.chinese, waits: false, interrupts: false)
                 guard await self.pause(now, 0.3, in: world) else { return }
             } else if isFlying {
-                self.say("It's \(Voice.article(noun))!", picture: face, word: noun, chinese: element.chinese, waits: false)
+                self.say("\(Voice.itIs(noun))!", picture: face, word: noun, chinese: element.chinese, waits: false)
             }
             if isFlying { guard await self.landed(now, in: world) else { return } }
             self.say(plan.question(noun), symbols: ["questionmark"], picture: face, word: plan.command.key, chinese: plan.questionChinese(element.chinese), waits: false,
