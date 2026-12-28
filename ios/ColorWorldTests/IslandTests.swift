@@ -30,6 +30,11 @@ final class IslandTests: XCTestCase {
         }
     }
 
+    func testEveryNoiseIsInTheApp() {
+        let sound = Sound()
+        for name in IslandPlay.noises { XCTAssertTrue(sound.has(name), "没有声音 \(name)") }
+    }
+
     // MARK: 放和拿
 
     func testPutAndTake() {

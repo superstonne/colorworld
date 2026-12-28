@@ -88,6 +88,7 @@ final class IslandPlay: ObservableObject {
     func open() async {
         func breathe() async { try? await Task.sleep(nanoseconds: 16_000_000) }
         await breathe()
+        app?.sound.prepare(Self.noises)
         // 先是岛上正用着的
         let used = Set(scene.grid.pieces.values.map { IslandScene.Look(kind: $0.kind, skin: $0.skin) })
         for kind in content.kinds {
@@ -394,7 +395,7 @@ final class IslandPlay: ObservableObject {
     func undo() {
         guard let last = past.popLast() else { return }
         canUndo = !past.isEmpty
-        app?.sound.tone(560, 0.14, volume: 0.09, slide: 380)
+        app?.sound.play("island-pop", volume: 0.6)
         scene.show(last)
         isEmpty = last.pieces.isEmpty
         recount()
@@ -447,7 +448,7 @@ final class IslandPlay: ObservableObject {
         }
         let homes = grid.rooms().count
         change(to: new)
-        app?.sound.tone(420 + Double(cells[0].y) * 70, 0.12, volume: 0.13, slide: 520 + Double(cells[0].y) * 70)
+        app?.sound.play(noise(cells), volume: 0.9)
         if new.rooms().count > homes { return housed(new, near: cells[0]) }
         placed(at: cells[0])
     }
@@ -457,8 +458,16 @@ final class IslandPlay: ObservableObject {
         var new = scene.grid
         for one in new.whole(c) { new.take(one) }
         change(to: new)
-        app?.sound.tone(480, 0.12, volume: 0.1, slide: 300)
+        app?.sound.play("island-break", volume: 0.9)
     }
+
+    /// 放下时的声音：越高的一层越高；整片屋顶是一串；摆东西是啵的一下。
+    private func noise(_ cells: [IslandCell]) -> String {
+        if kind == .thing { return "island-pop" }
+        return kind == .roof && cells.count > 1 ? "island-roof" : "island-put\(min(cells[0].y, 3) + 1)"
+    }
+    /// 见 ios/tools/island/sounds.py。
+    static let noises = ["put1", "put2", "put3", "put4", "roof", "break", "turn", "pop"].map { "island-" + $0 }
 
     private func brush(_ hit: IslandHit) {
         guard let c = hit.cell, let piece = scene.grid[c] else { return paint(IslandPaint(kind: "ground", skin: groundSkin ?? "ground")) }

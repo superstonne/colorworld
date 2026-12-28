@@ -39,6 +39,16 @@ final class Sound {
         }
     }
 
+    /// 先读进来，第一次响时不迟到。
+    func prepare(_ names: [String]) {
+        guard !Demo.isOn else { return }
+        for name in names where clips[name] == nil {
+            guard let url = Self.file(name), let player = try? AVAudioPlayer(contentsOf: url) else { continue }
+            player.prepareToPlay()
+            clips[name] = player
+        }
+    }
+
     /// 放一个录好的声音，音乐让一让。
     func play(_ name: String, volume: Float, after delay: Double = 0) {
         if Demo.isOn {
