@@ -115,7 +115,7 @@ final class WelcomePlay: ObservableObject {
         var inside: [(role: Role, mood: Mood)] = []
         if let host, let role = show.call(host, in: world) {
             let mood = Mood()
-            role.then(.go(SIMD2(welcome.greeter[0], welcome.greeter[1])), .face(at), feeling(mood))
+            role.then(.go(SIMD2(welcome.greeter[0], welcome.greeter[1]), within: StageShow.walk), .face(at), feeling(mood))
             inside.append((role, mood))
         }
         let floor = world.actors[guests[0]]?.home.y ?? 0, spot = SIMD3<Float>(at.x, floor, at.y), aside = SIMD3<Float>(welcome.greeter[0], floor, welcome.greeter[1])
@@ -153,7 +153,7 @@ final class WelcomePlay: ObservableObject {
             mood.feel = .happy
             // 进去等着跳舞，给下一位让出门口
             role.restart()
-            role.then(.run { $0.actor.lean(toward: 0, limit: .infinity) }, .go(SIMD2(welcome.party[k][0], welcome.party[k][1])), .face(nil), feeling(mood))
+            role.then(.run { $0.actor.lean(toward: 0, limit: .infinity) }, .go(SIMD2(welcome.party[k][0], welcome.party[k][1]), within: StageShow.walk), .face(nil), feeling(mood))
             inside.append((role, mood))
         }
         guard !inside.isEmpty else { return }
@@ -251,7 +251,9 @@ final class WelcomePlay: ObservableObject {
 
     private func dance(_ all: [Role], _ welcome: Welcome, _ now: Int) async {
         let floor = all.first?.actor.home.y ?? 0, spots = welcome.party.map { SIMD3<Float>($0[0], floor, $0[1]) }
-        show.look(at: spots + spots.map { $0 + SIMD3(0, 1.8, 0) })
+        // 身子长的（小龙）左右也要都在画面里
+        let sides: [SIMD3<Float>] = spots.flatMap { [$0 - SIMD3<Float>(1.1, 0, 0), $0 + SIMD3<Float>(1.1, 0, 0)] }
+        show.look(at: sides + spots.map { $0 + SIMD3<Float>(0, 1.8, 0) })
         say(Greeting.dance, symbols: ["music.note"])
         for role in all where !role.isGone {
             role.restart()

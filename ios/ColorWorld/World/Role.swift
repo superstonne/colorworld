@@ -34,6 +34,8 @@ final class Role {
         var from: SIMD3<Float>?
         /// 还过多久冒一个泡泡。
         var puff: Float?
+        /// 让她等太久了：走到哪就停在哪，接着做后面的。
+        var isHurried = false
     }
 
     unowned let actor: Actor
@@ -194,7 +196,7 @@ struct Step {
                 return false
             }
             role.goal = spot
-            if let most, role.memo.time > most {
+            if let most, role.memo.time > most || role.memo.isHurried {
                 role.actor.stop()
                 role.goal = role.actor.spot
                 return true

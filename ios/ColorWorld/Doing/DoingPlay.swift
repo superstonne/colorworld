@@ -119,7 +119,7 @@ final class DoingPlay {
             return (id, Geo.distance(actor.spot, from) + (spot.fits == nil || spot.holds(actor.body) ? 0 : 100))
         }
         // 小鸟去飞、小鱼去游：本来就会的
-        let own = world.actors.first { model.awakeIDs.contains($0.key) && Self.isOwn(spot.act, $0.value) && $0.value.canPlay(flying: true) }?.key
+        let own = world.actors.first { model.awakeIDs.contains($0.key) && Self.isOwn(spot.act, $0.value) && world.canCome($0.key, flying: true) }?.key
         let count = visits[spot.by, default: 0], walker = near.min(by: { $0.far < $1.far })?.id
         if let who = Doing.isOwnTurn(count) ? own ?? walker : walker ?? own, let role = show.call(who, in: world, flying: who == own) {
             visits[spot.by] = count + 1

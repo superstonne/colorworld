@@ -653,6 +653,16 @@ def toys(pack: dict, out: Lines) -> None:
         out.zh("host", zh)
 
 
+def coming(pack: dict, out: Lines) -> None:
+    """等小动物走过来时说的（Aisle.swift 的 Coming）。每个玩法都会用到。"""
+    out.add("host", "Let's see!", first=True)
+    out.zh("host", "我们来看看！", first=True)
+    for e in pack["elements"]:
+        if e["kind"] == "actor":
+            out.add(e["id"], "I'm coming!", first=True)
+            out.zh("host", f"{e.get('zh') or e['name']}说：我来啦！", first=True)
+
+
 def tidy(pack: dict, out: Lines) -> None:
     """一起收拾（Tidy.swift 的 Classroom）。"""
     one = pack.get("tidy")
@@ -784,6 +794,7 @@ def world(world_id: str, out: Lines) -> None:
     tidy(pack, out)
     toys(pack, out)
     movie(pack, out)
+    coming(pack, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:

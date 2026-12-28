@@ -110,7 +110,7 @@ final class MoviePlay: ObservableObject {
 
     /// 涂好了、念得出来、能单独拿出来的，做成一张；不行就是 nil。
     private func star(_ one: WorldPack.Element, in pack: WorldPack) -> Movie.Star? {
-        guard !one.isBackdrop, one.isSpread != true, !one.isMany, let word = one.word, !Count.isPair(word), one.place == nil || one.place == .land || one.place == .aloft,
+        guard !one.isBackdrop, one.isSpread != true, !one.isMany, let word = one.word, !Count.isPair(word), !Movie.family.contains(word), one.place == nil || one.place == .land || one.place == .aloft,
               let art = model.store.art(world: pack.id, element: one.id), art.isAwake else { return nil }
         let color = Voice.english(art.mainColor)
         return Movie.Star(world: pack.id, id: one.id, word: word, zh: one.chinese, color: color,
@@ -167,10 +167,9 @@ final class MoviePlay: ObservableObject {
         let others = show.free(in: world).filter { $0 != movie.who && model.awakeIDs.contains($0) }.shuffled(), there = TalkCue()
         let stage = SIMD2<Float>(movie.at[0], movie.at[2])
         guard let teller = show.call(movie.who, in: world, haste: 2) else { return nil }
-        teller.then(.go(SIMD2(movie.seats[0][0], movie.seats[0][1])), .face(nil), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
-        for (id, seat) in zip(others, movie.seats.dropFirst()) {
-            show.call(id, in: world, haste: 2)?.then(.go(SIMD2(seat[0], seat[1])), .face(stage), .until(always: true) { _ in false })
-        }
+        teller.then(.go(SIMD2(movie.seats[0][0], movie.seats[0][1]), within: StageShow.walk), .face(nil), .run { _ in there.isGiven = true }, .until(always: true) { _ in false })
+        let seats = Array(movie.seats.dropFirst())
+        _ = show.gather(Array(others.prefix(seats.count)), at: seats, in: world) { _, _ in [.face(stage), .until(always: true) { _ in false }] }
         let at = movie.at.vec3, floor = teller.actor.home.y
         show.look(at: [at - SIMD3<Float>(1.3, 0, 0), at + SIMD3<Float>(1.3, 2.5, 0), SIMD3<Float>(movie.seats[0][0], floor, movie.seats[0][1])])
         return (teller: teller, there: there)
@@ -181,7 +180,8 @@ final class MoviePlay: ObservableObject {
         let hand = await deal(await gather(now), now)
         guard hand.count >= Movie.cast else { return }
         _ = await show.wait(for: there, teller, now, most: Self.walk)
-        guard show.isGoing(now), !teller.isGone else { return }
+        // 讲的那只没走到也照样开始
+        guard show.isGoing(now) else { return }
         say(Playroom.what, as: movie.who, symbols: ["questionmark"])
         chosen = []
         isFound = false
@@ -218,7 +218,8 @@ final class MoviePlay: ObservableObject {
         let stars = await gather(now)
         guard stars.count >= Movie.cast else { return }
         _ = await show.wait(for: there, teller, now, most: Self.walk)
-        guard show.isGoing(now), !teller.isGone else { return }
+        // 讲的那只没走到也照样开始
+        guard show.isGoing(now) else { return }
         for (turn, star) in stars.shuffled().prefix(Movie.rounds).enumerated() {
             world.movie?.clear()
             guard prepare(star, 0, in: world) else { continue }

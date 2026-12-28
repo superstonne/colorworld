@@ -8,7 +8,7 @@ final class WelcomeScene {
         let holder = Entity()
         let owner: Actor
         let from: SIMD3<Float>
-        /// 王冠飘在头顶上，花捧在身前。
+        /// 王冠落在头顶上（有羽毛的盖住一点，中间不空着），花捧在身前。
         let isAbove: Bool
         var age: Float = 0
         var gone: Float?
@@ -54,7 +54,7 @@ final class WelcomeScene {
             one.age += dt
             if let gone = one.gone { one.gone = gone + dt }
             let actor = one.owner, ahead = actor.upright.act(SIMD3<Float>(1, 0, 0))
-            let goal = actor.entity.position + (one.isAbove ? SIMD3<Float>(0, actor.height + 0.1 + sin(one.age * 2) * 0.03, 0)
+            let goal = actor.entity.position + (one.isAbove ? SIMD3<Float>(0, actor.height - 0.08 + sin(one.age * 2) * 0.015, 0)
                                                             : ahead * (actor.size * 0.5 + 0.15) + SIMD3<Float>(0, actor.height * 0.25, 0))
             let k = min(1, one.age / Self.reach), e = k * k * (3 - 2 * k)
             one.holder.position = one.from + (goal - one.from) * e + SIMD3<Float>(0, 4 * 0.6 * e * (1 - e), 0)
