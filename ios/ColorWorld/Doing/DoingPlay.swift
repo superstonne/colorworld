@@ -63,7 +63,7 @@ final class DoingPlay {
 
     // MARK: 她点了什么
 
-    /// 点了能去的地方就请一只过去；点正在做事的那只，说它在做什么。点别的是不玩了，照平常那样。
+    /// 点了能去的地方就请一只过去；点正在做事的那只，说它在做什么。点别的是不玩了，照平常那样；点到草地、天空是没点中，接着玩。
     func tapped(_ element: WorldPack.Element) -> Bool {
         guard let world, model.world === world, let doing = world.pack.doing else { return false }
         if show.isOn, let guest = guests.first(where: { $0.id == element.id }) {
@@ -71,6 +71,7 @@ final class DoingPlay {
             return true
         }
         guard let spot = doing.spots.first(where: { $0.by == element.id }), model.awakeIDs.contains(element.id) else {
+            if show.isOn, element.isBackdrop { return true }
             show.stop()
             return false
         }

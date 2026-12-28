@@ -71,12 +71,11 @@ final class MoviePlay: ObservableObject {
         if show.isOn { return element.id == by ? show.quit() : false }
         guard element.id == movie.by || element.id == movie.forget, show.isFree, model.quest == nil, model.passage == nil, world.movie != nil,
               model.awakeIDs.contains(element.id), show.free(in: world).contains(movie.who), model.awakeIDs.contains(movie.who) else { return false }
-        let stars = Movie.shelf(drawings())
-        guard stars.count >= Movie.cast else { return false }
+        guard hasEnough(from: world.pack) else { return false }
         model.worldTouched()
         let isMovie = element.id == movie.by
         show.begin(in: world) { [weak self] now in
-            if isMovie { await self?.play(movie, stars, now, in: world) } else { await self?.recall(movie, stars, now, in: world) }
+            if isMovie { await self?.play(movie, now, in: world) } else { await self?.recall(movie, now, in: world) }
         }
         by = element.id
         return true
@@ -109,19 +108,38 @@ final class MoviePlay: ObservableObject {
 
     // MARK: 她的画
 
-    /// 每个世界里涂好了、念得出来、能单独拿出来的。
-    private func drawings() -> [Movie.Star] {
-        var all: [Movie.Star] = []
-        for pack in model.packs where model.hasArt(in: pack.id) {
-            for one in pack.elements where !one.isBackdrop && one.isSpread != true && !one.isMany {
-                guard let word = one.word, !Count.isPair(word), one.place == nil || one.place == .land || one.place == .aloft, let art = model.store.art(world: pack.id, element: one.id), art.isAwake else { continue }
-                let color = Voice.english(art.mainColor)
-                all.append(Movie.Star(world: pack.id, id: one.id, word: word, zh: one.chinese, color: color,
-                                      tone: color.flatMap { c in PaintColor.all.last { $0.en == c }?.spokenName },
-                                      isAlive: one.kind == .actor, can: one.can ?? [], slot: one.wear))
+    /// 涂好了、念得出来、能单独拿出来的，做成一张；不行就是 nil。
+    private func star(_ one: WorldPack.Element, in pack: WorldPack) -> Movie.Star? {
+        guard !one.isBackdrop, one.isSpread != true, !one.isMany, let word = one.word, !Count.isPair(word), one.place == nil || one.place == .land || one.place == .aloft,
+              let art = model.store.art(world: pack.id, element: one.id), art.isAwake else { return nil }
+        let color = Voice.english(art.mainColor)
+        return Movie.Star(world: pack.id, id: one.id, word: word, zh: one.chinese, color: color,
+                          tone: color.flatMap { c in PaintColor.all.last { $0.en == c }?.spokenName },
+                          isAlive: one.kind == .actor, can: one.can ?? [], slot: one.wear)
+    }
+
+    /// 够不够挑：先看这个世界，数到三样就停，不把每个世界的画都翻一遍。
+    private func hasEnough(from here: WorldPack) -> Bool {
+        var words = Set<String>()
+        for pack in [here] + model.packs.filter({ $0.id != here.id }) where model.hasArt(in: pack.id) {
+            for one in pack.elements {
+                if let found = star(one, in: pack) { words.insert(found.word) }
+                if words.count >= Movie.cast { return true }
             }
         }
-        return all
+        return false
+    }
+
+    /// 每个世界里画过的都翻出来，挑几张。读盘要一会儿，趁它们走过来时做，几样一歇，不卡。
+    private func gather(_ now: Int) async -> [Movie.Star] {
+        var all: [Movie.Star] = []
+        for pack in model.packs where model.hasArt(in: pack.id) {
+            for (k, one) in pack.elements.enumerated() {
+                if let found = star(one, in: pack) { all.append(found) }
+                if k % 4 == 3 { guard await show.pause(0.01, now) else { return [] } }
+            }
+        }
+        return Movie.shelf(all)
     }
 
     private func picture(_ star: Movie.Star, most: Int) -> CGImage? { model.store.thumbnail(world: star.world, element: star.id, most: most) }
@@ -144,8 +162,8 @@ final class MoviePlay: ObservableObject {
 
     // MARK: 放电影
 
-    /// 讲的那只和观众就位。返回讲的那只。
-    private func seat(_ movie: Movie, _ now: Int, in world: World3D) async -> Role? {
+    /// 请讲的那只和观众过来。there：讲的那只到了。
+    private func seat(_ movie: Movie, in world: World3D) -> (teller: Role, there: TalkCue)? {
         let others = show.free(in: world).filter { $0 != movie.who && model.awakeIDs.contains($0) }.shuffled(), there = TalkCue()
         let stage = SIMD2<Float>(movie.at[0], movie.at[2])
         guard let teller = show.call(movie.who, in: world, haste: 2) else { return nil }
@@ -154,15 +172,16 @@ final class MoviePlay: ObservableObject {
             show.call(id, in: world, haste: 2)?.then(.go(SIMD2(seat[0], seat[1])), .face(stage), .until(always: true) { _ in false })
         }
         let at = movie.at.vec3, floor = teller.actor.home.y
-        show.look(at: [at - SIMD3<Float>(1.3, 0, 0), at + SIMD3<Float>(1.3, 2.1, 0), SIMD3<Float>(movie.seats[0][0], floor, movie.seats[0][1])])
-        _ = await show.wait(for: there, teller, now, most: Self.walk)
-        return show.isGoing(now) && !teller.isGone ? teller : nil
+        show.look(at: [at - SIMD3<Float>(1.3, 0, 0), at + SIMD3<Float>(1.3, 2.5, 0), SIMD3<Float>(movie.seats[0][0], floor, movie.seats[0][1])])
+        return (teller: teller, there: there)
     }
 
-    private func play(_ movie: Movie, _ stars: [Movie.Star], _ now: Int, in world: World3D) async {
-        guard let teller = await seat(movie, now, in: world) else { return }
-        let hand = await deal(stars, now)
+    private func play(_ movie: Movie, _ now: Int, in world: World3D) async {
+        guard let (teller, there) = seat(movie, in: world) else { return }
+        let hand = await deal(await gather(now), now)
         guard hand.count >= Movie.cast else { return }
+        _ = await show.wait(for: there, teller, now, most: Self.walk)
+        guard show.isGoing(now), !teller.isGone else { return }
         say(Playroom.what, as: movie.who, symbols: ["questionmark"])
         chosen = []
         isFound = false
@@ -194,8 +213,12 @@ final class MoviePlay: ObservableObject {
 
     // MARK: 记起来
 
-    private func recall(_ movie: Movie, _ stars: [Movie.Star], _ now: Int, in world: World3D) async {
-        guard let teller = await seat(movie, now, in: world) else { return }
+    private func recall(_ movie: Movie, _ now: Int, in world: World3D) async {
+        guard let (teller, there) = seat(movie, in: world) else { return }
+        let stars = await gather(now)
+        guard stars.count >= Movie.cast else { return }
+        _ = await show.wait(for: there, teller, now, most: Self.walk)
+        guard show.isGoing(now), !teller.isGone else { return }
         for (turn, star) in stars.shuffled().prefix(Movie.rounds).enumerated() {
             world.movie?.clear()
             guard prepare(star, 0, in: world) else { continue }

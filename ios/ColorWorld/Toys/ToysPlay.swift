@@ -320,10 +320,11 @@ final class ToysPlay: ObservableObject {
 
     // MARK: 等她
 
+    /// 够它们各拿一样、她再挑就行，不把架子上的都做一遍。
     private func dishes(_ ids: [String], _ now: Int, in world: World3D) async -> [FeastPlay.Dish] {
         var all: [FeastPlay.Dish] = []
-        for id in ids {
-            if let element = world.pack.element(id), let word = element.word, let image = model.picture(of: id), let toy = world.copy(of: id, size: ToysScene.size) {
+        for id in ids.prefix(Toys.choices + 3) {
+            if let element = world.pack.element(id), let word = element.word, let image = model.smallPicture(of: id), let toy = world.copy(of: id, size: ToysScene.size) {
                 let thing = Feast.Fruit(by: id, word: word, isMany: nil, colors: nil)
                 all.append(FeastPlay.Dish(fruit: thing, zh: element.chinese, picture: image, isMine: true, toy: toy))
             }

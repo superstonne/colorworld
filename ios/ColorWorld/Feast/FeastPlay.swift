@@ -105,7 +105,7 @@ final class FeastPlay: ObservableObject {
     /// 这一样做成立体的。元素没涂过、东西读不出来就是 nil。
     func dish(_ fruit: Feast.Fruit, in world: World3D) -> Dish? {
         if let by = fruit.by {
-            guard model.awakeIDs.contains(by), let element = world.pack.element(by), let picture = model.picture(of: by), let toy = world.copy(of: by, size: FeastScene.size) else { return nil }
+            guard model.awakeIDs.contains(by), let element = world.pack.element(by), let picture = model.smallPicture(of: by), let toy = world.copy(of: by, size: FeastScene.size) else { return nil }
             return Dish(fruit: fruit, zh: element.chinese, picture: picture, isMine: true, toy: toy)
         }
         guard let food = Food.find(fruit.word), let sheet = Food.sheet(food) else { return nil }

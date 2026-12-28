@@ -8,7 +8,8 @@ final class Outing {
     enum Phase { case out, doing, back, over }
 
     let act: Doing.Act
-    let actor: Actor
+    /// 不抓住它：演到一半换世界，它的步骤里有这一段，互相抓着旧世界就放不掉了。
+    unowned let actor: Actor
     private(set) var phase = Phase.out
     /// 叫它回来。
     var isCalled = false

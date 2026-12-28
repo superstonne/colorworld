@@ -199,7 +199,7 @@ final class WelcomePlay: ObservableObject {
     /// 送一样东西，它就笑起来。送什么都对；不送也不催，过一会儿放音乐给它听。
     private func comfort(_ role: Role, _ mood: Mood, _ welcome: Welcome, _ now: Int, in world: World3D) async -> Bool {
         let id = role.actor.element.id
-        choices = welcome.gifts.filter { model.awakeIDs.contains($0.by) }.map { Choice(gift: $0, picture: model.picture(of: $0.by), name: world.pack.element($0.by)?.chinese ?? "") }
+        choices = welcome.gifts.filter { model.awakeIDs.contains($0.by) }.map { Choice(gift: $0, picture: model.smallPicture(of: $0.by), name: world.pack.element($0.by)?.chinese ?? "") }
             + [Choice(gift: nil, picture: nil, name: "音乐")]
         given = nil
         idle = 0

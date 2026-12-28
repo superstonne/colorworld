@@ -6,7 +6,8 @@ import simd
 final class Hiding {
     enum Phase { case into, inside, out, over }
 
-    let actor: Actor
+    /// 不抓住它：演到一半换世界，它的步骤里有这一段，互相抓着旧世界就放不掉了。
+    unowned let actor: Actor
     private(set) var phase = Phase.into
     /// 露出几成，慢慢探出来。
     var share: Float = 0

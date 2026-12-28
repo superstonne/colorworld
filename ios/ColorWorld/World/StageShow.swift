@@ -24,6 +24,8 @@ final class StageShow {
     /// 什么时候开始的。
     private var began = Date.distantPast
     private var back: CameraPose?
+    /// 正等小动物走过来的是第几段。
+    private var waiting: Int?
 
     init(_ mine: Turns.Busy, model: AppModel) {
         self.mine = mine
@@ -36,6 +38,8 @@ final class StageShow {
     /// 开始演。演完自己收场。
     func begin(in world: World3D, _ act: @escaping @MainActor (Int) async -> Void) {
         if isOn { end(goesBack: false) }
+        // 正问着「它会不会」：先收了，不然两边一起说话
+        model.stopAskingCan()
         self.world = world
         number += 1
         let now = number
@@ -54,16 +58,17 @@ final class StageShow {
         end(goesBack: false)
     }
 
-    /// 又点了一次开始的那样东西：是不玩了。刚开始就连着点的，是手快多点了一下，不算。
+    /// 又点了一次开始的那样东西：是不玩了。刚开始就连着点的，是手快多点了一下，不算；
+    /// 小动物还在走过来，她等急了又点，也不算。
     /// 返回 true 是这一下当没点；false 是收场了，照平常那样处理。
     func quit() -> Bool {
         guard isOn else { return false }
-        if Self.isDoubleTap(after: Date().timeIntervalSince(began)) { return true }
+        if Self.isImpatient(after: Date().timeIntervalSince(began), isWaiting: waiting == number) { return true }
         stop()
         return false
     }
 
-    nonisolated static func isDoubleTap(after seconds: Double) -> Bool { seconds < 2.5 }
+    nonisolated static func isImpatient(after seconds: Double, isWaiting: Bool) -> Bool { isWaiting || seconds < 2.5 }
 
     private func end(goesBack: Bool = true) {
         number += 1
@@ -132,6 +137,8 @@ final class StageShow {
     /// 等一个信号，最多几秒。没等到、它走了，返回 false。
     func wait(for cue: TalkCue, _ role: Role, _ show: Int, most: Double = 6) async -> Bool {
         var waited = 0.0
+        waiting = show
+        defer { if waiting == show { waiting = nil } }
         while !cue.isGiven {
             guard await pause(0.05, show), !role.isGone, waited < most else { return false }
             waited += 0.05
