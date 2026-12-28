@@ -54,6 +54,7 @@
 - 世界最外层的 `feast` 是「水果宴」：点涂好的宴会桌，客人站到桌边，盘子盖着露出一点，她猜是什么水果，掀开分给大家。`by` 哪个元素，`seats` 客人站哪 `[x, z]`，`plates` 盘子上原来摆着的元素，`fruits` 有哪些水果：写了 `by` 的是世界里的元素，涂好才上桌；没写的是 wishes.json 里的词，`colors` 是没画过时每一块的颜色；`isMany` 是本来就一串的。录像演示 `-demo feast`。
 - 世界最外层的 `tale` 是要她帮忙的小故事，点涂好的 `by` 开始，`who` 难过了。`seek` 是找妈妈：`goal` 找谁，`call`、`zh` 管它叫什么，她点对了就过去。`cheer` 是躲起来难过：`hide` 躲在哪、`front` 出来站哪、`friends` 朋友站哪，`likes` 最爱吃什么（要在 `feast` 的 `fruits` 里，不能靠元素）。两个写一个。录像演示 `-demo tale`（躲起来的）和 `-demo seek`（找妈妈的）。
 - 世界最外层的 `tidy` 是「一起收拾」：点涂好的 `by`，涂好的 `things` 飞到各处，老师（`teacher`）问在哪里，她找到了再听一句放哪里，点那个地方。`spots` 会飞到哪，`how` 是 in、on、under，`at` 是东西底边的正中 `[x, y, z]`，至少四处、说法不重复；`homes` 收到哪，每处至少三个位置。演完都飞回原处。录像演示 `-demo tidy`。
+- 世界最外层的 `movie` 是「我的星空电影」：点 `by`，下面摆出她在各个世界画过的，挑三样，`who` 用固定句式连成六句话，台上（`at`，`[x, y, z]`）跟着演；点 `forget` 是帮它记起来，猜一个问她是不是。`seats` 第一处是讲的那只，其余是观众，写 `[x, z]`。录像演示 `-demo movie / forget`。
 - 世界最外层的 `toys` 是玩具房的几样玩法，各写各的，没写的就没有：`show` 我带了什么，`cup` 插笔筒，`gift` 有一只没有玩具、大家一人拿来一样，`puzzle` 拼图。`by` 是点哪个开始，`things` 是能拿的玩具，站的地方写 `[x, z]`，`cup.at` 是笔底放在哪 `[x, y, z]`。录像演示 `-demo toyshow / toycup / toybear / toypuzzle`，茶会用 `feast`，演示 `-demo toytea`。
 - `feast.keepsPlates`：`plates` 写的就是盘子，不是盘子上的水果，盖上时盘子留着。
 - 世界最外层的 `"draft": true`：还没定好排在第几个，孩子那边看不到，不进解锁顺序；只有演示点名要看时才进得去。定好以后删掉这一行，再给它放一座岛。

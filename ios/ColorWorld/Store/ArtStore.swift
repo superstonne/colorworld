@@ -1,3 +1,4 @@
+import ImageIO
 import UIKit
 
 /// 孩子给一个元素画的样子。
@@ -67,6 +68,16 @@ final class ArtStore {
         guard art(world: world, element: element) != nil else { return nil }
         settle(world: world, element: element)
         return UIImage(contentsOfFile: folder(world: world, element: element).appendingPathComponent("texture.png").path)?.cgImage
+    }
+
+    /// 缩小的一张，最长边 most 像素。直接从文件缩，不先把整张大图读进内存。
+    func thumbnail(world: String, element: String, most: Int) -> CGImage? {
+        guard art(world: world, element: element) != nil else { return nil }
+        settle(world: world, element: element)
+        let url = folder(world: world, element: element).appendingPathComponent("texture.png")
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let how: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: most, kCGImageSourceShouldCacheImmediately: true]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, how as CFDictionary)
     }
 
     /// 要读图，而这一张还在写：等它写完。

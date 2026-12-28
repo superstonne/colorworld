@@ -55,6 +55,8 @@ struct WorldPack: Decodable {
     let tidy: Tidy?
     /// 玩具房的几样玩法（Toys/）。没写就没有。
     let toys: Toys?
+    /// 我的星空电影（Movie/）。没写就没有。
+    let movie: Movie?
     /// 还没定好排在第几个：孩子那边没有它，只有演示进得去。
     let isDraft: Bool
     var heroes: [Element] { heroIDs.compactMap(element) }
@@ -204,7 +206,7 @@ struct WorldPack: Decodable {
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, mirror, parade, doing, tent, welcome, patrol, feast, tale, tidy, toys, isDraft = "draft", heroIDs = "heroes" }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, mirror, parade, doing, tent, welcome, patrol, feast, tale, tidy, toys, movie, isDraft = "draft", heroIDs = "heroes" }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -238,6 +240,7 @@ struct WorldPack: Decodable {
         tale = try c.decodeIfPresent(Tale.self, forKey: .tale)
         tidy = try c.decodeIfPresent(Tidy.self, forKey: .tidy)
         toys = try c.decodeIfPresent(Toys.self, forKey: .toys)
+        movie = try c.decodeIfPresent(Movie.self, forKey: .movie)
         isDraft = try c.decodeIfPresent(Bool.self, forKey: .isDraft) ?? false
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
@@ -271,6 +274,11 @@ struct WorldPack: Decodable {
         if let mistake = garden?.mistake { try fail("garden：\(mistake)") }
         if let mistake = mirror?.mistake { try fail("mirror：\(mistake)") }
         if let mistake = parade?.mistake { try fail("parade：\(mistake)") }
+        if let movie {
+            if let mistake = movie.mistake { try fail("movie：\(mistake)") }
+            for id in [movie.by, movie.forget] where element(id)?.kind != .scenery { try fail("movie 里写的 \(id) 要是不会动的元素") }
+            if element(movie.who)?.kind != .actor { try fail("movie 的 who 写的 \(movie.who) 要是会动的") }
+        }
         if let toys {
             if let mistake = toys.mistake { try fail("toys：\(mistake)") }
             for id in toys.things + (toys.cup?.things ?? []) where element(id)?.kind != .scenery || element(id)?.word == nil { try fail("toys 里写的 \(id) 要是不会动的、有词的元素") }

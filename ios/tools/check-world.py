@@ -129,6 +129,7 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
     check_tale(src, elements, r)
     check_tidy(src, elements, r)
     check_toys(src, elements, r)
+    check_movie(src, elements, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
     for other in src.get("borrow", []):
@@ -416,6 +417,19 @@ def check_tent(src: dict, elements: dict, r: Report) -> None:
         return
     if tent.get("by") not in elements:
         r.bad(f"tent 的 by 写的 {tent.get('by')!r} 没有这个元素")
+
+
+def check_movie(src: dict, elements: dict, r: Report) -> None:
+    """我的星空电影（movie）。见 Movie.swift。"""
+    movie = src.get("movie")
+    if movie is None:
+        return
+    if not isinstance(movie, dict) or not numbers(movie.get("at"), 3) or not movie.get("seats") or not all(numbers(s, 2) for s in movie["seats"]):
+        r.bad('movie 要写成 {"by": 元素 id, "forget": 元素 id, "who": 元素 id, "at": [x, y, z], "seats": [[x, z], …]}')
+        return
+    for key in ("by", "forget", "who"):
+        if movie.get(key) not in elements:
+            r.bad(f"movie 的 {key} 写的 {movie.get(key)!r} 没有这个元素")
 
 
 def check_toys(src: dict, elements: dict, r: Report) -> None:
@@ -1084,7 +1098,7 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             old.append(e["id"])
     if old:
         r.bad(f"内容包里的名字、词或类型是旧的（{'、'.join(old[:6])}{'……' if len(old) > 6 else ''}）：{words}")
-    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent", "welcome", "patrol", "feast", "tale", "tidy", "toys", "draft"):
+    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent", "welcome", "patrol", "feast", "tale", "tidy", "toys", "movie", "draft"):
         if world.get(key) != src.get(key):
             r.bad(f"内容包里的 {key} 是旧的：{words}")
     for key in ("name", "en", "level", "heroes", "first", "leads"):

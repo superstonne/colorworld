@@ -599,6 +599,19 @@ def tale(pack: dict, out: Lines) -> None:
             out.zh("host", f"{name(e)}说：我是{name(e)}！")
 
 
+def movie(pack: dict, out: Lines) -> None:
+    """星空电影（Movie.swift）里固定的几句。她挑的画千变万化，那些句子用系统的声音念。"""
+    one = pack.get("movie")
+    if not one:
+        return
+    for en, zh in (("What do you have?", "你有什么呀？"), ("What is it?", "这是什么呀？"), ("Bye-bye!", "再见！"), ("Thank you!", "谢谢你！")):
+        out.add(one["who"], en)
+        out.zh("host", zh)
+    for en, zh in (("Yes, it is!", "是的！"), ("No, it isn't!", "不是！")):
+        out.add("host", en)
+        out.zh("host", zh)
+
+
 def toys(pack: dict, out: Lines) -> None:
     """玩具房（Toys.swift 的 Playroom）。"""
     one = pack.get("toys")
@@ -763,6 +776,7 @@ def world(world_id: str, out: Lines) -> None:
     tale(pack, out)
     tidy(pack, out)
     toys(pack, out)
+    movie(pack, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:
