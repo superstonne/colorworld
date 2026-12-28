@@ -124,7 +124,7 @@ final class ParadePlay: ObservableObject {
             guard k + 1 < guests.count else { break }
             let first = parade.way[0]
             role.restart()
-            role.then(.go(SIMD2(first[0], first[1] - Float(k) * 0.8)), .face(nil), .until(always: true) { _ in false })
+            role.then(.go(SIMD2(first[0], first[1] - Float(k) * 0.8), within: StageShow.walk), .face(nil), .until(always: true) { _ in false })
             guard await show.pause(1.2, now) else { return }
         }
         guard !ready.isEmpty else { return }
@@ -172,7 +172,7 @@ final class ParadePlay: ObservableObject {
             role.restart()
             role.then(.wait(Float(k) * 1.6, always: true))
             // 最后一处错开站，不挤在一起
-            for (n, spot) in parade.way.enumerated() { role.then(.go(SIMD2(spot[0] + (n == parade.way.count - 1 ? Float(k) * 0.9 : 0), spot[1]))) }
+            for (n, spot) in parade.way.enumerated() { role.then(.go(SIMD2(spot[0] + (n == parade.way.count - 1 ? Float(k) * 0.9 : 0), spot[1]), within: StageShow.walk)) }
             role.then(.face(nil), .run { _ in done[k].isGiven = true }, .until(always: true) { _ in false })
         }
         let tune: [Double] = [0, 4, 7, 4, 5, 9, 7, 4, 2, 5, 4, 0]

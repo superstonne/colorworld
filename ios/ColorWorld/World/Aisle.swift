@@ -70,11 +70,76 @@ enum Nearby {
         return near + again + far
     }
 
+    /// 谁去哪个位置：离得最近的先配，不从别人前面穿过去。返回的次序和 places 一样，没配到的是 nil。
+    static func seats(_ from: [String: SIMD2<Float>], at places: [SIMD2<Float>]) -> [String?] {
+        var left = from, all = [String?](repeating: nil, count: places.count)
+        while !left.isEmpty, all.contains(where: { $0 == nil }) {
+            var best: (id: String, place: Int, far: Float)?
+            for (id, spot) in left.sorted(by: { $0.key < $1.key }) {
+                for (k, place) in places.enumerated() where all[k] == nil {
+                    let far = Geo.distance(spot, place)
+                    if best == nil || far < (best?.far ?? .infinity) { best = (id: id, place: k, far: far) }
+                }
+            }
+            guard let best else { break }
+            all[best.place] = best.id
+            left[best.id] = nil
+        }
+        return all
+    }
+
     /// 走这么久的要快几倍。
     static func haste(for walk: Float) -> Float { min(max(walk / wanted, pace.lowerBound), pace.upperBound) }
 }
 
+/// 不让她干等：一点就要有反应，开口前、等小动物走过来时，空着的时间都有个头。只算时间，可以单独测试。
+struct Quiet {
+    enum Act { case call, hurry }
+    /// 安静这么久先招呼一声；再安静这么久，走着的就停在半路接着演；停下转过身最多再等这么久。加起来不超过 10 秒。
+    static let soon = 2.0, most = 5.5, turn = 2.5
+
+    private var silence = 0.0
+    private var hasCalled = false
+
+    /// isWaiting：还没开口，或者正等谁走过来。等她点的时候不算，那边自己会提醒。
+    mutating func step(_ dt: Double, isTalking: Bool, isWaiting: Bool) -> Act? {
+        guard isWaiting else {
+            silence = 0
+            hasCalled = false
+            return nil
+        }
+        guard !isTalking else {
+            silence = 0
+            return nil
+        }
+        silence += dt
+        if !hasCalled, silence >= Self.soon {
+            hasCalled = true
+            silence = 0
+            return .call
+        }
+        guard hasCalled, silence >= Self.most else { return nil }
+        silence = 0
+        return .hurry
+    }
+}
+
+/// 等的时候说的。
+@MainActor
+enum Coming {
+    static let me = Wish.Line(en: "I'm coming!", zh: "我来啦！", retold: "{}说：我来啦！", key: "say:coming")
+    /// 谁来还是个秘密。
+    static let secret = Wish.Line(en: "Let's see!", zh: "我们来看看！", retold: "我们来看看！", key: "say:see")
+}
+
 extension World3D {
+    /// 她点了要玩的，这只能不能来：自己在演小故事、正听她招呼走过来、正在开心的也请得动；在桥上、半空的不行。
+    func canCome(_ id: String, flying: Bool = false) -> Bool {
+        guard let actor = actors[id], actor.isReady(flying: flying) else { return false }
+        guard let script = actor.script else { return true }
+        return !script.isAway && !script.isLeaping && (called === script || stories.roles.contains { $0 === script })
+    }
+
     /// 这几只各要走几秒到 spot。过不去的、不在地上走的不在里面。
     func walks(_ ids: [String], to spot: SIMD2<Float>) -> [String: Float] {
         var all: [String: Float] = [:]
