@@ -9,6 +9,10 @@ protocol BuddyHearing: AnyObject {
     func start(words: [String], isWaiting: Bool, level: @escaping @MainActor (Float, Double) -> Void) throws
     /// 等着的时候她开口了：从刚才那一小段接着听写。
     func begin()
+    /// 她停了一下：先把听到的认出来，也许就说完了。只在 iPad 上算，不去问中转。
+    func hurry()
+    /// 她又接着说了：刚才先认的作废，从头连着听。
+    func goOn()
     /// 松开了：给出她说的话。没说话、没听清是空的；系统的听写根本没工作就抛出 HearingFault。
     func finish() async throws -> String
     func stop()
@@ -46,8 +50,8 @@ enum HearingLog {
 /// 中文、英文都只用这台 iPad 自带的识别，强制离线；缺哪一种就不开，绝不改用联网识别。
 /// 录音只在内存里放到听写完，不存、不传。
 ///
-/// 她会中英文混着说，系统一次只认一种语言，所以听两遍：说的时候听中文，松手后把同一段再听一遍英文。
-/// 不同时听两种：苹果没有写明本机识别能不能同时跑两个。
+/// 她会中英文混着说，系统一次只认一种语言，所以中文、英文各听一遍，边说边同时听。
+/// 苹果没有写明本机识别能不能同时跑两个：有一种被挤掉，就从头补听，以后改成先中文后英文。
 @MainActor
 final class BuddyEars: BuddyHearing {
     enum Trouble: Error { case notOnDevice, noInput }
@@ -91,7 +95,15 @@ final class BuddyEars: BuddyHearing {
 
     private var engine: AVAudioEngine?
     private var changes: NSObjectProtocol?
-    private var live: Hearing?
+    /// 她开口了，正在边说边听写。
+    private var isBegun = false
+    private var live: (zh: Hearing, en: Hearing?)?
+    /// 还没完的听写，作废时一起停。
+    private var busy: [Hearing] = []
+    /// 先认的那一次。
+    private var early: Task<(zh: Outcome, en: Outcome), Never>?
+    /// 中文、英语同时听写。苹果没写明行不行；试出来不行，就改回说完再听一遍英语。
+    private static var canPair = true
     private var tape = Tape()
     private var words: [String] = []
 
@@ -127,65 +139,124 @@ final class BuddyEars: BuddyHearing {
     }
 
     func begin() {
-        guard live == nil, let zh = Self.recognizers[0].1 else { return }
-        let live = Hearing(zh, words: words)
-        self.live = live
-        tape.feed(live.request)
+        guard !isBegun else { return }
+        isBegun = true
+        plug()
+    }
+
+    /// 接上听写：录好的先补给它，后面的边录边给。
+    private func plug() {
+        // 新听写是整段认的，等停下来再说
+        guard !Self.prefersNew, let zh = Self.recognizers[0].1, let en = Self.recognizers[1].1 else { return tape.feed([]) }
+        let first = Hearing(zh, words: words), second = Self.canPair ? Hearing(en, words: words) : nil
+        live = (first, second)
+        busy = [first, second].compactMap { $0 }
+        tape.feed(busy.map(\.request))
+    }
+
+    func hurry() {
+        guard isBegun, early == nil else { return }
+        let pair = live, sound = tape.all, peak = tape.peak
+        live = nil
+        tape.feed([], again: false)
+        early = Task { await read(pair, sound, peak: peak) }
+    }
+
+    func goOn() {
+        guard isBegun, early != nil else { return }
+        drop()
+        plug()
+    }
+
+    /// 正在认的都不要了。
+    private func drop() {
+        early?.cancel()
+        early = nil
+        live = nil
+        for one in busy { one.cancel() }
+        busy = []
     }
 
     func finish() async throws -> String {
-        guard let live, let en = Self.recognizers[1].1 else {
+        guard isBegun else {
             stop()
             return ""
         }
-        let began = Date()
+        let began = Date(), isEarly = early != nil
         closeMic()
-        let sound = tape.all, length = tape.length, peak = tape.peak
-        tape = Tape()
-        var zh = Outcome(), english = Outcome()
-        if Self.prefersNew {
-            live.cancel()
-            self.live = nil
-        } else {
-            zh = await live.finish()
-            self.live = nil
-            guard !Task.isCancelled else { return "" }
-            let second = Hearing(en, words: words)
-            for buffer in sound { second.request.append(buffer) }
-            english = await second.finish()
-        }
+        hurry()
+        guard let early else { return "" }
+        let length = tape.length, peak = tape.peak
+        let (zh, english) = await early.value
         guard !Task.isCancelled else { return "" }
-        let before = (zh: zh, english: english), wasNew = Self.prefersNew
-        // 旧的一个字也没听出来，可是录到了声音：用系统 26 的新听写再听一遍
-        if zh.heard.text.isEmpty, english.heard.text.isEmpty, peak >= Self.quiet {
-            let old = Self.fault(zh: zh, en: english)
-            if !wasNew { HearingLog.add("旧听写没听出来：中文 \(zh.brief)；英语 \(english.brief)。换新听写") }
-            zh = await BuddyDictation.listen("zh-CN", to: sound, words: words)
-            guard !Task.isCancelled else { return "" }
-            english = await BuddyDictation.listen("en-US", to: sound, words: words)
-            guard !Task.isCancelled else { return "" }
-            if zh.heard.text.isEmpty, english.heard.text.isEmpty {
-                // 新的也不行：下次还从旧的试起；模型没下载就趁现在下载
-                Self.prefersNew = false
-                Task { await BuddyDictation.prepare() }
-                HearingLog.add("新听写没听出来：中文 \(zh.brief)；英语 \(english.brief)")
-                // 是坏了还是没听清，照旧的那套算：新的没下载好模型，不能说成听写坏了
-                if !wasNew { (zh, english) = (before.zh, before.english) }
-            } else if old != nil {
-                Self.prefersNew = true
-            }
-        }
+        drop()
+        isBegun = false
+        tape = Tape()
         let seconds = Date().timeIntervalSince(began)
         last = (zh, english, seconds, peak)
-        HearingLog.add(String(format: "结束：录了 %.1f 秒，最响 %.4f，听写用了 %.1f 秒；", length, peak, seconds) + "中文 \(zh.brief)；英语 \(english.brief)")
+        HearingLog.add(String(format: "结束：录了 %.1f 秒，最响 %.4f，又等了 %.2f 秒出字", length, peak, seconds)
+            + (isEarly ? "（停顿时先认好的）" : "") + (Self.prefersNew ? "，新听写" : Self.canPair ? "，中英同时" : "，先中后英") + "；中文 \(zh.brief)；英语 \(english.brief)")
         if let fault = Self.fault(zh: zh, en: english) { throw fault }
         return BuddyWire.pick(zh: zh.heard, en: english.heard)
     }
 
+    /// 这一段录音，中文、英语各是什么。
+    private func read(_ pair: (zh: Hearing, en: Hearing?)?, _ sound: [AVAudioPCMBuffer], peak: Float) async -> (zh: Outcome, en: Outcome) {
+        var zh = Outcome(), english = Outcome()
+        if let pair {
+            pair.zh.end()
+            pair.en?.end()
+            zh = await pair.zh.finish()
+            if let second = pair.en {
+                english = await second.finish()
+                guard !Task.isCancelled else { return (zh, english) }
+                let isClosed = zh.fault?.isClosed == true || english.fault?.isClosed == true
+                let isStuck = zh.isLate && zh.heard.text.isEmpty || english.isLate && english.heard.text.isEmpty
+                if !isClosed, pair.zh.wasCut || second.wasCut || isStuck {
+                    HearingLog.add("中英不能同时听写，改成先中后英：中文 \(zh.brief)；英语 \(english.brief)")
+                    Self.canPair = false
+                    if pair.zh.wasCut { zh = await again(0, sound) }
+                    if second.wasCut, !Task.isCancelled { english = await again(1, sound) }
+                }
+            } else if !Task.isCancelled {
+                english = await again(1, sound)
+            }
+        }
+        guard !Task.isCancelled else { return (zh, english) }
+        let before = (zh: zh, en: english), wasNew = Self.prefersNew
+        // 旧的一个字也没听出来，可是录到了声音：用系统 26 的新听写再听一遍
+        guard zh.heard.text.isEmpty, english.heard.text.isEmpty, peak >= Self.quiet else { return before }
+        let old = Self.fault(zh: zh, en: english)
+        if !wasNew { HearingLog.add("旧听写没听出来：中文 \(zh.brief)；英语 \(english.brief)。换新听写") }
+        zh = await BuddyDictation.listen("zh-CN", to: sound, words: words)
+        guard !Task.isCancelled else { return before }
+        english = await BuddyDictation.listen("en-US", to: sound, words: words)
+        guard !Task.isCancelled else { return before }
+        guard zh.heard.text.isEmpty, english.heard.text.isEmpty else {
+            if old != nil { Self.prefersNew = true }
+            return (zh, english)
+        }
+        // 新的也不行：下次还从旧的试起；模型没下载就趁现在下载
+        Self.prefersNew = false
+        Task { await BuddyDictation.prepare() }
+        HearingLog.add("新听写没听出来：中文 \(zh.brief)；英语 \(english.brief)")
+        // 是坏了还是没听清，照旧的那套算：新的没下载好模型，不能说成听写坏了
+        return wasNew ? (zh, english) : before
+    }
+
+    /// 同一段录音，用一种语言从头听一遍。
+    private func again(_ which: Int, _ sound: [AVAudioPCMBuffer]) async -> Outcome {
+        guard let recognizer = Self.recognizers[which].1 else { return Outcome() }
+        let one = Hearing(recognizer, words: words)
+        busy.append(one)
+        for buffer in sound { one.request.append(buffer) }
+        return await one.finish()
+    }
+
     func stop() {
         closeMic()
-        live?.cancel()
-        live = nil
+        drop()
+        isBegun = false
         tape = Tape()
     }
 
@@ -235,14 +306,18 @@ final class BuddyEars: BuddyHearing {
         var length: Double { lock.withLock { seconds } }
         var peak: Float { lock.withLock { loudest } }
 
-        /// 正在听写的那一边。没有时是在等她开口，只留最后一小段，免得丢了第一个字。
-        private var request: SFSpeechAudioBufferRecognitionRequest?
+        /// 正在听写的，边录边给。
+        private var requests: [SFSpeechAudioBufferRecognitionRequest] = []
+        /// 还在等她开口：只留最后一小段，免得丢了第一个字。
+        private var isWaiting = true
         private static let before = 0.8
 
-        func feed(_ new: SFSpeechAudioBufferRecognitionRequest) {
+        /// again：录好的先补给它们。
+        func feed(_ new: [SFSpeechAudioBufferRecognitionRequest], again: Bool = true) {
             lock.withLock {
-                for buffer in buffers { new.append(buffer) }
-                request = new
+                isWaiting = false
+                if again { for one in new { for buffer in buffers { one.append(buffer) } } }
+                requests = new
             }
         }
 
@@ -258,9 +333,8 @@ final class BuddyEars: BuddyHearing {
                 guard seconds < BuddyEars.longest else { return false }
                 seconds += Double(buffer.frameLength) / buffer.format.sampleRate
                 buffers.append(copy)
-                if let request {
-                    request.append(copy)
-                } else {
+                for one in requests { one.append(copy) }
+                if isWaiting {
                     while let first = buffers.first, buffers.count > 1 {
                         let long = Double(first.frameLength) / first.format.sampleRate
                         guard seconds - long >= Self.before else { break }
@@ -278,7 +352,9 @@ final class BuddyEars: BuddyHearing {
     private final class Hearing {
         let request = SFSpeechAudioBufferRecognitionRequest()
         private var task: SFSpeechRecognitionTask?
-        private var out = Outcome(), isDone = false
+        private var out = Outcome(), isDone = false, isAsked = false
+        /// 还没说完就被系统停了：多半是另一种语言同时在听，挤掉了它。
+        private(set) var wasCut = false
 
         init(_ recognizer: SFSpeechRecognizer, words: [String]) {
             request.requiresOnDeviceRecognition = true
@@ -289,14 +365,17 @@ final class BuddyEars: BuddyHearing {
             task = recognizer.recognitionTask(with: request, resultHandler: Self.results { [weak self] heard, fault, isDone in
                 guard let self else { return }
                 if let heard { self.out.heard = heard }
-                if let fault, !self.isDone { self.out.fault = fault }
+                if let fault, !self.isDone {
+                    self.out.fault = fault
+                    self.wasCut = !self.isAsked && fault.code != 1110      // 1110 是没听到说话
+                }
                 if isDone { self.isDone = true }
             })
         }
 
         /// 说完了，最多再等 3 秒；等不到最后的结果就用已经听到的。一个字都还没有就等到 6 秒：第一次用，系统要先把模型读进来。
         func finish() async -> Outcome {
-            request.endAudio()
+            end()
             for n in 0..<120 where !isDone && (n < 60 || out.heard.text.isEmpty) {
                 do { try await Task.sleep(nanoseconds: 50_000_000) } catch { break }
             }
@@ -305,7 +384,15 @@ final class BuddyEars: BuddyHearing {
             return out
         }
 
+        /// 没有更多声音了，给最后的结果吧。
+        func end() {
+            guard !isAsked else { return }
+            isAsked = true
+            request.endAudio()
+        }
+
         func cancel() {
+            isAsked = true
             task?.cancel()
             task = nil
         }

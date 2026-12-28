@@ -3,7 +3,8 @@ import Foundation
 /// 自动收音时，只看响度判断：她开口了没有、说完了没有。不碰麦克风，可以单独测试。
 /// 孩子想得慢，句子中间会停，所以宁可多等一会儿；一直响着的（电视、风扇）慢慢当成背景，不会永远听下去。
 struct BuddyGate {
-    enum Event { case none, began, ended }
+    /// paused：停了一下，也许说完了；resumed：又接着说了。
+    enum Event { case none, began, paused, resumed, ended }
 
     /// 刚打开的一小会儿不算：屋里可能还有它自己的回声。
     static let grace = 0.25
@@ -11,6 +12,8 @@ struct BuddyGate {
     static let need = 0.2
     /// 停这么久算说完；才说了一点点的，多等一会儿。
     static let pause = 1.6, longPause = 2.4, little = 0.7
+    /// 停这么久，就先把听到的认出来。
+    static let think = 0.8
     /// 一句最多这么长。
     static let longest = 15.0
     /// 比这还轻的都不算说话。
@@ -22,7 +25,7 @@ struct BuddyGate {
     private(set) var time = 0.0, length = 0.0, spoken = 0.0
     private(set) var peak: Float = 0
     private(set) var isTalking = false
-    private var run = 0.0, hush = 0.0
+    private var run = 0.0, hush = 0.0, isPaused = false
 
     init(floor: Float = 0.002) { self.floor = floor }
 
@@ -49,7 +52,10 @@ struct BuddyGate {
         } else {
             hush += seconds
         }
-        return isTooLong || hush >= (spoken < Self.little ? Self.longPause : Self.pause) ? .ended : .none
+        if isTooLong || hush >= (spoken < Self.little ? Self.longPause : Self.pause) { return .ended }
+        guard isPaused != (hush >= Self.think) else { return .none }
+        isPaused.toggle()
+        return isPaused ? .paused : .resumed
     }
 
     var isTooLong: Bool { length >= Self.longest }

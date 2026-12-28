@@ -62,6 +62,8 @@ final class Buddy: ObservableObject {
     private var isByHand = false
     /// 第几次听。上一次迟到的响度不算数。
     private var turn = 0
+    /// 她哪一刻说完的、哪一刻出的字。记进听写记录，好看慢在哪里。
+    private var clock: (over: Date, text: Date)?
     /// 大家共用的。换一只、换个世界都接着聊；隔了很久才从头来，只留小笔记和难度。
     private var memory = BuddyWire.Memory()
     /// 上次聊完是什么时候；还有几轮没拿去记笔记。
@@ -294,6 +296,8 @@ final class Buddy: ObservableObject {
             pressed = Date()
             ears.begin()
             setStage(.hearing)
+        case .paused: ears.hurry()
+        case .resumed: ears.goOn()
         case .ended: release(because: gate.isTooLong ? "太长了" : "停下来了")
         }
     }
@@ -337,6 +341,7 @@ final class Buddy: ObservableObject {
             ears.begin()
             setStage(.hearing)
         } else {
+            ears.goOn()
             // 她已经在说了，点一下也算说完，不能当成没说
             pressed = min(pressed, Date().addingTimeInterval(-Self.tap - 0.05))
         }
@@ -358,6 +363,8 @@ final class Buddy: ObservableObject {
             return settle()
         }
         setStage(.thinking)
+        let over = Date()
+        clock = nil
         work = Task { [weak self] in
             // 最后一个字常常压着松手的那一下
             if byHand { try? await Task.sleep(nanoseconds: 200_000_000) }
@@ -369,6 +376,7 @@ final class Buddy: ObservableObject {
             }
             guard !Task.isCancelled else { return }
             self.heard(text)
+            self.clock = (over, Date())
             if !byHand {
                 if text.isEmpty { return await self.missed(spoken) }
                 self.pace.touch()
@@ -475,6 +483,7 @@ final class Buddy: ObservableObject {
             let answer = try await link.talk(BuddyWire.Ask(heard: text, style: style, scene: scene(), memory: full, who: me, unit: model?.unit,
                                                                event: event, day: BuddyWire.day(Date()), record: store.record.learned ?? .object([:])))
             guard !Task.isCancelled else { return }
+            let back = Date(), times = clock
             asking = nil
             cut = nil
             just = nil
@@ -491,7 +500,11 @@ final class Buddy: ObservableObject {
                 $0.tab = answer.memory.tab ?? $0.tab
                 $0.learned = answer.record ?? $0.learned
             }
-            try await speak(answer, able: me.can)
+            try await speak(answer, able: me.can) {
+                guard let times, event == .say, !text.isEmpty else { return }
+                HearingLog.add(String(format: "说完到出字 %.2f 秒，出字到回答回来 %.2f 秒，回答回来到开口 %.2f 秒", times.text.timeIntervalSince(times.over),
+                                      back.timeIntervalSince(times.text), Date().timeIntervalSince(back)))
+            }
             // 等不到她、自己接着说的不算有人理，一直没人就按时收场
             if event != .silence { pace.touch() }
             settle()
@@ -502,11 +515,12 @@ final class Buddy: ObservableObject {
         }
     }
 
-    private func speak(_ answer: BuddyWire.Answer, able: [String]) async throws {
+    private func speak(_ answer: BuddyWire.Answer, able: [String], began: () -> Void = {}) async throws {
         guard let data = answer.audio.flatMap({ Data(base64Encoded: $0) }), let player = try? AVAudioPlayer(data: data) else { throw BuddyLink.Trouble.server }
         player.isMeteringEnabled = true
         guard player.play() else { throw BuddyLink.Trouble.server }
         self.player = player
+        began()
         setStage(.speaking)
         model?.world?.talk.turn(to: who)
         perform(answer, able: able)
@@ -893,6 +907,8 @@ private final class PretendBuddyEars: BuddyHearing {
         }
     }
     func begin() {}
+    func hurry() {}
+    func goOn() {}
     func finish() async throws -> String {
         if let fault { throw fault }
         return text

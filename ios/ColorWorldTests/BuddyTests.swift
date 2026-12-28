@@ -552,7 +552,7 @@ final class BuddyTests: XCTestCase {
                 for _ in 0..<Int((seconds / 0.02).rounded()) {
                     time += 0.02
                     switch gate.hear(loud, 0.02) {
-                    case .none: break
+                    case .none, .paused, .resumed: break
                     case .began: began = time
                     case .ended: return (began, time)
                     }
@@ -584,6 +584,16 @@ final class BuddyTests: XCTestCase {
         for _ in 0..<60 { chatter += [(0.05, 0.5), (0.001, 0.3)] }
         XCTAssertEqual(play(chatter, &gate).ended ?? 0, 1 + BuddyGate.longest, accuracy: 0.3, "说个不停，到时间就先答")
         XCTAssertTrue(gate.isTooLong)
+        // 停一下就先认；又接着说，先认的要作废，不能算说完
+        gate = BuddyGate()
+        var events: [BuddyGate.Event] = []
+        for (loud, count) in [(Float(0.001), 50), (Float(0.03), 40), (Float(0.001), 50), (Float(0.03), 40), (Float(0.001), 100)] {
+            for _ in 0..<count where events.last != .ended {
+                let event = gate.hear(loud, 0.02)
+                if event != .none { events.append(event) }
+            }
+        }
+        XCTAssertEqual(events, [.began, .paused, .resumed, .paused, .ended])
     }
 
     /// 录音一段段接起来，换成听写要的格式，长短不变、声音还在。
