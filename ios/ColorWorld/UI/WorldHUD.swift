@@ -312,6 +312,8 @@ struct CreationsView: View {
         let wishes: [Wish]
         /// 每天的小惊喜。
         let gifts: [DayGift]
+        /// 种在菜地里的。
+        let crops: [Crop]
         var id: String { pack.id }
     }
 
@@ -322,7 +324,8 @@ struct CreationsView: View {
                 .map { Work(world: pack, element: $0) }
             let wishes = model.wishes.gallery(in: pack.id)
             let gifts = model.days.store.gallery(in: pack.id)
-            return works.isEmpty && wishes.isEmpty && gifts.isEmpty ? nil : Shelf(pack: pack, works: works, wishes: wishes, gifts: gifts)
+            let crops = model.gardener.store.planted(in: pack.id)
+            return works.isEmpty && wishes.isEmpty && gifts.isEmpty && crops.isEmpty ? nil : Shelf(pack: pack, works: works, wishes: wishes, gifts: gifts, crops: crops)
         }
     }
 
@@ -371,6 +374,7 @@ struct CreationsView: View {
                                     ForEach(Array(shelf.works.enumerated()), id: \.element.id) { i, work in card(work).popIn(order: i % 6) }
                                     ForEach(Array(shelf.wishes.enumerated()), id: \.element.id) { i, wish in card(wish, in: shelf.pack).popIn(order: (shelf.works.count + i) % 6) }
                                     ForEach(Array(shelf.gifts.enumerated()), id: \.element.id) { i, gift in card(gift).popIn(order: (shelf.works.count + shelf.wishes.count + i) % 6) }
+                                    ForEach(shelf.crops) { crop in card(crop.word, image: model.gardener.store.picture(of: crop), symbol: "leaf.fill").popIn(order: 0) }
                                 }
                             }
                         }

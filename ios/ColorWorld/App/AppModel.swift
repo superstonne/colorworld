@@ -27,6 +27,7 @@ final class AppModel: ObservableObject {
     private(set) lazy var kids = Kids(model: self)
     /// 小动物穿她画的衣服（Wear/）。
     private(set) lazy var wardrobe = Wardrobe(model: self)
+    private(set) lazy var gardener = Gardener(model: self)
 
     @Published private(set) var world: World3D?
     @Published private(set) var loadError: String?
@@ -196,9 +197,11 @@ final class AppModel: ObservableObject {
         var wish: Wish?
         /// 正在画的惊喜。
         var gift: DayGift?
+        /// 正在画的、要种到地里的。
+        var crop: Crop?
         /// 正在给小人涂色、挑发型和衣服。
         var isKid = false
-        var id: String { element?.id ?? wish?.id ?? gift?.id ?? (isKid ? "kid" : "") }
+        var id: String { element?.id ?? wish?.id ?? gift?.id ?? crop?.id ?? (isKid ? "kid" : "") }
     }
 
     /// 小动物正在许的愿。
@@ -467,7 +470,7 @@ final class AppModel: ObservableObject {
             if world.hint != nil, !progress.isUnlocked(next.id) { return World3D.doorID }
         }
         // 门口的惊喜在招手，或者小动物正说着话：小手先不指别的
-        if days.isBusy || days.isPointing || days.isWindingDown { return nil }
+        if days.isBusy || days.isPointing || days.isWindingDown || gardener.isBusy { return nil }
         return created == 0 ? world?.invited : world?.hint
     }
 
@@ -476,7 +479,7 @@ final class AppModel: ObservableObject {
     func tappedSky(at point: CGPoint) {
         talk.cancel()
         buddy.cancel()
-        if days.tapped(at: point) { return }
+        if days.tapped(at: point) || gardener.tapped(at: point) || gardener.isBusy { return }
         hidePen()
         if board == nil { ripple(at: point) }
         guard board == nil, quest == nil, !awakening, !isDelivering, let sky = pack?.sky else { return }
@@ -581,7 +584,7 @@ final class AppModel: ObservableObject {
         // 台上有别的事：没涂的那个先不招手，免得两边一起叫她
         world.relay.isStageTaken = { [weak self] in
             guard let self else { return false }
-            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking, .wear])
+            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking, .wear, .garden])
         }
         world.wishes.onEvent = { [weak self, weak world] event in
             guard let self, let world, self.world === world else { return }
@@ -613,6 +616,7 @@ final class AppModel: ObservableObject {
         days.enter(world)
         kids.enter(world)
         wardrobe.enter(world)
+        gardener.enter(world)
         Task { [weak self] in
             // 还没画出来就不要它了：别一直等，等着就放不掉
             while !world.hasRendered, self?.world === world { try? await Task.sleep(nanoseconds: 50_000_000) }
@@ -741,7 +745,13 @@ final class AppModel: ObservableObject {
         }
         if talk.tapped(kids.isKid(entity) ? Kid.id : world.element(for: entity)?.id) { return }
         if buddy.tapped(world.element(for: entity)?.id) { return }
-        if days.tapped(at: point, over: entity) { return }
+        if days.tapped(at: point, over: entity) || gardener.tapped(at: point, over: entity) { return }
+        // 菜地里正忙着：点到别的只弹一下、念名字，没点中也不会跑去画别的
+        if gardener.isBusy {
+            guard let element = world.element(for: entity) else { return }
+            touched(element, at: point, in: world)
+            return
+        }
         // 正换着衣服：她点了别的，马上换好，让开
         if wardrobe.isBusy { wardrobe.stop() }
         // 正问着「它会不会」：再点它一下，马上做给她看；点别的就不问了
@@ -1285,7 +1295,14 @@ final class AppModel: ObservableObject {
             withAnimation(Ease.page) { self.board = nil }
             return kids.finished(board.engine)
         }
-        guard let element = board.element else { return board.gift == nil ? serve(board) : unwrap(board) }
+        guard let element = board.element else {
+            if let crop = board.crop {
+                sparkles = UUID()
+                withAnimation(Ease.page) { self.board = nil }
+                return gardener.painted(crop, engine: board.engine)
+            }
+            return board.gift == nil ? serve(board) : unwrap(board)
+        }
         let engine = board.engine
         guard let image = engine.textureImage() else { return }
         let old = store.texture(world: world.pack.id, element: element.id)
@@ -1510,6 +1527,24 @@ final class AppModel: ObservableObject {
         withAnimation(Ease.page) { board = Board(element: nil, engine: engine, gift: gift) }
     }
 
+    /// 挑好了种什么：去画。
+    func plant(_ crop: Crop) {
+        guard board == nil, let world, let engine = gardener.paper(for: crop) else { return }
+        makeWay()
+        engine.stayInside = stayInside
+        engine.onEdit = { [weak self, weak engine] in
+            guard let self, let engine else { return }
+            self.voice.cancelLater()
+            self.gardener.store.save(crop, engine: engine)
+        }
+        if let toy = Toy.make(engine, size: 1, isLush: world.lush != nil) {
+            world.lush?.adoptFriend(toy)
+            world.preview.show(toy, engine: engine, ink: world.lush == nil ? nil : Toy.warm)
+        }
+        boardSpot = gardener.bedPoint.map { UnitPoint($0, in: world.viewSize) } ?? .center
+        withAnimation(Ease.page) { board = Board(element: nil, engine: engine, crop: crop) }
+    }
+
     /// 画好了：画板化成光点，回到门口打开它。
     private func unwrap(_ board: Board) {
         guard let gift = board.gift else { return closeBoard() }
@@ -1607,6 +1642,7 @@ final class AppModel: ObservableObject {
         add(.story, world?.stories.isPlaying == true)
         add(.asking, canAsk != nil)
         add(.wear, wardrobe.isBusy)
+        add(.garden, gardener.isBusy)
         return now
     }
 
@@ -1630,6 +1666,7 @@ final class AppModel: ObservableObject {
         stopCanAsk(isLeaving: true)
         wardrobe.stop()
         wardrobe.close()
+        gardener.stop()
         if quest?.kind == .task { leaveQuest() }
         hushRole()
         if wish == nil { dropWish() }
@@ -2282,6 +2319,7 @@ final class AppModel: ObservableObject {
             clearWish()
             days.leave()
             wardrobe.leave()
+            gardener.leave()
             kids.leave()
             pen = nil
             lit = nil
@@ -2320,6 +2358,7 @@ final class AppModel: ObservableObject {
         days.forget()
         kids.forget()
         wardrobe.forget()
+        gardener.forget()
         store.clearAll()
         book.reset()
         progress.reset(first: packs.first?.id)

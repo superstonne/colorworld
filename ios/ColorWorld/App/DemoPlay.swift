@@ -205,6 +205,45 @@ extension Demo {
         }
     }
 
+    /// 录像用：菜地。一样样地画、长出来、摘下来数，小动物来要时先拿错一次再拿对。反复演。
+    @MainActor
+    static func garden(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            paintAll(model)
+            await wait(8)
+            guard let garden = model.pack?.garden else { return }
+            let farmer = model.gardener, colors = ["#ff3b30", "#0a84ff", "#ffd60a", "#34c759"]
+            var round = 0
+            while !Task.isCancelled {
+                let word = garden.crops[round % garden.crops.count]
+                farmer.choose(word)
+                await wait(3)
+                if let engine = model.board?.engine { paint(engine, colors: [colors[round % colors.count]], scribble: true) }
+                await wait(1.5)
+                model.finishBoard()
+                // 长完、问完再摘
+                await wait(9)
+                var picked = 0
+                while farmer.demoPick() {
+                    picked += 1
+                    await wait(1.6)
+                }
+                DemoLog.step("种了 \(word)，摘了 \(picked) 个")
+                for _ in 0..<40 where !farmer.isAsked && farmer.isBusy { await wait(0.5) }
+                DemoLog.step("小动物来要：\(farmer.isAsked)")
+                await wait(4)
+                if farmer.demoHand(wrong: true) { await wait(3.5) }
+                while farmer.demoHand() { await wait(1.8) }
+                for _ in 0..<40 where farmer.isBusy { await wait(0.5) }
+                await wait(4)
+                round += 1
+            }
+        }
+    }
+
     /// 录像用：服装店。先画好一件看小动物来不来穿，再客人来买（点错一次再点对）、找被风吹跑的，最后点衣服换一版。反复演。
     @MainActor
     static func shop(_ model: AppModel) {

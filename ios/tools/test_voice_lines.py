@@ -58,6 +58,16 @@ class VoiceLines(unittest.TestCase):
                      ("host", "Yes! It's under the tree!"), ("mother", "Thank you!")]:
             self.assertIn(want, texts)
 
+    def test_garden_lines(self):
+        out = tool.Lines()
+        tool.world("farm", out)
+        texts = {(x["who"], x["text"]) for x in out.all.values()}
+        for want in [("host", "They are potatoes!"), ("host", "How many carrots are there?"), ("host", "有几根胡萝卜呀？"), ("host", "Three!"), ("host", "二！"),
+                     ("host", "There are five mangoes!"), ("host", "有两个洋葱！"), ("pig", "Two orange carrots, please!"), ("cow", "One lemon, please!"),
+                     ("host", "That's an orange carrot!"), ("horse", "Ooh, sour!")]:
+            self.assertIn(want, texts)
+        self.assertNotIn(("duck", "One lemon, please!"), texts)
+
     def test_pants_are_always_many(self):
         self.assertEqual(tool.describe("pants", "red"), "Red pants!")
         self.assertEqual(tool.thats("shorts"), "Those are shorts!")

@@ -228,13 +228,13 @@ final class Lush {
     /// 在后台读文件、种好，再一块一块放进画面，打开世界不用等它。
     private func open() async {
         guard let world else { return }
-        let folder = world.pack.folder, seeds = world.pack.model("lush.bin", isFine: world.isFine), marks = world.pack.model("lush-form.bin", isFine: world.isFine), plan = self.plan, level = built, wide = LushPlenty.of(built).clouds
+        let folder = world.pack.folder, seeds = world.pack.model("lush.bin", isFine: world.isFine), marks = world.pack.model("lush-form.bin", isFine: world.isFine), plan = self.plan, garden = world.pack.garden, level = built, wide = LushPlenty.of(built).clouds
         let kit = await Task.detached(priority: .utility) { () -> (raw: LushAir.Raw, sprigs: [LushSprig], form: Data?)? in
             guard let bin = try? Data(contentsOf: seeds), bin.count > plan.shorePixels * plan.shorePixels,
                   let clouds = LushAir.clouds(folder.appendingPathComponent("lush-clouds.jpg"), wide: wide) else { return nil }
             let shore = [UInt8](bin.prefix(plan.shorePixels * plan.shorePixels))
             guard let ground = LushAir.ground(folder.appendingPathComponent("lush-ground.png"), shore: shore, side: plan.shorePixels) else { return nil }
-            return (LushAir.Raw(clouds: clouds, wide: wide, shore: ground.bytes, side: ground.side), LushSprig.grow(plan, bin: bin, level: level),
+            return (LushAir.Raw(clouds: clouds, wide: wide, shore: ground.bytes, side: ground.side), LushSprig.grow(plan, bin: bin, level: level, around: garden),
                     try? Data(contentsOf: marks))
         }.value
         guard !isOver, let kit, let air = LushAir(kit.raw) else {

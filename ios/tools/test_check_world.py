@@ -180,6 +180,14 @@ class NewWorld(unittest.TestCase):
         self.world(lambda d: d.update(shop={"counter": [90, 90], "fit": [0, 2], "guests": ["nobody"]}))
         self.finds("garden1：wear 写的 'nose'", "garden1：lost 里的 'nothing'", "garden2：lost 要写成", "unicorn：会动的不能写 wear", "'nobody'", "shop 的 counter")
 
+    def test_garden(self):
+        prop = {"parts": ["E 800 600 300 300"], "colors": ["#7ccb5a"]}
+        garden = {"beds": [[90, 90], [0, 2]], "plot": [-1, 1, 1, 3], "basket": [0, 2], "guest": [90, 90], "crops": ["carrot"], "sprout": prop, "crate": dict(prop, colors=[])}
+        self.source(lambda d: d.update(garden=garden))
+        self.finds("内容包里的 garden 是旧的", "有的不在 plot 里", "crops 至少要两样", "garden 的 crate 每块")
+        self.world(lambda d: d.update(garden=garden))
+        self.finds("garden 的 guest", "garden 的 beds [90, 90]")
+
     def test_lesson_needs_gems(self):
         self.world(lambda d: d.update(gems=[]))
         self.finds("lesson 要用魔法宝石，可是没有 gems")
