@@ -33,6 +33,8 @@ struct WorldPack: Decodable {
     let shop: Shop?
     /// 菜地：种什么、长在哪、篮子放哪（Garden/）。没写就没有。
     let garden: Garden?
+    /// 颜色喷泉（Spring/）。没写就没有。
+    let spring: Spring?
     var heroes: [Element] { heroIDs.compactMap(element) }
     func isHero(_ id: String) -> Bool { heroIDs.contains(id) }
 
@@ -172,7 +174,7 @@ struct WorldPack: Decodable {
 
     let folder: URL
 
-    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, heroIDs = "heroes" }
+    enum CodingKeys: String, CodingKey { case id, version, name, en, level, scene, camera, door, elements, gems, nav, first, leads, symbol, lesson, shop, garden, spring, heroIDs = "heroes" }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -195,6 +197,7 @@ struct WorldPack: Decodable {
         symbol = try c.decodeIfPresent(String.self, forKey: .symbol)
         shop = try c.decodeIfPresent(Shop.self, forKey: .shop)
         garden = try c.decodeIfPresent(Garden.self, forKey: .garden)
+        spring = try c.decodeIfPresent(Spring.self, forKey: .spring)
         folder = decoder.userInfo[.packFolder] as? URL ?? URL(fileURLWithPath: "/")
     }
 
@@ -225,6 +228,10 @@ struct WorldPack: Decodable {
             guard shop.counter.count == 2, shop.fit.count == 2, !shop.guests.isEmpty, shop.guests.allSatisfy({ element($0)?.kind == .actor }) else { try fail("shop 要写 counter、fit 两个地方和会动的 guests") }
         }
         if let mistake = garden?.mistake { try fail("garden：\(mistake)") }
+        if let spring {
+            if let mistake = spring.mistake { try fail("spring：\(mistake)") }
+            if element(spring.by) == nil { try fail("spring 的 by 写的 \(spring.by) 没有这个元素") }
+        }
         for e in elements {
             if e.wear != nil || e.lost != nil, e.kind != .scenery || e.word == nil { try fail("\(e.id) 写了 wear 或 lost，要是不会动的，还要有 word") }
             for spot in e.lost ?? [] {

@@ -28,6 +28,7 @@ final class AppModel: ObservableObject {
     /// 小动物穿她画的衣服（Wear/）。
     private(set) lazy var wardrobe = Wardrobe(model: self)
     private(set) lazy var gardener = Gardener(model: self)
+    private(set) lazy var spring = SpringPlay(model: self)
 
     @Published private(set) var world: World3D?
     @Published private(set) var loadError: String?
@@ -470,7 +471,7 @@ final class AppModel: ObservableObject {
             if world.hint != nil, !progress.isUnlocked(next.id) { return World3D.doorID }
         }
         // 门口的惊喜在招手，或者小动物正说着话：小手先不指别的
-        if days.isBusy || days.isPointing || days.isWindingDown || gardener.isBusy { return nil }
+        if days.isBusy || days.isPointing || days.isWindingDown || gardener.isBusy || spring.isBusy { return nil }
         return created == 0 ? world?.invited : world?.hint
     }
 
@@ -480,6 +481,12 @@ final class AppModel: ObservableObject {
         talk.cancel()
         buddy.cancel()
         if days.tapped(at: point) || gardener.tapped(at: point) || gardener.isBusy { return }
+        // 喷泉正问颜色：点天空也说天空是什么颜色
+        if spring.isBusy {
+            ripple(at: point)
+            if let sky = pack?.sky { _ = spring.tapped(sky) }
+            return
+        }
         hidePen()
         if board == nil { ripple(at: point) }
         guard board == nil, quest == nil, !awakening, !isDelivering, let sky = pack?.sky else { return }
@@ -584,7 +591,7 @@ final class AppModel: ObservableObject {
         // 台上有别的事：没涂的那个先不招手，免得两边一起叫她
         world.relay.isStageTaken = { [weak self] in
             guard let self else { return false }
-            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking, .wear, .garden])
+            return !self.busy.isDisjoint(with: [.quest, .talk, .wish, .day, .kid, .passage, .asking, .wear, .garden, .spring])
         }
         world.wishes.onEvent = { [weak self, weak world] event in
             guard let self, let world, self.world === world else { return }
@@ -617,6 +624,7 @@ final class AppModel: ObservableObject {
         kids.enter(world)
         wardrobe.enter(world)
         gardener.enter(world)
+        spring.enter(world)
         Task { [weak self] in
             // 还没画出来就不要它了：别一直等，等着就放不掉
             while !world.hasRendered, self?.world === world { try? await Task.sleep(nanoseconds: 50_000_000) }
@@ -749,6 +757,10 @@ final class AppModel: ObservableObject {
         // 菜地里正忙着：点到别的只弹一下、念名字，没点中也不会跑去画别的
         if gardener.isBusy {
             guard let element = world.element(for: entity) else { return }
+            touched(element, at: point, in: world)
+            return
+        }
+        if quest == nil, !isDelivering, !world.isDoor(entity), let element = world.element(for: entity), spring.tapped(element) {
             touched(element, at: point, in: world)
             return
         }
@@ -1636,6 +1648,7 @@ final class AppModel: ObservableObject {
         add(.asking, canAsk != nil)
         add(.wear, wardrobe.isBusy)
         add(.garden, gardener.isBusy)
+        add(.spring, spring.isBusy)
         return now
     }
 
@@ -1660,6 +1673,7 @@ final class AppModel: ObservableObject {
         wardrobe.stop()
         wardrobe.close()
         gardener.stop()
+        spring.stop()
         if quest?.kind == .task { leaveQuest() }
         hushRole()
         if wish == nil { dropWish() }
@@ -2313,6 +2327,7 @@ final class AppModel: ObservableObject {
             days.leave()
             wardrobe.leave()
             gardener.leave()
+            spring.leave()
             kids.leave()
             pen = nil
             lit = nil
@@ -2352,6 +2367,7 @@ final class AppModel: ObservableObject {
         kids.forget()
         wardrobe.forget()
         gardener.forget()
+        spring.leave()
         store.clearAll()
         book.reset()
         progress.reset(first: packs.first?.id)

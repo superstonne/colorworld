@@ -2084,5 +2084,19 @@
    "asks": "gems",
    "questions": 10
   }
+ },
+ "spring": {
+  "by": "fountain",
+  "top": [
+   1.95,
+   1.66,
+   1.55
+  ],
+  "pool": 0.62,
+  "low": 0.36,
+  "guest": [
+   0.55,
+   2.2
+  ]
  }
 }

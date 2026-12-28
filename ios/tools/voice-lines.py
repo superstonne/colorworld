@@ -396,6 +396,32 @@ def garden(pack: dict, out: Lines) -> None:
                 out.zh("host", f"{who.get('zh') or who['name']}说：{food['taste']['zh']}")
 
 
+def spring(pack: dict, out: Lines) -> None:
+    """颜色喷泉（Spring.swift 的 Colors）。"""
+    if not pack.get("spring"):
+        return
+    out.add("host", "What color is it?")
+    out.zh("host", "它是什么颜色呀？")
+    out.add("host", "It's white!")
+    out.zh("host", "是白色的！")
+    out.add("host", "Wow! It's a rainbow!")
+    out.zh("host", "哇！是彩虹！")
+    walkers = [e for e in pack["elements"] if e["kind"] == "actor" and e.get("behavior") == "walk"]
+    for zh, en in palette():
+        if en:
+            out.add("host", f"It's {en}!")
+            out.zh("host", f"是{zh}！")
+            for who in walkers:
+                out.add(who["id"], f"{capital(en)}, please!")
+    for e in pack["elements"]:
+        word = e.get("word") or e.get("say")
+        if word and not e.get("backdrop"):
+            many = (e.get("count") or 1) > 1
+            word = plural(word) if many else word
+            out.add("host", f"What color {'are' if many or is_pair(word) else 'is'} the {word}?")
+            out.zh("host", f"{e.get('zh') or e['name']}是什么颜色呀？")
+
+
 def world(world_id: str, out: Lines) -> None:
     pack = json.loads((APP / "Resources" / "worlds" / world_id / "world.json").read_text(encoding="utf-8"))
     colors = sorted({en for _, en in palette() if en})
@@ -462,6 +488,7 @@ def world(world_id: str, out: Lines) -> None:
     animals(pack, askers, out)
     shop(world_id, pack, out)
     garden(pack, out)
+    spring(pack, out)
     gems = pack.get("gems") or []
     tint = {en: zh for zh, en in palette()[:14] if en}
     for g in gems:

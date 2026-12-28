@@ -68,6 +68,13 @@ class VoiceLines(unittest.TestCase):
             self.assertIn(want, texts)
         self.assertNotIn(("duck", "One lemon, please!"), texts)
 
+    def test_spring_lines(self):
+        out = tool.Lines()
+        tool.world("rainbow", out)
+        texts = {(x["who"], x["text"]) for x in out.all.values()}
+        for want in [("host", "What color is the unicorn?"), ("host", "It's pink!"), ("rabbit", "Blue, please!"), ("host", "城堡是什么颜色呀？")]:
+            self.assertIn(want, texts)
+
     def test_pants_are_always_many(self):
         self.assertEqual(tool.describe("pants", "red"), "Red pants!")
         self.assertEqual(tool.thats("shorts"), "Those are shorts!")

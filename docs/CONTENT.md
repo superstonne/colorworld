@@ -44,6 +44,7 @@
 - `motion`：`flow` 水流、`sway` 摇摆、`drift` 飘、`glow` 发光、`twinkle` 闪、`spin` 正对着转（风车、摩天轮）、`whirl` 绕竖轴转（旋转木马）、`none`。
 - `wear`、`lost`：能穿的、会被风吹跑的；世界最外层的 `shop` 是服装店。写法见 [`WEAR.md`](WEAR.md)。
 - 世界最外层的 `garden` 是菜地：她画一个，长出一排。写法见 [`GARDEN.md`](GARDEN.md)。
+- 世界最外层的 `spring` 是颜色喷泉：点涂好的喷泉，她涂过什么颜色就喷什么颜色。`by` 是哪个元素，`top` 水从哪里出来 `[x, y, z]`，`pool` 落在多大的一圈里（米），`low` 水面多高，`guest` 来看的小动物站哪 `[x, z]`。录像演示 `-demo spring`。
 - `z`：叠放次序，越大越靠前。
 
 ### 角色（会走动）

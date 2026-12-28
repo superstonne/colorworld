@@ -160,6 +160,28 @@ extension Demo {
         }
     }
 
+    /// 录像用：颜色喷泉。点喷泉，问到哪个点哪个，要颜色时先点错一次。喷完歇一会儿再来一遍。
+    @MainActor
+    static func spring(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            paintAll(model)
+            await wait(8)
+            guard let world = model.world, let by = world.pack.spring?.by, let fountain = world.pack.element(by) else { return }
+            while !Task.isCancelled {
+                DemoLog.step("点喷泉：\(model.spring.tapped(fountain))")
+                var isWrong = true
+                while model.spring.isBusy {
+                    await wait(3)
+                    if model.spring.demoTap(wrong: isWrong) { isWrong.toggle() }
+                }
+                await wait(6)
+            }
+        }
+    }
+
     /// 录像用：菜地。一样样地画、长出来、摘下来数，小动物来要时先拿错一次再拿对。反复演。
     @MainActor
     static func garden(_ model: AppModel) {

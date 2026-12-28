@@ -90,6 +90,8 @@ final class World3D {
     var clothes: [String: Clothes] = [:]
     /// 菜地（Garden/）。
     var garden: GardenScene?
+    /// 颜色喷泉的水（Spring/）。
+    var spring: SpringScene?
     /// 孩子自己操控的小人（Kid/），没有就是 nil。
     var kid: Kid?
     /// 正在请孩子涂的那个。
@@ -1548,6 +1550,7 @@ final class World3D {
         kid?.update(dt: dt, in: self)
         clothes.values.forEach { $0.update() }
         garden?.update(dt: dt)
+        spring?.update(dt: dt)
         lush?.update(dt: dt)
         mood.step(time: time, dt: dt, invited: invited, spot: glowSpot, eye: driver.pose.eye, halfView: halfView, viewHeight: Float(viewSize.height))
         if let glow = door?.findEntity(named: "glow") {

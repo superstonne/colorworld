@@ -254,7 +254,7 @@ def build(world_id: str, export_name: str = "export") -> Path:
 
 def headline(world: dict, src: dict) -> None:
     """名牌上的图标、教哪几级和怎么开门，没写就用 App 里默认的；服装店、菜地，没写就没有。"""
-    for key in ("symbol", "lesson", "shop", "garden"):
+    for key in ("symbol", "lesson", "shop", "garden", "spring"):
         world.pop(key, None)
         if key in src:
             world[key] = src[key]

@@ -188,6 +188,12 @@ class NewWorld(unittest.TestCase):
         self.world(lambda d: d.update(garden=garden))
         self.finds("garden 的 guest", "garden 的 beds [90, 90]")
 
+    def test_spring(self):
+        self.source(lambda d: d.update(spring={"by": "nothing", "top": [0, 1, 0], "pool": 0.05, "low": 2, "guest": [90, 90]}))
+        self.finds("内容包里的 spring 是旧的", "'nothing' 没有这个元素", "pool 要大于 0.1")
+        self.world(lambda d: d.update(spring={"guest": [90, 90]}))
+        self.finds("spring 的 guest")
+
     def test_lesson_needs_gems(self):
         self.world(lambda d: d.update(gems=[]))
         self.finds("lesson 要用魔法宝石，可是没有 gems")
