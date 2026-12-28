@@ -196,6 +196,17 @@ final class StageShow {
         world.aisle.open(Aisle.filled(spots))
     }
 
+    /// 这几样都要看得清（Framing.swift）：在画面里、够大、没被挡。现在就好的不动。返回镜头停在哪。
+    @discardableResult
+    func frame(_ things: [Framing.Thing], with hero: Framing.Thing? = nil, going: [String: SIMD2<Float>] = [:], besides: [Framing.Thing] = []) -> CameraPose? {
+        guard let world, !world.isHeld, !things.isEmpty else { return nil }
+        if back == nil { back = world.destination }
+        world.relay.hands = false
+        let pose = world.frame(things, with: hero, in: world.framing(going: going, besides: besides))
+        world.aisle.open(things.flatMap { $0.spots })
+        return pose
+    }
+
     /// 她正要猜、要找、要数的东西：请上台的看客也不能挡着。挡着的放它走，旁边那条道会请它让开。keeping：正和她说话的那只，不动。
     func keepClear(_ spots: [SIMD3<Float>], keeping: Role) {
         precious = spots

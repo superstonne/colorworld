@@ -143,6 +143,9 @@ final class FeastPlay: ObservableObject {
             guard await show.calm(0.4, now) else { return }
         }
         for (k, one) in Feast.menu(dishes, isMine: { $0.isMine }).enumerated() {
+            // 坐着的客人不挡着盘子；它们自己也留在画面里，分的时候看得到
+            let sitting = roles.filter { !$0.isGone }.compactMap { world.thing($0.actor.element.id, least: 0, isLoose: true) }
+            show.frame(Self.plates(feast, in: world) + sitting)
             guard await guess(one, on: feast.plates[k % feast.plates.count], among: dishes, now, in: world) else { return }
             world.feast?.open()
             model.sound.tone(1047, 0.25, volume: 0.14)
@@ -158,6 +161,14 @@ final class FeastPlay: ObservableObject {
         for role in roles where !role.isGone { world.stories.greet(role.actor) }
         say(Tasting.end, as: roles.first { !$0.isGone }?.actor.element.id, symbols: ["heart.fill"])
         _ = await show.calm(1, now)
+    }
+
+    /// 盘子连同上面盖着的，都要看得清。
+    static func plates(_ feast: Feast, in world: World3D) -> [Framing.Thing] {
+        feast.plates.map { id in
+            let b = world.box(id), floor = b.center.y - b.extents.y / 2
+            return Framing.Thing(id: id, center: SIMD3<Float>(b.center.x, floor + 0.25, b.center.z), wide: 0.55, tall: 0.5, least: Framing.goal)
+        }
     }
 
     /// 盖着露一点，等她猜。

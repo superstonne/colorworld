@@ -540,11 +540,9 @@ def check_plot(who: str, plot: dict, elements: dict, r: Report) -> None:
         for act in (shot.get("act") or {}).values():
             if act not in ("hop", "whirl", "dance", "gloom", "eat", "sleep"):
                 r.bad(f"{name}：不会做 {act!r}")
-        for eid in [*(shot.get("tap") or []), thing.get("of"), thing.get("from")]:
+        for eid in [*(shot.get("tap") or []), *(shot.get("sees") or []), thing.get("of"), thing.get("from")]:
             if eid is not None and eid != "thing" and eid not in elements:
                 r.bad(f"{name}：{eid!r} 没有这个元素")
-        if not all(numbers(p, 3) for p in shot.get("look") or []):
-            r.bad(f"{name}：look 要写 [x, 高, z]")
         food = thing.get("food")
         if food is not None and (food not in foods or len(thing.get("colors") or []) != len(foods[food]["parts"])):
             r.bad(f"{name}：{food!r} 要在 wishes.json 里，colors 和它的块数一样多")

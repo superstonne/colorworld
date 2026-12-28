@@ -42,8 +42,8 @@ struct Plot: Decodable, Equatable {
         let act: [String: Act]?
         let thing: Thing?
         let tap: [String]?
-        /// 看哪几处 [x, 高, z]；没写就不转镜头。
-        let look: [[Float]]?
+        /// 话里说到、要一起看见的元素："It's under the table!" 的桌子。说话的、台上的、要点的不用写，镜头自己会找。
+        let sees: [String]?
     }
 
     /// 谁来演、站哪 [x, z]；空的就在它自己家里。没涂好的不来，它的几幕跳过。
@@ -58,7 +58,6 @@ struct Plot: Decodable, Equatable {
         for (k, shot) in shots.enumerated() {
             if (shot.en == nil) != (shot.zh == nil) || (shot.en == nil) != (shot.key == nil) { return "plot 第 \(k + 1) 幕的 en、zh、key 要一起写" }
             if shot.tap?.isEmpty == true { return "plot 第 \(k + 1) 幕的 tap 是空的" }
-            if shot.look?.contains(where: { $0.count != 3 }) == true { return "plot 第 \(k + 1) 幕的 look 要写 [x, 高, z]" }
             if shot.go?.contains(where: { cast[$0.key] == nil || $0.value.count != 2 }) == true { return "plot 第 \(k + 1) 幕的 go 要写 cast 里的谁走到 [x, z]" }
             var names: [String] = shot.with ?? []
             if let who = shot.who { names.append(who) }

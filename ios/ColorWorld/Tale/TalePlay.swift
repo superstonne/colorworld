@@ -26,6 +26,8 @@ final class TalePlay: ObservableObject {
     private(set) var goals: Set<String> = []
     private(set) var chosen: String?
     var subject: String?
+    /// 正演着的小故事的主角。
+    var hero: String?
     /// 点哪样东西开始的；再点它是不玩了。
     private var door: String?
     private var isFound = false, hasMissed = false
@@ -50,6 +52,7 @@ final class TalePlay: ObservableObject {
             self?.nudged = nil
             self?.chosen = nil
             self?.subject = nil
+            self?.hero = nil
             self?.choices = []
             self?.hinted = nil
             self?.target = nil
@@ -87,30 +90,47 @@ final class TalePlay: ObservableObject {
         guard element.id == tale.by || isSkills || extra != nil else { return false }
         // 正演着的时候点了别的故事的门：先演完这个
         if show.isOn { return element.id == door ? show.quit() : false }
-        guard show.isFree, model.quest == nil, model.passage == nil, model.awakeIDs.contains(element.id) else { return false }
+        guard show.isFree else { return refuse("台上有别的事 \(model.busy)") }
+        guard model.quest == nil, model.passage == nil else { return refuse("正在答题或者进门") }
+        guard model.awakeIDs.contains(element.id) else { return refuse("\(element.id) 还没涂") }
         door = element.id
         if isSkills { return startSkills(in: world) }
         if let extra {
             let plot = extra.plot, who = extra.who
-            guard let here = self.ready(for: plot, in: world) else { return false }
+            guard let here = self.ready(for: plot, in: world) else { return refuse(missing(Array(plot.cast.keys), flying: true, in: world)) }
             model.worldTouched()
             show.begin(in: world) { [weak self] now in await self?.perform(plot, who, here, now, in: world) }
             return true
         }
         let ready = world.actors.filter { model.awakeIDs.contains($0.key) && world.canCome($0.key, flying: tale.seek != nil) }.map { $0.key }.sorted()
-        guard ready.contains(tale.who) else { return false }
+        guard ready.contains(tale.who) else { return refuse(missing([tale.who], flying: tale.seek != nil, in: world)) }
         if let seek = tale.seek {
-            guard ready.contains(seek.goal), ready.count >= 3 else { return false }
+            guard ready.contains(seek.goal), ready.count >= 3 else { return refuse("能来的只有 \(ready)") }
             model.worldTouched()
             show.begin(in: world) { [weak self] now in await self?.search(tale.who, seek, ready, now, in: world) }
             return true
         }
         guard let cheer = tale.cheer else { return false }
         let walkers = show.nearest(show.free(in: world).filter { ready.contains($0) && $0 != tale.who }, to: cheer.front, in: world)
-        guard !walkers.isEmpty, show.free(in: world).contains(tale.who) else { return false }
+        guard !walkers.isEmpty, show.free(in: world).contains(tale.who) else { return refuse("能来的只有 \(ready)") }
         model.worldTouched()
         show.begin(in: world) { [weak self] now in await self?.comfort(tale.who, cheer, Array(walkers.prefix(cheer.friends.count)), now, in: world) }
         return true
+    }
+
+    /// 这一下演不成：录像的记录里写明为什么。她那边照平常点它那样，亮一下、响一声、念名字。
+    private func refuse(_ why: @autoclosure () -> String) -> Bool {
+        if DemoLog.on { DemoLog.step("没开始：\(why())") }
+        return false
+    }
+
+    /// 这几只各为什么来不了。
+    private func missing(_ ids: [String], flying: Bool, in world: World3D) -> String {
+        let all = ids.sorted().compactMap { id -> String? in
+            if !model.awakeIDs.contains(id) { return "\(id) 还没涂" }
+            return world.canCome(id, flying: flying) ? nil : "\(id) 腾不出身"
+        }
+        return all.isEmpty ? "要点的东西不在" : all.joined(separator: "，")
     }
 
     private func answer(_ element: WorldPack.Element, isIt: Bool, in world: World3D) -> Bool {
