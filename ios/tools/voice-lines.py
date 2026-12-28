@@ -44,6 +44,10 @@ def is_pair(phrase: str) -> bool:
     return phrase.split(" ")[-1] in PAIRS
 
 
+def it_is(phrase: str) -> str:
+    return ("They're " if is_pair(phrase) else "It's ") + article(phrase)
+
+
 def article(phrase: str) -> str:
     if is_pair(phrase):
         return phrase
@@ -662,7 +666,7 @@ def plot(one: dict, named: dict, out: Lines) -> None:
             out.add(e["id"], f"I'm {article(word)}!")
             out.zh("host", f"{name(e)}说：我是{name(e)}！")
         size = e.get("size") if e.get("size") in ("big", "small") and not e.get("also") else None
-        out.add("host", f"It's {article(f'{size} {word}' if size else word)}.")
+        out.add("host", f"{it_is(f'{size} {word}' if size else word)}.")
         out.zh("host", f"是{ {'big': '大', 'small': '小'}.get(size, '')}{e.get('zh') or e['name']}。")
 
 
@@ -691,13 +695,13 @@ def toys(pack: dict, out: Lines) -> None:
     units, numbers = measures(), counting()[0]
     tells = [("What do you have?", "你有什么呀？"), ("Let's play!", "一起玩吧！"), ("How are you?", "你今天怎么样呀？")]
     for i in one["things"]:
-        tells += [(f"You have {article(word(i))}! Wow!", f"你有{name(i)}！哇！"), (f"Who has the {word(i)}?", f"{name(i)}在谁那里呀？"), (f"It's {article(word(i))}!", f"是{name(i)}！")]
+        tells += [(f"You have {article(word(i))}! Wow!", f"你有{name(i)}！哇！"), (f"Who has the {word(i)}?", f"{name(i)}在谁那里呀？"), (f"{it_is(word(i))}!", f"是{name(i)}！")]
         for a in who:
             out.add(a, f"I have {article(word(i))}!")
             out.zh("host", f"{name(a)}说：我有{name(i)}！")
     for i in (one.get("cup") or {}).get("things", []):
         unit = units.get(word(i), "个")
-        tells += [(f"How many {plural(word(i))} are there?", f"一共有几{unit}{name(i)}呀？"), (f"It's {article(word(i))}!", f"是{name(i)}！")]
+        tells += [(f"How many {plural(word(i))} are there?", f"一共有几{unit}{name(i)}呀？"), (f"{it_is(word(i))}!", f"是{name(i)}！")]
         for n in (2, 3, 4, 5):
             some = "一两三四五"[n - 1] + unit + name(i)
             for a in who:
@@ -727,7 +731,7 @@ def tidy(pack: dict, out: Lines) -> None:
     asks += [(f"Put it {h['how']} the {word(h['by'])}, please!", f"请把它放到{name(h['by'])}{side[h['how']]}！") for h in one["homes"]]
     tells = [("All done! Hooray!", "收拾好啦！太棒啦！")]
     tells += [(f"It's {s['how']} the {word(s['by'])}!", f"在{name(s['by'])}{side[s['how']]}！") for s in one["spots"]]
-    tells += [(f"It's {article(word(i))}!", f"是{name(i)}！") for i in [*one["things"], *{s["by"]: 0 for s in one["spots"]}]]
+    tells += [(f"{it_is(word(i))}!", f"是{name(i)}！") for i in [*one["things"], *{s["by"]: 0 for s in one["spots"]}]]
     for en, zh in asks + tells:
         out.add("host", en)
         out.zh("host", zh)
