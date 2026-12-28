@@ -8,7 +8,7 @@
     Voice.describe / describeChinese、Ladder.questions / naming、Quest.prompt、Wish.asking / thanks、DayGift.greeting、DayMemory.line、AppModel 里的固定句子（content/voice.json）
 没录的句子 App 会自动用系统朗读，不会不出声。
 
-录音放在 ios/ColorWorld/Resources/voices/<谁>/<编号>.m4a。编号从「语言|快慢|句子」算出来，和 RecordedSpeech.swift 一样，所以不用对照表。
+录音放在 ios/ColorWorld/Resources/voices/<谁>/<编号>.m4a，大家共用的声音放在 voices/shared。编号从「语言|快慢|句子」算出来，和 RecordedSpeech.swift 一样，所以不用对照表。
 """
 from __future__ import annotations
 
@@ -33,9 +33,11 @@ def number(text: str, language: str, slow: bool = False) -> str:
 
 
 UNCOUNTED = {"milk", "corn", "hay", "mud"}      # 和 Voice.uncounted 一样
+PLAIN = {"grass", "water", "sand", "snow", "seaweed", "coral", "bunting", "treasure"}      # 和 Voice.plain 一样
+ONLY = {"sky", "sun", "moon"}      # 和 Voice.only 一样
 
 
-PAIRS = {"pants", "shorts"}      # 和 Count.pairs 一样：一件也当成好几个说
+PAIRS = {"pants", "shorts", "blocks", "bubbles", "lights", "steps"}      # 和 Count.pairs 一样：一件也当成好几个说
 
 
 def is_pair(phrase: str) -> bool:
@@ -44,6 +46,10 @@ def is_pair(phrase: str) -> bool:
 
 def article(phrase: str) -> str:
     if is_pair(phrase):
+        return phrase
+    if phrase in ONLY:
+        return "the " + phrase
+    if phrase.split(" ")[-1] in PLAIN:
         return phrase
     if phrase.split(" ")[-1] in UNCOUNTED:
         return "some " + phrase
@@ -924,7 +930,7 @@ def main() -> None:
         names = {} if w == "(共用)" else voice_names(w)
         for line in out.all.values():
             line["voice"] = names.get(line["who"], line["who"])
-            line["done"] = (VOICES / line["voice"] / line["file"]).exists()
+            line["done"] = any((VOICES / v / line["file"]).exists() for v in (line["voice"], "shared"))
         missing += [x for x in out.all.values() if not x["done"]]
         if "--list" in sys.argv:
             continue
