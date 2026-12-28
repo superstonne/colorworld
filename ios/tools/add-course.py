@@ -1,8 +1,11 @@
-"""把“每个世界从第几单元练起”放进安装包，家长页填了学到第几单元，才知道该开哪些世界。
+"""把私人的配置放进安装包：每个世界从第几单元练起；聊天的中转地址（可以不给）。
 
-    python ios/tools/add-course.py ColorWorld-unsigned.ipa 对照表.json 装这个.ipa
+    python ios/tools/add-course.py ColorWorld-unsigned.ipa 对照表.json 装这个.ipa --relay relay.local.json
+
+家长页填了学到第几单元，才知道该开哪些世界。给了中转地址，家长页配对时只填配对码。
 
 对照表是私人资料，只留在本机，不进仓库。里面要有 worlds：{"世界的中文名": [从第几单元, 到第几单元]}。
+relay.local.json 只有一项：{"address": "https://中转的域名"}，不带路径，也不进仓库。
 要在签名以前做；Sideloadly 会重新签名。原来的安装包不动。
 """
 from __future__ import annotations
@@ -11,6 +14,7 @@ import argparse
 import json
 import zipfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -27,35 +31,51 @@ def starts(book: dict, names: dict[str, str]) -> dict[str, int]:
     return made
 
 
+def relay(book: dict) -> dict[str, str]:
+    """中转地址。App 只认 https，路径会被去掉，所以写错了在这里就要说。"""
+    address = book.get("address")
+    parts = urlsplit(address.strip()) if isinstance(address, str) else None
+    if not parts or parts.scheme != "https" or not parts.hostname or parts.username or parts.path.strip("/") or parts.query or parts.fragment:
+        raise ValueError('中转地址要写成 {"address": "https://域名"}，后面不带路径')
+    return {"address": f"https://{parts.netloc}"}
+
+
 def names(root: Path = ROOT) -> dict[str, str]:
     packs = [json.loads(f.read_text(encoding="utf-8")) for f in (root / "ios/ColorWorld/Resources/worlds").glob("*/world.json")]
     return {p["id"]: p["name"] for p in sorted(packs, key=lambda p: p["level"]) if not p.get("draft")}
 
 
-def add(ipa: Path, made: dict[str, int], out: Path) -> None:
+def add(ipa: Path, files: dict[str, dict], out: Path) -> None:
+    """files：放进 App 里的文件名 → 内容。"""
     if ipa.resolve() == out.resolve():
         raise ValueError("新安装包要换个名字，原来的不动")
     with zipfile.ZipFile(ipa) as old:
         apps = {n.split("/")[1] for n in old.namelist() if n.startswith("Payload/") and n.split("/")[1].endswith(".app")}
         if len(apps) != 1:
             raise ValueError("安装包里要正好有一个 App")
-        spot = f"Payload/{apps.pop()}/course.json"
+        app = apps.pop()
+        spots = {f"Payload/{app}/{name}": content for name, content in files.items()}
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
             for item in old.infolist():
-                if item.filename != spot:
+                if item.filename not in spots:
                     new.writestr(item, old.read(item))
-            info = zipfile.ZipInfo(spot)
-            info.external_attr = 0o100644 << 16
-            new.writestr(info, json.dumps(made))
+            for spot, content in spots.items():
+                info = zipfile.ZipInfo(spot)
+                info.external_attr = 0o100644 << 16
+                new.writestr(info, json.dumps(content))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ("ipa", "book", "out"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--relay", type=Path)
     args = parser.parse_args()
     try:
-        add(args.ipa, starts(json.loads(args.book.read_text(encoding="utf-8")), names()), args.out)
+        files = {"course.json": starts(json.loads(args.book.read_text(encoding="utf-8")), names())}
+        if args.relay:
+            files["relay.json"] = relay(json.loads(args.relay.read_text(encoding="utf-8")))
+        add(args.ipa, files, args.out)
     except (ValueError, KeyError, OSError) as problem:
         raise SystemExit(f"没做成：{problem}")
-    print(f"放好了：{args.out}")
+    print(f"放好了 {'、'.join(files)}：{args.out}")

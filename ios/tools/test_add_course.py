@@ -23,18 +23,26 @@ class AddCourse(unittest.TestCase):
         self.assertEqual(len(tool.names()), len(set(tool.names().values())))
         self.assertGreaterEqual(len(tool.names()), 9)
 
-    def test_only_one_file_is_added(self) -> None:
+    def test_relay_address(self) -> None:
+        for good in ("https://relay.example.com", " https://relay.example.com/ "):
+            self.assertEqual(tool.relay({"address": good}), {"address": "https://relay.example.com"})
+        for bad in (None, "", "relay.example.com", "http://relay.example.com", "https://a:b@relay.example.com", "https://relay.example.com/x"):
+            self.assertRaises(ValueError, tool.relay, {"address": bad})
+
+    def test_only_these_files_are_added(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             old, new = Path(folder) / "old.ipa", Path(folder) / "new.ipa"
             with zipfile.ZipFile(old, "w") as z:
                 info = zipfile.ZipInfo("Payload/X.app/X")
                 info.external_attr = 0o100755 << 16
                 z.writestr(info, b"\x00app")
-            tool.add(old, {"a": 30}, new)
+            place = {"address": "https://relay.example.com"}
+            tool.add(old, {"course.json": {"a": 30}, "relay.json": place}, new)
             with zipfile.ZipFile(new) as z:
-                self.assertEqual(set(z.namelist()), {"Payload/X.app/X", "Payload/X.app/course.json"})
+                self.assertEqual(set(z.namelist()), {"Payload/X.app/X", "Payload/X.app/course.json", "Payload/X.app/relay.json"})
                 self.assertEqual((z.read("Payload/X.app/X"), z.getinfo("Payload/X.app/X").external_attr), (b"\x00app", 0o100755 << 16))
                 self.assertEqual(json.loads(z.read("Payload/X.app/course.json")), {"a": 30})
+                self.assertEqual(json.loads(z.read("Payload/X.app/relay.json")), place)
             self.assertRaises(ValueError, tool.add, old, {}, old)
 
 

@@ -47,10 +47,25 @@ final class BuddyLink {
         return clean.url
     }
 
+    /// 装包时放进来的中转地址（relay.json，见 tools/add-course.py）。没放、写得不对就是 nil，家长自己填。
+    static let builtIn: URL? = packed(Bundle.main.url(forResource: "relay", withExtension: "json").flatMap { try? Data(contentsOf: $0) })
+
+    nonisolated static func packed(_ data: Data?) -> URL? {
+        struct File: Decodable { let address: String }
+        guard let data, let file = try? JSONDecoder().decode(File.self, from: data) else { return nil }
+        return address(file.address)
+    }
+
+    /// 配对码只有字母和数字：变大写，全角变半角，空格、横线这些都去掉。多打的不截掉，留给家长自己改。
+    nonisolated static func tidy(code: String) -> String {
+        let half = code.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? code
+        return half.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+    }
+
     func pair(address text: String, code: String) async throws {
         guard let address = Self.address(text) else { throw Trouble.offline }
         struct Out: Decodable { let token: String }
-        let out: Out = try await post("pair", ["code": code], to: address, token: nil)
+        let out: Out = try await post("pair", ["code": Self.tidy(code: code)], to: address, token: nil)
         let new = Pass(address: address, token: out.token)
         if keychain, !Self.write(new) { throw Trouble.server }
         pass = new

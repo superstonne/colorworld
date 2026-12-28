@@ -126,6 +126,38 @@ final class BuddyTests: XCTestCase {
         XCTAssertNil(BuddyLink.address(""))
     }
 
+    /// 装包时放进来的地址：认得出就用，写坏了就当没有，家长还能自己填。
+    func testBuiltInAddress() {
+        XCTAssertEqual(BuddyLink.packed(Data(#"{"address":"https://relay.example.com"}"#.utf8))?.absoluteString, "https://relay.example.com")
+        for bad in ["", "{}", #"{"address":""}"#, #"{"address":"http://relay.example.com"}"#] {
+            XCTAssertNil(BuddyLink.packed(Data(bad.utf8)), bad)
+        }
+        XCTAssertNil(BuddyLink.packed(nil))
+    }
+
+    func testCodeIsTidied() {
+        XCTAssertEqual(BuddyLink.tidy(code: " abcd-ef 23\n"), "ABCDEF23")
+        XCTAssertEqual(BuddyLink.tidy(code: "ＡＢｃｄ２３"), "ABCD23")
+        XCTAssertEqual(BuddyLink.tidy(code: "ABCDEF234"), "ABCDEF234", "多打的不悄悄截掉")
+    }
+
+    /// 以前配对时存下的凭证，升级后还读得出来。
+    func testOldPassStillOpens() throws {
+        let old = Data(#"{"address":"https:\/\/relay.example.com","token":"t"}"#.utf8)
+        let pass = try JSONDecoder().decode(BuddyLink.Pass.self, from: old)
+        XCTAssertEqual(pass.address.absoluteString, "https://relay.example.com")
+        XCTAssertEqual(pass.token, "t")
+    }
+
+    /// 没配上：说出原因，返回 false，家长页就不清掉填好的码。
+    func testFailedPairingSaysSo() async {
+        let buddy = Buddy(model: AppModel(), store: BuddyStore(file: nil), link: BuddyLink(keychain: false))
+        let isDone = await buddy.pair(address: "", code: "ABCDEF23")
+        XCTAssertFalse(isDone)
+        XCTAssertNotNil(buddy.trouble)
+        XCTAssertFalse(buddy.isPaired)
+    }
+
     func testNothingIsSentBeforePairing() async {
         let link = BuddyLink(keychain: false)
         do {

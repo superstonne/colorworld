@@ -612,15 +612,20 @@ final class Buddy: ObservableObject {
         cancel()
     }
 
-    func pair(address: String, code: String) async {
+    /// 配上了返回 true。
+    @discardableResult
+    func pair(address: String, code: String) async -> Bool {
         trouble = nil
+        var isDone = false
         do {
             try await link.pair(address: address, code: code)
+            isDone = true
         } catch {
             let why = error as? BuddyLink.Trouble ?? .server
             trouble = why == .revoked ? Self.explain(.code) : Self.explain(why)
         }
         isPaired = link.pass != nil
+        return isDone
     }
 
     func unpair() {

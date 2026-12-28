@@ -104,15 +104,21 @@ struct BuddySettings: View {
                         status = ""
                     }
                 } else {
-                    TextField("中转地址", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField("8 位配对码", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    if BuddyLink.builtIn == nil {
+                        TextField("中转地址", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
+                    TextField("8 位配对码", text: $code).keyboardType(.asciiCapable).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                        .onChange(of: code) { _, new in
+                            let clean = BuddyLink.tidy(code: new)
+                            if clean != new { code = clean }
+                        }
                     Button("配对") {
                         run {
-                            await buddy.pair(address: address, code: code)
-                            code = ""
+                            // 没配上时留着，看着改一两个字就行
+                            if await buddy.pair(address: place, code: code) { code = "" }
                         }
                     }
-                    .disabled(isBusy || address.isEmpty || code.isEmpty)
+                    .disabled(isBusy || place.isEmpty || code.isEmpty)
                 }
                 NavigationLink("试一试离线听写") { BuddyEarTest() }
             }
@@ -133,6 +139,8 @@ struct BuddySettings: View {
             Text("默认关着。打开以后，点任何一个涂好的、会动的角色，它就会先开口，带她玩小游戏、练英语；按住大圆钮说话。换一个角色，它也记得刚才聊过什么。云、房子这些不会聊。\n录音只在这台 iPad 上变成文字，用完就丢，不上传。变成的文字、小伙伴记得她的事、练过哪些英语、世界里涂了什么，会经过中转发到阿里云，由 DeepSeek 想怎么回答；中转不保存。中转如果放在 Cloudflare，文字也会经过 Cloudflare。名字、电话、住址、学校会尽量遮掉，但不能保证每次都遮得到。\n聊过的话、小笔记和练习记录只存在这台 iPad 里。话和笔记可以在上面删掉，练习记录在清空作品和记录时一起清。连不上时它会睡着，涂色和别的玩法照常。")
         }
     }
+
+    private var place: String { BuddyLink.builtIn?.absoluteString ?? address }
 
     private func run(_ body: @escaping () async -> Void) {
         isBusy = true
