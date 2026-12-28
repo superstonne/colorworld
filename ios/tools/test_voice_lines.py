@@ -1,5 +1,6 @@
 """voice-lines.py 的测试。运行：python -m unittest discover -s ios/tools -p "test_*.py" """
 import importlib.util
+import re
 import unittest
 from pathlib import Path
 
@@ -152,6 +153,27 @@ class VoiceLines(unittest.TestCase):
     def test_pants_are_always_many(self):
         self.assertEqual(tool.describe("pants", "red"), "Red pants!")
         self.assertEqual(tool.thats("shorts"), "Those are shorts!")
+        self.assertEqual(tool.it_is("blocks"), "They're blocks")
+        self.assertEqual(tool.it_is("balloon", True), "They're balloons")
+
+    def test_one_and_many_agree(self):
+        """单复数、不可数的词，每个世界的每一句都查。"""
+        many = "|".join(sorted({tool.plural(w) for w in ("shoe", "sock", "shell", "balloon", "apple", "bean", "carrot")} | tool.PAIRS))
+        bad = re.compile("|".join([
+            rf"\b(That's|It's|This is) (a |an )?(two|three|four|five|{many})\b",
+            r"\b(That's|It's) some\b",
+            rf"\b(Where|colou?r) is (the|my) (\w+ )?({many})\b",
+            rf"\b[Aa]n? (\w+ )?({many})\b",
+            r"\b[Aa] ([aeio]|um)", r"\b[Aa]n ([^aeiou]|uni)",
+            r"\bOne \w+s\b",
+        ]))
+        for want in ["That's two shoes!", "It's some corn.", "Where is the red pants?", "It's a apple!"]:
+            self.assertTrue(bad.search(want), want)
+        for path in sorted((tool.APP / "Resources" / "worlds").glob("*/world.json")):
+            out = tool.Lines()
+            tool.world(path.parent.name, out)
+            wrong = sorted({x["text"] for x in out.all.values() if x["language"] == "en-US" and bad.search(x["text"])})
+            self.assertEqual(wrong, [], path.parent.name)
         self.assertEqual(tool.plural("pants"), "pants")
         self.assertEqual(tool.plural("t-shirt"), "t-shirts")
         self.assertEqual(tool.measures()["t-shirt"], "件")

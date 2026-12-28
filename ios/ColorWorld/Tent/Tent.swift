@@ -48,7 +48,7 @@ enum Guess {
             return line("It has \(n > 1 ? Count.phrase(n, part.word) : Voice.article(part.word))!", "它有\(part.zh)！", key: part.word)
         }
     }
-    static func found(_ word: String, _ zh: String) -> Wish.Line { line("It's \(Voice.article(word))!", "是\(zh)！", key: word) }
+    static func found(_ word: String, _ zh: String) -> Wish.Line { line("\(Voice.itIs(word))!", "是\(zh)！", key: word) }
     /// 点错了只说点的是谁。
     static func thats(_ word: String, _ zh: String) -> Wish.Line { line(Count.thats(word), "这是\(zh)。", key: word) }
 

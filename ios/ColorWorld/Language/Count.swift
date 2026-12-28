@@ -44,12 +44,12 @@ enum Count {
     /// 「几根」。
     static func many(_ noun: String) -> String { "几" + (units[noun] ?? "个") }
 
-    /// 点了别的时说它是什么："That's a duck!"；一组东西是 "That's three balloons!"。
+    /// 点了别的时说它是什么："That's a duck!"；一组东西是 "Those are three balloons!"。
     @MainActor
     static func thats(_ phrase: String) -> String {
-        if isPair(phrase) { return "Those are \(phrase)!" }
-        let isCounted = phrase.split(separator: " ").first.map { number(String($0)) != nil } ?? false
-        return "That's \(isCounted ? phrase : Voice.article(phrase))!"
+        let count = phrase.split(separator: " ").first.flatMap { number(String($0)) }
+        if isPair(phrase) || (count ?? 1) > 1 { return "Those are \(phrase)!" }
+        return "That's \(count == nil ? Voice.named(phrase) : phrase)!"
     }
 
     // MARK: 方位

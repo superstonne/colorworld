@@ -152,7 +152,7 @@ final class TalePlay: ObservableObject {
         } else {
             // 大的小的分得开："It's a small planet."
             let size = element.also == nil ? element.size : nil, zh = size.flatMap { Telling.sizes[$0] }
-            say(Telling.itIs(zh == nil ? word : "\(size ?? "") \(word)", (zh ?? "") + element.chinese, key: word))
+            say(Telling.itIs(zh == nil ? word : "\(size ?? "") \(word)", (zh ?? "") + element.chinese, key: word, isMany: element.isMany))
         }
         return true
     }
