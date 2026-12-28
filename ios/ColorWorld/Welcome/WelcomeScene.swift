@@ -23,7 +23,6 @@ final class WelcomeScene {
 
     /// color：她给这样东西涂的颜色。做不出来返回 false。
     func give(_ gift: Welcome.Gift, color: String?, to actor: Actor) -> Bool {
-        guard let source = world.entities[gift.by] else { return false }
         let box = world.box(gift.by), present = Present(owner: actor, from: box.center, isAbove: gift.prop != nil)
         if let prop = gift.prop {
             let mine = Garden.Prop(parts: prop.parts, colors: [color ?? prop.colors[0]] + prop.colors.dropFirst())
@@ -31,12 +30,8 @@ final class WelcomeScene {
             present.holder.addChild(toy)
         } else {
             // 照着世界里的那个复制一份，她画的都在上面
-            let copy = source.clone(recursive: true), middle = Entity(), k = Self.size / max(box.extents.max(), 0.01)
-            copy.transform = Transform(matrix: source.transformMatrix(relativeTo: nil))
-            middle.addChild(copy)
-            middle.scale = SIMD3(repeating: k)
-            middle.position = SIMD3<Float>(0, box.extents.y / 2, 0) * k - box.center * k
-            present.holder.addChild(middle)
+            guard let copy = world.copy(of: gift.by, size: Self.size) else { return false }
+            present.holder.addChild(copy)
         }
         present.holder.name = "gift"
         present.holder.scale = SIMD3(repeating: 0.001)

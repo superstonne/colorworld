@@ -124,6 +124,8 @@ def check_source(root: Path, world_id: str, r: Report) -> dict | None:
     check_doing(src, elements, r)
     check_tent(src, elements, r)
     check_welcome(src, elements, r)
+    check_patrol(src, elements, r)
+    check_feast(src, elements, r)
     check_heroes(src, elements, r)
     check_lesson(src, elements, r)
     for other in src.get("borrow", []):
@@ -411,6 +413,42 @@ def check_tent(src: dict, elements: dict, r: Report) -> None:
         return
     if tent.get("by") not in elements:
         r.bad(f"tent 的 by 写的 {tent.get('by')!r} 没有这个元素")
+
+
+def check_feast(src: dict, elements: dict, r: Report) -> None:
+    """水果宴（feast）：盘子、座位、有哪些水果。见 Feast.swift。"""
+    feast = src.get("feast")
+    if feast is None:
+        return
+    keys = ("seats", "plates", "fruits")
+    if not isinstance(feast, dict) or not all(isinstance(feast.get(k), list) and feast[k] for k in keys) or not all(numbers(s, 2) for s in feast["seats"]):
+        r.bad('feast 要写成 {"by": 元素 id, "seats": [[x, z], …], "plates": [元素 id], "fruits": [{"word": 词}]}')
+        return
+    for eid in [feast.get("by"), *feast["plates"], *(f["by"] for f in feast["fruits"] if "by" in f)]:
+        if eid not in elements:
+            r.bad(f"feast 里写的 {eid!r} 没有这个元素")
+    foods = {f["word"]: f for f in json.loads((ROOT / "ios/ColorWorld/Resources/wishes.json").read_text(encoding="utf-8"))["foods"]}
+    plain = [f for f in feast["fruits"] if "by" not in f]
+    if len(plain) < 3:
+        r.bad("feast 的 fruits 里不靠元素的至少 3 样，一样都没涂时也要够她挑")
+    for f in plain:
+        if f.get("word") not in foods:
+            r.bad(f"feast 的 {f.get('word')!r} 不在 wishes.json 里")
+        elif len(f.get("colors") or []) != len(foods[f["word"]]["parts"]):
+            r.bad(f"feast 的 {f['word']}：colors 要和 wishes.json 里的块数一样多")
+
+
+def check_patrol(src: dict, elements: dict, r: Report) -> None:
+    """潜水艇巡游（patrol）：开到哪几处停下照灯。见 Patrol.swift。"""
+    patrol = src.get("patrol")
+    if patrol is None:
+        return
+    stops = patrol.get("stops") if isinstance(patrol, dict) else None
+    if not isinstance(stops, list) or not all(numbers(s, 3) for s in stops):
+        r.bad('patrol 要写成 {"by": 元素 id, "stops": [[x, y, z], …]}')
+        return
+    if patrol.get("by") not in elements:
+        r.bad(f"patrol 的 by 写的 {patrol.get('by')!r} 没有这个元素")
 
 
 def check_welcome(src: dict, elements: dict, r: Report) -> None:
@@ -873,6 +911,8 @@ def check_nav(world: dict, elements: list[dict], r: Report) -> None:
     tent = world.get("tent") if isinstance(world.get("tent"), dict) else {}
     big = [("doing 的 " + str(one.get("by")), [one.get("from")] + (one.get("way") or [])) for one in doing.get("spots") or []]
     welcome = world.get("welcome") if isinstance(world.get("welcome"), dict) else {}
+    feast = world.get("feast") if isinstance(world.get("feast"), dict) else {}
+    big += [("feast", feast.get("seats") or [])]
     big += [("welcome", [welcome.get("at"), welcome.get("greeter")] + (welcome.get("party") or []))]
     big += [("tent", [tent.get("front")] + (tent.get("line") or []))]
     for name, looks in big:
@@ -977,7 +1017,7 @@ def check_fresh(root: Path, world_id: str, src: dict, world: dict, elements: lis
             old.append(e["id"])
     if old:
         r.bad(f"内容包里的名字、词或类型是旧的（{'、'.join(old[:6])}{'……' if len(old) > 6 else ''}）：{words}")
-    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent", "welcome"):
+    for key in ("symbol", "lesson", "shop", "garden", "spring", "mirror", "parade", "doing", "tent", "welcome", "patrol", "feast"):
         if world.get(key) != src.get(key):
             r.bad(f"内容包里的 {key} 是旧的：{words}")
     for key in ("name", "en", "level", "heroes", "first", "leads"):

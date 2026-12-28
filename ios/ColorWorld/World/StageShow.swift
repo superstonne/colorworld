@@ -69,8 +69,9 @@ final class StageShow {
     func free(in world: World3D) -> [String] { world.wishes.walkers.filter { world.actors[$0]?.canPlay() == true } }
 
     /// 请它来。之后要做什么用 role.then 接着写。
-    func call(_ who: String, in world: World3D, haste: Float = 2) -> Role? {
-        guard let actor = world.actors[who], actor.canPlay() else { return nil }
+    /// flying：正飞着、正游着的也请。
+    func call(_ who: String, in world: World3D, haste: Float = 2, flying: Bool = false) -> Role? {
+        guard let actor = world.actors[who], actor.canPlay(flying: flying) else { return nil }
         let role = Role(actor: actor, stories: world.stories, haste: haste)
         actor.enterStage(role)
         roles.append(role)

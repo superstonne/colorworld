@@ -124,13 +124,13 @@
     "father": ["#ff9f0a", "#ffd9b8", "#8fd14f", "#0a84ff", "#8fd14f", "#a2845e", "#ffd9b8", "#ff9f0a"],
     "doctor": ["#ffffff", "#ffd9b8", "#a259e6", "#0a84ff", "#ff3b30", "#5ac8fa", "#5ac8fa", "#ffd9b8", "#ffd60a"],
     "teacher": ["#ffd60a", "#ffd9b8", "#a259e6", "#5ac8fa", "#ff9f0a", "#a259e6", "#a259e6", "#ffd9b8", "#ffd9b8"],
-    "rack": ["#fff3a3", "#a2845e", "#fff3a3", "#ff9f0a"],
+    "rack": ["#fff3a3", "#a2845e", "#fff3a3", "#ff3b30", "#ff9f0a"],
     "tshirt": ["#ff3b30", "#ffffff", "#ffd60a"],
     "sweater": ["#a259e6", "#ffd60a", "#c9b6f2"],
     "dress": ["#ff8fa3", "#ff6fae", "#ffffff"],
     "skirt": ["#ff9f0a", "#ffd60a"],
     "shorts": ["#5ac8fa", "#ffd60a", "#ffffff"],
-    "pants": ["#5ac8fa", "#a2845e", "#ffffff"],
+    "pants": ["#5ac8fa", "#ffffff", "#a2845e"],
     "cap": ["#8fd14f", "#ffd60a", "#ff3b30"],
     "socks": ["#ffffff", "#5ac8fa", "#ff6fae"]
   }

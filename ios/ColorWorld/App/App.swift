@@ -73,6 +73,7 @@ struct RootView: View {
                     if let garden = world.pack.garden { SeedTray(gardener: model.gardener, garden: garden).allowsHitTesting(model.worldTouchable) }
                     if world.pack.parade != nil { BalloonTray(play: model.parade).allowsHitTesting(model.worldTouchable) }
                     if world.pack.tent != nil { TentTray(play: model.tent).allowsHitTesting(model.worldTouchable) }
+                    if world.pack.feast != nil { FeastTray(play: model.feast).allowsHitTesting(model.worldTouchable) }
                     if world.pack.welcome != nil { WelcomeTray(play: model.welcome).allowsHitTesting(model.worldTouchable) }
                     if world.pack.mirror != nil { MirrorView(play: model.mirror).allowsHitTesting(model.worldTouchable).ignoresSafeArea() }
                     if world.pack.shop != nil { WardrobeTray(wardrobe: model.wardrobe).allowsHitTesting(model.worldTouchable) }
@@ -215,6 +216,8 @@ enum Demo {
         if let chosen = model.packs.first(where: { names.contains($0.id) }) { return chosen }
         if screen == "shop" { return model.packs.first { $0.shop != nil } }
         if screen == "wear" { return model.packs.first { $0.shop != nil } }
+        if screen == "feast" { return model.packs.first { $0.feast != nil } }
+        if screen == "patrol" { return model.packs.first { $0.patrol != nil } }
         if screen == "welcome" { return model.packs.first { $0.welcome != nil } }
         if screen == "tent" { return model.packs.first { $0.tent != nil } }
         if screen == "doing" { return model.packs.first { $0.doing != nil } }
@@ -353,6 +356,12 @@ enum Demo {
         case "wear":
             // 试穿：兔子把九件衣服一件件换上
             Demo.wear(model)
+        case "feast":
+            // 水果宴：盘子盖着露一点，猜是什么，掀开分给大家
+            Demo.feast(model)
+        case "patrol":
+            // 潜水艇巡游：问谁在哪里，灯照过去，说它在做什么
+            Demo.patrol(model)
         case "welcome":
             // 迎接客人：敲门、问好、说心情，难过的送样东西，最后跳舞
             Demo.welcome(model)

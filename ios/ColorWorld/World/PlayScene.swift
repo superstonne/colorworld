@@ -138,7 +138,7 @@ final class PlayScene {
 extension Command.Move {
     /// 站在原地一遍遍地做，够她慢慢找。
     @MainActor
-    fileprivate func over(for actor: Actor) -> [Step] {
+    func over(for actor: Actor) -> [Step] {
         let once: [Step]
         switch self {
         case .sleep: once = [.sleep { _ in false }]

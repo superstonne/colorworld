@@ -180,7 +180,7 @@ def well(P):
 
 def shoulder(p):
     """肩膀那里被袖子盖住，描边收细，免得从袖子里冒出来。"""
-    return .036 - .030 * sm(.42, .47, p[:, 2])
+    return .036 - .030 * sm(.42, .47, p[:, 2]) - .016 * (1 - sm(.29, .35, p[:, 2]))      # 下摆也细一点，远看黑线才不会浮在裤子上
 
 def falls(z, r):
     """布从肚子最鼓的地方直着垂下来，不往里收。z 从上到下。"""
@@ -209,10 +209,10 @@ def sleeve(w, s, region, trim, long, grow, cuff, n=10):
     k = 1 if s == 'L' else -1
     a, b, ra = w.arm[s]
     L = np.linalg.norm(b - a)
-    ha, hb = vec(0, k * .165, .474), vec(0, k * .315, .424)      # 挂着时往斜下方伸
+    ha, hb = vec(0, k * .165, .474), vec(0, k * .315, .424) if long < .8 else vec(0, k * .275, .345)      # 挂着时往斜下方伸，长袖垂得低
     ang = around(n)
 
-    wide = lambda t: np.where(t > 0, t * (2.4 if long < .5 else 1.75 if long < .8 else 1.15), t)      # 挂着时袖子细一点、长一点
+    wide = lambda t: np.where(t > 0, t * (2.4 if long < .5 else 1.75 if long < .8 else 1.95), t)      # 挂着时袖子细一点、长一点
 
     def tube(ts, rs, a, b):
         way = unit(b - a)
@@ -233,13 +233,13 @@ def sleeve(w, s, region, trim, long, grow, cuff, n=10):
 
 
 def tshirt(w):
-    zs = np.array([.548, .525, .495, .455, .405, .360, .325, .300, .288])
-    out = np.array([.006, .015, .021, .024, .025, .025, .026, .027, .019])
+    zs = np.array([.548, .528, .512, .490, .452, .402, .358, .320, .298, .288])
+    out = np.array([.006, .014, .018, .022, .024, .025, .025, .026, .027, .019])
     P, r = torso(w, 'body', A, zs, out, 26)
     n = even(20)
     R = rims(n, .531 + .006 * np.cos(around(n) + np.pi), reach(w.body, np.full(n, .528), around(n), .019), .012)
     c = P[-1].mean(0)
-    P = np.concatenate([P, [c + (P[-1] - c) * (.90, .90, 1) + (0, 0, .006)]])      # 下摆往里折一圈，才有边线
+    P = np.concatenate([P, [c + (P[-1] - c) * (.90, .90, 1) + (0, 0, .006), c + (P[-1] - c) * (.76, .76, 1) + (0, 0, .012)]])      # 下摆往里折，才有边线，也不透光
     return [sheet('body', A, flat(well(P)), well(P), w.trunk, line=shoulder, caps=(True, False)), sheet('collar', C, flat(fat(R, 1.4), .5), R, {'body': 1.})] + sleeve(w, 'L', B, C, .60, .016, .010) + sleeve(w, 'R', B, C, .60, .016, .010)
 
 
@@ -251,7 +251,7 @@ def sweater(w):
     a = around(n)
     R = rims(n, .534 + .004 * np.cos(a + np.pi), reach(w.body, np.full(n, .528), a, .024), .021, .018, 5)
     H = rims(n, np.full(n, .290), reach(w.body, np.full(n, .345), a, .026), .016, .020, 4)
-    return [sheet('body', A, flat(well(P)), well(P), w.trunk, line=shoulder, caps=(True, False)), sheet('collar', C, flat(fat(R, 1.4), .5), R, {'body': 1.}), sheet('hem', C, flat(H), H, w.trunk)] + sleeve(w, 'L', B, C, .98, .022, .015) + sleeve(w, 'R', B, C, .98, .022, .015)
+    return [sheet('body', A, flat(well(P)), well(P), w.trunk, line=shoulder, caps=(True, False)), sheet('collar', C, flat(fat(R, 1.7), .5), R, {'body': 1.}), sheet('hem', C, flat(fat(H, 1.5)), H, w.trunk)] + sleeve(w, 'L', B, C, .98, .022, .015) + sleeve(w, 'R', B, C, .98, .022, .015)
 
 
 # ---- 下装 ----
@@ -306,7 +306,15 @@ def shorts(w):
 
 def pants(w):
     W = waist(w, .362, .009, .008)
-    return [seat(w, A, .368), sheet('waist', B, flat(W, .5), W, {'body': 1.})] + legs(w, A, C, .128, .020, .012)
+    parts = [seat(w, A, .368), sheet('waist', B, flat(W, .5), W, {'body': 1.})] + legs(w, A, C, .128, .020, .012)
+    for p in parts:      # 兔子的腿短，纸上把裤腿拉长、分开，才认得出是长裤
+        z = p.hang[:, 2].copy()
+        d = np.maximum(.262 - z, 0)
+        p.hang[:, 2] = z - d * 1.9
+        if p.name[-1] in 'LR':
+            k = 1 if p.name[-1] == 'L' else -1
+            p.hang[:, 1] = k * (.108 + (np.abs(p.hang[:, 1]) - .108) * (1 - 1.0 * d)) + k * d * .22
+    return parts
 
 
 def swing(w, much=.72):
@@ -336,7 +344,7 @@ def hollow(P):
 
 
 def skirt(w):
-    P = flare(w, [.352, .325, .292, .262, .222, .182, .158], [.200, .204, .207, .230, .254, .275, .284], [.210, .214, .217, .242, .270, .293, .302], 10, .050, wave0=.45)
+    P = flare(w, [.352, .325, .292, .258, .214, .168, .136], [.200, .204, .207, .230, .254, .275, .284], [.210, .214, .217, .242, .270, .293, .302], 10, .036, wave0=.45)
     a = around(P.shape[1])
     for i, o in enumerate((.007, .010, .014)):     # 上半截贴着身子，前后不一样鼓
         q = reach(w.body, P[i, :, 2], a, o)
@@ -348,7 +356,9 @@ def skirt(w):
 def dress(w):
     zs = np.array([.548, .520, .485, .430, .372])
     P, r = torso(w, 'top', B, zs, np.array([.006, .015, .019, .021, .019]), 22)
-    Q = hollow(flare(w, [.390, .360, .300, .230, .152], [.196, .224, .250, .276, .298], [.208, .237, .266, .294, .318], 6, .045, 24))
+    Q = flare(w, [.390, .360, .300, .230, .152], [.196, .224, .250, .276, .298], [.208, .237, .266, .294, .318], 6, .040, 24)
+    Q[..., 0] *= np.where(Q[..., 0] < 0, .86, 1)      # 后面收一点，尾巴露得出来
+    Q = hollow(Q)
     n = even(18)
     a = around(n)
     R = rims(n, .531 + .006 * np.cos(a + np.pi), reach(w.body, np.full(n, .528), a, .018), .012, None, 4)
@@ -363,7 +373,7 @@ def cap(w):
     n, c = even(32), w.head
     a = around(n)
     front = np.cos(a)
-    rim = .934 + .010 * front                       # 帽口前面高一点
+    rim = .948 + .008 * front                       # 帽口前面高一点
     P = []
     edge0 = reach(w.face, rim, a, .014, c[0])
     for t in (0, .07, .20, .36, .52, .68, .83, .95):
@@ -377,10 +387,10 @@ def cap(w):
     # 帽檐：一片月牙，上下两层连成一圈
     m, wide = 2 * even(12), 1.02
     b = np.linspace(-wide, wide, m // 2)
-    base = reach(w.face, .934 + .010 * np.cos(b), b, .012, c[0])
+    base = reach(w.face, .948 + .008 * np.cos(b), b, .012, c[0])
     def edge(t, up):
         far = .150 * t * np.cos(b / wide * np.pi / 2) ** .5
-        z = .934 + .010 * np.cos(b) + .010 + up - .22 * far - .8 * far ** 2
+        z = .948 + .008 * np.cos(b) + .010 + up - .13 * far - .7 * far ** 2
         return np.stack([c[0] + base * np.cos(b) + far, base * np.sin(b) * (1 + .10 * t), z], -1)
     L = []
     for t, h in ((-.12, .006), (0, .008), (.35, .008), (.7, .007), (.93, .006), (1., .0015)):
@@ -397,7 +407,20 @@ def cap(w):
     k = around(10)
     top = P[0].mean(0)
     U = np.array([np.stack([top[0] + r * np.cos(k), r * np.sin(k), np.full(10, top[2] + h)], -1) for r, h in ((.010, .018), (.022, .013), (.027, .003), (.022, -.008))])
-    return [dome, brim, sheet('button', C, flat(U - (c[0], 0, 0), .8), U, {'head': 1.}, caps=(True, False))]
+    button = sheet('button', C, flat(U - (c[0], 0, 0), .8), U, {'head': 1.}, caps=(True, False))
+    # 挂着时转过 34 度，帽檐伸向一边，一眼认得出；看不见的那半边用看得见的镜像
+    step = 3
+    g = step * 2 * np.pi / 32
+    R = np.array([[np.cos(g), -np.sin(g), 0], [np.sin(g), np.cos(g), 0], [0, 0, 1]])
+    if DETAIL == 1:
+        k = np.arange(n)
+        far = np.cos(a + g) <= 1e-6
+        col = np.where(far, (n // 2 - 1 - k - 2 * step) % n, k)
+        rows = len(P)
+        dome.twin = np.append((np.arange(rows)[:, None] * n + col).ravel(), rows * n)
+    for p in (dome, brim, button):
+        p.hang = p.hang * (1.25, 1, 1) @ R.T
+    return [dome, brim, button]
 
 
 # ---- 袜子 ----
@@ -441,10 +464,12 @@ def sock(w):
         k = 1 if s == 'L' else -1
         ang = around(n)
         ring = lambda z, q: np.stack([(a + (b - a) * np.clip((a[2] - z) / (a[2] - b[2]), 0, 1.5))[0] + q * np.sin(ang), (a + (b - a) * np.clip((a[2] - z) / (a[2] - b[2]), 0, 1.5))[1] + k * q * np.cos(ang), np.full(n, z)], -1)
-        P = np.array([ring(z, q) for z, q in ((.108, .091), (.130, .091), (.148, .092), (.160, .093))])
+        P = np.array([ring(z, q) for z, q in ((.100, .091), (.106, .091), (.111, .091), (.116, .091), (.132, .091), (.146, .092))])
         out.append(sheet('leg' + s, A, sideways(P, c, s, up=True), P, bone))
-        P = np.array([ring(.163 + dz, .092 + q) for dz, q in ((-.012, -.002), (-.010, .006), (0, .009), (.009, .006), (.011, -.003), (.004, -.014))])
-        out.append(sheet('top' + s, C, sideways(P, c, s, up=True), P, bone, caps=(False, True)))
+        P = np.array([ring(.150 + dz, .118 + q) * (1.12, 1, 1) + (.030, 0, 0) for dz, q in ((-.026, -.004), (-.022, .012), (0, .020), (.018, .014), (.022, -.004), (.010, -.034))])
+        P[..., 2] -= .13 * np.maximum(P[..., 0] - .06, 0)      # 前面搭在脚背上，站着也看得见
+        H = np.array([ring(.163 + dz, .096 + q) for dz, q in ((-.012, -.002), (-.010, .006), (0, .009), (.009, .006), (.011, -.003), (.004, -.014))])      # 纸上是直直的一圈
+        out.append(sheet('top' + s, C, sideways(H, c, s, up=True), P, bone, caps=(False, True)))
     return out
 
 
@@ -513,13 +538,13 @@ def shoes(w):
 # 编号 → (怎么做, 穿在哪, 念什么, 中文, 挂着时左右、上下各拉长几倍)
 WEAR = {
     'tshirt': (tshirt, 'top', 'T-shirt', 'T 恤', (.90, 1.30)),
-    'cap': (cap, 'head', 'cap', '帽子', (1, 1.12)),
+    'cap': (cap, 'head', 'cap', '帽子', (1, 1.28)),
     'shorts': (shorts, 'bottom', 'shorts', '短裤', (.88, 1.20)),
     'skirt': (skirt, 'bottom', 'skirt', '半身裙', (.92, 1.35)),
     'sweater': (sweater, 'top', 'sweater', '毛衣', (.90, 1.30)),
     'socks': (sock, 'socks', 'sock', '袜子', (1, 1)),
     'dress': (dress, 'whole', 'dress', '连衣裙', (.88, 1.18)),
-    'pants': (pants, 'bottom', 'pants', '长裤', (.80, 1.95)),
+    'pants': (pants, 'bottom', 'pants', '长裤', (.80, 1.42)),
     'shoes': (shoes, 'shoes', 'shoe', '鞋子', (1, 1)),
 }
 

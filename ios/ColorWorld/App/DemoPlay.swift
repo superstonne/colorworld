@@ -267,6 +267,60 @@ extension Demo {
         }
     }
 
+    /// 录像用：水果宴。第一样先猜错一次再猜对，后面的直接猜对。
+    @MainActor
+    static func feast(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            paintAll(model)
+            await wait(8)
+            guard let world = model.world, let by = world.pack.feast?.by, let table = world.pack.element(by) else { return }
+            while !Task.isCancelled {
+                DemoLog.step("点宴会桌：\(model.feast.tapped(table))")
+                var isFirst = true
+                while model.feast.isBusy {
+                    await wait(0.3)
+                    guard !model.feast.choices.isEmpty else { continue }
+                    await wait(3)
+                    if isFirst {
+                        model.feast.demoPick(wrong: true)
+                        await wait(3)
+                    }
+                    isFirst = false
+                    model.feast.demoPick()
+                }
+                await wait(8)
+            }
+        }
+    }
+
+    /// 录像用：潜水艇巡游。每问一次先点错一只再点对。
+    @MainActor
+    static func patrol(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            paintAll(model)
+            await wait(8)
+            guard let world = model.world, let by = world.pack.patrol?.by, let boat = world.pack.element(by) else { return }
+            while !Task.isCancelled {
+                DemoLog.step("点潜水艇：\(model.patrol.tapped(boat))")
+                while model.patrol.isBusy {
+                    await wait(0.3)
+                    guard model.patrol.demoTarget(wrong: false) != nil else { continue }
+                    await wait(2.5)
+                    if let other = model.patrol.demoTarget(wrong: true) { _ = model.patrol.tapped(other) }
+                    await wait(3)
+                    if let right = model.patrol.demoTarget(wrong: false) { _ = model.patrol.tapped(right) }
+                }
+                await wait(8)
+            }
+        }
+    }
+
     /// 录像用：迎接客人。每位客人的心情先点错一次再点对，难过的随便送一样，问到她自己时点开心。
     @MainActor
     static func welcome(_ model: AppModel) {

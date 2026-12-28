@@ -7,6 +7,7 @@
  "moveRate": {},
  "heroes": ["whale", "dolphin", "shark", "octopus", "turtle_big", "turtle_small"],
  "leads": {},
+ "patrol": {"by": "submarine", "stops": [[-1.2, 2.8, 0.6], [1.2, 2.7, 0.9]]},
  "elements": {
   "sky": {"name": "海水", "word": "water", "zh": "水"},
   "cloud_base": {"name": "云朵", "word": "cloud"},
