@@ -10,6 +10,7 @@
  "moveRate": {"princess": 1.01, "knight": 0.81, "dragon": 0.9, "unicorn": 1.06},
  "heroes": ["castle", "princess", "knight", "dragon", "swan", "unicorn"],
  "leads": {"castle": "princess"},
+ "tale": {"by": "fountain", "who": "dragon", "cheer": {"hide": [-4.1, 1.5], "front": [-2.2, 2.6], "friends": [[-1.1, 1.9], [-0.9, 3.1]], "likes": "strawberry"}},
  "elements": {
   "sky": {"name": "天空", "say": "sky"},
   "cloud_base": {"name": "云朵", "word": "cloud"},

@@ -267,6 +267,37 @@ extension Demo {
         }
     }
 
+    /// 录像用：要她帮忙的小故事。每次先点错再点对。
+    @MainActor
+    static func tale(_ model: AppModel) {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            while !model.worldVisible { await wait(0.2) }
+            await wait(3)
+            paintAll(model)
+            await wait(8)
+            guard let world = model.world, let by = world.pack.tale?.by, let start = world.pack.element(by) else { return }
+            while !Task.isCancelled {
+                DemoLog.step("点开始：\(model.tale.tapped(start))")
+                while model.tale.isBusy {
+                    await wait(0.3)
+                    if !model.tale.choices.isEmpty {
+                        await wait(2.5)
+                        model.tale.demoPick(wrong: true)
+                        await wait(3)
+                        model.tale.demoPick(wrong: false)
+                    } else if model.tale.demoTarget(wrong: false) != nil {
+                        await wait(3)
+                        if let other = model.tale.demoTarget(wrong: true) { _ = model.tale.tapped(other) }
+                        await wait(3)
+                        if let right = model.tale.demoTarget(wrong: false) { _ = model.tale.tapped(right) }
+                    }
+                }
+                await wait(8)
+            }
+        }
+    }
+
     /// 录像用：水果宴。第一样先猜错一次再猜对，后面的直接猜对。
     @MainActor
     static func feast(_ model: AppModel) {
