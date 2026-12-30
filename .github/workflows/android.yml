@@ -138,7 +138,7 @@ jobs:
               "$adb" shell pidof com.colorworld.app && good=$((good + 1))
               "$adb" exec-out screencap -p > shots/${{ matrix.id }}-$look-vulkan-$way.png
               [ $look = painted ] && continue
-              "$adb" shell input tap ${{ matrix.rabbit }}; sleep 12 # 点一下兔子
+              "$adb" shell input tap ${{ matrix.rabbit }}; sleep 25 # 点一下兔子
               "$adb" exec-out screencap -p > shots/${{ matrix.id }}-tapped-vulkan-$way.png
             done
           done

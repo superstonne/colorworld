@@ -138,7 +138,12 @@ class WorldView(context: Context, private val world: String, private val look: W
         val isPainted = one.id in painted
         worker.execute {
             val page = Paper(context.assets, "content/worlds/$world/${one.sheet}").draw(isPainted, one.id.hashCode())
-            main.post { if (!isClosed) todo += { paste(page, one.id) } }
+            main.post {
+                if (isClosed) return@post
+                // 她刚涂的先贴；贴之前又涂过，这张就过期了
+                val turn = { if (isPainted == one.id in painted) paste(page, one.id) }
+                if (isPainted) todo.addFirst(turn) else todo.addLast(turn)
+            }
         }
     }
 
