@@ -13,7 +13,7 @@ extension Demo {
     static var promo: String? { screen?.hasPrefix("promo-") == true ? String((screen ?? "").dropFirst(6)) : nil }
     static var isPromo: Bool { promo != nil }
     /// 镜头比平时多退几成。
-    static var pull: Float { isPromo ? 1.3 : 1 }
+    static var pull: Float { promo == "cat" ? 0.85 : isPromo ? 1.3 : 1 }
     /// 拍全景时把按钮都收起来。
     @MainActor static var isBare = false
     @MainActor static var isClean: Bool { isShot || isBare }
@@ -370,7 +370,7 @@ extension Demo {
         play.scene.look(at: CameraPose(target: middle, distance: 19, pitch: -0.45, yaw: 0.95), seconds: 9)
         await nap(10)
         DemoLog.step("拉远看整座岛")
-        play.scene.look(at: play.scene.overview, seconds: 5)
+        play.scene.look(at: CameraPose(target: SIMD3(0, 0, 0.5), distance: 28, pitch: -0.55, yaw: 0.42), seconds: 5)
         await nap(7)
         // 小狗上楼梯，站在看台上要东西；没人理，过一会儿自己走开
         play.dropWish()
@@ -385,9 +385,8 @@ extension Demo {
             }
             await send(foot, .stroll)
             let at = play.scene.grid.floor(top)
-            play.scene.look(at: CameraPose(target: at + SIMD3(0, -0.6, 1.2), distance: 9.5, pitch: -0.34, yaw: 0.5), seconds: 2)
+            play.scene.look(at: CameraPose(target: at + SIMD3(0, 0.1, 0.5), distance: 5.6, pitch: -0.26, yaw: 0.5), seconds: 2)
             await nap(2.5)
-            show(false, model)
             DemoLog.step("第 \(turn) 遍：小狗上楼梯")
             await send(top, .look)
             await nap(0.8)
