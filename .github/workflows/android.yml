@@ -31,26 +31,57 @@ jobs:
         shell: bash
         run: |
           cd shared/core
-          mkdir -p out
-          for arch in aarch64 x86_64; do
-            swift build -c release --swift-sdk "$SDK" --triple $arch-unknown-linux-android28 --static-swift-stdlib --product Check --scratch-path .build/$arch
-            mkdir -p out/$arch
-            cp .build/$arch/release/Check "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$arch-linux-android/libc++_shared.so out/$arch/
-            file out/$arch/Check
+          for pair in aarch64:arm64-v8a x86_64:x86_64; do
+            arch=${pair%%:*}; abi=${pair##*:}
+            for product in Check colorworld; do
+              swift build -c release --swift-sdk "$SDK" --triple $arch-unknown-linux-android28 --static-swift-stdlib --product $product --scratch-path .build/$arch
+            done
+            mkdir -p out/$abi check/$abi
+            cp .build/$arch/release/libcolorworld.so "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$arch-linux-android/libc++_shared.so out/$abi/
+            "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip out/$abi/libcolorworld.so
+            "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -d out/$abi/libcolorworld.so | grep NEEDED
+            cp .build/$arch/release/Check out/$abi/libc++_shared.so check/$abi/
           done
-          ls -lh out/*
+          ls -lh out/* check/*
       - uses: actions/upload-artifact@v4
         with: { name: core-android, path: shared/core/out }
+      - uses: actions/upload-artifact@v4
+        with: { name: core-check, path: shared/core/check }
 
-  device:
-    name: 在安卓模拟器里跑
+  app:
+    name: 打安装包
     needs: core
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.14.3 }
       - uses: actions/download-artifact@v4
-        with: { name: core-android, path: out }
+        with: { name: core-android, path: android/app/libs }
+      - run: cd android && gradle assembleDebug --console=plain && ls -lh app/build/outputs/apk/debug
+      - uses: actions/upload-artifact@v4
+        with: { name: ColorWorld-android, path: android/app/build/outputs/apk/debug/*.apk }
+
+  device:
+    name: 在模拟器里打开（${{ matrix.name }}）
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 手机, id: phone, device: pixel_6 }
+          - { name: 平板, id: tablet, device: pixel_tablet }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: core-check, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: ColorWorld-android, path: apk }
       - name: 开一台安卓模拟器
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -58,13 +89,36 @@ jobs:
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"; image="system-images;android-34;google_apis;x86_64"
           (yes || true) | "$tools/sdkmanager" --licenses > /dev/null
           "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
-          echo no | "$tools/avdmanager" create avd -n phone -k "$image" -d pixel_6
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
-          timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -50 emulator.log; exit 1; }
-      - name: 读世界的内容包
+          echo no | "$tools/avdmanager" create avd -n one -k "$image" -d ${{ matrix.device }}
+          nohup "$ANDROID_HOME/emulator/emulator" -avd one -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -gpu swiftshader_indirect > emulator.log 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          for i in $(seq 120); do [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
+          "$adb" devices; [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { tail -60 emulator.log; exit 1; }
+      - name: 单独跑一遍规则，读每个世界
+        if: matrix.id == 'phone'
         run: |
           adb="$ANDROID_HOME/platform-tools/adb"
-          "$adb" shell mkdir -p /data/local/tmp/cw
+          "$adb" shell mkdir -p /data/local/tmp/cw/Resources
           "$adb" push out/x86_64/. /data/local/tmp/cw/ > /dev/null
-          "$adb" push ios/ColorWorld/Resources /data/local/tmp/cw/Resources > /dev/null
+          for f in worlds wishes.json; do "$adb" push ios/ColorWorld/Resources/$f /data/local/tmp/cw/Resources/ > /dev/null; done
           "$adb" shell 'cd /data/local/tmp/cw && chmod +x Check && LD_LIBRARY_PATH=. ./Check Resources'
+          "$adb" shell rm -rf /data/local/tmp/cw
+      - name: 打开 App，截图
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"; mkdir -p shots
+          "$adb" install -r apk/app-debug.apk
+          "$adb" shell settings put secure immersive_mode_confirmations confirmed
+          "$adb" logcat -c
+          for look in blank painted; do
+            "$adb" shell am force-stop com.colorworld.app
+            "$adb" shell am start -W -n com.colorworld.app/.MainActivity --ez painted $([ $look = painted ] && echo true || echo false)
+            sleep 60
+            "$adb" exec-out screencap -p > shots/${{ matrix.id }}-$look.png
+          done
+          "$adb" logcat -d > shots/${{ matrix.id }}.log
+          grep -E "ColorWorld|FATAL|AndroidRuntime|DEBUG  *:|Filament" shots/${{ matrix.id }}.log | tail -60
+          "$adb" shell pidof com.colorworld.app
+          grep -q "第一帧" shots/${{ matrix.id }}.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.id }}", path: shots }

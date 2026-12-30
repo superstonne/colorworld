@@ -22,3 +22,8 @@ relay.json
 # 每次编译前由 shared/core/gather.py 从 ios 抄来
 shared/core/Sources/Core/
 .build/
+android/.gradle/
+android/build/
+android/app/build/
+android/app/libs/
+android/local.properties
