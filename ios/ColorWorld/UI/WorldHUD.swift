@@ -340,11 +340,7 @@ struct CreationsView: View {
 
     var body: some View {
         ZStack {
-            if let image = Art.image("universe-bg") {
-                Image(uiImage: image).resizable().scaledToFill().ignoresSafeArea().blur(radius: 6)
-            } else {
-                StarField()
-            }
+            UniverseSky().ignoresSafeArea().blur(radius: 6)
             VStack(spacing: 18 * u) {
                 HStack {
                     RoundButton(name: "关上我的创作", symbol: "chevron.backward", tint: Style.violet) {

@@ -300,8 +300,18 @@ enum Demo {
                 }
             }
         case "board":
-            model.open(rabbit)
-            if let engine = model.board?.engine { paint(engine) }
+            Task { @MainActor in
+                // 世界先露面再进画板，和真的一样，不然画板后面是加载画面
+                while !model.worldVisible { try? await Task.sleep(nanoseconds: 200_000_000) }
+                model.open(rabbit)
+                if let engine = model.board?.engine { paint(engine) }
+            }
+        case "creations":
+            Task { @MainActor in
+                while !model.worldVisible { try? await Task.sleep(nanoseconds: 200_000_000) }
+                paintAll(model)
+                model.openCreations(from: .center)
+            }
         case "awake":
             model.open(rabbit)
             if let engine = model.board?.engine { paint(engine) }

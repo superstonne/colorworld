@@ -110,6 +110,7 @@ private struct IslandTurner: View {
 /// 小动物头上的泡泡：想要的东西的小图，要什么颜色就带一滴颜料，要几个就排几个点。点它再听一遍。
 private struct IslandBubble: View {
     @Environment(\.unit) private var u
+    @Environment(\.screen) private var screen
     let play: IslandPlay
     let scene: IslandScene
     @State private var isShown = false
@@ -120,7 +121,7 @@ private struct IslandBubble: View {
             if let who = play.asker, let p = scene.screen(who.holder.position + SIMD3(0, who.height + 0.15, 0)) {
                 // 出了画面就停在边上
                 let x = min(max(CGFloat(p.x), side), max(side, scene.viewSize.width - side))
-                let y = min(max(CGFloat(p.y) - side * 0.6, side + 80 * u), max(side, scene.viewSize.height - side * 2))
+                let y = min(max(CGFloat(p.y) - side * 0.6, side + 80 * u), max(side, scene.viewSize.height - lowest(side)))
                 PressButton(name: play.wish?.chinese ?? "", action: play.repeatWish) { card(side) }
                     .demoFrame("island-wish")
                     .scaleEffect(isShown ? 1 : 0.2, anchor: .bottom)
@@ -131,6 +132,11 @@ private struct IslandBubble: View {
             guard !UIAccessibility.isReduceMotionEnabled else { return isShown = true }
             withAnimation(.spring(response: 0.42, dampingFraction: 0.55)) { isShown = true }
         }
+    }
+
+    /// 泡泡的中心离屏幕底最近多少。手机矮，下面两排托盘占的地方要全让开。
+    private func lowest(_ side: CGFloat) -> CGFloat {
+        screen.isPhone ? side / 2 + max(96 * u, 72) + max(76 * u, 62) + 78 * u : side * 2
     }
 
     private func card(_ side: CGFloat) -> some View {

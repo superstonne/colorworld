@@ -22,6 +22,21 @@ struct StarField: View {
     }
 }
 
+/// 「我的宇宙」和「我的创作」的背景。图铺满屏幕，多出来的裁掉：手机比图扁，不裁的话会把整页撑高，底下的按钮掉出屏幕。
+struct UniverseSky: View {
+    var body: some View {
+        Color.clear
+            .overlay {
+                if let image = Art.image("universe-bg") {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    StarField()
+                }
+            }
+            .clipped()
+    }
+}
+
 struct SeededRandom {
     private var state: UInt64
     init(seed: UInt64) { state = seed &* 6364136223846793005 &+ 1442695040888963407 }
@@ -119,16 +134,7 @@ struct UniverseView: View {
         withAnimation(.spring(response: 0.6, dampingFraction: 0.55)) { isBig = false }
     }
 
-    private var background: some View {
-        ZStack {
-            if let image = Art.image("universe-bg") {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                StarField()
-            }
-        }
-        .ignoresSafeArea()
-    }
+    private var background: some View { UniverseSky().ignoresSafeArea() }
 
     /// 当前世界换到正中间，原来正中间的那个换到它的位置。
     private func spot(_ p: Planet) -> CGPoint {
