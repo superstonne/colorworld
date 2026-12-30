@@ -1,18 +1,31 @@
+import javax.inject.Inject
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
-val ios = rootDir.resolve("../ios/ColorWorld/Resources")
+/** 内容和 iPad 用同一份：涂色纸、世界的说明都从 ios 里拿，不另存一份。 */
+abstract class ContentTask @Inject constructor(private val files: FileSystemOperations) : DefaultTask() {
+    @get:InputDirectory abstract val from: DirectoryProperty
+    @get:OutputDirectory abstract val out: DirectoryProperty
 
-// 内容和 iPad 用同一份：涂色纸、世界的说明都从 ios 里拿，不另存一份
-val content = tasks.register<Sync>("content") {
-    into(layout.buildDirectory.dir("content"))
-    from(ios) {
-        into("content")
-        include("*.json", "worlds/forest/world.json", "worlds/forest/elements/**")
+    @TaskAction fun copy() {
+        files.sync {
+            into(out)
+            from(this@ContentTask.from) {
+                into("content")
+                include("*.json", "worlds/forest/world.json", "worlds/forest/elements/**")
+            }
+        }
     }
 }
+
+val content = tasks.register<ContentTask>("content") {
+    from.set(rootDir.resolve("../ios/ColorWorld/Resources"))
+}
+
+androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(content, ContentTask::out) }
 
 android {
     namespace = "com.colorworld.app"
@@ -29,7 +42,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    sourceSets["main"].assets.srcDir(content.map { it.destinationDir })
     // shared/core 编出来的 libcolorworld.so 放这里，不进仓库
     sourceSets["main"].jniLibs.srcDir("libs")
     androidResources { noCompress += "glb" }

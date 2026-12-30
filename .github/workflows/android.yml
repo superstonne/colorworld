@@ -61,7 +61,7 @@ jobs:
         with: { gradle-version: 8.14.3 }
       - uses: actions/download-artifact@v4
         with: { name: core-android, path: android/app/libs }
-      - run: cd android && gradle assembleDebug --console=plain && ls -lh app/build/outputs/apk/debug
+      - run: cd android && gradle assembleDebug --console=plain && ls -lh app/build/outputs/apk/debug && unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -c content/worlds/forest/
       - uses: actions/upload-artifact@v4
         with: { name: ColorWorld-android, path: android/app/build/outputs/apk/debug/*.apk }
 
