@@ -79,7 +79,7 @@ class PaintEngine(val sheet: Sheet, saved: Art?, savedBrush: Bitmap?, private va
 
     // MARK: 画线
 
-    private class Stroke(val key: String?, val mask: Bitmap, x: Float, y: Float, val seed: UInt, val pen: MagicPen?) {
+    private class Stroke(val key: String?, val outside: Bitmap, x: Float, y: Float, val seed: UInt, val pen: MagicPen?) {
         val touched = RectF(x, y, x, y)
         var lastX = x
         var lastY = y
@@ -95,9 +95,9 @@ class PaintEngine(val sheet: Sheet, saved: Art?, savedBrush: Bitmap?, private va
         if (stroke != null || tool == Tool.fill) return
         val hit = sheet.region(x, y)
         // 不出线：留在下笔的那一块里；从外面下笔就只限在轮廓以内
-        val mask = if (tool != Tool.eraser && hit != null) sheet.mask(setOf(hit)) else sheet.silhouette
+        val outside = if (tool != Tool.eraser && hit != null) sheet.around(setOf(hit)) else sheet.outside
         val seed = Random.nextInt().toUInt()
-        val s = Stroke(hit?.toString(), mask, x, y, seed, if (tool == Tool.magic) MagicPen(magic, color, size, seed) else null)
+        val s = Stroke(hit?.toString(), outside, x, y, seed, if (tool == Tool.magic) MagicPen(magic, color, size, seed) else null)
         stroke = s
         s.path += pack(x, y, width)
         segment(s, x, y, x, y, x + 0.01f, y, width)
@@ -179,7 +179,7 @@ class PaintEngine(val sheet: Sheet, saved: Art?, savedBrush: Bitmap?, private va
         }
     }
 
-    /** 先画在一小层上，按蒙版裁好，再盖到笔迹层；橡皮是反过来挖掉。 */
+    /** 先画在一小层上，挖掉线外面的，再盖到笔迹层；橡皮是反过来挖掉。 */
     private fun stamp(s: Stroke, area: RectF, draw: (Canvas) -> Unit) {
         area.inset(-reach, -reach)
         ink.save()
@@ -187,7 +187,7 @@ class PaintEngine(val sheet: Sheet, saved: Art?, savedBrush: Bitmap?, private va
         ink.clipRect(area)
         ink.saveLayer(area, if (tool == Tool.eraser) DIG else null)
         draw(ink)
-        ink.drawBitmap(s.mask, null, ALL, KEEP)
+        ink.drawBitmap(s.outside, null, ALL, DIG)
         ink.restore()
         ink.restore()
     }
@@ -295,7 +295,6 @@ class PaintEngine(val sheet: Sheet, saved: Art?, savedBrush: Bitmap?, private va
         val ALL = RectF(0f, 0f, Sheet.WIDTH.toFloat(), Sheet.HEIGHT.toFloat())
         val ALL_PIXELS = Rect(0, 0, Sheet.PIXELS_WIDE, Sheet.PIXELS_HIGH)
         val REPLACE = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC) }
-        val KEEP = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
         val DIG = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
     }
 }

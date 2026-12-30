@@ -73,7 +73,7 @@ class MainActivity : Activity() {
         store.line.execute {
             val saved = store.read(WORLD, one.id)
             val engine = PaintEngine(sheet(one), saved?.first, saved?.second, undoFolder)
-            engine.sheet.silhouette // 在后台先算好，打开就能画
+            engine.sheet.outside // 在后台先算好，打开就能画
             engine.sheet.lines
             main.post { if (!isDestroyed) present(one.id, engine, saved?.first?.isAwake == true) }
         }

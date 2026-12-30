@@ -140,6 +140,7 @@ jobs:
             done
           done
           "$adb" logcat -d > shots/${{ matrix.id }}-open.log
+          pip install -q pillow --break-system-packages
           python3 android/tools/try.py "$adb" shots ${{ matrix.id }} ${{ matrix.rabbit }}; drew=$?
           "$adb" logcat -d > shots/${{ matrix.id }}.log
           grep -E " ColorWorld|FATAL|F DEBUG  *: (Abort|reason|in )| Filament" shots/${{ matrix.id }}.log | tail -60

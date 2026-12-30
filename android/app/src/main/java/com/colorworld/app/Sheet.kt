@@ -22,8 +22,8 @@ class Sheet(private val assets: AssetManager, private val folder: String) {
         val list = JSONObject(assets.open("$folder/sheet.json").use { it.reader().readText() }).getJSONArray("inside")
         (0 until list.length()).mapTo(mutableSetOf()) { list.getInt(it) }
     }
-    /** 整样东西的轮廓，笔迹永远不会画到外面。 */
-    val silhouette: Bitmap by lazy { mask(inside) }
+    /** 整样东西的外面，笔迹永远不会画到那里。 */
+    val outside: Bitmap by lazy { around(inside) }
 
     /** 点到哪一块；点在外面是 null。 */
     fun region(x: Float, y: Float): Int? {
@@ -33,15 +33,15 @@ class Sheet(private val assets: AssetManager, private val folder: String) {
         return (labels[py * PIXELS_WIDE + px].toInt() and 0xffff).takeIf { it in inside }
     }
 
-    /** 只让这些块透过的蒙版。 */
-    fun mask(regions: Set<Int>): Bitmap {
+    /** 这些块以外的地方，裁笔迹时挖掉。安卓画这种图时空的地方等于没画，所以要存外面，不能存里面。 */
+    fun around(regions: Set<Int>): Bitmap {
         val lets = BooleanArray(65536)
         regions.forEach { lets[it] = true }
         val mask = Bitmap.createBitmap(PIXELS_WIDE, PIXELS_HIGH, Bitmap.Config.ALPHA_8)
         val row = mask.rowBytes
         val bytes = ByteArray(row * PIXELS_HIGH)
         for (y in 0 until PIXELS_HIGH) for (x in 0 until PIXELS_WIDE) {
-            if (lets[labels[y * PIXELS_WIDE + x].toInt() and 0xffff]) bytes[y * row + x] = -1
+            if (!lets[labels[y * PIXELS_WIDE + x].toInt() and 0xffff]) bytes[y * row + x] = -1
         }
         mask.copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
         return mask
