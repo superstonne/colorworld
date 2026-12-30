@@ -85,7 +85,7 @@ jobs:
     name: 在模拟器里打开（${{ matrix.name }}）
     needs: app
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -137,15 +137,14 @@ jobs:
               sleep 50
               "$adb" shell pidof com.colorworld.app && good=$((good + 1))
               "$adb" exec-out screencap -p > shots/${{ matrix.id }}-$look-vulkan-$way.png
-              [ $look = painted ] && continue
-              "$adb" shell input tap ${{ matrix.rabbit }}; sleep 70 # 点一下兔子；云端一帧要两三秒，多等一会儿
-              "$adb" exec-out screencap -p > shots/${{ matrix.id }}-tapped-vulkan-$way.png
             done
           done
+          "$adb" logcat -d > shots/${{ matrix.id }}-open.log
+          python3 android/tools/try.py "$adb" shots ${{ matrix.id }} ${{ matrix.rabbit }}; drew=$?
           "$adb" logcat -d > shots/${{ matrix.id }}.log
           grep -E " ColorWorld|FATAL|F DEBUG  *: (Abort|reason|in )| Filament" shots/${{ matrix.id }}.log | tail -60
           grep -E "ANR in" shots/${{ matrix.id }}.log
-          [ $good = 2 ] && grep "点到 rabbit" shots/${{ matrix.id }}.log
+          [ $good = 2 ] && [ $drew = 0 ]
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "shots-${{ matrix.id }}", path: shots }

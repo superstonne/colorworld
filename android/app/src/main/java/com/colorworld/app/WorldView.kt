@@ -34,14 +34,14 @@ import com.google.android.filament.gltfio.UbershaderProvider
 import com.google.android.filament.utils.Utils
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.Executors
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** 一个世界的 3D 画面：岛、小动物、她涂的颜色。拖一下转镜头，点一下上色。 */
+/** 一个世界的 3D 画面：岛、小动物、她涂的颜色。拖一下转镜头，点一下告诉外面点到了什么。 */
 @SuppressLint("ViewConstructor")
-class WorldView(context: Context, private val world: String, private val look: WorldLook, usesVulkan: Boolean = false) : SurfaceView(context), Choreographer.FrameCallback {
+class WorldView(context: Context, private val world: String, private val look: WorldLook, private val onTap: (WorldLook.Thing) -> Unit, usesVulkan: Boolean = false) : SurfaceView(context), Choreographer.FrameCallback {
     private val engine: Engine
     private val renderer by lazy { engine.createRenderer() }
     private val scene by lazy { engine.createScene() }
@@ -55,14 +55,16 @@ class WorldView(context: Context, private val world: String, private val look: W
     private val pace = DisplayHelper(context)
     private var swap: SwapChain? = null
 
-    private class Performer(val animator: Animator, val from: Float, val length: Float)
-    private val performers = mutableListOf<Performer>()
+    /** 一只小动物，没涂色时也是活的；画好了跳两下。 */
+    private class Performer(val animator: Animator, val from: Float, val length: Float, val root: Int, val spot: FloatArray) {
+        var hopAt = Float.NaN
+    }
+    private val performers = mutableMapOf<String, Performer>()
+    private val awake = mutableSetOf<String>()
     private val assets = mutableListOf<FilamentAsset>()
     /** 每样东西贴画的地方，和现在贴的那张。 */
     private val papers = mutableMapOf<String, MutableList<MaterialInstance>>()
     private val pages = mutableMapOf<String, Texture>()
-    private val painted = mutableSetOf<String>()
-    private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     /** 还没装的模型。每一帧装一样，慢的机器上也不会卡住不响应。 */
     private val todo = ArrayDeque<() -> Unit>()
@@ -84,7 +86,6 @@ class WorldView(context: Context, private val world: String, private val look: W
         lights()
         todo += { load("scene")?.let { note(it) } }
         for (one in look.things) if (one.isActor) todo += { load(one.id)?.let { place(it, one) } }
-        todo += { for (one in look.things) if (!one.keepsLook) draw(one) }
         surface()
     }
 
@@ -123,28 +124,30 @@ class WorldView(context: Context, private val world: String, private val look: W
         val c = cos(a).toFloat() * one.scale
         val s = sin(a).toFloat() * one.scale
         val moves = engine.transformManager
-        moves.setTransform(moves.getInstance(asset.root), floatArrayOf(c, 0f, -s, 0f, 0f, one.scale, 0f, 0f, s, 0f, c, 0f, at[0], at[1], at[2], 1f))
+        val spot = floatArrayOf(c, 0f, -s, 0f, 0f, one.scale, 0f, 0f, s, 0f, c, 0f, at[0], at[1], at[2], 1f)
+        moves.setTransform(moves.getInstance(asset.root), spot)
         val idle = one.idle ?: return
-        performers += Performer(asset.instance.animator, (idle[0] - 1) / FPS, (idle[1] - idle[0]) / FPS)
+        performers[one.id] = Performer(asset.instance.animator, (idle[0] - 1) / FPS, (idle[1] - idle[0]) / FPS, asset.root, spot)
     }
 
     // MARK: 上色
 
-    fun paintAll() {
-        for (one in look.things) if (!one.keepsLook && painted.add(one.id)) draw(one)
-    }
+    /** 每样东西贴到第几张了。慢的那张后到，就不贴了。 */
+    private val turns = mutableMapOf<String, Int>()
 
-    private fun draw(one: WorldLook.Thing) {
-        val isPainted = one.id in painted
-        worker.execute {
-            val page = Paper(context.assets, "content/worlds/$world/${one.sheet}").draw(isPainted, one.id.hashCode())
-            main.post {
-                if (isClosed) return@post
-                // 她刚涂的先贴；贴之前又涂过，这张就过期了
-                val turn = { if (isPainted == one.id in painted) paste(page, one.id) }
-                if (isPainted) todo.addFirst(turn) else todo.addLast(turn)
+    /** 换上一张画。soon：她刚画完的，排到最前面贴。hops：刚画好，活过来跳一下。 */
+    fun show(id: String, page: Bitmap, isAwake: Boolean, soon: Boolean = false, hops: Boolean = false) {
+        if (isClosed || (!soon && id in turns)) return
+        val turn = (turns[id] ?: 0) + 1
+        turns[id] = turn
+        if (isAwake) awake += id
+        val put = {
+            if (turns[id] == turn) {
+                paste(page, id)
+                if (hops) performers[id]?.hopAt = -1f
             }
         }
+        if (soon) todo.addFirst(put) else todo.addLast(put)
     }
 
     private fun paste(page: Bitmap, id: String) {
@@ -157,7 +160,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         val spots = papers[id].orEmpty()
         spots.forEach { it.setParameter("baseColorMap", texture, smooth) }
         pages.put(id, texture)?.let(engine::destroyTexture)
-        if (id in painted) Log.i(TAG, "涂好 $id，贴在 ${spots.size} 处，第 $frames 帧")
+        if (id in awake) Log.i(TAG, "涂好 $id，贴在 ${spots.size} 处，第 $frames 帧")
     }
 
     private var downX = 0f
@@ -186,7 +189,7 @@ class WorldView(context: Context, private val world: String, private val look: W
             val names = (0 until shapes.getPrimitiveCount(one)).map { shapes.getMaterialInstanceAt(one, it).name }
             val id = names.firstOrNull { it.startsWith("paint_") }?.removePrefix("paint_") ?: return@pick
             Log.i(TAG, "点到 $id")
-            look.things.firstOrNull { it.id == id && !it.keepsLook }?.let { if (painted.add(id)) draw(it) }
+            look.things.firstOrNull { it.id == id && !it.keepsLook }?.let(onTap)
         }
     }
 
@@ -197,12 +200,12 @@ class WorldView(context: Context, private val world: String, private val look: W
         if (began == 0L) began = now
         todo.removeFirstOrNull()?.invoke()
         val t = (now - began) / 1e9f
-        performers.forEachIndexed { i, one ->
-            one.animator.run {
-                if (animationCount == 0) return@run
-                applyAnimation(0, one.from + (t + i * 0.7f) % one.length)
-                updateBoneMatrices()
+        performers.values.forEachIndexed { i, one ->
+            if (one.animator.animationCount > 0) {
+                one.animator.applyAnimation(0, one.from + (t + i * 0.7f) % one.length)
+                one.animator.updateBoneMatrices()
             }
+            if (!one.hopAt.isNaN()) hop(one, t)
         }
         aim()
         val swap = swap ?: return
@@ -211,6 +214,16 @@ class WorldView(context: Context, private val world: String, private val look: W
             renderer.endFrame()
             if (++frames == 1) Log.i(TAG, "第一帧：${look.name}")
         }
+    }
+
+    /** 跳两下，第二下矮一点。 */
+    private fun hop(one: Performer, t: Float) {
+        if (one.hopAt < 0) one.hopAt = t
+        val k = (t - one.hopAt) / 0.45f
+        val up = if (k < 2) abs(sin(k * PI.toFloat())) * if (k < 1) 0.5f else 0.25f else 0f
+        if (k >= 2) one.hopAt = Float.NaN
+        val moves = engine.transformManager
+        moves.setTransform(moves.getInstance(one.root), one.spot.copyOf().also { it[13] += up * one.spot[5] })
     }
 
     private fun aim() {
@@ -246,13 +259,15 @@ class WorldView(context: Context, private val world: String, private val look: W
         screen.attachTo(this)
     }
 
-    fun resume() = Choreographer.getInstance().postFrameCallback(this)
+    fun resume() {
+        pause() // 不会排进去两次
+        Choreographer.getInstance().postFrameCallback(this)
+    }
     fun pause() = Choreographer.getInstance().removeFrameCallback(this)
 
     fun close() {
         isClosed = true
         pause()
-        worker.shutdownNow()
         screen.detach()
         assets.forEach(loader::destroyAsset)
         engine.destroy() // 剩下的跟着一起收走

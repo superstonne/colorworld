@@ -37,3 +37,12 @@ public func world(_ folder: UnsafePointer<CChar>, _ world: UnsafePointer<CChar>)
         return strdup("{\"error\":\"world\"}")
     }
 }
+
+/// 画板上的几盒颜色，和 iPad 是同一张表。
+@_cdecl("cw_colors")
+public func colors() -> UnsafeMutablePointer<CChar>? {
+    struct Box: Encodable { let name: String, colors: [Pot] }
+    struct Pot: Encodable { let name: String, hex: String }
+    let boxes = ColorBox.all.map { Box(name: $0.name, colors: $0.colors.map { Pot(name: $0.name, hex: $0.hex) }) }
+    return strdup((try? JSONEncoder().encode(boxes)).map { String(decoding: $0, as: UTF8.self) } ?? "[]")
+}

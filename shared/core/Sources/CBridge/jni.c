@@ -13,4 +13,11 @@ JNIEXPORT jstring JNICALL Java_com_colorworld_app_Core_world(JNIEnv *env, jobjec
     free(text);
     return back;
 }
+
+JNIEXPORT jstring JNICALL Java_com_colorworld_app_Core_colors(JNIEnv *env, jobject self) {
+    char *text = cw_colors();
+    jstring back = (*env)->NewStringUTF(env, text);
+    free(text);
+    return back;
+}
 #endif

@@ -11,6 +11,20 @@ object Core {
 
     private external fun world(folder: String, world: String): String
 
+    private external fun colors(): String
+
+    /** 画板上的几盒颜色：名字和 #rrggbb。 */
+    val boxes: List<Box> by lazy {
+        val all = JSONArray(colors())
+        List(all.length()) { i ->
+            val box = all.getJSONObject(i)
+            val pots = box.getJSONArray("colors")
+            Box(box.getString("name"), List(pots.length()) { pots.getJSONObject(it).run { getString("name") to getString("hex") } })
+        }
+    }
+
+    class Box(val name: String, val colors: List<Pair<String, String>>)
+
     fun open(folder: File, world: String) = WorldLook(JSONObject(world(folder.path, world)))
 }
 
