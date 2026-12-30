@@ -69,10 +69,10 @@ struct RootView: View {
                         .ignoresSafeArea()
                         .transition(.asymmetric(insertion: .opacity, removal: .dive(at: .center)))
                 }
-                if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !model.talking, !Demo.isShot {
+                if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !model.talking, !Demo.isClean {
                     WorldControls().allowsHitTesting(model.worldTouchable).transition(.opacity)
                 }
-                if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !Demo.isShot, let world = model.world {
+                if model.worldVisible, model.quest == nil, model.passage == nil, model.board == nil, !Demo.isClean, let world = model.world {
                     TalkLayer(talk: model.talk, world: world).allowsHitTesting(model.worldTouchable).ignoresSafeArea()
                     BuddyLayer(buddy: model.buddy).ignoresSafeArea()
                     if let garden = world.pack.garden { SeedTray(gardener: model.gardener, garden: garden).allowsHitTesting(model.worldTouchable) }
@@ -157,6 +157,7 @@ struct RootView: View {
                 Demo.beforeWorld(model)
                 if Demo.screen == "universe" { return }
                 if Demo.screen == "island" { return await Demo.island(model) }
+                if Demo.isPromo { return await Demo.promo(model) }
                 // 试覆盖安装：旧版搭的小岛，新版打开看看
                 if Demo.screen == "saved", UserDefaults.standard.string(forKey: "world") == "island" { return model.openIsland() }
                 if model.world == nil, let first = Demo.firstPack(model) { await model.enter(first) }

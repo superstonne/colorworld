@@ -77,7 +77,7 @@ struct FingerOverlay: View {
 /// 演示时 App 说了什么、什么时候换到下一步：写成带时间的记录。
 @MainActor
 enum DemoLog {
-    static var on: Bool { ["child", "animals", "rabbitoff", "shop", "chats", "garden", "spring", "mirror", "parade", "wear", "doing", "tent", "welcome", "patrol", "feast", "tale", "seek", "tidy", "toyshow", "toycup", "toybear", "toypuzzle", "toytea", "movie", "forget", "saystars", "skills", "draw", "island"].contains(Demo.screen ?? "") || Demo.screen?.hasPrefix("plot-") == true || Demo.screen?.hasPrefix("pets-") == true }
+    static var on: Bool { ["child", "animals", "rabbitoff", "shop", "chats", "garden", "spring", "mirror", "parade", "wear", "doing", "tent", "welcome", "patrol", "feast", "tale", "seek", "tidy", "toyshow", "toycup", "toybear", "toypuzzle", "toytea", "movie", "forget", "saystars", "skills", "draw", "island"].contains(Demo.screen ?? "") || Demo.screen?.hasPrefix("plot-") == true || Demo.isPromo || Demo.screen?.hasPrefix("pets-") == true }
     private static var events: [[String: Any]] = []
     /// 英文词 → 中文名，从内容包里来。
     private static var names: [String: String] = [:]

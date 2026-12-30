@@ -91,7 +91,7 @@ final class ParadePlay: ObservableObject {
 
     private func start(in world: World3D) {
         let free = show.free(in: world).filter { model.awakeIDs.contains($0) }
-        let all = (world.pack.parade.map { show.nearest(free, to: $0.guest, in: world) } ?? free).prefix(Balloons.guests)
+        let all = (world.pack.parade.map { show.nearest(free, to: $0.guest, in: world) } ?? free).sorted { a, b in Demo.isPromo && a == "rabbit" && b != "rabbit" }.prefix(Balloons.guests)
         guard !all.isEmpty else {
             // 还没有涂好的：说说这是什么，请她先去涂一只
             model.say(Count.phrase(3, Balloons.noun).capitalizedFirst + "!", word: Balloons.noun, chinese: "三个气球！", waits: false)
@@ -99,7 +99,7 @@ final class ParadePlay: ObservableObject {
             return
         }
         let used = world.pack.elements.compactMap { model.store.art(world: world.pack.id, element: $0.id)?.mainColor }
-        let colors = Balloons.shelf(used: used)
+        let colors = Balloons.shelf(used: Demo.isPromo ? ["#ff3b30", "#ffd60a", "#0a84ff", "#34c759"] : used)
         show.begin(in: world) { [weak self] now in await self?.play(Array(all), colors, now, in: world) }
     }
 

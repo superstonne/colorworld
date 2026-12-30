@@ -1212,7 +1212,7 @@ final class World3D {
         let c = actor.center + (spot.map { $0 - actor.entity.position } ?? SIMD3<Float>(0, actor.rising, 0)), side = right * actor.wide * 0.4
         // 小鱼在河里，岸边的草会挡住它：离近些，从高一点的地方看
         let isLow = actor.rise > 0
-        let d = isLow ? max(CameraRules.distances.lowerBound, 0.8 + actor.size * 2) : 1.1 + actor.size * 2.4
+        let d = isLow ? max(CameraRules.distances.lowerBound, 0.8 + actor.size * 2) : (1.1 + actor.size * 2.4) * Demo.pull
         let pitches: [Float] = isLow ? [-0.75, -0.95, -0.55] : [-0.32, -0.5, -0.7]
         let seen = [c, c + SIMD3<Float>(0, actor.height * 0.35, 0), c + side, c - side]
         let target = c + SIMD3<Float>(0, isLow ? 0 : actor.height * 0.3, 0)
@@ -1285,7 +1285,7 @@ final class World3D {
             low = simd_min(low, p)
             high = simd_max(high, p)
         }
-        let target = (low + high) / 2 + SIMD3<Float>(0, 0.25, 0), d = 1.4 + simd_distance(low, high) * 1.15, pitches: [Float] = [-0.45, -0.6, -0.8]
+        let target = (low + high) / 2 + SIMD3<Float>(0, 0.25, 0), d = (1.4 + simd_distance(low, high) * 1.15) * (Demo.isPromo ? 1.12 : 1), pitches: [Float] = [-0.45, -0.6, -0.8]
         func isAcross(_ pose: CameraPose) -> Bool {
             row.map { Self.gapAcross($0.from, $0.to, yaw: pose.yaw) > simd_distance($0.from, $0.to) * Self.acrossShare } ?? true
         }
@@ -1379,7 +1379,7 @@ final class World3D {
     /// 它跑过去吃：镜头跟着凑近，小猫小狗吃东西才看得清。大个子本来就看得清，不动远近。要在它跑之前叫。
     func watchEating(_ actor: Actor, at spot: SIMD3<Float>) {
         guard !isHeld else { return }
-        let seat = actor.centerEating(at: spot), d = min(Self.deliveryDistance, 1.6 + actor.size * 2.2)
+        let seat = actor.centerEating(at: spot), d = min(Self.deliveryDistance, 1.6 + actor.size * 2.2) * Demo.pull
         let target = SIMD3<Float>((seat.x + spot.x) / 2, spot.y + max(actor.height * 0.5, 0.35), (seat.z + spot.z) / 2)
         let seen = [seat, seat + SIMD3<Float>(0, actor.height * 0.35, 0), spot + SIMD3<Float>(0, 0.25, 0)], small = smallBoxes
         let slack = max(actor.size * 0.6, 0.5)

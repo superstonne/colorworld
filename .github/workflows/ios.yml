@@ -82,22 +82,6 @@ jobs:
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           xcodegen
 
-      - name: 打未签名的安装包
-        run: |
-          set -o pipefail
-          xcodebuild build -project ColorWorld.xcodeproj -scheme ColorWorld -configuration Release \
-            -destination "generic/platform=iOS" -derivedDataPath build-device CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee device.log | grep -E "error:|warning: .*swift|\*\* " || { tail -80 device.log; exit 1; }
-          mkdir -p Payload
-          cp -R build-device/Build/Products/Release-iphoneos/ColorWorld.app Payload/
-          zip -qry ColorWorld-unsigned.ipa Payload
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ColorWorld-ipa
-          path: ios/ColorWorld-unsigned.ipa
-          retention-days: 14
-
       # 只查编译时，测试代码也编一遍，不然要等到完整那轮才知道写错了
       - name: 编译测试代码
         if: ${{ inputs.pack_only }}
@@ -248,17 +232,14 @@ jobs:
             sleep 2
             # 90 秒还没启动就不等了，录下一段
             perl -e 'alarm 90; exec @ARGV' xcrun simctl launch --terminate-running-process "$UDID" $APP -demo "$demo" $HOUR || { echo "$one 没启动起来"; kill -9 $REC || true; continue; }
-            # 每 6 秒记一次程序在忙什么、占多少内存，录像里看到卡顿时对着查，也和上一版比内存
-            COUNT=26; [ "$demo" = everyworld ] && COUNT=78
-            ( for i in $(seq 1 $COUNT); do sleep 5; P=$(pgrep -x ColorWorld | head -1); [ -n "$P" ] && sample "$P" 1 -file "shots/sample-$one-$i-$(date +%s).txt" >/dev/null 2>&1; [ -n "$P" ] && echo "$((i * 6)) 秒 $(footprint -p "$P" 2>/dev/null | grep -m1 -i "footprint:")" >> "shots/mem-$one.txt"; done ) &
             # tour：开场 + 两个世界的完整流程；alive：两个世界涂满后各绕一圈；child：孩子试玩
-            case "$demo" in alive) sleep 170 ;; plot-farm|plot-forest|plot-stars) sleep 280 ;; spring|mirror|parade|tale|seek|skills|plot-*) sleep 140 ;; doing|tent|welcome|patrol|feast|tidy|movie|forget|saystars|draw|toy*) sleep 200 ;; child) sleep 660 ;; everyworld) sleep 640 ;; visit-*|chats|island) sleep 300 ;; *) sleep 260 ;; esac
+            case "$demo" in promo-cat) sleep 290 ;; promo-home) sleep 150 ;; promo-island) sleep 330 ;; promo-*) sleep 230 ;; alive) sleep 170 ;; plot-farm|plot-forest|plot-stars) sleep 280 ;; spring|mirror|parade|tale|seek|skills|plot-*) sleep 140 ;; doing|tent|welcome|patrol|feast|tidy|movie|forget|saystars|draw|toy*) sleep 200 ;; child) sleep 660 ;; everyworld) sleep 640 ;; visit-*|chats|island) sleep 300 ;; *) sleep 260 ;; esac
             kill -INT $REC || true
             # 收尾超过三分钟就是卡住了（慢的机器要一分多钟），放弃这一段
             for i in $(seq 1 180); do kill -0 $REC 2>/dev/null || break; sleep 1; done
             kill -9 $REC 2>/dev/null && echo "$one 的录像没能收尾"
             wait $REC || true
-            if [ "$one" = child ] || [ "$one" = animals ] || [ "$one" = rabbitoff ] || [ "$one" = shop ] || [ "$one" = chats ] || [ "$one" = garden ] || [ "$one" = spring ] || [ "$one" = mirror ] || [ "$one" = parade ] || [ "$one" = wear ] || [ "$one" = doing ] || [ "$one" = tent ] || [ "$one" = welcome ] || [ "$one" = patrol ] || [ "$one" = feast ] || [ "$one" = tale ] || [ "$one" = seek ] || [ "$one" = skills ] || [[ "$one" = plot-* ]] || [ "$one" = tidy ] || [ "$one" = toyshow ] || [ "$one" = toycup ] || [ "$one" = toybear ] || [ "$one" = toypuzzle ] || [ "$one" = toytea ] || [ "$one" = movie ] || [ "$one" = forget ] || [ "$one" = saystars ] || [ "$one" = draw ] || [ "$one" = island ]; then
+            if [[ "$one" = promo-* ]] || [ "$one" = child ] || [ "$one" = animals ] || [ "$one" = rabbitoff ] || [ "$one" = shop ] || [ "$one" = chats ] || [ "$one" = garden ] || [ "$one" = spring ] || [ "$one" = mirror ] || [ "$one" = parade ] || [ "$one" = wear ] || [ "$one" = doing ] || [ "$one" = tent ] || [ "$one" = welcome ] || [ "$one" = patrol ] || [ "$one" = feast ] || [ "$one" = tale ] || [ "$one" = seek ] || [ "$one" = skills ] || [[ "$one" = plot-* ]] || [ "$one" = tidy ] || [ "$one" = toyshow ] || [ "$one" = toycup ] || [ "$one" = toybear ] || [ "$one" = toypuzzle ] || [ "$one" = toytea ] || [ "$one" = movie ] || [ "$one" = forget ] || [ "$one" = saystars ] || [ "$one" = draw ] || [ "$one" = island ]; then
               cp "$(xcrun simctl get_app_container "$UDID" $APP data)/Documents/demo-log.json" "shots/$one-log.json" || true
             fi
             pgrep -x ColorWorld >/dev/null || echo "::warning::$one 录完时 App 已经不在了，多半是崩了"
@@ -267,18 +248,6 @@ jobs:
           cp ~/Library/Logs/DiagnosticReports/ColorWorld*.ips shots/ 2>/dev/null || true
           ls -la shots
 
-      # 原片一段有几百兆，压小了再传；压不成就传原片
-      - name: 录像压小
-        if: ${{ !cancelled() && !inputs.pack_only && inputs.video }}
-        timeout-minutes: 25
-        continue-on-error: true
-        run: |
-          for f in shots/*.mp4; do
-            [ -f "$f" ] || continue
-            avconvert --source "$f" --output "small.mp4" --preset Preset1920x1080 --replace && [ -s small.mp4 ] && mv -f small.mp4 "$f"
-          done
-          ls -la shots/*.mp4
-
       - uses: actions/upload-artifact@v4
         if: ${{ always() && !inputs.pack_only }}
         with:
@@ -286,5 +255,4 @@ jobs:
           path: |
             ios/shots
             ios/build.log
-            ios/device.log
           retention-days: 14

@@ -681,9 +681,9 @@ final class IslandPlay: ObservableObject {
     }
 
     /// 演示录像也从这里叫。
-    func makeWish(_ wanted: IslandWish? = nil) {
+    func makeWish(_ wanted: IslandWish? = nil, by who: IslandWalker? = nil) {
         untilWish = 8
-        guard wish == nil, let walker = scene.walkers.filter({ !$0.isAsleep }).randomElement(),
+        guard wish == nil, let walker = who ?? scene.walkers.filter({ !$0.isAsleep }).randomElement(),
               let new = wanted ?? IslandWish.make(nouns, heard: heard, dice: (.random(in: 0..<1), .random(in: 0..<1), .random(in: 0..<1))) else { return }
         asker = walker
         wishAge = 0
@@ -739,6 +739,8 @@ final class IslandPlay: ObservableObject {
 
     /// 直接换成一整座岛（演示录像用），能撤销。
     func demo(_ grid: IslandGrid) { change(to: grid) }
+    /// 带来的东西都先做好，直接换整座岛时才摆得出来。
+    func promoMolds() { things.forEach { makeMold($0.id) } }
 }
 
 /// 数一数每帧花多久。

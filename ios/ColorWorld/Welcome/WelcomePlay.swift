@@ -74,7 +74,7 @@ final class WelcomePlay: ObservableObject {
         let all = show.free(in: world).filter { model.awakeIDs.contains($0) }
         // 只有迎客的那一只：它自己来当客人
         let host = all.count > 1 ? welcome.host.flatMap { all.contains($0) ? $0 : nil } : nil
-        let guests = Array(show.nearest(all.filter { $0 != host }, to: welcome.at, in: world).prefix(Welcome.guests))
+        let guests = Array(show.nearest(all.filter { $0 != host }, to: welcome.at, in: world).sorted { a, b in Demo.isPromo && a == "knight" && b != "knight" }.prefix(Welcome.guests))
         guard !guests.isEmpty else { return false }
         model.worldTouched()
         show.begin(in: world) { [weak self] now in await self?.play(guests, host: host, welcome, now, in: world) }

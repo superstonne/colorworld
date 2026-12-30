@@ -11,7 +11,7 @@ struct IslandView: View {
             IslandStage(play: play, scene: play.scene)
             if let c = play.turning { IslandTurner(play: play, scene: play.scene, cell: c).id(c).transition(.scale.combined(with: .opacity)) }
             if let wish = play.wish { IslandBubble(play: play, scene: play.scene).id(wish.id).transition(.opacity) }
-            if !Demo.isShot { IslandControls(play: play) }
+            if !Demo.isClean { IslandControls(play: play) }
         }
         .ignoresSafeArea()
         .animation(Ease.fade, value: play.wish)
