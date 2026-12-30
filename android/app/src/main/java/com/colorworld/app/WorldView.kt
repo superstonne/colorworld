@@ -26,6 +26,7 @@ import com.google.android.filament.Viewport
 import com.google.android.filament.android.DisplayHelper
 import com.google.android.filament.android.TextureHelper
 import com.google.android.filament.android.UiHelper
+import com.google.android.filament.gltfio.Animator
 import com.google.android.filament.gltfio.AssetLoader
 import com.google.android.filament.gltfio.FilamentAsset
 import com.google.android.filament.gltfio.ResourceLoader
@@ -54,7 +55,7 @@ class WorldView(context: Context, private val world: String, private val look: W
     private val pace = DisplayHelper(context)
     private var swap: SwapChain? = null
 
-    private class Performer(val asset: FilamentAsset, val from: Float, val length: Float)
+    private class Performer(val animator: Animator, val from: Float, val length: Float)
     private val performers = mutableListOf<Performer>()
     private val assets = mutableListOf<FilamentAsset>()
     /** 每样东西贴画的地方，和现在贴的那张。 */
@@ -70,7 +71,6 @@ class WorldView(context: Context, private val world: String, private val look: W
     private var frames = 0
 
     init {
-        Utils.init()
         engine = Engine.create()
         camera = engine.createCamera(eye)
         materials = UbershaderProvider(engine)
@@ -100,6 +100,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).apply { flip() }
         val asset = loader.createAsset(buffer) ?: return null.also { Log.e(TAG, "$name 打不开") }
         fetcher.loadResources(asset)
+        asset.instance.animator // 要在扔掉原始数据之前拿一次
         asset.releaseSourceData()
         scene.addEntities(asset.entities)
         assets += asset
@@ -122,7 +123,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         val moves = engine.transformManager
         moves.setTransform(moves.getInstance(asset.root), floatArrayOf(c, 0f, -s, 0f, 0f, one.scale, 0f, 0f, s, 0f, c, 0f, at[0], at[1], at[2], 1f))
         val idle = one.idle ?: return
-        performers += Performer(asset, (idle[0] - 1) / FPS, (idle[1] - idle[0]) / FPS)
+        performers += Performer(asset.instance.animator, (idle[0] - 1) / FPS, (idle[1] - idle[0]) / FPS)
     }
 
     // MARK: 上色
@@ -187,7 +188,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         if (began == 0L) began = now
         val t = (now - began) / 1e9f
         performers.forEachIndexed { i, one ->
-            one.asset.instance.animator.run {
+            one.animator.run {
                 if (animationCount == 0) return@run
                 applyAnimation(0, one.from + (t + i * 0.7f) % one.length)
                 updateBoneMatrices()
@@ -250,5 +251,8 @@ class WorldView(context: Context, private val world: String, private val look: W
     companion object {
         const val TAG = "ColorWorld"
         private const val FPS = 24f
+
+        // 下面的属性一建就要用 Filament，所以类一加载就先把它的库装进来
+        init { Utils.init() }
     }
 }
