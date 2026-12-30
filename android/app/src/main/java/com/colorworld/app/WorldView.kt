@@ -148,14 +148,16 @@ class WorldView(context: Context, private val world: String, private val look: W
     }
 
     private fun paste(page: Bitmap, id: String) {
-        val texture = pages.getOrPut(id) {
-            Texture.Builder().width(page.width).height(page.height).levels(10).sampler(Texture.Sampler.SAMPLER_2D)
-                .format(Texture.InternalFormat.SRGB8_A8).usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE).build(engine)
-        }
+        // 每次换一张新的：正在画的那张上改内容，有的显卡不认
+        val texture = Texture.Builder().width(page.width).height(page.height).levels(10).sampler(Texture.Sampler.SAMPLER_2D)
+            .format(Texture.InternalFormat.SRGB8_A8).usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE).build(engine)
         TextureHelper.setBitmap(engine, texture, 0, page)
         texture.generateMipmaps(engine)
         val smooth = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
-        papers[id]?.forEach { it.setParameter("baseColorMap", texture, smooth) }
+        val spots = papers[id].orEmpty()
+        spots.forEach { it.setParameter("baseColorMap", texture, smooth) }
+        pages.put(id, texture)?.let(engine::destroyTexture)
+        if (id in painted) Log.i(TAG, "涂好 $id，贴在 ${spots.size} 处，第 $frames 帧")
     }
 
     private var downX = 0f
