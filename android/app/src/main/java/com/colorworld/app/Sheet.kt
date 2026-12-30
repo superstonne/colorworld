@@ -58,8 +58,20 @@ class Sheet(private val assets: AssetManager, private val folder: String) {
         return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { setPixels(pixels, 0, w, 0, 0, w, h) }
     }
 
+    /** 没涂时的样子，只有天空有：她的画化成柔和的颜色染在上面。 */
+    private val base: Bitmap? by lazy {
+        try { assets.open("$folder/base.png").use { BitmapFactory.decodeStream(it) } } catch (_: java.io.IOException) { null }
+    }
+
+    /** 每一块有多大，算她用得最多的颜色时用。 */
+    fun areas() = IntArray(65536).also { all -> labels.forEach { all[it.toInt() and 0xffff]++ } }
+
     /** 贴到模型上的整张画：底色、笔迹、线。一半大，几十样东西一起放进显存也放得下。 */
     fun page(fills: Map<String, String>, brush: Bitmap?): Bitmap {
+        base?.let { base ->
+            val all = fills(inside.associate { it.toString() to "#ffffff" }, Color.TRANSPARENT, step = 2)
+            return SoftPaint.page(base, all, if (fills.isEmpty()) null else fills(fills, Color.TRANSPARENT, step = 2), brush)
+        }
         val isBlank = fills.isEmpty() && brush == null
         val ground = if (isBlank) BLANK else Color.WHITE
         val page = if (fills.isEmpty()) Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).apply { eraseColor(ground) } else fills(fills, step = 2)

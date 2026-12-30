@@ -13,7 +13,6 @@ import android.graphics.Shader
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.OvershootInterpolator
 import kotlin.math.max
 import kotlin.math.min
 
@@ -22,7 +21,7 @@ import kotlin.math.min
  * 手机屏幕矮，纸占满高度，工具都收到左边。上面没有字，名字只给读屏用。
  */
 @SuppressLint("ViewConstructor")
-class BoardView(context: Context, private val engine: PaintEngine, private val onClose: (isDone: Boolean) -> Unit) : ViewGroup(context) {
+class BoardView(context: Context, private val engine: PaintEngine, private val sound: Sound, private val onClose: (isDone: Boolean) -> Unit) : ViewGroup(context) {
     private val isPhone = resources.configuration.smallestScreenWidthDp < 600
     private var u = 1f
     private var box = 0
@@ -31,7 +30,7 @@ class BoardView(context: Context, private val engine: PaintEngine, private val o
     private lateinit var paper: PaperView
 
     private val back = key("回到世界") { g, s -> disc(g, s); icon(g, R.drawable.ic_back, s * 0.5f, VIOLET) }.act { onClose(false) }
-    private val undo = key("撤销") { g, s -> disc(g, s); icon(g, R.drawable.ic_undo, s * 0.5f, VIOLET) }.act { engine.undo() }
+    private val undo = key("撤销") { g, s -> disc(g, s); icon(g, R.drawable.ic_undo, s * 0.5f, VIOLET) }.act { if (engine.undo()) sound.tone(560.0, 0.14, 0.09f, 380.0) }
     private val done = Done()
     private val tools = Tool.entries.map { t ->
         key(t.title) { g, s ->
@@ -48,7 +47,11 @@ class BoardView(context: Context, private val engine: PaintEngine, private val o
             brush.alpha = if (engine.tool == Tool.fill) 90 else 255 // 填色桶和粗细没关系，淡一点
             g.drawCircle(0f, 0f, dot * u / 2 * if (engine.size == size) 1.15f else 1f, brush)
             brush.alpha = 255
-        }.act { engine.size = size; refresh() }
+        }.act {
+            if (engine.size != size) sound.tone(if (size > engine.size) 520.0 else 780.0, 0.07, 0.08f)
+            engine.size = size
+            refresh()
+        }
     }
     private val swatches = Core.boxes[0].colors.indices.map { i ->
         key("颜色") { g, _ ->
@@ -85,7 +88,11 @@ class BoardView(context: Context, private val engine: PaintEngine, private val o
                 brush.color = Color.parseColor(one.colors[k * 2].second)
                 g.drawCircle((if (k % 2 == 0) -8 else 8) * u, (if (k < 2) -8 else 8) * u, 7 * u, brush)
             }
-        }.act { box = i; refresh() }
+        }.act {
+            if (box != i) sound.tone(700.0, 0.08, 0.08f)
+            box = i
+            refresh()
+        }
     }
     private val magics = MagicKind.entries.map { kind ->
         key(kind.title) { g, _ ->
@@ -112,7 +119,7 @@ class BoardView(context: Context, private val engine: PaintEngine, private val o
     override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) {
         u = if (isPhone) h / 680f else min(w / 1194f, h / 834f)
         removeAllViews()
-        paper = PaperView(context, engine, 28 * u)
+        paper = PaperView(context, engine, 28 * u) { sound.tone(660.0, 0.08, 0.08f) }
         // 魔法笔的小窗要盖在纸上面，最后加
         for (one in listOf(paper, back, undo, done) + tools + sizes + swatches + boxes + tray + magics) addView(one)
         refresh()
@@ -122,7 +129,7 @@ class BoardView(context: Context, private val engine: PaintEngine, private val o
         if (!::paper.isInitialized) return
         cards.clear()
         if (isPhone) phone(width.toFloat(), height.toFloat()) else tablet(width.toFloat(), height.toFloat())
-        if (changed) for (i in 0 until childCount) getChildAt(i).let { Log.i(WorldView.TAG, "画板 ${it.contentDescription} ${(it.left + it.right) / 2} ${(it.top + it.bottom) / 2} ${it.width} ${it.height}") }
+        if (changed) for (i in 0 until childCount) getChildAt(i).let { Log.i(WorldView.TAG, "按钮 ${it.contentDescription} ${(it.left + it.right) / 2} ${(it.top + it.bottom) / 2} ${it.width} ${it.height}") }
     }
 
     private fun phone(w: Float, h: Float) {
@@ -175,20 +182,19 @@ class BoardView(context: Context, private val engine: PaintEngine, private val o
         magics.forEachIndexed { i, one -> put(one, x + (i * 74 - 259) * u, y, 68 * u, 68 * u) }
     }
 
-    private fun put(view: View, x: Float, y: Float, w: Float, h: Float) {
-        view.measure(MeasureSpec.makeMeasureSpec(w.toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h.toInt(), MeasureSpec.EXACTLY))
-        view.layout((x - w / 2).toInt(), (y - h / 2).toInt(), (x - w / 2).toInt() + w.toInt(), (y - h / 2).toInt() + h.toInt())
-    }
+    private fun put(view: View, x: Float, y: Float, w: Float, h: Float) = Key.place(view, x, y, w, h)
 
     // MARK: 选
 
     private fun choose(t: Tool) {
         showsMagic = t == Tool.magic && !(engine.tool == Tool.magic && showsMagic)
+        if (engine.tool != t) sound.tone(740.0, 0.07, 0.08f)
         engine.tool = t
         refresh()
     }
 
     private fun pick(hex: String) {
+        sound.say(Core.nameColor(hex, again = engine.color == hex))
         engine.color = hex
         if (engine.tool == Tool.eraser) engine.tool = Tool.fill
         samples.clear()
@@ -232,10 +238,7 @@ class BoardView(context: Context, private val engine: PaintEngine, private val o
         g.drawRoundRect(-width / 2f, -height / 2f, width / 2f, height / 2f, 30 * u, 30 * u, brush)
     }
 
-    private fun icon(g: Canvas, id: Int, size: Float, color: Int) {
-        val half = (size / 2).toInt()
-        context.getDrawable(id)?.mutate()?.run { setTint(color); setBounds(-half, -half, half, half); draw(g) }
-    }
+    private fun icon(g: Canvas, id: Int, size: Float, color: Int) = Key.icon(context, g, id, size, color)
 
     /** 画笔类工具用当前颜色，橡皮是粉色，魔法星星是金色。 */
     private fun tone(t: Tool) = when {
@@ -262,24 +265,7 @@ class BoardView(context: Context, private val engine: PaintEngine, private val o
         }
     }
 
-    private fun key(name: String, draw: View.(Canvas, Float) -> Unit) = Key(context, name, draw)
-    private fun Key.act(body: () -> Unit) = apply { setOnClickListener { body() } }
-
-    /** 一个按钮。按下去缩一点，抬起来弹回。画的时候原点在正中间。 */
-    class Key(context: Context, name: String, private val draw: View.(Canvas, Float) -> Unit) : View(context) {
-        init { contentDescription = name }
-
-        override fun onDraw(g: Canvas) {
-            g.translate(width / 2f, height / 2f)
-            draw(g, min(width, height).toFloat())
-        }
-
-        override fun setPressed(pressed: Boolean) {
-            if (pressed != isPressed) animate().scaleX(if (pressed) 0.88f else 1f).scaleY(if (pressed) 0.88f else 1f)
-                .setDuration(if (pressed) 90 else 260).setInterpolator(if (pressed) null else OvershootInterpolator(3f)).start()
-            super.setPressed(pressed)
-        }
-    }
+    private fun key(name: String, draw: Key.(Canvas, Float) -> Unit) = Key(context, name, draw)
 
     /** 画好了：绿色的大圆、白色的勾。还没涂时淡淡的点不动；涂上第一笔就弹起来，然后轻轻一鼓一鼓地叫她。 */
     private inner class Done : View(context) {

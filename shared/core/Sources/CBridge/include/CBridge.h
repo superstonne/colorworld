@@ -1,5 +1,9 @@
 #pragma once
-/// Swift 那边写的（Sources/Bridge）。给一个文件夹，还回一段 JSON，用完要 free。
-char *cw_world(const char *folder, const char *world);
-/// 画板上的几盒颜色。
+/// Swift 那边写的（Sources/Bridge）。还回来的都是一段 JSON，用完要 free。
+void cw_start(const char *content, const char *book);
+char *cw_worlds(void);
+char *cw_world(const char *world);
+char *cw_name(const char *world, const char *id, const char *color, int waking, int again);
+char *cw_color(const char *hex, int again);
+void cw_opened(const char *world, const char *id);
 char *cw_colors(void);

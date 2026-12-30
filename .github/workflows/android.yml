@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: 规则改了没有
         id: key
-        run: echo "key=$(find shared/core ios/ColorWorld \( -name '*.swift' -o -name '*.c' -o -name '*.h' -o -name '*.py' -o -name world.json \) -type f | sort | xargs sha256sum | sha256sum | cut -c1-20)-1" >> "$GITHUB_OUTPUT"
+        run: echo "key=$(find shared/core ios/ColorWorld \( -name '*.swift' -o -name '*.c' -o -name '*.h' -o -name '*.py' -o -name world.json \) -type f | sort | xargs sha256sum | sha256sum | cut -c1-20)-2" >> "$GITHUB_OUTPUT"
       - name: 规则没改就用上次编好的
         id: built
         uses: actions/cache@v4
@@ -34,7 +34,7 @@ jobs:
         run: python3 shared/core/gather.py
       - name: 在 Linux 上编译、跑一遍
         if: steps.built.outputs.cache-hit != 'true'
-        run: cd shared/core && swift run Check ../../ios/ColorWorld/Resources
+        run: cd shared/core && mkdir -p out && swift run Check ../../ios/ColorWorld/Resources out/voices.txt
       - name: 装安卓的 Swift SDK 和 NDK
         if: steps.built.outputs.cache-hit != 'true'
         run: |
@@ -77,7 +77,20 @@ jobs:
         with: { gradle-version: 8.14.3 }
       - uses: actions/download-artifact@v4
         with: { name: core-android, path: android/app/libs }
-      - run: cd android && gradle assembleDebug --console=plain && ls -lh app/build/outputs/apk/debug && unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -c content/worlds/forest/
+      - name: 模型改了没有
+        id: models
+        run: echo "key=$(cat ios/ColorWorld/Resources/worlds/*/world.json ios/ColorWorld/Resources/worlds/*/*.usdz android/tools/pack.py playground/tools/convert.py | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
+      - name: 没改就用上次转好的
+        id: packed
+        uses: actions/cache@v4
+        with: { path: android/app/src/main/assets/models, key: "models-${{ steps.models.outputs.key }}" }
+      - name: 用 Blender 把模型转成安卓的
+        if: steps.packed.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq libxrender1 libxi6 libxkbcommon0 libsm6 libxfixes3 libgl1 libegl1 > /dev/null
+          mkdir "$HOME/blender" && curl -fsSL https://download.blender.org/release/Blender5.2/blender-5.2.0-linux-x64.tar.xz | tar xJ -C "$HOME/blender" --strip-components 1
+          BLENDER="$HOME/blender/blender" python3 android/tools/pack.py
+      - run: mv android/app/libs/voices.txt android/app/voices.txt && cd android && gradle assembleDebug --console=plain && ls -lh app/build/outputs/apk/debug
       - uses: actions/upload-artifact@v4
         with: { name: ColorWorld-android, path: android/app/build/outputs/apk/debug/*.apk }
 
@@ -85,7 +98,7 @@ jobs:
     name: 在模拟器里打开（${{ matrix.name }}）
     needs: app
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
@@ -128,24 +141,12 @@ jobs:
           "$adb" shell settings put secure immersive_mode_confirmations confirmed
           "$adb" shell settings put global hide_error_dialogs 1 # 云端没有真显卡，系统自己会弹没有响应；我们的看下面的记录
           "$adb" logcat -c
-          good=0
-          for way in true false; do # 云端没有真显卡，Vulkan 快一些；不行再试 OpenGL
-            [ $good = 2 ] && break; good=0
-            for look in blank painted; do
-              "$adb" shell am force-stop com.colorworld.app
-              "$adb" shell am start -W -n com.colorworld.app/.MainActivity --ez vulkan $way --ez painted $([ $look = painted ] && echo true || echo false)
-              sleep 50
-              "$adb" shell pidof com.colorworld.app && good=$((good + 1))
-              "$adb" exec-out screencap -p > shots/${{ matrix.id }}-$look-vulkan-$way.png
-            done
-          done
-          "$adb" logcat -d > shots/${{ matrix.id }}-open.log
           pip install -q pillow --break-system-packages
-          python3 android/tools/try.py "$adb" shots ${{ matrix.id }} ${{ matrix.rabbit }}; drew=$?
+          python3 android/tools/try.py "$adb" shots ${{ matrix.id }} ${{ matrix.rabbit }}; good=$?
           "$adb" logcat -d > shots/${{ matrix.id }}.log
           grep -E " ColorWorld|FATAL|F DEBUG  *: (Abort|reason|in )| Filament" shots/${{ matrix.id }}.log | tail -60
           grep -E "ANR in" shots/${{ matrix.id }}.log
-          [ $good = 2 ] && [ $drew = 0 ]
+          exit $good
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "shots-${{ matrix.id }}", path: shots }

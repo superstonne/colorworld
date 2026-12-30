@@ -5,7 +5,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
+import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
@@ -13,17 +15,31 @@ import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import java.io.File
+import kotlin.math.max
 
-/** 世界和画板。点世界里的一样东西打开它的涂色纸，画好了回到世界活过来。 */
+/** 三层：宇宙选一座岛，世界里点东西，画板上涂。点世界里的一样东西打开它的涂色纸，画好了回到世界活过来。 */
 class MainActivity : Activity() {
     private lateinit var frame: FrameLayout
-    private lateinit var world: WorldView
-    private lateinit var look: WorldLook
     private lateinit var store: ArtStore
+    private lateinit var sound: Sound
     private val main = Handler(Looper.getMainLooper())
     private val undoFolder by lazy { File(filesDir, "undo") }
+    private val memory by lazy { getSharedPreferences("progress", MODE_PRIVATE) }
 
-    private class Board(val id: String, val engine: PaintEngine, val view: BoardView, var isAwake: Boolean)
+    private var universe: UniverseView? = null
+
+    private class Place(val id: String, val look: WorldLook) {
+        lateinit var view: WorldView
+        lateinit var home: Key
+        /** 画好过的。 */
+        val awake = mutableSetOf<String>()
+        /** 每样用得最多的颜色，点到时念。 */
+        val colors = mutableMapOf<String, String?>()
+        var isReady = false
+    }
+    private var place: Place? = null
+
+    private class Board(val thing: WorldLook.Thing, val engine: PaintEngine, val view: BoardView, var isAwake: Boolean)
     private var board: Board? = null
     /** 正在打开画板，再点别的不算。 */
     private var isOpening = false
@@ -35,54 +51,154 @@ class MainActivity : Activity() {
             window.setDecorFitsSystemWindows(false)
             window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
         }
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC
         val folder = File(filesDir, "content")
         unpack(assets, folder)
-        look = Core.open(folder, WORLD)
+        Core.begin(folder, File(filesDir, "language.json"))
         store = ArtStore(File(filesDir, "worlds"))
+        sound = Sound(assets)
         undoFolder.deleteRecursively() // 上次运行留下的撤销记录没用了
-        world = WorldView(this, WORLD, look, ::open, intent.getBooleanExtra("vulkan", false))
-        frame = FrameLayout(this).apply { addView(world) }
+        frame = FrameLayout(this)
         setContentView(frame)
-        // 截图用：adb shell am start … --ez painted true
-        dress(isDemo = intent.getBooleanExtra("painted", false))
+        // 测试用：adb shell am start … --es world forest 直接进一个世界，--ez painted true 全涂上颜色
+        val wanted = Core.all.firstOrNull { it.id == intent.getStringExtra("world") }
+        if (wanted != null) enter(wanted) else showUniverse()
     }
 
-    private fun sheet(one: WorldLook.Thing) = Sheet(assets, "content/worlds/$WORLD/${one.sheet}")
+    // MARK: 宇宙
 
-    /** 每样东西贴上她上次画的；没画过的是白纸。 */
-    private fun dress(isDemo: Boolean) {
-        for (one in look.things) if (!one.keepsLook) store.line.execute {
-            val sheet = sheet(one)
-            val saved = if (isDemo) null else store.read(WORLD, one.id)
-            val fills = if (isDemo) demo(sheet, one.id) else saved?.first?.fills.orEmpty()
-            val page = sheet.page(fills, saved?.second)
-            main.post { world.show(one.id, page, isAwake = isDemo || saved?.first?.isAwake == true) }
+    private fun showUniverse() {
+        val view = UniverseView(this, memory.getString("world", null) ?: Core.all.first().id) { world ->
+            sound.tone(660.0, 0.14, 0.1f, 990.0)
+            sound.say(Core.Said(world.en + "!", world.name))
+            main.postDelayed({ enter(world) }, 400) // 先让她看到岛动起来，再去忙着装
         }
+        universe = view
+        frame.addView(view)
+        listenBack()
     }
 
-    private fun demo(sheet: Sheet, id: String): Map<String, String> {
-        val colors = Core.boxes[0].colors
-        return sheet.inside.associate { it.toString() to colors[(id.hashCode() + it * 3).mod(10)].second }
+    // MARK: 世界
+
+    private fun enter(world: Core.Planet) {
+        val now = Place(world.id, Core.open(world.id))
+        place = now
+        memory.edit().putString("world", world.id).apply()
+        now.view = WorldView(this, now.id, now.look, ::tapped, { ready(now) }, intent.getBooleanExtra("vulkan", false))
+        frame.addView(now.view, 0)
+        now.home = Key.round(this, "回到宇宙", R.drawable.ic_home, VIOLET).act(::leaveWorld)
+        now.home.visibility = View.INVISIBLE
+        frame.addView(now.home, 1, FrameLayout.LayoutParams(dp(68), dp(68)).apply { setMargins(max(dp(16), hole() + dp(8)), dp(14), 0, 0) })
+        dress(now, isDemo = intent.getBooleanExtra("painted", false))
+        now.view.resume()
+        listenBack()
+    }
+
+    /** 都装好了：把宇宙那一页拿走。 */
+    private fun ready(now: Place) {
+        if (place !== now) return
+        now.isReady = true
+        now.home.visibility = View.VISIBLE
+        now.home.post { IntArray(2).also(now.home::getLocationInWindow).let { Log.i(WorldView.TAG, "按钮 回到宇宙 ${it[0] + now.home.width / 2} ${it[1] + now.home.height / 2} 1 1") } }
+        sound.startMusic(now.id + "-music")
+        val page = universe ?: return
+        universe = null
+        page.animate().alpha(0f).setDuration(450).withEndAction { frame.removeView(page) }.start()
+    }
+
+    private fun leaveWorld() {
+        val now = place ?: return
+        if (!now.isReady || board != null || isOpening) return
+        sound.hush()
+        sound.tone(660.0, 0.14, 0.1f, 440.0)
+        hidePen()
+        place = null
+        showUniverse()
+        frame.removeView(now.home)
+        now.view.pause()
+        // 宇宙盖上来以后再拆，不闪一下
+        universe?.post { frame.removeView(now.view); now.view.close() }
+    }
+
+    private fun sheet(world: String, one: WorldLook.Thing) = Sheet(assets, "content/worlds/$world/${one.sheet}")
+
+    /** 每样东西贴上她上次画的；没画过的是白纸，天空没画过就留着原来的样子。 */
+    private fun dress(now: Place, isDemo: Boolean) {
+        for (one in now.look.things) store.line.execute {
+            if (place !== now) return@execute // 已经走了，不用再忙
+            val saved = if (isDemo) null else store.read(now.id, one.id)
+            val fills = if (isDemo && !one.keepsLook) demo(sheet(now.id, one), one.id) else saved?.first?.fills.orEmpty()
+            val isAwake = isDemo || saved?.first?.isAwake == true
+            val page = if (one.keepsLook && fills.isEmpty() && saved?.second == null) null else sheet(now.id, one).page(fills, saved?.second)
+            main.post {
+                if (isAwake) now.awake += one.id
+                now.colors[one.id] = saved?.first?.mainColor
+                page?.let { now.view.show(one.id, it, isAwake) }
+            }
+        }
+        store.line.execute { main.post { now.view.dressed() } }
+    }
+
+    private fun demo(sheet: Sheet, id: String) = sheet.inside.associate { it.toString() to DEMO[(id.hashCode() + it * 3).mod(DEMO.size)] }
+
+    private var lastNamed = "" to 0L
+
+    /** 念出名字，高兴一下。没涂过的主角直接进画板；别的先冒小画笔，免得想转镜头时误开。 */
+    private fun tapped(one: WorldLook.Thing, x: Float, y: Float) {
+        val now = place ?: return
+        if (!now.isReady || board != null || isOpening) return
+        hidePen()
+        val time = SystemClock.uptimeMillis()
+        val again = lastNamed.first == one.id && time - lastNamed.second < 8000
+        lastNamed = one.id to time
+        sound.say(Core.name(now.id, one.id, now.colors[one.id].takeIf { one.id in now.awake }, again = again))
+        sound.tone(880.0, 0.1, 0.1f)
+        now.view.cheer(one.id)
+        if (one.isHero && one.id !in now.awake) open(now, one) else showPen(now, one, x, y)
+    }
+
+    private var pen: Key? = null
+    private val penTimer = Runnable { hidePen() }
+
+    private fun showPen(now: Place, one: WorldLook.Thing, x: Float, y: Float) {
+        val side = dp(76)
+        // 放在手指右上角，不挡住它；靠边时往里挪
+        val left = (x + dp(18)).toInt().coerceIn(0, max(0, frame.width - side))
+        val top = (y - dp(18) - side).toInt().coerceIn(0, max(0, frame.height - side))
+        val key = Key.round(this, "涂它", R.drawable.ic_pen, VIOLET).act { hidePen(); open(now, one) }
+        frame.addView(key, FrameLayout.LayoutParams(side, side).apply { setMargins(left, top, 0, 0) })
+        key.alpha = 0f
+        key.animate().alpha(1f).setDuration(160).start()
+        pen = key
+        main.postDelayed(penTimer, if (one.id in now.awake) 8000 else 4000)
+        Log.i(WorldView.TAG, "按钮 涂它 ${left + side / 2} ${top + side / 2} $side $side")
+    }
+
+    private fun hidePen() {
+        main.removeCallbacks(penTimer)
+        pen?.let(frame::removeView)
+        pen = null
     }
 
     // MARK: 画板
 
-    private fun open(one: WorldLook.Thing) {
+    private fun open(now: Place, one: WorldLook.Thing) {
         if (board != null || isOpening) return
         isOpening = true
+        Core.paints(now.id, one.id)
         store.line.execute {
-            val saved = store.read(WORLD, one.id)
-            val engine = PaintEngine(sheet(one), saved?.first, saved?.second, undoFolder)
+            val saved = store.read(now.id, one.id)
+            val engine = PaintEngine(sheet(now.id, one), saved?.first, saved?.second, undoFolder)
             engine.sheet.outside // 在后台先算好，打开就能画
             engine.sheet.lines
-            main.post { if (!isDestroyed) present(one.id, engine, saved?.first?.isAwake == true) }
+            main.post { if (!isDestroyed) present(now, one, engine, saved?.first?.isAwake == true) }
         }
     }
 
-    private fun present(id: String, engine: PaintEngine, isAwake: Boolean) {
+    private fun present(now: Place, one: WorldLook.Thing, engine: PaintEngine, isAwake: Boolean) {
         isOpening = false
-        val view = BoardView(this, engine, ::close)
-        board = Board(id, engine, view, isAwake)
+        val view = BoardView(this, engine, sound, ::close)
+        board = Board(one, engine, view, isAwake)
         engine.onEdit = {
             view.refresh()
             main.removeCallbacks(save)
@@ -90,49 +206,79 @@ class MainActivity : Activity() {
         }
         frame.addView(view)
         view.alpha = 0f
-        view.animate().alpha(1f).setDuration(220).withEndAction { if (board?.view === view) world.pause() }.start() // 盖住了就不用再画 3D
-        listenBack(true)
-        Log.i(WorldView.TAG, "打开画板 $id")
+        view.animate().alpha(1f).setDuration(220).withEndAction { if (board?.view === view) now.view.pause() }.start() // 盖住了就不用再画 3D
+        listenBack()
+        Log.i(WorldView.TAG, "打开画板 ${one.id}")
     }
 
     private val save = Runnable { keep() }
 
     private fun keep() {
         val board = board ?: return
+        val now = place ?: return
         main.removeCallbacks(save)
-        store.save(WORLD, board.id, board.engine.art(board.isAwake), board.engine.brushCopy())
+        store.save(now.id, board.thing.id, board.engine.art(board.isAwake), board.engine.brushCopy())
     }
 
     /** 没点「画好了」就退出的，也把画贴上、存下，留着下次接着画。 */
     private fun close(isDone: Boolean) {
         val board = board ?: return
+        val now = place ?: return
         board.view.finish()
-        if (isDone) board.isAwake = true
+        if (isDone) {
+            board.isAwake = true
+            now.awake += board.thing.id
+            sound.play("awaken", 0.7f)
+            sound.play(board.thing.id, 0.5f) // 会叫的小动物叫一声
+        }
         keep()
         this.board = null
-        listenBack(false)
-        world.resume()
+        listenBack()
+        now.view.resume()
         val engine = board.engine
         store.line.execute {
             val page = engine.page()
+            val color = engine.mainColor()
+            store.note(now.id, board.thing.id, color)
             engine.close()
-            main.post { if (!isDestroyed) world.show(board.id, page, board.isAwake, soon = true, hops = isDone) }
+            main.post {
+                if (isDestroyed || place !== now) return@post
+                now.colors[board.thing.id] = color
+                now.view.show(board.thing.id, page, board.isAwake, soon = true, hops = isDone)
+                // 念她涂的颜色："A pink rabbit!"
+                if (isDone) main.postDelayed({ if (place === now && this.board == null) sound.say(Core.name(now.id, board.thing.id, color, waking = true)) }, 900)
+            }
         }
         board.view.animate().alpha(0f).setDuration(220).withEndAction { frame.removeView(board.view) }.start()
     }
 
-    private val back: Any? = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { close(false) } else null
+    // MARK: 返回
 
-    private fun listenBack(on: Boolean) {
+    private val back: Any? = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { goBack() } else null
+    private var isListening = false
+
+    private fun goBack(): Boolean {
+        when {
+            board != null -> close(false)
+            place != null -> leaveWorld()
+            else -> return false
+        }
+        return true
+    }
+
+    /** 画板退回世界，世界退回宇宙；在宇宙里就交给系统，退出 App。 */
+    private fun listenBack() {
         if (Build.VERSION.SDK_INT < 33) return
-        val to = onBackInvokedDispatcher
-        if (on) to.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back as OnBackInvokedCallback)
-        else to.unregisterOnBackInvokedCallback(back as OnBackInvokedCallback)
+        val wants = place != null
+        if (wants == isListening) return
+        isListening = wants
+        if (wants) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back as OnBackInvokedCallback)
+        else onBackInvokedDispatcher.unregisterOnBackInvokedCallback(back as OnBackInvokedCallback)
     }
 
     @Deprecated("安卓 12 和更早的返回键")
     @Suppress("DEPRECATION")
-    override fun onBackPressed() = if (board != null) close(false) else super.onBackPressed()
+    override fun onBackPressed() { if (!goBack()) super.onBackPressed() }
 
     // MARK: 进出
 
@@ -147,11 +293,13 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (board == null) world.resume()
+        sound.resume()
+        if (board == null) place?.view?.resume()
     }
 
     override fun onPause() {
-        world.pause()
+        sound.rest()
+        place?.view?.pause()
         board?.view?.finish()
         keep()
         store.flush() // 离开之前写完，后台被收走也不丢
@@ -161,9 +309,16 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         store.line.shutdown()
-        world.close()
+        sound.close()
+        place?.view?.close()
         super.onDestroy()
     }
 
-    private companion object { const val WORLD = "forest" }
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+    private fun hole() = frame.rootWindowInsets?.displayCutout?.let { max(it.safeInsetLeft, it.safeInsetRight) } ?: 0
+
+    private companion object {
+        val VIOLET = android.graphics.Color.parseColor("#7b5cf0")
+        val DEMO = listOf("#ff3b30", "#ff9f0a", "#ffd60a", "#8fd14f", "#34c759", "#5ac8fa", "#0a84ff", "#a259e6", "#ff8fa3", "#a2845e")
+    }
 }

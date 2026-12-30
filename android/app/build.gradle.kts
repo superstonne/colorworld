@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 import javax.inject.Inject
 
 plugins {
@@ -5,17 +6,26 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-/** 内容和 iPad 用同一份：涂色纸、世界的说明都从 ios 里拿，不另存一份。 */
+/** 内容和 iPad 用同一份：涂色纸、世界的说明、图片、声音都从 ios 里拿，不另存一份。 */
 abstract class ContentTask @Inject constructor(private val files: FileSystemOperations) : DefaultTask() {
     @get:InputDirectory abstract val from: DirectoryProperty
+    /** 会念到的每一句，编规则时写出来的。录音有一万多段，只带这些。 */
+    @get:InputFile abstract val lines: RegularFileProperty
     @get:OutputDirectory abstract val out: DirectoryProperty
 
     @TaskAction fun copy() {
+        val voices = lines.get().asFile.readLines().filter { it.isNotEmpty() }.map { line ->
+            val number = MessageDigest.getInstance("SHA-256").digest(line.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+            val path = "voices/shared/$number.m4a"
+            if (!from.file(path).get().asFile.exists()) logger.lifecycle("没有录音：$line")
+            path
+        }
         files.sync {
             into(out)
             from(this@ContentTask.from) {
                 into("content")
-                include("*.json", "worlds/forest/world.json", "worlds/forest/elements/**")
+                include("*.json", "worlds/*/world.json", "worlds/*/elements/**", "sounds/**", "ui/island-*.png", "ui/universe-bg.jpg")
+                include(voices)
             }
         }
     }
@@ -23,6 +33,7 @@ abstract class ContentTask @Inject constructor(private val files: FileSystemOper
 
 val content = tasks.register<ContentTask>("content") {
     from.set(rootDir.resolve("../ios/ColorWorld/Resources"))
+    lines.set(file("voices.txt"))
 }
 
 androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(content, ContentTask::out) }
@@ -44,7 +55,7 @@ android {
     }
     // shared/core 编出来的 libcolorworld.so 放这里，不进仓库
     sourceSets["main"].jniLibs.srcDir("libs")
-    androidResources { noCompress += "glb" }
+    androidResources { noCompress += listOf("glb", "m4a") }
 }
 
 kotlin { jvmToolchain(17) }

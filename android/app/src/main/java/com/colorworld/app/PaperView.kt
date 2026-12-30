@@ -18,7 +18,7 @@ import kotlin.math.min
 
 /** 涂色纸：填色、笔迹、线稿三层叠在一起，并接收手指和手写笔。 */
 @SuppressLint("ViewConstructor")
-class PaperView(context: Context, private val engine: PaintEngine, private val corner: Float) : View(context) {
+class PaperView(context: Context, private val engine: PaintEngine, private val corner: Float, private val onFill: () -> Unit) : View(context) {
     private var fill = engine.fillImage()
     /** 正从手指处晕开的新颜色。 */
     private var spread: Bitmap? = null
@@ -115,7 +115,7 @@ class PaperView(context: Context, private val engine: PaintEngine, private val c
     private var isPen = false
 
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(e: MotionEvent): Boolean {
+    override fun onFillEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> down(e, e.actionIndex)
             MotionEvent.ACTION_MOVE -> move(e)
@@ -136,7 +136,7 @@ class PaperView(context: Context, private val engine: PaintEngine, private val c
         val x = e.getX(i) / width * all.width()
         val y = e.getY(i) / height * all.height()
         if (engine.tool == Tool.fill) {
-            if (!engine.fill(x, y)) tapped(x, y)
+            if (engine.fill(x, y)) onFill() else tapped(x, y)
             return
         }
         settle()

@@ -1,6 +1,6 @@
 """把一个世界的 usdz 转成安卓用的 glb，放进 android/app/src/main/assets/models/<世界>/。
 
-用法：python android/tools/pack.py forest
+用法：python android/tools/pack.py [世界…]，不写就全转一遍，不到一分钟。转出来的不进仓库，云端打包时现转。
 要装 Blender（环境变量 BLENDER 可以指定位置）。转换本身用网页版那份 playground/tools/convert.py。
 """
 import json
@@ -71,5 +71,5 @@ def main(name):
         print(Path(job["out"]).name, Path(job["out"]).stat().st_size // 1024, "KB")
 
 
-for one in sys.argv[1:] or ["forest"]:
+for one in sys.argv[1:] or sorted(p.parent.name for p in (ROOT / "ios/ColorWorld/Resources/worlds").glob("*/world.json")):
     main(one)

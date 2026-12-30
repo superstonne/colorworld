@@ -17,10 +17,13 @@ class Art(
     val log: List<JSONObject> = emptyList(),
     /** 点过「画好了」，已经活过来。 */
     val isAwake: Boolean = false,
+    /** 用得最多的颜色，点到时念出来。 */
+    val mainColor: String? = null,
 ) {
     fun json(hasBrush: Boolean): String = JSONObject()
         .put("fills", JSONObject(fills)).put("painted", JSONArray(painted.toList())).put("log", JSONArray(log))
         .put("hasBrush", hasBrush).put("isAwake", isAwake).put("look", 5)
+        .putOpt("mainColor", mainColor)
         .put("updated", System.currentTimeMillis() / 1000.0 - 978_307_200) // 苹果从 2001 年算起
         .toString()
 
@@ -31,7 +34,7 @@ class Art(
             val fills = all.optJSONObject("fills")?.let { f -> f.keys().asSequence().associateWith { f.getString(it) } }.orEmpty()
             val painted = all.optJSONArray("painted")?.let { p -> (0 until p.length()).mapTo(mutableSetOf()) { p.getString(it) } }.orEmpty()
             val log = all.optJSONArray("log")?.let { l -> (0 until l.length()).mapNotNull(l::optJSONObject) }.orEmpty()
-            return Art(fills, painted, log, all.optBoolean("isAwake"))
+            return Art(fills, painted, log, all.optBoolean("isAwake"), all.optString("mainColor").ifEmpty { null })
         }
     }
 }
@@ -63,6 +66,13 @@ class ArtStore(private val root: File) {
         else write(picture) { brush.compress(Bitmap.CompressFormat.PNG, 100, it) }
         // art.json 最后写：它在，前面的就都在
         write(AtomicFile(File(dir, "art.json"))) { it.write(art.json(brush != null).toByteArray()) }
+    }
+
+    /** 补上最多的那种颜色。只在 line 上调用。 */
+    fun note(world: String, id: String, mainColor: String?) {
+        val file = AtomicFile(File(folder(world, id), "art.json"))
+        val art = runCatching { JSONObject(file.openRead().use { it.reader().readText() }) }.getOrNull() ?: return
+        write(file) { it.write(art.put("mainColor", mainColor).toString().toByteArray()) }
     }
 
     private fun write(file: AtomicFile, body: (java.io.OutputStream) -> Unit) {

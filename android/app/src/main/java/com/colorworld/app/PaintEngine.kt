@@ -59,6 +59,33 @@ class PaintEngine(val sheet: Sheet, saved: Art?, savedBrush: Bitmap?, private va
     fun fillImage() = sheet.fills(fills)
     fun page() = sheet.page(fills, if (hasBrush) brush else null)
     fun art(isAwake: Boolean) = Art(fills.toMap(), painted, log.toList(), isAwake)
+    /** 用得最多的颜色：填色块的面积加上笔迹，涂好时念 "A pink rabbit!"。 */
+    fun mainColor(): String? {
+        val much = mutableMapOf<String, Int>()
+        val areas = sheet.areas()
+        for ((key, hex) in fills) much.merge(hex, areas[key.toInt()], Int::plus)
+        if (hasBrush) {
+            val palette = Core.boxes.flatMap { box -> box.colors.map { it.second to Color.parseColor(it.second) } }
+            val row = IntArray(Sheet.PIXELS_WIDE)
+            for (y in 0 until Sheet.PIXELS_HIGH step 4) {
+                settled.getPixels(row, 0, Sheet.PIXELS_WIDE, 0, y, Sheet.PIXELS_WIDE, 1)
+                for (x in row.indices step 4) {
+                    val p = row[x]
+                    if (Color.alpha(p) <= 200) continue
+                    // 找最接近的画笔颜色
+                    val near = palette.minBy { (_, c) ->
+                        val r = Color.red(p) - Color.red(c)
+                        val g = Color.green(p) - Color.green(c)
+                        val b = Color.blue(p) - Color.blue(c)
+                        r * r + g * g + b * b
+                    }
+                    much.merge(near.first, 16, Int::plus)
+                }
+            }
+        }
+        return much.maxByOrNull { it.value }?.key
+    }
+
     fun brushCopy(): Bitmap? = if (hasBrush) settled.copy(Bitmap.Config.ARGB_8888, false) else null
 
     // MARK: 填色
