@@ -126,6 +126,7 @@ struct GlassSurface<S: Shape>: ViewModifier {
 
     private func fallback(_ content: Content) -> some View {
         content
+            .background(Color.white.opacity(0.38), in: shape)      // 旧系统的磨砂在深蓝背景上太暗，紫色图标看不清
             .background(.ultraThinMaterial, in: shape)
             .overlay(shape.stroke(Color.white.opacity(0.55), lineWidth: 1))
             .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
