@@ -51,3 +51,12 @@ final class SystemSpeech: QuietSpeech {}
 enum Toon {
     static let inkLine: Float = 0.0014, softLine: Float = 0.0012
 }
+
+/// 苹果的 Combine 里的两样。安卓的界面要知道数据变了，接上界面时在 didSet 里报一声。
+protocol ObservableObject: AnyObject {}
+
+@propertyWrapper
+struct Published<Value> {
+    var wrappedValue: Value
+    init(wrappedValue: Value) { self.wrappedValue = wrappedValue }
+}
