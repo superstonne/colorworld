@@ -90,8 +90,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: 手机, id: phone, device: pixel_6 }
-          - { name: 平板, id: tablet, device: pixel_tablet }
+          - { name: 手机, id: phone, device: pixel_6, rabbit: 992 628 }
+          - { name: 平板, id: tablet, device: pixel_tablet, rabbit: 977 913 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -129,7 +129,7 @@ jobs:
           "$adb" shell settings put global hide_error_dialogs 1 # 云端没有真显卡，系统自己会弹没有响应；我们的看下面的记录
           "$adb" logcat -c
           good=0
-          for way in false true; do # 先用平常的画法，模拟器画不了再试 Vulkan
+          for way in true false; do # 云端没有真显卡，Vulkan 快一些；不行再试 OpenGL
             [ $good = 2 ] && break; good=0
             for look in blank painted; do
               "$adb" shell am force-stop com.colorworld.app
@@ -137,12 +137,15 @@ jobs:
               sleep 50
               "$adb" shell pidof com.colorworld.app && good=$((good + 1))
               "$adb" exec-out screencap -p > shots/${{ matrix.id }}-$look-vulkan-$way.png
+              [ $look = painted ] && continue
+              "$adb" shell input tap ${{ matrix.rabbit }}; sleep 12 # 点一下兔子
+              "$adb" exec-out screencap -p > shots/${{ matrix.id }}-tapped-vulkan-$way.png
             done
           done
           "$adb" logcat -d > shots/${{ matrix.id }}.log
           grep -E " ColorWorld|FATAL|F DEBUG  *: (Abort|reason|in )| Filament" shots/${{ matrix.id }}.log | tail -60
           grep -E "ANR in" shots/${{ matrix.id }}.log
-          [ $good = 2 ]
+          [ $good = 2 ] && grep "点到 rabbit" shots/${{ matrix.id }}.log
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "shots-${{ matrix.id }}", path: shots }
