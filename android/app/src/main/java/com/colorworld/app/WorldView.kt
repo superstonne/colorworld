@@ -41,7 +41,7 @@ import kotlin.math.sin
 
 /** 一个世界的 3D 画面：岛、小动物、她涂的颜色。拖一下转镜头，点一下上色。 */
 @SuppressLint("ViewConstructor")
-class WorldView(context: Context, private val world: String, private val look: WorldLook) : SurfaceView(context), Choreographer.FrameCallback {
+class WorldView(context: Context, private val world: String, private val look: WorldLook, usesVulkan: Boolean = false) : SurfaceView(context), Choreographer.FrameCallback {
     private val engine: Engine
     private val renderer by lazy { engine.createRenderer() }
     private val scene by lazy { engine.createScene() }
@@ -71,7 +71,7 @@ class WorldView(context: Context, private val world: String, private val look: W
     private var frames = 0
 
     init {
-        engine = Engine.create()
+        engine = Engine.Builder().backend(if (usesVulkan) Engine.Backend.VULKAN else Engine.Backend.DEFAULT).build()
         camera = engine.createCamera(eye)
         materials = UbershaderProvider(engine)
         loader = AssetLoader(engine, materials, EntityManager.get())

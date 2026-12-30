@@ -15,7 +15,7 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val folder = File(filesDir, "content")
         unpack(assets, folder)
-        world = WorldView(this, "forest", Core.open(folder, "forest"))
+        world = WorldView(this, "forest", Core.open(folder, "forest"), intent.getBooleanExtra("vulkan", false))
         // 截图用：adb shell am start … --ez painted true
         if (intent.getBooleanExtra("painted", false)) world.paintAll()
         setContentView(world)

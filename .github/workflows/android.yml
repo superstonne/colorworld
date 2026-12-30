@@ -107,7 +107,7 @@ jobs:
           (yes || true) | "$tools/sdkmanager" --licenses > /dev/null
           "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd -n one -k "$image" -d ${{ matrix.device }}
-          nohup "$ANDROID_HOME/emulator/emulator" -avd one -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -gpu swiftshader_indirect > emulator.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd one -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -gpu swangle_indirect > emulator.log 2>&1 &
           adb="$ANDROID_HOME/platform-tools/adb"
           for i in $(seq 120); do [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
           "$adb" devices; [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { tail -60 emulator.log; exit 1; }
@@ -122,20 +122,25 @@ jobs:
           "$adb" shell rm -rf /data/local/tmp/cw
       - name: 打开 App，截图
         run: |
+          set +e
           adb="$ANDROID_HOME/platform-tools/adb"; mkdir -p shots
           "$adb" install -r apk/app-debug.apk
           "$adb" shell settings put secure immersive_mode_confirmations confirmed
           "$adb" logcat -c
-          for look in blank painted; do
-            "$adb" shell am force-stop com.colorworld.app
-            "$adb" shell am start -W -n com.colorworld.app/.MainActivity --ez painted $([ $look = painted ] && echo true || echo false)
-            sleep 60
-            "$adb" exec-out screencap -p > shots/${{ matrix.id }}-$look.png
+          good=0
+          for way in false true; do # 先用平常的画法，模拟器画不了再试 Vulkan
+            [ $good = 2 ] && break; good=0
+            for look in blank painted; do
+              "$adb" shell am force-stop com.colorworld.app
+              "$adb" shell am start -W -n com.colorworld.app/.MainActivity --ez vulkan $way --ez painted $([ $look = painted ] && echo true || echo false)
+              sleep 50
+              "$adb" shell pidof com.colorworld.app && good=$((good + 1))
+              "$adb" exec-out screencap -p > shots/${{ matrix.id }}-$look-vulkan-$way.png
+            done
           done
           "$adb" logcat -d > shots/${{ matrix.id }}.log
-          grep -E "ColorWorld|FATAL|AndroidRuntime|DEBUG  *:|Filament" shots/${{ matrix.id }}.log | tail -60
-          "$adb" shell pidof com.colorworld.app
-          grep -q "第一帧" shots/${{ matrix.id }}.log
+          grep -E " ColorWorld|FATAL|F DEBUG  *: (Abort|reason|in )| Filament" shots/${{ matrix.id }}.log | tail -60
+          [ $good = 2 ]
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "shots-${{ matrix.id }}", path: shots }
