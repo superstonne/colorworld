@@ -3,6 +3,7 @@ import Speech
 
 /// 系统 26 的新听写。旧的那套一个字也没听出来时，拿同一段录音再听一遍。
 /// 同样只在这台 iPad 上识别，没有联网识别这回事；要联网的只有一件事：第一次从苹果下载语言模型。
+/// 系统 18 没有它，就只用旧的那套。
 @MainActor
 enum BuddyDictation {
     /// 自己报的错：1 不支持这种语言，2 模型还没下载，3 录音换不成它要的格式。
@@ -12,6 +13,7 @@ enum BuddyDictation {
     nonisolated static let longest = 8.0
     private static var isPreparing = false
 
+    @available(iOS 26.0, *)
     private static func model(for language: String) async -> DictationTranscriber? {
         guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: Locale(identifier: language)) else { return nil }
         return DictationTranscriber(locale: locale, contentHints: [.shortForm], transcriptionOptions: [], reportingOptions: [], attributeOptions: [.transcriptionConfidence])
@@ -19,7 +21,7 @@ enum BuddyDictation {
 
     /// 把中文、英文的模型先下载好。已经有了就什么也不做；没网就算了，下次再来。
     static func prepare() async {
-        guard !isPreparing else { return }
+        guard #available(iOS 26.0, *), !isPreparing else { return }
         isPreparing = true
         defer { isPreparing = false }
         for language in languages {
@@ -40,6 +42,7 @@ enum BuddyDictation {
     }
 
     static func listen(_ language: String, to buffers: [AVAudioPCMBuffer], words: [String]) async -> BuddyEars.Outcome {
+        guard #available(iOS 26.0, *) else { return BuddyEars.Outcome(fault: HearingFault(domain: domain, code: 1)) }
         do { return BuddyEars.Outcome(heard: try await hear(language, buffers, words)) } catch is CancellationError {
             return BuddyEars.Outcome(isLate: true)
         } catch let fault as HearingFault {
@@ -50,6 +53,7 @@ enum BuddyDictation {
         }
     }
 
+    @available(iOS 26.0, *)
     private static func hear(_ language: String, _ buffers: [AVAudioPCMBuffer], _ words: [String]) async throws -> BuddyWire.Heard {
         guard let module = await model(for: language) else { throw HearingFault(domain: domain, code: 1) }
         guard await AssetInventory.status(forModules: [module]) == .installed else { throw HearingFault(domain: domain, code: 2) }

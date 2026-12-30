@@ -2,7 +2,7 @@
 name: ColorWorld
 options:
   bundleIdPrefix: com.colorworld
-  deploymentTarget: {iOS: "26.0"} # 目标设备是最新款 iPad Air，用原生 Liquid Glass
+  deploymentTarget: {iOS: "18.0"} # 3D 画面（RealityView、LowLevelMesh、LowLevelTexture）最低要 18；26 上用原生 Liquid Glass
   developmentLanguage: zh-Hans
 settings:
   base:
