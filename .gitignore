@@ -19,3 +19,6 @@ course.json
 # 聊天的中转地址：同一个工具放进安装包
 relay.json
 *.local.json
+# 每次编译前由 shared/core/gather.py 从 ios 抄来
+shared/core/Sources/Core/
+.build/
