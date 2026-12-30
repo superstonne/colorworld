@@ -5,6 +5,7 @@ import SwiftUI
 struct TalkLayer: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.unit) private var u
+    @Environment(\.screen) private var screen
     @ObservedObject var talk: TalkDirector
     let world: World3D
 
@@ -67,7 +68,7 @@ struct TalkLayer: View {
                 .demoFrame("talk")
             }
         }
-        .padding(.trailing, (Style.margin + 96 + 22) * u)      // 右下角是画笔
+        .padding(.trailing, (Style.margin + 96 + 22) * u + screen.side)      // 右下角是画笔
         .padding(.bottom, (Style.margin + 10) * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
@@ -92,13 +93,13 @@ struct TalkLayer: View {
         }
         .animation(Ease.settle, value: model.cue)
         .animation(Ease.settle, value: turn?.phase)
-        .padding(Style.margin * u)
+        .edgeMargin()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
     }
 
     private var back: some View {
         RoundButton(name: "回到世界", symbol: "chevron.backward", tint: Style.violet, action: talk.leave)
-            .padding(Style.margin * u)
+            .edgeMargin()
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
@@ -173,7 +174,7 @@ private struct ChatView: View {
                 ForEach(now.chat.options, id: \.self) { word in tile(word, isBox: false) }
             }
         }
-        .padding(.trailing, Style.margin * u)
+        .edgeMargin(.trailing)
         .padding(.bottom, 14 * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
@@ -247,7 +248,7 @@ private struct BearClass: View {
             }
             .allowsHitTesting(false)
         }
-        .padding(.trailing, Style.margin * u)
+        .edgeMargin(.trailing)
         .padding(.bottom, 14 * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
@@ -301,7 +302,7 @@ struct TalkSettings: View {
         } header: {
             Text("开口说英语")
         } footer: {
-            Text("不打开也能玩：主播先说一遍，留几秒给孩子说，点一下小动物也会照做；这时不听，也不算说过。\n打开后，亮起绿色耳朵时才会听，听完就关。声音只在这台 iPad 上识别，不上传，不保存录音，只记下听清的是哪个词、哪天说的。\n系统对幼儿的发音常常听不准，所以这里不打分：听到孩子出声就算开口，听不清、不想说，小动物也会照做。上面的次数只表示开过口，不表示说得准不准。\n「教小熊」不用麦克风也能玩。")
+            Text("不打开也能玩：主播先说一遍，留几秒给孩子说，点一下小动物也会照做；这时不听，也不算说过。\n打开后，亮起绿色耳朵时才会听，听完就关。声音只在这台设备 上识别，不上传，不保存录音，只记下听清的是哪个词、哪天说的。\n系统对幼儿的发音常常听不准，所以这里不打分：听到孩子出声就算开口，听不清、不想说，小动物也会照做。上面的次数只表示开过口，不表示说得准不准。\n「教小熊」不用麦克风也能玩。")
         }
     }
 

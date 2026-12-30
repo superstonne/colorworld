@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    TARGETED_DEVICE_FAMILY: "2"
+    TARGETED_DEVICE_FAMILY: "1,2" # iPhone 和 iPad 是同一个 App
     MARKETING_VERSION: "0.1"
     CURRENT_PROJECT_VERSION: "1"
   configs:
@@ -45,10 +45,11 @@ targets:
         UILaunchScreen: {UIColorName: LaunchSky} # 启动时就是夜空蓝，不闪白
         UIStatusBarHidden: true
         UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         ITSAppUsesNonExemptEncryption: false
-        NSMicrophoneUsageDescription: 孩子对小动物说英语、和小伙伴聊天时用来听。录音只在这台 iPad 上处理，不上传，也不保存。
-        NSSpeechRecognitionUsageDescription: 用来把孩子说的话变成文字。只用这台 iPad 自带的识别，不联网。家长打开「和兔子聊天」后，变成的文字会发出去让兔子回答。
+        NSMicrophoneUsageDescription: 孩子对小动物说英语、和小伙伴聊天时用来听。录音只在这台设备上处理，不上传，也不保存。
+        NSSpeechRecognitionUsageDescription: 用来把孩子说的话变成文字。只用这台设备自带的识别，不联网。家长打开「和兔子聊天」后，变成的文字会发出去让兔子回答。
   ColorWorldTests:
     type: bundle.unit-test
     platform: iOS

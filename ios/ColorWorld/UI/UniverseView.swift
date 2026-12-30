@@ -36,7 +36,10 @@ struct SeededRandom {
 /// 右上和右下（统计、设置、我的成长）是给家长的，长按 2 秒才进。
 struct UniverseView: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.unit) private var u
+    @Environment(\.unit) private var hud
+    @Environment(\.screen) private var screen
+    /// 小岛和名字牌的比例；按钮用 hud。iPad 上两个一样。
+    private var u: CGFloat { screen.map }
     @ObservedObject var progress: ProgressStore
     /// 锁着的新小岛在晃；刚开锁的那座弹一下、撒一圈光点。
     @State private var isShaking = false
@@ -135,6 +138,13 @@ struct UniverseView: View {
         return p.spot
     }
 
+    /// 手机两边有灵动岛和圆角，最靠边的小岛往里挪一点。half 是小岛一半的宽。
+    private func inside(_ at: CGPoint, half: CGFloat, in size: CGSize) -> CGPoint {
+        guard screen.isPhone, size.width > 0 else { return at }
+        let edge = (screen.side + Style.margin * hud + half) / size.width
+        return CGPoint(x: min(max(at.x, edge), 1 - edge), y: at.y)
+    }
+
     /// 把小岛串起来的发光轨道。
     private func orbit(in size: CGSize) -> some View {
         let c = Self.planets[0].spot
@@ -154,7 +164,7 @@ struct UniverseView: View {
         let open = pack.map { isOpen($0) } ?? false, isNew = pack != nil && pack?.id == model.newWorld
         let isCurrent = p.level == currentLevel
         let width = (isCurrent ? 330 : 190) * u
-        let at = spot(p)
+        let at = inside(spot(p), half: width / 2, in: size)
         PressButton(name: open ? (pack?.en ?? p.name) : "还没打开的世界", action: {
             guard let pack, open else {
                 model.sound.tone(330, 0.16, volume: 0.1, slide: 290)
@@ -200,7 +210,7 @@ struct UniverseView: View {
 
     /// 她自己的小岛：没有等级，也没有锁。
     private func island(_ mine: UniverseMap.Mine, in size: CGSize) -> some View {
-        let at = mine.spot, width = 176 * u
+        let width = 176 * u, at = inside(mine.spot, half: width / 2, in: size)
         return PressButton(name: mine.name, action: { model.openIsland(at: UnitPoint(x: at.x, y: at.y)) }) {
             VStack(spacing: -26 * u) {
                 Group {
@@ -269,7 +279,7 @@ struct UniverseView: View {
                 VStack(alignment: .leading, spacing: 14 * u) {
                     logo
                     ZStack(alignment: .bottom) {
-                        SpeakerAvatar(size: 84)
+                        SpeakerAvatar(size: 84).environment(\.unit, u)
                         Text("Lv.\(currentLevel)")
                             .font(.system(size: 12 * u, weight: .bold, design: .rounded))
                             .foregroundStyle(Color.hex("#5a3a12"))
@@ -279,10 +289,19 @@ struct UniverseView: View {
                     }
                 }
                 Spacer()
-                tabs
-                Spacer()
-                HStack(spacing: 14 * u) {
-                    parentButton("成长报告，家长长按两秒", symbol: "chart.bar.fill")
+                if !screen.isPhone {
+                    tabs
+                    Spacer()
+                }
+                HStack(spacing: 14 * hud) {
+                    if screen.isPhone {
+                        // 上面中间让给小岛，「我的创作」收成一个圆按钮
+                        RoundButton(name: "我的创作", symbol: "book.fill", tint: Style.violet) {
+                            model.openCreations(from: UnitPoint(x: 0.8, y: 0.1))
+                        }
+                    } else {
+                        parentButton("成长报告，家长长按两秒", symbol: "chart.bar.fill")
+                    }
                     parentButton("设置，家长长按两秒", symbol: "gearshape.fill")
                 }
             }
@@ -290,20 +309,25 @@ struct UniverseView: View {
             HStack(alignment: .bottom) {
                 worldsCard
                 Spacer()
-                HoldButton(name: "我的成长，家长长按两秒", outline: AnyShape(Capsule()), action: { model.showParent = true }) {
-                    HStack(spacing: 10 * u) {
-                        Image(systemName: "leaf.fill").foregroundStyle(Color.hex("#34c759"))
-                        Text("My Growth").foregroundStyle(Style.ink)
-                        Image(systemName: "chevron.right").foregroundStyle(Style.ink.opacity(0.6))
-                    }
-                    .font(.system(size: 20 * u, weight: .bold, design: .rounded))
-                    .padding(.horizontal, 24 * u)
-                    .frame(height: Style.secondary * u)
-                    .glass(Capsule())
-                }
+                // 和右上角的齿轮进的是同一个地方，手机上不重复放
+                if !screen.isPhone { growthButton }
             }
         }
-        .padding(Style.margin * u)
+        .edgeMargin()
+    }
+
+    private var growthButton: some View {
+        HoldButton(name: "我的成长，家长长按两秒", outline: AnyShape(Capsule()), action: { model.showParent = true }) {
+            HStack(spacing: 10 * u) {
+                Image(systemName: "leaf.fill").foregroundStyle(Color.hex("#34c759"))
+                Text("My Growth").foregroundStyle(Style.ink)
+                Image(systemName: "chevron.right").foregroundStyle(Style.ink.opacity(0.6))
+            }
+            .font(.system(size: 20 * u, weight: .bold, design: .rounded))
+            .padding(.horizontal, 24 * u)
+            .frame(height: Style.secondary * u)
+            .glass(Capsule())
+        }
     }
 
     private var logo: some View {
@@ -360,9 +384,9 @@ struct UniverseView: View {
     private func parentButton(_ name: String, symbol: String) -> some View {
         HoldButton(name: name, action: { model.showParent = true }) {
             Image(systemName: symbol)
-                .font(.system(size: 22 * u, weight: .bold))
+                .font(.system(size: 22 * hud, weight: .bold))
                 .foregroundStyle(Style.ink.opacity(0.8))
-                .frame(width: Style.secondary * u, height: Style.secondary * u)
+                .frame(width: Style.secondary * hud, height: Style.secondary * hud)
                 .glass(Circle())
         }
     }

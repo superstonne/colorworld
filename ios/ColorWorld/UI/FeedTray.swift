@@ -14,7 +14,7 @@ struct FeedTray: View {
                 FoodTile(food: food, picture: model.foods[food], isPicked: model.pickedFood == food, isLit: isLit(food))
             }
         }
-        .padding(Style.margin * u)
+        .edgeMargin()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
     }
 

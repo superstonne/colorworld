@@ -65,7 +65,7 @@ struct WorldControls: View {
                 }
             }
         }
-        .padding(Style.margin * u)
+        .edgeMargin()
         .animation(Ease.settle, value: model.cue)
     }
 }
@@ -269,7 +269,7 @@ struct QuestOverlay: View {
                 Spacer()
             }
         }
-        .padding(Style.margin * u)
+        .edgeMargin()
         .animation(Ease.settle, value: model.cue)
         .animation(Ease.settle, value: model.isAsking)
         // 换下一题：上一题的小图收起来，不是突然没了
@@ -301,6 +301,8 @@ struct HelpPicture: View {
 struct CreationsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.unit) private var u
+    @Environment(\.screen) private var screen
+    private var columns: Int { screen.isPhone ? 4 : 6 }
 
     private struct Work: Identifiable {
         let world: WorldPack
@@ -376,11 +378,11 @@ struct CreationsView: View {
                                     .font(.system(size: 22 * u, weight: .bold, design: .rounded))
                                     .foregroundStyle(.white)
                                     .shadow(color: .black.opacity(0.3), radius: 3 * u)
-                                LazyVGrid(columns: Array(repeating: GridItem(.fixed(168 * u), spacing: 16 * u), count: 6), spacing: 16 * u) {
+                                LazyVGrid(columns: Array(repeating: GridItem(.fixed(168 * u), spacing: 16 * u), count: columns), spacing: 16 * u) {
                                     // 一张接一张冒出来；往下翻时新露出来的那排也是
-                                    ForEach(Array(shelf.works.enumerated()), id: \.element.id) { i, work in card(work).popIn(order: i % 6) }
-                                    ForEach(Array(shelf.wishes.enumerated()), id: \.element.id) { i, wish in card(wish, in: shelf.pack).popIn(order: (shelf.works.count + i) % 6) }
-                                    ForEach(Array(shelf.gifts.enumerated()), id: \.element.id) { i, gift in card(gift).popIn(order: (shelf.works.count + shelf.wishes.count + i) % 6) }
+                                    ForEach(Array(shelf.works.enumerated()), id: \.element.id) { i, work in card(work).popIn(order: i % columns) }
+                                    ForEach(Array(shelf.wishes.enumerated()), id: \.element.id) { i, wish in card(wish, in: shelf.pack).popIn(order: (shelf.works.count + i) % columns) }
+                                    ForEach(Array(shelf.gifts.enumerated()), id: \.element.id) { i, gift in card(gift).popIn(order: (shelf.works.count + shelf.wishes.count + i) % columns) }
                                     ForEach(shelf.crops) { crop in card(crop.word, image: model.gardener.store.picture(of: crop), symbol: "leaf.fill").popIn(order: 0) }
                                     ForEach(shelf.drawns) { one in card("wow", image: model.draws.store.picture(of: one), symbol: "scribble.variable").popIn(order: 0) }
                                 }
@@ -390,7 +392,7 @@ struct CreationsView: View {
                     }
                 }
             }
-            .padding(Style.margin * u)
+            .edgeMargin()
         }
     }
 

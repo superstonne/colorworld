@@ -113,7 +113,7 @@ final class TalkDirector: ObservableObject {
             return
         }
         guard Listener.isSupported else {
-            trouble = "这台 iPad 现在不能在本机识别英语，所以打不开。可以到系统「设置 → 通用 → 键盘」里打开「启用听写」，加上英语键盘，等它下载好再试。"
+            trouble = "这台设备 现在不能在本机识别英语，所以打不开。可以到系统「设置 → 通用 → 键盘」里打开「启用听写」，加上英语键盘，等它下载好再试。"
             return
         }
         Task {

@@ -8,7 +8,10 @@ struct ColorWorldApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            // 这一层还在安全区里面，量得到手机灵动岛有多宽；RootView 自己铺满屏幕
+            GeometryReader { safe in
+                RootView(inset: max(safe.safeAreaInsets.leading, safe.safeAreaInsets.trailing))
+            }
                 .environmentObject(model)
                 .statusBarHidden()
                 .persistentSystemOverlays(.hidden)
@@ -18,10 +21,12 @@ struct ColorWorldApp: App {
 
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
+    /// 左右安全区里大的那个，iPad 是 0。
+    let inset: CGFloat
 
     var body: some View {
         GeometryReader { geo in
-            let u = min(geo.size.width / 1194, geo.size.height / 834)
+            let screen = Screen(size: geo.size, inset: inset, isPhone: UIDevice.current.userInterfaceIdiom == .phone)
             ZStack {
                 // 和启动画面同一种夜空蓝，打开时不闪白
                 Color("LaunchSky").ignoresSafeArea()
@@ -99,6 +104,7 @@ struct RootView: View {
                 }
                 if let board = model.board {
                     BoardView(board: board)
+                        .environment(\.unit, screen.board)
                         .id(board.id)
                         .transition(.grow(from: model.boardSpot))
                 }
@@ -145,7 +151,8 @@ struct RootView: View {
                     .presentationSizing(.page)
                     .preferredColorScheme(model.appearance == "light" ? .light : model.appearance == "dark" ? .dark : nil)
             }
-            .environment(\.unit, u)
+            .environment(\.unit, screen.unit)
+            .environment(\.screen, screen)
             .task {
                 guard !Demo.isTesting else { return }
                 // 真正使用时停在主界面，点小岛才进世界；只有演示会自己走进去

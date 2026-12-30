@@ -757,7 +757,7 @@ final class Buddy: ObservableObject {
         }
         let missing = BuddyEars.missing
         guard missing.isEmpty else {
-            trouble = "这台 iPad 现在不能离线识别\(missing.joined(separator: "和"))，所以打不开。我们不会改用联网识别。可以到系统「设置 → 通用 → 键盘」里打开「启用听写」，加上中文和英语键盘，连着 Wi-Fi 等它下载好再试。"
+            trouble = "这台设备 现在不能离线识别\(missing.joined(separator: "和"))，所以打不开。我们不会改用联网识别。可以到系统「设置 → 通用 → 键盘」里打开「启用听写」，加上中文和英语键盘，连着 Wi-Fi 等它下载好再试。"
             return
         }
         Task {
@@ -880,7 +880,7 @@ final class Buddy: ObservableObject {
     nonisolated static func explain(_ trouble: BuddyLink.Trouble) -> String {
         switch trouble {
         case .notPaired: return "还没有配对。"
-        case .revoked: return "这台 iPad 的配对已经作废，请重新配对。"
+        case .revoked: return "这台设备 的配对已经作废，请重新配对。"
         case .code: return "配对码不对，或者已经过期。请重新要一个。"
         case .busy: return "用得太频繁，先停一会儿。平常聊天不会碰到；要是经常出现，请检查是不是别人拿到了配对。"
         case .money: return "阿里云的余额快用完了，小伙伴先不聊，免得欠费。"

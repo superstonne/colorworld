@@ -13,7 +13,7 @@
 
 ## 工程约定
 
-- 只支持 iPad 横屏；最低 iPadOS 17；按 iPad 6（2 GB 内存）控制贴图大小。
+- iPad 和 iPhone 是同一个 App，都只支持横屏；最低 iPadOS / iOS 26。手机和平板哪里不一样，只看 `ios/ColorWorld/Layout/Screen.swift` 给的比例和 `isPhone`；贴着屏幕边的界面用 `edgeMargin()`，不要自己写边距。
 - 编译在 GitHub 云端 Mac 上，私有仓库分钟数有限：攒够改动再手动触发一次，不要为一个小改动跑一次。
 - 注释、界面文字用中文；代码里的标识符用英文。
 - 和界面无关的逻辑（涂色、切部件、存档、掌握度）要能在单元测试里跑。

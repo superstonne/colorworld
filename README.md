@@ -1,6 +1,6 @@
 # ColorWorld
 
-给 3～6 岁孩子的 iPad 原生 App：孩子给一个黑白童话世界里的任何东西涂色，涂完它带着孩子画的每一笔活过来；英语在玩的过程中自然出现，通过温和的「守护者挑战」解锁下一个世界。
+给 3～6 岁孩子的 iPad 和 iPhone 原生 App：孩子给一个黑白童话世界里的任何东西涂色，涂完它带着孩子画的每一笔活过来；英语在玩的过程中自然出现，通过温和的「守护者挑战」解锁下一个世界。
 
 - 产品与开发规格：[`docs/SPEC.md`](docs/SPEC.md)
 - 设计来源：和 ChatGPT 的完整设计对话，存在本机仓库旁边的 `colorworld-private/` 文件夹，不进仓库
@@ -16,6 +16,7 @@
 | `ios/ColorWorld/World/` | 世界：内容包读取、SpriteKit 场景、角色部件动画、把画切成部件（`Cutout.swift`） |
 | `ios/ColorWorld/Language/` | 朗读（首期是系统朗读）、提示音 |
 | `ios/ColorWorld/Store/` | 作品存档 |
+| `ios/ColorWorld/Layout/` | 屏幕多大、界面按多大画；手机和平板的区别都从这里来 |
 | `ios/ColorWorld/UI/` | 涂色画板、按钮样式（玻璃材质） |
 | `ios/ColorWorld/Resources/worlds/` | 世界内容包，由工具生成，不要手改 |
 | `ios/tools/build-world.py` | 美术源文件 → 内容包 |

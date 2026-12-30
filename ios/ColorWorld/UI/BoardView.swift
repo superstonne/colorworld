@@ -5,6 +5,7 @@ import SwiftUI
 struct BoardView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.unit) private var u
+    @Environment(\.screen) private var screen
     let board: AppModel.Board
     @State private var tool: Tool = .fill
     @State private var color = PaintColor.all[0].hex
@@ -21,7 +22,11 @@ struct BoardView: View {
     static let backdrop = Color.hex("#eef0f6")
 
     /// 纸有多宽。左右留 244：两边各 20，颜色 184，间隔 20；上下留 256：两边各 14，顶栏 88，工具 116，两条间隔各 12。
+    /// 手机：纸占满高度，左边工具 196、右边颜色 184，两条间隔各 12，再让开灵动岛。
     private func paperWidth(_ area: CGSize) -> CGFloat {
+        if screen.isPhone {
+            return min(area.width - 2 * phoneEdge - 404 * u, (area.height - 28 * u) * 4 / 3)
+        }
         let wide: CGFloat = area.width - 244 * u
         let tall: CGFloat = area.height - 256 * u
         let fit: CGFloat = tall * 4 / 3
@@ -37,7 +42,9 @@ struct BoardView: View {
                     Rectangle().fill(.ultraThinMaterial).ignoresSafeArea().transition(.opacity)
                     Self.backdrop.ignoresSafeArea().opacity(covered ? 1 : 0).transition(.opacity)
                 }
-                layout(paperWidth(geo.size))
+                Group {
+                    if screen.isPhone { phoneLayout(paperWidth(geo.size)) } else { layout(paperWidth(geo.size)) }
+                }
                     .frame(width: geo.size.width, height: geo.size.height)
             }
         }
@@ -78,6 +85,50 @@ struct BoardView: View {
         }
         .padding(.horizontal, 20 * u)
         .padding(.vertical, 14 * u)
+    }
+
+    // MARK: 手机
+
+    private var phoneEdge: CGFloat { screen.side + Style.margin * screen.unit }
+
+    /// 手机屏幕又宽又矮：纸在中间占满高度，工具都收到左边，颜色在右边。
+    private func phoneLayout(_ paperW: CGFloat) -> some View {
+        HStack(spacing: 12 * u) {
+            VStack(spacing: 14 * u) {
+                HStack(spacing: 16 * u) {
+                    backButton(80)
+                    undoButton(80)
+                }
+                phoneTools
+                HStack(spacing: 8 * u) {
+                    if hasPreview { ring }
+                    FinishButton(ready: !blank, least: 0, action: model.finishBoard).demoFrame("done")
+                }
+            }
+            .frame(width: 196 * u)
+            // 魔法笔的小窗要盖在纸上面
+            .zIndex(1)
+            paper(paperW).frame(maxWidth: .infinity)
+            palette
+        }
+        .padding(.horizontal, phoneEdge)
+        .padding(.vertical, 14 * u)
+    }
+
+    private var phoneTools: some View {
+        VStack(spacing: 2 * u) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(84 * u), spacing: 4 * u), count: 2), spacing: 2 * u) {
+                ForEach(toolList) { t in toolButton(t) }
+            }
+            sizes
+        }
+        .padding(.vertical, 8 * u)
+        .frame(width: 196 * u)
+        .background(card)
+        .overlay(alignment: .leading) {
+            if showMagic { magicPicker.fixedSize().offset(x: 204 * u).transition(.pop) }
+        }
+        .animation(Ease.settle, value: showMagic)
     }
 
     private func paper(_ width: CGFloat) -> some View {
@@ -129,16 +180,26 @@ struct BoardView: View {
 
     private var top: some View {
         HStack(spacing: 14 * u) {
-            RoundButton(name: "回到世界", symbol: "chevron.backward", size: 68, tint: Style.violet, action: model.closeBoard)
+            backButton(68)
             Spacer()
-            // 白纸上画之前不知道是什么形状，没有预览
-            if !engine.sheet.brushOnly, board.island == nil { ring.padding(.trailing, 20 * u) }
-            RoundButton(name: "撤销", symbol: "arrow.uturn.backward", size: 68, tint: Style.violet, turns: undos, action: undo)
-                .opacity(blank ? 0.4 : 1)
-                .animation(Ease.quick, value: blank)
+            if hasPreview { ring.padding(.trailing, 20 * u) }
+            undoButton(68)
             FinishButton(ready: !blank, action: model.finishBoard)
                 .demoFrame("done")
         }
+    }
+
+    /// 白纸上画之前不知道是什么形状，没有预览。
+    private var hasPreview: Bool { !engine.sheet.brushOnly && board.island == nil }
+
+    private func backButton(_ size: CGFloat) -> some View {
+        RoundButton(name: "回到世界", symbol: "chevron.backward", size: size, tint: Style.violet, action: model.closeBoard)
+    }
+
+    private func undoButton(_ size: CGFloat) -> some View {
+        RoundButton(name: "撤销", symbol: "arrow.uturn.backward", size: size, tint: Style.violet, turns: undos, action: undo)
+            .opacity(blank ? 0.4 : 1)
+            .animation(Ease.quick, value: blank)
     }
 
     private func undo() {
@@ -232,19 +293,25 @@ struct BoardView: View {
     private static let chosen = Color.hex("#e9e4ff")
     private static let toolOrder: [Tool] = [.fill, .pen, .crayon, .magic, .eraser]
 
+    /// 白纸没有格子可填，一桶下去整张都是色。
+    private var toolList: [Tool] { Self.toolOrder.filter { $0 != .fill || !engine.sheet.brushOnly } }
+
+    /// 填色桶和粗细没关系，用不上时淡一点。
+    private var sizes: some View {
+        HStack(spacing: 2 * u) {
+            sizeButton("细", 12, dot: 10)
+            sizeButton("中", 26, dot: 19)
+            sizeButton("粗", 46, dot: 30)
+        }
+        .opacity(tool == .fill ? 0.35 : 1)
+        .animation(Ease.quick, value: tool)
+    }
+
     private var tools: some View {
         HStack(spacing: 2 * u) {
-            // 白纸没有格子可填，一桶下去整张都是色
-            ForEach(Self.toolOrder.filter { $0 != .fill || !engine.sheet.brushOnly }) { t in toolButton(t) }
+            ForEach(toolList) { t in toolButton(t) }
             Rectangle().fill(Style.ink.opacity(0.15)).frame(width: 1, height: 40 * u).padding(.horizontal, 8 * u)
-            // 填色桶和粗细没关系，用不上时淡一点
-            HStack(spacing: 2 * u) {
-                sizeButton("细", 12, dot: 10)
-                sizeButton("中", 26, dot: 19)
-                sizeButton("粗", 46, dot: 30)
-            }
-            .opacity(tool == .fill ? 0.35 : 1)
-            .animation(Ease.quick, value: tool)
+            sizes
         }
         .padding(8 * u)
         .background(card)
@@ -344,12 +411,13 @@ struct BoardView: View {
 struct FinishButton: View {
     @Environment(\.unit) private var u
     let ready: Bool
+    /// 小屏幕上也不小于这么多点。手机画板左边窄，由画板自己定大小。
+    var least: CGFloat = 80
     let action: () -> Void
     @State private var pulse = false
 
     var body: some View {
-        // 小屏幕上也不小于 80 点
-        let size = max(88 * u, 80)
+        let size = max((least > 0 ? 88 : 96) * u, least)
         PressButton(name: "画好了", action: { if ready { action() } }) {
             Image(systemName: "checkmark")
                 .font(.system(size: size * 0.5, weight: .black, design: .rounded))

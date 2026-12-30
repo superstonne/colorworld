@@ -21,7 +21,7 @@ struct BuddyLayer: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .transition(.pop)
                 RoundButton(name: "回到世界", symbol: "chevron.backward", tint: Style.violet, action: buddy.leave)
-                    .padding(Style.margin * u)
+                    .edgeMargin()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .transition(.opacity)
             }
@@ -171,7 +171,7 @@ struct BuddySettings: View {
         } header: {
             Text("和小伙伴聊天")
         } footer: {
-            Text("默认关着。打开以后，点任何一个涂好的、会动的角色，它就会先开口，带她玩小游戏、练英语。它说完，圆钮变绿，就轮到她说；停下来一会儿，它就回答。圆钮随时也可以按住说，松手就算说完。周围太吵时，这次聊天会自己改成只用按住说。麦克风只在聊天时、轮到她说的时候开着。换一个角色，它也记得刚才聊过什么。云、房子这些不会聊。\n录音只在这台 iPad 上变成文字，用完就丢，不上传。变成的文字、小伙伴记得她的事、练过哪些英语、世界里涂了什么，会经过中转发到阿里云，由 DeepSeek 想怎么回答；中转不保存。中转如果放在 Cloudflare，文字也会经过 Cloudflare。名字、电话、住址、学校会尽量遮掉，但不能保证每次都遮得到。\n聊过的话、小笔记和练习记录只存在这台 iPad 里。话和笔记可以在上面删掉，练习记录在清空作品和记录时一起清。连不上时它会睡着，涂色和别的玩法照常。")
+            Text("默认关着。打开以后，点任何一个涂好的、会动的角色，它就会先开口，带她玩小游戏、练英语。它说完，圆钮变绿，就轮到她说；停下来一会儿，它就回答。圆钮随时也可以按住说，松手就算说完。周围太吵时，这次聊天会自己改成只用按住说。麦克风只在聊天时、轮到她说的时候开着。换一个角色，它也记得刚才聊过什么。云、房子这些不会聊。\n录音只在这台设备 上变成文字，用完就丢，不上传。变成的文字、小伙伴记得她的事、练过哪些英语、世界里涂了什么，会经过中转发到阿里云，由 DeepSeek 想怎么回答；中转不保存。中转如果放在 Cloudflare，文字也会经过 Cloudflare。名字、电话、住址、学校会尽量遮掉，但不能保证每次都遮得到。\n聊过的话、小笔记和练习记录只存在这台设备 里。话和笔记可以在上面删掉，练习记录在清空作品和记录时一起清。连不上时它会睡着，涂色和别的玩法照常。")
         }
     }
 
@@ -265,7 +265,7 @@ private struct BuddyEarTest: View {
                 try ears.start(words: [], isWaiting: false) { loud, _ in loudness = BuddyEars.swell(loud) }
                 isOpen = true
                 lines = []
-            } catch { lines = ["没能打开：这台 iPad 现在不能离线听写，或者麦克风被占用。"] }
+            } catch { lines = ["没能打开：这台设备 现在不能离线听写，或者麦克风被占用。"] }
         }
     }
 }

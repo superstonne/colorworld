@@ -170,6 +170,7 @@ private struct IslandBubble: View {
 private struct IslandControls: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.unit) private var u
+    @Environment(\.screen) private var screen
     @ObservedObject var play: IslandPlay
 
     var body: some View {
@@ -202,7 +203,8 @@ private struct IslandControls: View {
                     if play.kind == .thing { thingRow } else { skinRow }
                     kindRow
                 }
-                .frame(maxWidth: .infinity)
+                // 手机窄，托盘靠左，右边留给两个工具
+                .frame(maxWidth: .infinity, alignment: screen.isPhone ? .leading : .center)
                 VStack(spacing: 14 * u) {
                     toolButton(.brush, name: "涂颜色", symbol: "paintbrush.pointed.fill", tint: Style.violet)
                     toolButton(.take, name: "拿走", symbol: "hammer.fill", tint: Color.hex("#ff8a1f"))
@@ -210,7 +212,7 @@ private struct IslandControls: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .padding(Style.margin * u)
+        .edgeMargin()
         .animation(Ease.settle, value: model.cue)
         .animation(Ease.pop, value: play.kind)
         .animation(Ease.quick, value: play.tool)
@@ -293,7 +295,19 @@ private struct IslandControls: View {
         .glass(Capsule())
     }
 
-    private var thingRow: some View {
+    /// 十几样东西手机上一排放不下，横着滑。
+    @ViewBuilder private var thingRow: some View {
+        if screen.isPhone {
+            ScrollView(.horizontal, showsIndicators: false) { things }
+                .frame(maxWidth: 760 * u)
+                .glass(Capsule())
+                .clipShape(Capsule())
+        } else {
+            things.glass(Capsule())
+        }
+    }
+
+    private var things: some View {
         let size = max(62 * u, 54)
         return HStack(spacing: 8 * u) {
             ForEach(play.things) { one in
@@ -304,6 +318,5 @@ private struct IslandControls: View {
         }
         .padding(.horizontal, 12 * u)
         .padding(.vertical, 8 * u)
-        .glass(Capsule())
     }
 }

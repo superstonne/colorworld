@@ -86,7 +86,7 @@ struct ParentView: View {
                     Button("清空全部作品和学习记录", role: .destructive) { confirmReset = true }
                 }
                 Section {
-                    Text("作品和学习记录只存在这台 iPad 里。只有打开「和小伙伴聊天」，说的话才会变成文字发出去，别的都不上传。语音朗读用的是系统声音。")
+                    Text("作品和学习记录只存在这台设备 里。只有打开「和小伙伴聊天」，说的话才会变成文字发出去，别的都不上传。语音朗读用的是系统声音。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
