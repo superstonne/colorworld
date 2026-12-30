@@ -64,6 +64,8 @@ class WorldView(context: Context, private val world: String, private val look: W
     private val painted = mutableSetOf<String>()
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+    /** 还没装的模型。每一帧装一样，慢的机器上也不会卡住不响应。 */
+    private val todo = ArrayDeque<() -> Unit>()
     private var isClosed = false
 
     private var yaw = look.yaw
@@ -80,9 +82,9 @@ class WorldView(context: Context, private val world: String, private val look: W
         view.camera = camera
         view.colorGrading = ColorGrading.Builder().toneMapper(ToneMapper.Linear()).build(engine) // 颜色是孩子挑的，不替她调
         lights()
-        load("scene")?.let { note(it) }
-        for (one in look.things) if (one.isActor) load(one.id)?.let { place(it, one) }
-        for (one in look.things) if (!one.keepsLook) draw(one)
+        todo += { load("scene")?.let { note(it) } }
+        for (one in look.things) if (one.isActor) todo += { load(one.id)?.let { place(it, one) } }
+        todo += { for (one in look.things) if (!one.keepsLook) draw(one) }
         surface()
     }
 
@@ -136,7 +138,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         val isPainted = one.id in painted
         worker.execute {
             val page = Paper(context.assets, "content/worlds/$world/${one.sheet}").draw(isPainted, one.id.hashCode())
-            main.post { if (!isClosed) paste(page, one.id) }
+            main.post { if (!isClosed) todo += { paste(page, one.id) } }
         }
     }
 
@@ -186,6 +188,7 @@ class WorldView(context: Context, private val world: String, private val look: W
     override fun doFrame(now: Long) {
         Choreographer.getInstance().postFrameCallback(this)
         if (began == 0L) began = now
+        todo.removeFirstOrNull()?.invoke()
         val t = (now - began) / 1e9f
         performers.forEachIndexed { i, one ->
             one.animator.run {

@@ -126,6 +126,7 @@ jobs:
           adb="$ANDROID_HOME/platform-tools/adb"; mkdir -p shots
           "$adb" install -r apk/app-debug.apk
           "$adb" shell settings put secure immersive_mode_confirmations confirmed
+          "$adb" shell settings put global hide_error_dialogs 1 # 云端没有真显卡，系统自己会弹没有响应；我们的看下面的记录
           "$adb" logcat -c
           good=0
           for way in false true; do # 先用平常的画法，模拟器画不了再试 Vulkan
@@ -140,6 +141,7 @@ jobs:
           done
           "$adb" logcat -d > shots/${{ matrix.id }}.log
           grep -E " ColorWorld|FATAL|F DEBUG  *: (Abort|reason|in )| Filament" shots/${{ matrix.id }}.log | tail -60
+          grep -E "ANR in" shots/${{ matrix.id }}.log
           [ $good = 2 ]
       - uses: actions/upload-artifact@v4
         if: always()
