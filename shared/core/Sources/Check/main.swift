@@ -2,8 +2,10 @@ import Foundation
 import simd
 @testable import Core
 
+typealias Bundle = Core.Bundle
+
 // 在 Linux 和安卓上真的跑一遍：打开每个世界的内容包，走一条路，认一笔颜色。
-// 用法：Check <worlds 文件夹>
+// 用法：Check <Resources 文件夹>
 
 func need(_ ok: Bool, _ what: String) {
     print((ok ? "对  " : "错  ") + what)
@@ -15,18 +17,11 @@ let there = turn * SIMD4<Float>(1, 2, 3, 1), back = turn.inverse * there
 need(simd_distance(back, [1, 2, 3, 1]) < 0.0001, "矩阵求逆")
 need(simd_cross([1, 0, 0], [0, 1, 0]) == [0, 0, 1], "叉乘")
 
-let root = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? "worlds", isDirectory: true)
-let names = ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).sorted()
-var count = 0
-for name in names {
-    let folder = root.appendingPathComponent(name, isDirectory: true)
-    guard FileManager.default.fileExists(atPath: folder.appendingPathComponent("world.json").path) else { continue }
-    do {
-        let pack = try WorldPack.load(folder: folder)
-        count += 1
-        print("对  世界 \(pack.name)（\(pack.en)）：\(pack.elements.count) 样东西，\(Set(pack.elements.compactMap(\.word)).count) 个词")
-    } catch {
-        need(false, "世界 \(name)：\(error)")
-    }
+Bundle.main = Bundle(root: URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? "Resources", isDirectory: true))
+let folder = Bundle.main.root.appendingPathComponent("worlds", isDirectory: true)
+let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted()
+let packs = WorldPack.bundled(drafts: true)      // 读不出来的那个会自己打印原因
+for pack in packs {
+    print("对  世界 \(pack.name)（\(pack.en)）：\(pack.elements.count) 样东西，\(Set(pack.elements.compactMap(\.word)).count) 个词")
 }
-need(count >= 8, "读到 \(count) 个世界")
+need(!names.isEmpty && packs.count == names.count, "\(names.count) 个世界都读得出来")

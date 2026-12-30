@@ -60,3 +60,16 @@ struct Published<Value> {
     var wrappedValue: Value
     init(wrappedValue: Value) { self.wrappedValue = wrappedValue }
 }
+
+/// 规则里写的 Bundle.main 在安卓上就是这个：内容包解开放在哪，App 一打开先告诉它。
+struct Bundle {
+    nonisolated(unsafe) static var main = Bundle(root: URL(fileURLWithPath: "Resources", isDirectory: true))
+    let root: URL
+    var resourceURL: URL? { root }
+    var bundlePath: String { root.path }
+
+    func url(forResource name: String, withExtension ext: String?) -> URL? {
+        let url = root.appendingPathComponent(ext.map { "\(name).\($0)" } ?? name)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+}
