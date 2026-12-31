@@ -44,7 +44,8 @@ ported = set().union(*(set(re.findall(DECL, strip(f.read_text(encoding="utf-8"))
 while True:
     have = set().union(*(top[f] for f in keep)) | ported
     away = set().union(*(top[f] for f in text if f not in keep)) - have
-    bad = {f: sorted(used[f] & away - inner[f]) for f in keep}
+    # 3D 世界的替身（Port/Acting.swift）只有动作要问的几样，别的文件用到它还是不能共用
+    bad = {f: sorted(used[f] & (away if f.relative_to(IOS).as_posix() in STAGE else away | {"World3D"}) - inner[f]) for f in keep}
     bad = {f: need for f, need in bad.items() if need}
     if not bad:
         break
@@ -57,7 +58,7 @@ for f in keep:
     to = OUT / f.relative_to(IOS)
     to.parent.mkdir(parents=True, exist_ok=True)
     # UIKit 只用来问「减弱动态效果」，Port.swift 里有；留着这行，规则里 canImport(UIKit) 的几段会以为在苹果上
-    to.write_text(text[f].replace("import UIKit\n", "import Foundation\n"), encoding="utf-8", newline="\n")
+    to.write_text(text[f].replace("import UIKit\n", "import Foundation\n").replace("import RealityKit\nimport simd\n", "import Foundation\nimport RealityKit\nimport simd\n"), encoding="utf-8", newline="\n")
 
 for f in PORT.glob("*.swift"):
     shutil.copy(f, OUT / f.name)
