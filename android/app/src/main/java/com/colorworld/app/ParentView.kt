@@ -64,7 +64,8 @@ class Settings(private val memory: SharedPreferences) {
 
 /** 要长按两秒的小锁：手指按着，外圈走满一圈才算。孩子点一下没反应。 */
 @SuppressLint("ViewConstructor")
-class LockKey(context: Context, name: String, private val onHeld: () -> Unit) : View(context) {
+/** 要按住两秒的按钮。有 label 的是一条长的，写着字，按着时从左往右填满。 */
+class LockKey(context: Context, name: String, private val onHeld: () -> Unit, private val label: String? = null) : View(context) {
     private val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(225, 255, 255, 255) }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; color = Color.parseColor("#7b5cf0") }
     private var share = 0f
@@ -72,7 +73,27 @@ class LockKey(context: Context, name: String, private val onHeld: () -> Unit) : 
 
     init { contentDescription = name }
 
+    private val letters = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif-medium", Typeface.BOLD); color = Color.parseColor("#3b2f6b") }
+
+    private fun pill(g: Canvas, label: String) {
+        val h = height.toFloat()
+        g.drawRoundRect(RectF(0f, 0f, width.toFloat(), h), h / 2, h / 2, white)
+        if (share > 0) {
+            g.save()
+            g.clipRect(0f, 0f, width * share, h)
+            letters.alpha = 60
+            g.drawRoundRect(RectF(0f, 0f, width.toFloat(), h), h / 2, h / 2, letters)
+            letters.alpha = 255
+            g.restore()
+        }
+        letters.textSize = h * 0.34f
+        g.drawText(label, h * 0.9f, h * 0.62f, letters)
+        g.translate(h * 0.58f, h / 2)
+        Key.icon(context, g, R.drawable.ic_leaf, h * 0.4f, Color.parseColor("#34c759"))
+    }
+
     override fun onDraw(g: Canvas) {
+        if (label != null) return pill(g, label)
         val s = min(width, height).toFloat()
         g.translate(width / 2f, height / 2f)
         g.drawCircle(0f, 0f, s * 0.4f, white)

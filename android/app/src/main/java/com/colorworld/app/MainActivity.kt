@@ -123,6 +123,8 @@ class MainActivity : Activity() {
             lock = null
             book?.let(frame::removeView)
             book = null
+            growth?.let(frame::removeView)
+            growth = null
             main.postDelayed({ enter(world) }, 400) // 先让她看到岛动起来，再去忙着装
         }
         universe = view
@@ -130,8 +132,37 @@ class MainActivity : Activity() {
         lock?.let(frame::removeView)
         lock = lockKey().also { frame.addView(it, lockPlace()) }
         book?.let(frame::removeView)
-        book = bookKey().also { frame.addView(it, bookPlace()) }
+        growth?.let(frame::removeView)
+        growth = null
+        if (resources.configuration.smallestScreenWidthDp < 600) book = bookKey().also { frame.addView(it, bookPlace()) }
+        else { // 平板地方大：上面正中间是「我的宇宙 | 我的创作」，右下角是「我的成长」，和 iPad 一样
+            book = Key(this, "我的创作", ::tabs).act(::openGallery).apply { post { IntArray(2).also(::getLocationInWindow).let { Log.i(WorldView.TAG, "按钮 我的创作 ${it[0] + width * 3 / 4} ${it[1] + height / 2} 1 1") } } }
+            frame.addView(book, FrameLayout.LayoutParams(dp(352), dp(56), Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = dp(16) })
+            growth = LockKey(this, "我的成长，家长长按两秒", ::openParent, "My Growth").also {
+                frame.addView(it, FrameLayout.LayoutParams(dp(180), dp(60), Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, dp(20), dp(18)) })
+            }
+        }
         listenBack()
+    }
+
+    private var growth: LockKey? = null
+    /** 「我的宇宙 | 我的创作」：现在就在宇宙里，点整条都是去创作。 */
+    private fun tabs(key: Key, g: android.graphics.Canvas, s: Float) {
+        val w = key.width.toFloat()
+        val brush = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD); textAlign = android.graphics.Paint.Align.CENTER }
+        fun bar(left: Float, right: Float, high: Float, color: Int) { brush.color = color; g.drawRoundRect(left, -high / 2, right, high / 2, high / 2, high / 2, brush) }
+        bar(-w / 2, w / 2, s, Color.argb(130, 60, 45, 130))
+        bar(-w / 2 + s * 0.1f, -s * 0.05f, s * 0.8f, VIOLET)
+        brush.color = Color.WHITE
+        brush.textSize = s * 0.3f
+        for ((k, one) in listOf(R.drawable.ic_home to "My Universe", R.drawable.ic_star to "My Creations").withIndex()) {
+            val mid = w / 4 * (if (k == 0) -1 else 1)
+            g.drawText(one.second, mid + s * 0.2f, s * 0.1f, brush)
+            g.save()
+            g.translate(mid - brush.measureText(one.second) / 2 - s * 0.08f, 0f)
+            Key.icon(this, g, one.first, s * 0.36f, Color.parseColor("#ffc83d"))
+            g.restore()
+        }
     }
 
     // MARK: 世界

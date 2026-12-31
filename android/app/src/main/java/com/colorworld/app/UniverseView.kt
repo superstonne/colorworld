@@ -84,6 +84,7 @@ class UniverseView(context: Context, private val current: String, private val op
             if (!isAttachedToWindow || isLeaving) return@postDelayed
             isWaiting = false
             islands[i].invalidate()
+            invalidate()
             islands[i].animate().scaleX(1.35f).scaleY(1.35f).setDuration(300).withEndAction { islands[i].animate().scaleX(1f).scaleY(1f).setDuration(500).start() }.start()
             onFresh(spots[i].world)
         }, 2200)
@@ -165,6 +166,7 @@ class UniverseView(context: Context, private val current: String, private val op
         paint.shader = null
         paint.style = Paint.Style.FILL
         logo(g)
+        card(g)
     }
 
     private fun logo(g: Canvas) {
@@ -184,7 +186,34 @@ class UniverseView(context: Context, private val current: String, private val op
         paint.shader = null
         paint.color = Color.WHITE
         g.drawText("World", at + wide, 66 * u, paint)
+        paint.typeface = medium
+        paint.textSize = 15 * u
+        g.drawText("Create · Learn · Explore", at, 88 * u, paint)
         paint.clearShadowLayer()
+    }
+
+    /** 左下角：打开了几个世界。 */
+    private fun card(g: Canvas) {
+        val edge = max(24 * u, (rootWindowInsets?.displayCutout?.safeInsetLeft ?: 0) + 16 * u)
+        val box = RectF(edge, height - 90 * u, edge + 206 * u, height - 20 * u)
+        paint.color = Color.argb(190, 255, 255, 255)
+        g.drawRoundRect(box, 26 * u, 26 * u, paint)
+        g.save()
+        g.translate(box.left + 38 * u, box.centerY())
+        Key.icon(context, g, R.drawable.ic_star, 34 * u, Color.parseColor("#ffc83d"))
+        g.restore()
+        val count = spots.count { isOpen(it.world) }
+        val left = box.left + 66 * u
+        paint.typeface = bold
+        paint.textSize = 24 * u
+        paint.textAlign = Paint.Align.LEFT
+        paint.color = Color.parseColor("#3b2f6b")
+        g.drawText("$count / ${spots.size}", left, box.top + 33 * u, paint)
+        val bar = RectF(left, box.top + 44 * u, left + 110 * u, box.top + 54 * u)
+        paint.color = Color.argb(150, 255, 255, 255)
+        g.drawRoundRect(bar, 5 * u, 5 * u, paint)
+        paint.color = Color.parseColor("#ffb020")
+        g.drawRoundRect(RectF(bar.left, bar.top, bar.left + bar.width() * count / spots.size, bar.bottom), 5 * u, 5 * u, paint)
     }
 
     private fun island(g: Canvas, wide: Float, image: Bitmap, world: Core.Planet, isBig: Boolean) {
