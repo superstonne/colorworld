@@ -47,6 +47,9 @@ final class Acting {
         return true
     }
 
+    /// 请上台的。会飞会游、正在半空的没请。
+    var cast: [String] { roles.map(\.actor.element.id) }
+
     /// 演完了，各自接着过日子。
     func end() {
         roles.forEach { $0.dismiss() }

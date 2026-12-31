@@ -137,7 +137,7 @@ MainActor.assumeIsolated { asking() }
         if case .act(let command, let who) = play.quest?.current?.play {
             asked += 1
             pass(5)      // 都转过来站好
-            let others = animals.filter { $0 != who && life.acting.free[$0] == nil && pack.element($0)?.behavior != "fly" }
+            let others = life.acting.cast.filter { $0 != who }
             let before = others.compactMap { life.place(of: $0) }
             var ys: [Float] = []
             for _ in 0..<120 { _ = life.step(dt: 1.0 / 30); ys.append(life.place(of: who)!.y) }
