@@ -66,6 +66,10 @@ def main(name):
         if e["kind"] == "actor" and (world / "fur" / e["file"]).exists():
             (out / "fur").mkdir(exist_ok=True)
             jobs.append({"in": (world / "fur" / e["file"]).as_posix(), "out": (out / "fur" / (e["id"] + ".glb")).as_posix(), "keep": []})
+    # 小动物能穿的衣服，每只一份（docs/WEAR.md）
+    for file in sorted((world / "wear").glob("*/*.usdz")):
+        (out / "wear" / file.parent.name).mkdir(parents=True, exist_ok=True)
+        jobs.append({"in": file.as_posix(), "out": (out / "wear" / file.parent.name / (file.stem + ".glb")).as_posix(), "keep": []})
     if (world / "door.usdz").exists():
         jobs.append({"in": (world / "door.usdz").as_posix(), "out": (out / "door.glb").as_posix(), "keep": []})
     with tempfile.TemporaryDirectory() as box:

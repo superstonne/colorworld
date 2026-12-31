@@ -177,6 +177,7 @@ MainActor.assumeIsolated { acting() }
         let life = Life(pack, .init(bodies: bodies, rests: [:], awake: pack.heroes.map(\.id), isGentle: false))
         let play = Play(pack, teacher: teacher, life: life)
         play.gifts?.isOn = false // 惊喜比门、小任务先来，这里不看它
+        play.talking.isOn = false
         var kinds: [Play.Show.Kind] = [], said: [String] = [], passed: [String] = []
         func pass(_ seconds: Double) {
             for _ in 0..<Int(seconds * 30) {
@@ -230,6 +231,7 @@ MainActor.assumeIsolated { doors() }
         let life = Life(pack, .init(bodies: bodies, rests: [:], awake: pack.elements.map(\.id), isGentle: false))
         let play = Play(pack, teacher: teacher, life: life)
         play.gifts?.isOn = false // 惊喜比门、小任务先来，这里不看它
+        play.talking.isOn = false
         play.hidesDoor = true
         var shows: [Play.Show] = [], isServed = false, least: Float = .infinity
         func pass(_ seconds: Double, until kind: Play.Show.Kind? = nil) -> Bool {
@@ -297,6 +299,7 @@ MainActor.assumeIsolated { wishing() }
         life.resize(width: 850, height: 390)
         let teacher = Teacher(content: Bundle.main.root, book: nil), play = Play(pack, teacher: teacher, life: life)
         play.gifts?.isOn = false
+        play.talking.isOn = false
         play.hidesDoor = true
         var shows: [Play.Show] = []
         func pass(_ seconds: Double) {
@@ -367,6 +370,7 @@ MainActor.assumeIsolated { feeding() }
             life.resize(width: 850, height: 390)
             let play = Play(pack, teacher: Teacher(content: Bundle.main.root, book: nil), life: life)
             play.gifts?.isOn = false // 惊喜比门、小任务先来，这里不看它
+            play.talking.isOn = false
             play.hidesDoor = true
             return (life, play)
         }
@@ -434,6 +438,7 @@ MainActor.assumeIsolated { storytelling() }
         life.resize(width: 850, height: 390)
         let play = Play(pack, teacher: Teacher(content: Bundle.main.root, book: nil), life: life)
         play.gifts?.isOn = false // 惊喜比门、小任务先来，这里不看它
+        play.talking.isOn = false
         play.hidesDoor = true
         play.tellsStories(true)
         var says: [String] = [], late = 0
@@ -482,6 +487,7 @@ MainActor.assumeIsolated { nightfall() }
         life.resize(width: 850, height: 390)
         play = Play(pack, teacher: teacher, life: life)
         play.hidesDoor = true
+        play.talking.isOn = false
         play.tellsStories(true)
         (said, kinds) = ([], [])
     }
@@ -635,3 +641,77 @@ MainActor.assumeIsolated { surprises() }
     try? FileManager.default.removeItem(at: home)
 }
 MainActor.assumeIsolated { speaking() }
+
+/// 穿衣服：画好一件，兔子走过去转一圈穿上，说自己穿着什么；换一版、脱下来；套装和上衣不能一起穿；关掉重开还穿着；中途去做别的也换好。
+@MainActor func dressing() {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("wear-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    let file = home.appendingPathComponent("language.json")
+    var teacher = Teacher(content: Bundle.main.root, book: file)
+    let pack = teacher.pack("seaside")!, animals = pack.elements.filter { $0.kind == .actor }.map(\.id)
+    need(pack.garments.count >= 8, "穿衣：有 \(pack.garments.count) 件")
+    let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
+    var life: Life!, play: Play!, shows: [Play.Show] = []
+    func open() {
+        life = Life(pack, .init(bodies: bodies, rests: [:], awake: pack.elements.map(\.id), isGentle: false))
+        life.resize(width: 850, height: 390)
+        play = Play(pack, teacher: teacher, life: life)
+        play.hidesDoor = true
+        play.gifts?.isOn = false
+        play.talking.isOn = false
+        play.tellsStories(false)
+        shows = []
+        play.wearing.enter(Set(pack.garments.map { "rabbit/\($0.id)" }))
+    }
+    func pass(_ seconds: Float, until stop: () -> Bool = { false }) {
+        var t: Float = 0
+        while t < seconds, !stop() {
+            t += 1 / 30
+            _ = life.step(dt: 1 / 30)
+            play.step(1 / 30)
+            while let one = play.next() { shows.append(one) }
+        }
+    }
+    func worn() -> [String] { Array((shows.last { $0.kind == .wear }?.ids ?? []).dropFirst()) }
+    open()
+    pass(2)
+    need(play.wearing.painted("tshirt", print: "one", color: "#ff3b30", isNew: true), "穿衣：新画的收进衣柜")
+    pass(60) { shows.contains { $0.kind == .over } }
+    let said = shows.compactMap(\.en)
+    need(worn() == ["tshirt:one"] && said.contains("What are you wearing?") && said.contains("I'm wearing a red t-shirt!"), "穿衣：穿上了 \(worn())，说了 \(said)")
+    need(!play.wearing.painted("tshirt", print: "two", color: "#ff3b30", isNew: false), "穿衣：没改过的不多存一版")
+    pass(60) { !play.wearing.isWaiting && !play.wearing.isBusy }
+    play.wearing.edited("tshirt")
+    shows = []
+    need(play.wearing.painted("tshirt", print: "two", color: "#007aff", isNew: false), "穿衣：改过的又是一版")
+    pass(1.5)
+    play.dropWish()
+    pass(0.1)
+    need(worn() == ["tshirt:two"], "穿衣：半路去做别的，也换好了 \(worn())")
+    shows = []
+    _ = play.wearing.painted("shoes", print: "s", color: nil, isNew: true)
+    pass(80) { shows.contains { $0.kind == .over } }
+    need(shows.contains { $0.en == "Yes, I can!" } && worn() == ["shoes:s", "tshirt:two"], "穿衣：新鞋子跳了一跳 \(worn())")
+    _ = play.wearing.painted("dress", print: "d", color: nil, isNew: true)
+    pass(80) { !play.wearing.isWaiting && !play.wearing.isBusy }
+    need(worn() == ["dress:d", "shoes:s"], "穿衣：穿连衣裙先脱上衣 \(worn())")
+    shows = []
+    need(!play.wearing.tapped("tshirt", print: "x", isFree: true), "穿衣：衣柜里已经有了，不再收")
+    pass(0.1)
+    need(shows.first { $0.kind == .rack }?.ids == ["tshirt", "", "two", "one"], "穿衣：衣柜打开，摆着两版")
+    play.wearing.choose("one")
+    pass(80) { !play.wearing.isWaiting && !play.wearing.isBusy }
+    need(worn() == ["shoes:s", "tshirt:one"], "穿衣：换回第一版 \(worn())")
+    _ = play.wearing.tapped("tshirt", print: "x", isFree: true)
+    play.wearing.choose("")
+    pass(12)
+    need(worn() == ["shoes:s"] && shows.last { $0.kind == .rack }?.ids == [], "穿衣：脱下来，衣柜自己收起来")
+    teacher = Teacher(content: Bundle.main.root, book: file)
+    open()
+    pass(0.2)
+    need(worn() == ["shoes:s"], "穿衣：关掉重开还穿着 \(worn())")
+    let lines = Wearing.everyLine(pack)
+    for en in said where en.contains("wearing") { need1(lines.en.contains(en), "录音单子里没有：\(en)") }
+    try? FileManager.default.removeItem(at: home)
+}
+MainActor.assumeIsolated { dressing() }

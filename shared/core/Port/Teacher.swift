@@ -19,6 +19,8 @@ final class Teacher {
     let gifts: GiftBook
     /// 开口和教小熊的记录。
     let talk: TalkStore
+    /// 衣柜存在哪（worlds/_wardrobe）。
+    let closets: URL?
     private let root: URL
     private var packs: [String: WorldPack] = [:]
     /// 家长定的：什么时候说中文；朗读关没关（关了就不记「听过」）。
@@ -36,6 +38,7 @@ final class Teacher {
         let works = book?.deletingLastPathComponent().appendingPathComponent("worlds", isDirectory: true)
         wishes = WishBook(works: works)
         gifts = GiftBook(works: works)
+        closets = works?.appendingPathComponent("_wardrobe", isDirectory: true)
         talk = TalkStore(file: book?.deletingLastPathComponent().appendingPathComponent("talk.json"))
         let order = all().map(\.id)
         for id in isOld ? order : Array(order.prefix(1)) { progress.unlock(id) }

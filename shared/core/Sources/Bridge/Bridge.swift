@@ -10,7 +10,7 @@ import Android
 /// 安卓打开一个世界要知道的：从哪看、有哪些东西、小动物站哪。都由共用的规则读出来，Kotlin 不自己解析内容包。
 struct WorldLook: Encodable {
     struct Thing: Encodable {
-        let id: String, label: String, isActor: Bool, isHero: Bool, isBackdrop: Bool, isSky: Bool, sheet: String, keepsLook: Bool, swims: Bool, isGround: Bool
+        let id: String, label: String, isActor: Bool, isHero: Bool, isBackdrop: Bool, isSky: Bool, sheet: String, keepsLook: Bool, swims: Bool, isGround: Bool, isWorn: Bool
         let entity: String?, scale: Float?
     }
     let name: String, en: String
@@ -30,7 +30,7 @@ struct WorldLook: Encodable {
         things = pack.elements.map {
             Thing(id: $0.id, label: $0.label, isActor: $0.kind == .actor, isHero: pack.isHero($0.id), isBackdrop: $0.isBackdrop, isSky: $0.place == .sky,
                   sheet: $0.sheet, keepsLook: $0.blank == "model",
-                  swims: $0.kind == .actor && ($0.behavior == "swim" || $0.behavior == "float"), isGround: $0.isBackdrop && $0.place == .ground,
+                  swims: $0.kind == .actor && ($0.behavior == "swim" || $0.behavior == "float"), isGround: $0.isBackdrop && $0.place == .ground, isWorn: $0.wear != nil,
                   entity: $0.entity, scale: $0.scale)
         }
     }
@@ -191,7 +191,9 @@ public func playTell(_ what: Int32) {
         case 22: play?.talking.skip()
         case 23: play?.talking.again()
         case 24: play?.talking.leave()
-        case 25, 26: play?.talking.isVoiceBusy = what == 25
+        case 25, 26:
+            play?.talking.isVoiceBusy = what == 25
+            play?.wearing.isVoiceBusy = what == 25
         case 27, 28: play?.talking.canListen = what == 27
         case 29: play?.talking.isOn = false
         default: play?.holdsFood()
@@ -289,6 +291,43 @@ public func talkHear(_ lines: UnsafePointer<CChar>, _ loud: Float, _ seconds: Do
 public func talkTry(_ what: UnsafePointer<CChar>) {
     let what = String(cString: what)
     onMain { play?.tryTalk(what) }
+}
+
+// MARK: 穿衣服（Port/Wearing.swift）
+
+/// 世界装好了。have 是有哪些衣服的模型："rabbit/cap,rabbit/dress"。
+@_cdecl("cw_wear_enter")
+public func wearEnter(_ have: UnsafePointer<CChar>) {
+    let have = Set(String(cString: have).split(separator: ",").map(String.init))
+    onMain { play?.wearing.enter(have) }
+}
+
+/// 正在改这一件。
+@_cdecl("cw_wear_edit")
+public func wearEdit(_ garment: UnsafePointer<CChar>) {
+    let garment = String(cString: garment)
+    onMain { play?.wearing.edited(garment) }
+}
+
+/// 画好了一件，print 是新编的号。返回 1 就把这张画存成这一版。
+@_cdecl("cw_wear_painted")
+public func wearPainted(_ garment: UnsafePointer<CChar>, _ print: UnsafePointer<CChar>, _ color: UnsafePointer<CChar>, _ isNew: Int32) -> Int32 {
+    let garment = String(cString: garment), print = String(cString: print), color = String(cString: color)
+    return onMain { play?.wearing.painted(garment, print: print, color: color.isEmpty ? nil : color, isNew: isNew != 0) == true ? 1 : 0 }
+}
+
+/// 点了挂着的一件。返回 1 就把现在的画存成 print 这一版。
+@_cdecl("cw_wear_tap")
+public func wearTap(_ garment: UnsafePointer<CChar>, _ print: UnsafePointer<CChar>) -> Int32 {
+    let garment = String(cString: garment), print = String(cString: print)
+    return onMain { play?.tappedGarment(garment, print: print) == true ? 1 : 0 }
+}
+
+/// 衣柜里点了一版，空的是脱下来。
+@_cdecl("cw_wear_choose")
+public func wearChoose(_ print: UnsafePointer<CChar>) {
+    let print = String(cString: print)
+    onMain { play?.wearing.choose(print) }
 }
 
 // MARK: 家长中心（Port/Parent.swift）

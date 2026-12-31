@@ -185,6 +185,36 @@ CORE(void, talkTry)(JNIEnv *env, jobject self, jbyteArray what) {
     cw_talk_try(w);
     free(w);
 }
+CORE(void, wearEnter)(JNIEnv *env, jobject self, jbyteArray have) {
+    char *w = take(env, have);
+    cw_wear_enter(w);
+    free(w);
+}
+CORE(void, wearEdit)(JNIEnv *env, jobject self, jbyteArray garment) {
+    char *w = take(env, garment);
+    cw_wear_edit(w);
+    free(w);
+}
+CORE(void, wearChoose)(JNIEnv *env, jobject self, jbyteArray print) {
+    char *w = take(env, print);
+    cw_wear_choose(w);
+    free(w);
+}
+CORE(jboolean, wearPainted)(JNIEnv *env, jobject self, jbyteArray garment, jbyteArray print, jbyteArray color, jboolean isNew) {
+    char *g = take(env, garment), *p = take(env, print), *c = take(env, color);
+    jboolean kept = cw_wear_painted(g, p, c, isNew) != 0;
+    free(g);
+    free(p);
+    free(c);
+    return kept;
+}
+CORE(jboolean, wearTap)(JNIEnv *env, jobject self, jbyteArray garment, jbyteArray print) {
+    char *g = take(env, garment), *p = take(env, print);
+    jboolean kept = cw_wear_tap(g, p) != 0;
+    free(g);
+    free(p);
+    return kept;
+}
 CORE(jbyteArray, report)(JNIEnv *env, jobject self, jint awake) { return give(env, cw_report(awake)); }
 
 CORE(void, choose)(JNIEnv *env, jobject self, jbyteArray chinese, jboolean silent) {
