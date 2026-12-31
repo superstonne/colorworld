@@ -33,6 +33,10 @@ class Settings(private val memory: SharedPreferences) {
     var hasVoice by Flag("voice")
     /** 涂好的小动物自己演小故事。 */
     var hasStories by Flag("stories")
+    /** 让孩子对小动物说英语，用麦克风。默认不开。 */
+    var hasMic: Boolean
+        get() = memory.getBoolean("mic", false)
+        set(new) = memory.edit().putBoolean("mic", new).apply()
     /** off、needed、always：什么时候说中文。 */
     var chinese: String
         get() = memory.getString("chinese", "needed")!!
@@ -112,7 +116,7 @@ class LockKey(context: Context, name: String, private val onHeld: () -> Unit) : 
 @SuppressLint("ViewConstructor")
 class ParentView(context: Context, private val awake: Int, private val settings: Settings, edge: Int, private val on: Events) : FrameLayout(context) {
     /** changed：设置改了，马上用上。gift：马上来一个惊喜，没进世界时没有。 */
-    class Events(val changed: () -> Unit, val unlock: () -> Unit, val reset: () -> Unit, val done: () -> Unit, val gift: (() -> Unit)? = null)
+    class Events(val changed: () -> Unit, val unlock: () -> Unit, val reset: () -> Unit, val done: () -> Unit, val gift: (() -> Unit)? = null, val mic: ((Boolean) -> Unit) -> Unit = {})
 
     private val dp = resources.displayMetrics.density
     private var report = Core.numbers(awake)
@@ -155,6 +159,17 @@ class ParentView(context: Context, private val awake: Int, private val settings:
             toggle("动物小故事", settings.hasStories) { settings.hasStories = it; on.changed() }
             choice("中文帮助", listOf("off" to "不说中文", "needed" to "需要时说", "always" to "每次都说"), settings.chinese) { settings.chinese = it; on.changed() }
             choice("休息提醒", listOf(0 to "关", 10 to "10 分钟", 20 to "20 分钟", 30 to "30 分钟"), settings.rest) { settings.rest = it; on.changed() }
+        }
+        card("开口说英语", "不打开也能玩：主播先说一遍，留几秒给孩子说，点一下小动物也会照做；这时不听，也不算说过。\n打开后，亮起绿色耳朵时才会听，听完就关。声音只在这台设备上识别，不上传，不保存录音，只记下听清的是哪个词、哪天说的。\n系统对幼儿的发音常常听不准，所以这里不打分：听到孩子出声就算开口，听不清、不想说，小动物也会照做。\n「教小熊」不用麦克风也能玩。") {
+            if (Listener.isSupported(context)) toggle("让孩子对小动物说英语（用麦克风）", settings.hasMic && Listener.isAllowed(context)) { isOn ->
+                if (!isOn) { settings.hasMic = false; on.changed() }
+                else on.mic { isAllowed ->
+                    settings.hasMic = isAllowed
+                    on.changed()
+                    if (!isAllowed) replace() // 系统没让用：开关回到关
+                }
+            } else row("麦克风", "这台设备不能在本机识别英语，所以不听")
+            for ((title, value) in report.talk) row(title, value)
         }
         card("晚上", "到了困的时间，孩子再玩几分钟，小动物就一只只打哈欠睡着，画笔照样能用。「先看看」要先进一个世界，看完记得选回「现在」，关掉 App 也会自己恢复。") {
             choice("白天黑夜", listOf(false to "跟着真实时间", true to "一直是白天"), settings.isDay) { settings.isDay = it; on.changed() }

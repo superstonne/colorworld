@@ -26,6 +26,8 @@ extension Teacher {
             let title: String, value: String, note: String, groups: [Group]
         }
         let parts: [Part], pages: [Page]
+        /// 「开口说英语」那一段的数。
+        let talk: [Row]
     }
 
     /// awake 是涂好、活过来了几样；画存在安卓那边，由它来数。
@@ -70,7 +72,7 @@ extension Teacher {
             page("这周新听懂的", week.understood, "没有提示、第一下就点对，而且不是第一次听到的那天。"),
             page("隔了一周还记得", week.remembered, "两次小任务隔了 7 天以上，再碰到时不给提示就点对的词。"),
             Report.Page(title: "每个词的情况", value: "", note: "「独立理解」是没有提示、第一下就点对，而且不是第一次听到的那天；「稳定理解」是在两个不同的日子都做到。", groups: each),
-        ])
+        ], talk: spoken())
     }
 
     /// 最近几次怎么答的。
@@ -85,6 +87,13 @@ extension Teacher {
     private static func date(_ day: Int) -> String {
         let date = Calendar.current.dateComponents([.month, .day], from: LanguageBook.date(of: day))
         return "\(date.month ?? 1)月\(date.day ?? 1)日"
+    }
+
+    private func spoken() -> [Report.Row] {
+        let record = talk.record, said = Command.all.filter { record.spoken[$0.id, default: 0] > 0 }.map(\.say)
+        return [Report.Row(title: "对小动物开口说过", value: "\(record.spoken.values.reduce(0, +)) 次")]
+            + (said.isEmpty ? [] : [Report.Row(title: "说过的口令", value: said.joined(separator: "、"))])
+            + [Report.Row(title: "教会小熊的颜色", value: "\(record.lessons.values.filter { $0 >= BearLesson.learned }.count) 种")]
     }
 
     func unlockAll() { for pack in all() { progress.unlock(pack.id) } }

@@ -1,6 +1,6 @@
 """在模拟器里真的用手指玩一遍：没开的岛点不进去；进森林画兔子（填色、画笔、魔法笔、撤销、橡皮、画好了），涂天空，
 关掉重开看画还在不在，答两个小任务，走一遍守护者的门打开下一个世界，实现小动物的三个愿望，喂小动物、点空地叫它过来、进家长中心、休息一下，看四个小故事，看傍晚和晚上、小动物睡觉，画四件每天的惊喜，最后九个世界逐个涂满颜色截图。
-用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样，ONLY=story 只看小故事，ONLY=night 只看晚上，ONLY=gift 只玩每天的惊喜"""
+用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样，ONLY=story 只看小故事，ONLY=night 只看晚上，ONLY=gift 只玩每天的惊喜，ONLY=talk 只玩开口说和教小熊"""
 import io
 import json
 import os
@@ -355,6 +355,64 @@ def works():
     print("我的创作翻过了，也去看了兔子")
 
 
+def talking():
+    """开口说和教小熊（没开麦克风）：点泡泡它就做，二选一点一样，包裹等它自己打开，教小熊先点错再点对，中途返回；右下角的按钮。"""
+    def play(what):
+        start("--es", "world", "forest", "--ez", "painted", "true", "--es", "talk", what)
+        wait("开口说 ")
+    play("jump")
+    wait("按钮 它自己做")
+    shot("talk-say")
+    tap(*spots()["它自己做"][:2])
+    wait("说 Jump! Jump!")
+    wait("开口说收场")
+    play("call")
+    wait("说 Here I am!")
+    wait("开口说收场")
+    play("choose")
+    wait("可以点 -")
+    shot("talk-choose")
+    one = next(k for k in spots() if k.startswith("选:"))
+    tap(*spots()[one][:2])
+    wait("! Yummy!")
+    wait("开口说收场")
+    play("guess")
+    wait("可以点 -")
+    shot("talk-guess")
+    wait("开口说收场")
+    play("teach")
+    wait("可以点 -")
+    wait("按钮 颜料:")
+    shot("teach-ask")
+    hint = lambda: [k for k in spots() if k.startswith("颜料:")]
+    colors = hint()
+    asked = re.findall(r"Is it an? (\w+) ", log())
+    for color in [f"颜料:{c}" for c in asked[:1]] + colors:  # 先点小熊认错的那个，再挨个点到对为止
+        if log().count("答对了"):
+            break
+        if color in spots():
+            tap(*spots()[color][:2])
+            rest(5)
+    wait("答对了")
+    shot("teach-done")
+    wait("开口说收场")
+    # 平时：右下角两个按钮，点了就来；左上角返回
+    start("--es", "world", "forest", "--ez", "painted", "true", "--ez", "offers", "true")
+    ready()
+    wait("按钮 对小动物说话")
+    shot("talk-offers")
+    tap(*spots()["对小动物说话"][:2])
+    wait("开口说 ")
+    rest(2)
+    tap(*spots()["回到宇宙"][:2])
+    wait("开口说收场")
+    assert "岛:" not in log(), "返回应该只收起开口说，不离开世界"
+    print("开口说、教小熊都玩了一遍")
+
+
+if os.environ.get("ONLY") == "talk":
+    talking()
+    sys.exit()
 if os.environ.get("ONLY") == "gift":
     width = Image.open(io.BytesIO(sh("exec-out", "screencap", "-p"))).width
     gifts()
@@ -576,6 +634,7 @@ stories()
 night()
 gifts()
 works()
+talking()
 
 # 云端那台平板太慢，九个世界只在手机上截
 for world in "castle toyroom rainbow park ocean farm forest seaside stars".split() if FAST or name == "phone" else []:

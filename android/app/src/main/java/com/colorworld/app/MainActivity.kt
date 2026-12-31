@@ -59,7 +59,11 @@ class MainActivity : Activity() {
         /** 每样涂了哪些颜色，出题时问「蓝色的鸟」用。 */
         val used = mutableMapOf<String, Set<String>>()
         /** 世界上面盖着的几样，走的时候一起拿掉。 */
-        val extras get() = listOfNotNull(hints, home, stars, lock, book, bubble, wish, tray, thought, card)
+        /** 开口说、教小熊；平时右下角的两个按钮；玩的时候左上角的返回。 */
+        var talk: TalkView? = null
+        var offers = emptyList<Key>()
+        var leave: Key? = null
+        val extras get() = listOfNotNull(hints, home, stars, lock, book, bubble, wish, tray, thought, card, talk, leave) + offers
         /** 画好过的。 */
         val awake = mutableSetOf<String>()
         /** 每样用得最多的颜色，点到时念。 */
@@ -172,6 +176,18 @@ class MainActivity : Activity() {
         now.book.visibility = View.VISIBLE
         for (one in now.look.things) tellPaint(now, one.id)
         watch.run()
+        tellMic()
+        // 自动试玩、截图时不来邀请，也没有按钮；--ez offers true 才有；--es talk jump（call、choose、guess、teach）马上演
+        if ((intent.getBooleanExtra("painted", false) || now.view.isTold) && !intent.getBooleanExtra("offers", false)) now.view.play?.tell(Core.Life.Tell.NO_TALK)
+        intent.getStringExtra("talk")?.let { what ->
+            main.postDelayed(object : Runnable {
+                override fun run() {
+                    if (place !== now || now.talk != null) return
+                    now.view.play?.tryTalk(what)
+                    main.postDelayed(this, 1500)
+                }
+            }, 4000)
+        }
         // 测试用：全涂好的那种，门先不冒出来；--ez door true 才要
         if (intent.getBooleanExtra("painted", false) && !intent.getBooleanExtra("door", false)) now.view.play?.tell(Core.Life.Tell.NO_DOOR)
         tellStories(now)
@@ -375,6 +391,11 @@ class MainActivity : Activity() {
             "unthink" -> { now.thought?.let(frame::removeView); now.thought = null }
             "card" -> one.ticket?.let { letter(now, one.ids.first(), it) }
             "uncard" -> now.card?.let { card -> now.card = null; card.animate().alpha(0f).setDuration(200).withEndAction { frame.removeView(card) }.start() }
+            "talk" -> talk(one.scene, now)
+            "offer" -> offer(one.ids, now)
+            "listen" -> { ears.start(one.ids); Log.i(WorldView.TAG, "开麦克风") }
+            "unlisten" -> { ears.stop(); now.talk?.loud = 0f }
+            "hush" -> sound.hush()
             "greet" -> one.ids.firstOrNull()?.let { sound.play(it, 0.22f) }
             "call" -> one.ids.firstOrNull()?.let { sound.play(it, 0.6f) }
             "tray" -> serveTray(one, now)
@@ -424,6 +445,111 @@ class MainActivity : Activity() {
         now.stars.visibility = View.VISIBLE
         now.lock.visibility = View.VISIBLE
         now.book.visibility = View.VISIBLE
+    }
+
+    // MARK: 开口说、教小熊
+
+    private val ears by lazy {
+        Listener(this) { lines, loud, seconds ->
+            place?.let { now ->
+                now.view.play?.hear(lines, loud, seconds)
+                if (seconds > 0) now.talk?.loud = min(1f, loud * 10)
+            }
+        }
+    }
+
+    private fun tellMic() { place?.view?.play?.tell(if (settings.hasMic && Listener.isSupported(this) && Listener.isAllowed(this)) Core.Life.Tell.MIC else Core.Life.Tell.NO_MIC) }
+
+    /** 正说着话没有，玩开口说的时候要告诉得勤一点：话一停就轮到她。 */
+    private val mouth = object : Runnable {
+        override fun run() {
+            main.removeCallbacks(this)
+            val now = place ?: return
+            now.talk ?: return
+            now.view.play?.tell(if (sound.isTalking) Core.Life.Tell.SPEAKING else Core.Life.Tell.SILENT)
+            main.postDelayed(this, 120)
+        }
+    }
+
+    private fun talk(scene: Core.Life.Scene?, now: Place) {
+        if (scene == null) {
+            now.talk?.let(frame::removeView)
+            now.talk = null
+            now.leave?.let(frame::removeView)
+            now.leave = null
+            now.view.play?.tell(Core.Life.Tell.SILENT)
+            for (one in listOf(now.home, now.stars, now.lock, now.book)) one.visibility = View.VISIBLE
+            Log.i(WorldView.TAG, "开口说收场")
+            return
+        }
+        val view = now.talk ?: TalkView(this, now.view, max(dp(16), hole() + dp(8)), sound::isTalking, { now.view.play?.tell(Core.Life.Tell.SKIP) }, { word ->
+            sound.tone(660.0, 0.14, 0.1f, 990.0)
+            now.view.play?.choose(word)
+        }).also { new ->
+            now.talk = new
+            hidePen()
+            frame.addView(new, frame.indexOfChild(now.bubble))
+            for (one in listOf(now.home, now.stars, now.lock, now.book)) one.visibility = View.INVISIBLE
+            now.leave = Key.round(this, "不玩了", R.drawable.ic_back, VIOLET).act { now.view.play?.tell(Core.Life.Tell.LEAVE) }.also { frame.addView(it, frame.indexOfChild(now.bubble) + 1, FrameLayout.LayoutParams(now.home.layoutParams as FrameLayout.LayoutParams)) }
+            Log.i(WorldView.TAG, "开口说 ${scene.kind} ${scene.who}")
+            mouth.run()
+            if (scene.kind != "teach") store.line.execute { for (one in scene.options) optionPicture(scene.kind, one, now, new) }
+        }
+        if (view.scene?.phase != scene.phase || view.scene?.isOpen != scene.isOpen || view.scene?.got != scene.got) Log.i(WorldView.TAG, "台上 ${scene.kind} ${scene.phase} ${if (scene.isOpen) "可以点" else "等着"} ${scene.got ?: "-"}")
+        view.scene = scene
+    }
+
+    /** 二选一的吃的是她画过的那张，没画过就是线稿；包裹里是她涂的那样。 */
+    private fun optionPicture(kind: String, one: Core.Life.Scene.Option, now: Place, view: TalkView) {
+        val page = if (kind == "choose") {
+            val saved = one.picture?.let { store.read("_wishes/${now.id}", it) }
+            Sheet(FoodPaper.of(this, one.word)).page(saved?.first?.fills.orEmpty(), saved?.second)
+        } else {
+            val thing = now.look.things.firstOrNull { it.id == one.picture } ?: return
+            val saved = store.read(now.id, thing.id)
+            Sheet(assets, "content/worlds/${now.id}/${thing.sheet}", null).page(saved?.first?.fills.orEmpty(), saved?.second)
+        }
+        val small = android.graphics.Bitmap.createScaledBitmap(page, 480, 480 * page.height / page.width, true)
+        main.post { view.pictures[one.word] = small }
+    }
+
+    /** 右下角的按钮：对小动物说话、教小熊。 */
+    private fun offer(all: List<String>, now: Place) {
+        now.offers.forEach(frame::removeView)
+        val edge = max(dp(16), hole() + dp(8))
+        now.offers = all.mapIndexed { i, one ->
+            val isTalk = one == "talk"
+            val key = Key.round(this, if (isTalk) "对小动物说话" else "教小熊", if (isTalk) R.drawable.ic_mouth else R.drawable.ic_palette, if (isTalk) Color.parseColor("#ff9f0a") else VIOLET).act {
+                if (board != null || isOpening) return@act
+                hidePen()
+                sound.tone(660.0, 0.14, 0.1f, 990.0)
+                now.view.play?.tell(if (isTalk) Core.Life.Tell.TALK else Core.Life.Tell.TEACH)
+            }
+            frame.addView(key, frame.indexOfChild(now.bubble), FrameLayout.LayoutParams(dp(76), dp(76), Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, edge + i * dp(84), dp(14)) })
+            key.post { IntArray(2).also(key::getLocationInWindow).let { Log.i(WorldView.TAG, "按钮 ${key.contentDescription} ${it[0] + key.width / 2} ${it[1] + key.height / 2} 1 1") } }
+            key
+        }
+    }
+
+    /** 离开世界的画面（家长中心、我的创作、休息、切出去）：不玩了，麦克风马上关。 */
+    private fun stopTalk() {
+        ears.stop()
+        place?.view?.play?.tell(Core.Life.Tell.LEAVE)
+    }
+
+    private var onMic: ((Boolean) -> Unit)? = null
+
+    /** 家长打开了麦克风：没问过系统就先问。答完告诉设置那一行。 */
+    private fun askMic(then: (Boolean) -> Unit) {
+        if (Listener.isAllowed(this)) return then(true)
+        onMic = then
+        requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
+    }
+
+    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, answers: IntArray) {
+        super.onRequestPermissionsResult(code, names, answers)
+        onMic?.invoke(Listener.isAllowed(this))
+        onMic = null
     }
 
     /** 气泡里的小图：她自己涂的那个；没涂过就用线稿。 */
@@ -710,6 +836,7 @@ class MainActivity : Activity() {
     private fun openGallery() {
         if (gallery != null || parent != null || resting != null || board != null || isOpening || (place != null && place?.isReady != true)) return
         isOpening = true
+        stopTalk()
         sound.hush()
         sound.tone(660.0, 0.14, 0.1f, 990.0)
         hidePen()
@@ -815,11 +942,13 @@ class MainActivity : Activity() {
         Core.choose(settings.chinese, !settings.hasVoice)
         tellHour()
         place?.let(::tellStories)
+        tellMic()
         played = 0
     }
 
     private fun openParent() {
         if (parent != null || resting != null || board != null || isOpening) return
+        stopTalk()
         sound.hush()
         hidePen()
         place?.view?.pause()
@@ -827,7 +956,7 @@ class MainActivity : Activity() {
             val awake = Core.all.sumOf { one -> Core.things(one.id).count { store.isAwake(one.id, it) } }
             main.post {
                 if (isDestroyed || parent != null) return@post
-                val page = ParentView(this, awake, settings, max(dp(16), hole() + dp(8)), ParentView.Events(::obey, Core::unlockAll, ::startOver, ::closeParent, if (place != null) ::rehearseGift else null))
+                val page = ParentView(this, awake, settings, max(dp(16), hole() + dp(8)), ParentView.Events(::obey, Core::unlockAll, ::startOver, ::closeParent, if (place != null) ::rehearseGift else null, ::askMic))
                 parent = page
                 frame.addView(page)
                 page.alpha = 0f
@@ -873,6 +1002,7 @@ class MainActivity : Activity() {
     private fun rest() {
         val night = RestView(this, ::wake)
         resting = night
+        stopTalk()
         hidePen()
         board?.view?.finish()
         keep()
@@ -905,6 +1035,7 @@ class MainActivity : Activity() {
             parent != null -> if (parent?.back() != true) closeParent()
             gallery != null -> closeGallery()
             board != null -> close(false)
+            place?.talk != null -> place?.view?.play?.tell(Core.Life.Tell.LEAVE)
             place != null -> leaveWorld()
             else -> return false
         }
@@ -944,6 +1075,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        stopTalk()
         sound.rest()
         main.removeCallbacks(clock)
         place?.view?.pause()

@@ -35,6 +35,9 @@ object Core {
     private external fun giftTap(slot: Int): Boolean
     private external fun giftMade(slot: Int)
     private external fun giftPainted(id: ByteArray)
+    private external fun talkChoose(word: ByteArray)
+    private external fun talkHear(lines: ByteArray, loud: Float, seconds: Double)
+    private external fun talkTry(what: ByteArray)
     private external fun playCall(x: Float, y: Float): Boolean
     private external fun report(awake: Int): ByteArray
     private external fun works(world: ByteArray): ByteArray
@@ -98,6 +101,8 @@ object Core {
         val parts = json.getJSONArray("parts").items { part ->
             Part(part.getString("title"), part.getJSONArray("rows").items { it.getString("title") to it.getString("value") }, part.optString("note").ifEmpty { null })
         }
+        /** 「开口说英语」那一段的数。 */
+        val talk = json.getJSONArray("talk").items { it.getString("title") to it.getString("value") }
         val pages = json.getJSONArray("pages").items { page ->
             Page(page.getString("title"), page.getString("value"), page.getString("note"), page.getJSONArray("groups").items { group ->
                 Group(group.getString("title"), group.getJSONArray("items").items { Item(it.getString("en"), it.getString("zh"), it.getString("right"), it.optString("detail").ifEmpty { null }) })
@@ -164,15 +169,41 @@ object Core {
         fun made(slot: Int) = giftMade(slot)
         fun opens(gift: String) = giftPainted(gift.toByteArray())
         fun tell(what: Tell) = playTell(what.ordinal)
+        /** 开口说、教小熊：点了哪样；麦克风听到的几种写法、多大声、多长；自动试玩马上演 what。 */
+        fun choose(word: String) = talkChoose(word.toByteArray())
+        fun hear(lines: List<String>, loud: Float, seconds: Double) = talkHear(lines.joinToString("\n").toByteArray(), loud, seconds)
+        fun tryTalk(what: String) = talkTry(what.toByteArray())
         /** 她涂的颜色：main 是用得最多的，还没活过来就是 null。 */
         fun paint(id: String, main: String?, used: Set<String>) = playPaint(id.toByteArray(), main.orEmpty().toByteArray(), used.joinToString(",").toByteArray())
 
-        enum class Tell { FREE, BUSY, AGAIN, TRY, TRY_ACT, DOOR, NO_DOOR, ACCEPT, KEEP, DROP, TRY_WISH, TRY_FEED, HOLD, STORIES, NO_STORIES, TRY_STORY, GIFTS, NO_GIFTS, TRY_GIFT, CLOSE_CARD }
+        enum class Tell { FREE, BUSY, AGAIN, TRY, TRY_ACT, DOOR, NO_DOOR, ACCEPT, KEEP, DROP, TRY_WISH, TRY_FEED, HOLD, STORIES, NO_STORIES, TRY_STORY, GIFTS, NO_GIFTS, TRY_GIFT, CLOSE_CARD,
+            TALK, TEACH, SKIP, TALK_AGAIN, LEAVE, SPEAKING, SILENT, MIC, NO_MIC, NO_TALK }
 
         /** 一个愿：kind 是 food、color、surprise；color 是想要的颜色。惊喜和回忆里另有用法，见 Port/Gifts.swift 的 ticket。 */
         class Ticket(val id: String, val kind: String, val word: String?, val color: String?)
 
+        /** 开口说、教小熊现在台上的样子，每样的意思见 Port/Talking.swift 的 Scene。 */
+        class Scene(json: JSONObject) {
+            class Option(val word: String, val hex: String?, val picture: String?)
+            private fun JSONObject.text(key: String) = optString(key).ifEmpty { null }
+            val kind: String = json.getString("kind")
+            val who: String = json.getString("who")
+            val phase: String = json.getString("phase")
+            val isHeard = json.getBoolean("isHeard")
+            val isOpen = json.getBoolean("isOpen")
+            val isListening = json.getBoolean("isListening")
+            val options = json.getJSONArray("options").let { a -> List(a.length()) { i -> a.getJSONObject(i).let { Option(it.getString("word"), it.text("hex"), it.text("picture")) } } }
+            val got = json.text("got")
+            val isEaten = json.getBoolean("isEaten")
+            val mood: String = json.getString("mood")
+            val wrong = json.text("wrong")
+            val scarf = json.text("scarf")
+            val hint = json.text("hint")
+            val learned = json.getJSONArray("learned").let { a -> List(a.length(), a::getString) }
+        }
+
         class Show(json: JSONObject) {
+            val scene = json.optJSONObject("scene")?.let(::Scene)
             val kind: String = json.getString("kind")
             val en: String? = json.optString("en").ifEmpty { null }
             val zh: String? = json.optString("zh").ifEmpty { null }
