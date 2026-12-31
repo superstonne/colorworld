@@ -79,7 +79,7 @@ final class LeapShow {
         let q = actor.upright
         let home = PaperLeap.Stand(at: actor.entity.position + q.act(offset), turn: q * facing, size: .one)
         place(stage, rule.body(at: time, view: view, home: home))
-        if let spot = rule.sheet(at: time, view: view) { place(sheet, spot) } else { sheet.isEnabled = false }
+        if let spot = rule.sheet(at: time, view: view, home: home) { place(sheet, spot) } else { sheet.isEnabled = false }
         if let now = rule.drawing(at: time, view: view) {
             place(drawing, now.spot)
             drawing.components.set(OpacityComponent(opacity: now.share))

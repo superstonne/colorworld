@@ -79,10 +79,12 @@ struct PaperLeap {
     // MARK: 纸在哪
 
     /// 一张高 1、宽 4/3 的纸。跳出去以后往后一弹，掉到画面下面；掉出去了是 nil。
-    func sheet(at t: Float, view: View) -> Stand? {
+    func sheet(at t: Float, view: View, home: Stand) -> Stand? {
         let swell = Self.part(t, Self.swells, Self.crouches), fall = Self.part(t, Self.takesOff, Self.takesOff + 0.5)
         guard fall < 1 else { return nil }
-        let small = shrink(view), depth = Self.away + (back * Self.thickness(t) + 0.004) * small + 0.02 * Self.spring(swell)
+        // 它往远处跳，纸也退到它身后，不会挡在它前面
+        let far = simd_distance(spot(view, away: Self.away), home.at) * pow(Self.part(t, Self.takesOff, Self.lands), 1.4) * 1.3
+        let small = shrink(view), depth = Self.away + far + (back * Self.thickness(t) + 0.004) * small + 0.02 * Self.spring(swell)
         let tall = view.paperHeight * Self.metres(view, away: depth)
         let whole = 2 * depth * tan(view.halfView)
         let kick = sin(.pi * min(fall / 0.3, 1)) * 0.05, drop = fall * fall * (whole + tall) * 1.05

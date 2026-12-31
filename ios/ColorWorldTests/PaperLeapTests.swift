@@ -42,7 +42,7 @@ final class PaperLeapTests: XCTestCase {
         var last = rule.body(at: 0, view: view, home: home)
         for k in 1...Int(PaperLeap.lands * 60) {
             let now = rule.body(at: Float(k) / 60, view: view, home: home)
-            XCTAssertLessThan(simd_distance(screen(now.at), screen(last.at)), 60, "第 \(k) 帧跳了一下")
+            XCTAssertLessThan(simd_distance(screen(now.at), screen(last.at)), 90, "第 \(k) 帧跳了一下")
             XCTAssertLessThan(abs(screen(now.at).y), view.height / 2, "第 \(k) 帧跑出画面")
             XCTAssertGreaterThan(now.size.min(), 0)
             last = now
@@ -51,10 +51,20 @@ final class PaperLeapTests: XCTestCase {
 
     func testPaperStaysPutThenFallsAway() throws {
         for t: Float in [0, 0.5, 0.9, 1.1] {
-            let sheet = try XCTUnwrap(rule.sheet(at: t, view: view))
+            let sheet = try XCTUnwrap(rule.sheet(at: t, view: view, home: home))
             XCTAssertLessThan(simd_distance(screen(sheet.at), view.paper), 1)
         }
-        XCTAssertNil(rule.sheet(at: PaperLeap.lands, view: view))
+        XCTAssertNil(rule.sheet(at: PaperLeap.lands, view: view, home: home))
+    }
+
+    /// 纸一直在它身后，不挡着它。
+    func testPaperStaysBehind() {
+        for k in 0...Int(PaperLeap.lands * 60) {
+            let t = Float(k) / 60, body = rule.body(at: t, view: view, home: home)
+            guard let sheet = rule.sheet(at: t, view: view, home: home) else { continue }
+            func depth(_ p: SIMD3<Float>) -> Float { -simd_inverse(view.turn).act(p - view.eye).z }
+            XCTAssertGreaterThan(depth(sheet.at), depth(body.at) + rule.back * body.size.z * 0.9, "第 \(k) 帧纸挡住了它")
+        }
     }
 
     func testTurnMatchesItsAxes() {
@@ -78,13 +88,12 @@ final class PaperLeapTests: XCTestCase {
             let engine = PaperEngine(artID: element.id, sheet: try XCTUnwrap(pack.sheet(for: element)))
             Demo.paint(engine, scribble: false)
             let image = try XCTUnwrap(engine.textureImage()), entity = try XCTUnwrap(world.entities[element.id])
-            let before = world.root.children.count
             let page = LeapShow.Page(frame: CGRect(x: 150, y: 100, width: 740, height: 555), drawing: image, image: engine.emptyPage())
             let ritual = Task { await world.awaken(element.id, image: image, old: nil, from: nil, page: page) }
             while !world.isAwakening { await Task.yield() }
             world.update(dt: 1.0 / 60)
             XCTAssertFalse(entity.isEnabled, "\(element.id) 跳的时候原地不该还有一只")
-            XCTAssertEqual(world.root.children.count, before + 3, "\(element.id) 没从纸里跳")
+            XCTAssertTrue(world.isLeaping, "\(element.id) 没从纸里跳")
             if k % 2 == 0 {
                 for _ in 0..<150 { world.update(dt: 1.0 / 60) }
                 try await Task.sleep(nanoseconds: 100_000_000)

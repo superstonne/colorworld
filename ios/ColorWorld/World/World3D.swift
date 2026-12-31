@@ -592,6 +592,7 @@ final class World3D {
 
     /// 纸和它都画出来了，画板可以淡掉了。
     var isLeapReady: Bool { leap?.isReady ?? !isAwakening }
+    var isLeaping: Bool { leap != nil }
     /// 画板开始淡：它可以动了。
     func startLeap() { leap?.isWaiting = false }
 
