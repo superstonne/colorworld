@@ -165,6 +165,11 @@ CORE(void, giftPainted)(JNIEnv *env, jobject self, jbyteArray id) {
     free(c);
 }
 
+CORE(jbyteArray, works)(JNIEnv *env, jobject self, jbyteArray world) {
+    char *w = take(env, world), *text = cw_works(w);
+    free(w);
+    return give(env, text);
+}
 CORE(jbyteArray, report)(JNIEnv *env, jobject self, jint awake) { return give(env, cw_report(awake)); }
 
 CORE(void, choose)(JNIEnv *env, jobject self, jbyteArray chinese, jboolean silent) {

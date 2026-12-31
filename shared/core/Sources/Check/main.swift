@@ -514,6 +514,8 @@ MainActor.assumeIsolated { nightfall() }
         need(!play.gifts!.isBusy && teacher.gifts.waiting == nil, "惊喜：\(kind) 演完了，说了 \(said.suffix(3))")
         if kind != .letter { need(teacher.gifts.gifts.last?.at != nil, "惊喜：记住了住在 \(teacher.gifts.gifts.last!.at!)") }
     }
+    let works = teacher.works(in: teacher.pack("forest")!)
+    need(works.count == 4 && works.allSatisfy { $0.kind == "gift" && $0.word != nil && $0.name != "surprise" } && works.contains { $0.form != nil }, "惊喜：「我的创作」里有 \(works.map(\.name))")
     need(play.gifts!.stage.things.count == 3, "惊喜：住下来 \(play.gifts!.stage.things.count) 件")
     // 她正看着，忽然去涂别的：东西照样住下
     var flower = teacher.gifts.gifts.first { $0.kind == .flower }!

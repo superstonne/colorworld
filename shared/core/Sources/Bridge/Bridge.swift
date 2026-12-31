@@ -10,7 +10,7 @@ import Android
 /// 安卓打开一个世界要知道的：从哪看、有哪些东西、小动物站哪。都由共用的规则读出来，Kotlin 不自己解析内容包。
 struct WorldLook: Encodable {
     struct Thing: Encodable {
-        let id: String, isActor: Bool, isHero: Bool, isBackdrop: Bool, isSky: Bool, sheet: String, keepsLook: Bool, swims: Bool, isGround: Bool
+        let id: String, label: String, isActor: Bool, isHero: Bool, isBackdrop: Bool, isSky: Bool, sheet: String, keepsLook: Bool, swims: Bool, isGround: Bool
         let entity: String?, scale: Float?
     }
     let name: String, en: String
@@ -28,7 +28,7 @@ struct WorldLook: Encodable {
         door = pack.door
         rail = StoryPlan.load(folder: pack.folder)?.bridge?.rail
         things = pack.elements.map {
-            Thing(id: $0.id, isActor: $0.kind == .actor, isHero: pack.isHero($0.id), isBackdrop: $0.isBackdrop, isSky: $0.place == .sky,
+            Thing(id: $0.id, label: $0.label, isActor: $0.kind == .actor, isHero: pack.isHero($0.id), isBackdrop: $0.isBackdrop, isSky: $0.place == .sky,
                   sheet: $0.sheet, keepsLook: $0.blank == "model",
                   swims: $0.kind == .actor && ($0.behavior == "swim" || $0.behavior == "float"), isGround: $0.isBackdrop && $0.place == .ground,
                   entity: $0.entity, scale: $0.scale)
@@ -265,6 +265,13 @@ public func giftPainted(_ id: UnsafePointer<CChar>) {
 
 @_cdecl("cw_report")
 public func report(_ awake: Int32) -> UnsafeMutablePointer<CChar>? { json(onMain { teacher?.report(awake: Int(awake)) }) }
+
+/// 「我的创作」里一个世界多出来的那些画。
+@_cdecl("cw_works")
+public func works(_ world: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
+    let world = String(cString: world)
+    return json(onMain { teacher.flatMap { teacher in teacher.pack(world).map(teacher.works) } })
+}
 
 /// 什么时候说中文（off、needed、always），朗读关没关。
 @_cdecl("cw_choose")

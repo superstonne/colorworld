@@ -18,6 +18,7 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import java.io.File
 import kotlin.math.max
+import kotlin.math.min
 
 /** 三层：宇宙选一座岛，世界里点东西，画板上涂。点世界里的一样东西打开它的涂色纸，画好了回到世界活过来。 */
 class MainActivity : Activity() {
@@ -43,6 +44,7 @@ class MainActivity : Activity() {
         lateinit var hints: HintView
         lateinit var stars: StarsView
         lateinit var lock: LockKey
+        lateinit var book: Key
         /** 喂食的盘子。 */
         var tray: TrayView? = null
         /** 许愿的泡泡，和正在许的愿。 */
@@ -57,7 +59,7 @@ class MainActivity : Activity() {
         /** 每样涂了哪些颜色，出题时问「蓝色的鸟」用。 */
         val used = mutableMapOf<String, Set<String>>()
         /** 世界上面盖着的几样，走的时候一起拿掉。 */
-        val extras get() = listOfNotNull(hints, home, stars, lock, bubble, wish, tray, thought, card)
+        val extras get() = listOfNotNull(hints, home, stars, lock, book, bubble, wish, tray, thought, card)
         /** 画好过的。 */
         val awake = mutableSetOf<String>()
         /** 每样用得最多的颜色，点到时念。 */
@@ -112,12 +114,16 @@ class MainActivity : Activity() {
             sound.say(Core.Said(world.en + "!", world.name))
             lock?.let(frame::removeView)
             lock = null
+            book?.let(frame::removeView)
+            book = null
             main.postDelayed({ enter(world) }, 400) // 先让她看到岛动起来，再去忙着装
         }
         universe = view
         frame.addView(view)
         lock?.let(frame::removeView)
         lock = lockKey().also { frame.addView(it, lockPlace()) }
+        book?.let(frame::removeView)
+        book = bookKey().also { frame.addView(it, bookPlace()) }
         listenBack()
     }
 
@@ -142,11 +148,13 @@ class MainActivity : Activity() {
         frame.addView(now.hints, 1)
         frame.addView(now.home, 2, FrameLayout.LayoutParams(dp(68), dp(68)).apply { setMargins(max(dp(16), hole() + dp(8)), dp(14), 0, 0) })
         now.stars = StarsView(this).apply { visibility = View.INVISIBLE }
-        frame.addView(now.stars, 3, FrameLayout.LayoutParams(dp(132), dp(52), Gravity.END or Gravity.TOP).apply { setMargins(0, dp(20), max(dp(16), hole() + dp(8)) + dp(62), 0) })
+        frame.addView(now.stars, 3, FrameLayout.LayoutParams(dp(132), dp(52), Gravity.END or Gravity.TOP).apply { setMargins(0, dp(20), max(dp(16), hole() + dp(8)) + dp(128), 0) })
         now.lock = lockKey().apply { visibility = View.INVISIBLE }
         frame.addView(now.lock, 4, lockPlace())
+        now.book = bookKey().apply { visibility = View.INVISIBLE }
+        frame.addView(now.book, 5, bookPlace())
         now.bubble = BubbleView(this) { now.view.play?.tell(Core.Life.Tell.AGAIN) }
-        frame.addView(now.bubble, 5, FrameLayout.LayoutParams(dp(400), dp(96), Gravity.START or Gravity.BOTTOM).apply { setMargins(max(dp(16), hole() + dp(8)), 0, 0, dp(14)) })
+        frame.addView(now.bubble, 6, FrameLayout.LayoutParams(dp(400), dp(96), Gravity.START or Gravity.BOTTOM).apply { setMargins(max(dp(16), hole() + dp(8)), 0, 0, dp(14)) })
         now.view.onShow = { show(it, now) }
         dress(now, isDemo = intent.getBooleanExtra("painted", false))
         now.view.resume()
@@ -161,11 +169,13 @@ class MainActivity : Activity() {
         count(now)
         now.stars.visibility = View.VISIBLE
         now.lock.visibility = View.VISIBLE
+        now.book.visibility = View.VISIBLE
         for (one in now.look.things) tellPaint(now, one.id)
         watch.run()
         // 测试用：全涂好的那种，门先不冒出来；--ez door true 才要
         if (intent.getBooleanExtra("painted", false) && !intent.getBooleanExtra("door", false)) now.view.play?.tell(Core.Life.Tell.NO_DOOR)
         tellStories(now)
+        arrive()
         // 自动试玩、截图时惊喜不来；--ez gift true 才来，马上来一个
         val wantsGift = intent.getBooleanExtra("gift", false)
         if (!wantsGift && (intent.getBooleanExtra("painted", false) || now.view.isTold)) now.view.play?.tell(Core.Life.Tell.NO_GIFTS)
@@ -403,6 +413,7 @@ class MainActivity : Activity() {
             frame.addView(tray, frame.indexOfChild(now.bubble) + 1)
             now.stars.visibility = View.INVISIBLE
             now.lock.visibility = View.INVISIBLE
+            now.book.visibility = View.INVISIBLE
         }
     }
 
@@ -412,6 +423,7 @@ class MainActivity : Activity() {
         tray.leave { frame.removeView(tray) }
         now.stars.visibility = View.VISIBLE
         now.lock.visibility = View.VISIBLE
+        now.book.visibility = View.VISIBLE
     }
 
     /** 气泡里的小图：她自己涂的那个；没涂过就用线稿。 */
@@ -685,6 +697,100 @@ class MainActivity : Activity() {
     private fun lockKey() = LockKey(this, "家长中心，长按两秒", ::openParent).apply {
         post { IntArray(2).also(::getLocationInWindow).let { Log.i(WorldView.TAG, "按钮 家长 ${it[0] + width / 2} ${it[1] + height / 2} 1 1") } }
     }
+    /** 「我的创作」：世界上、宇宙里都有，挨着家长的小锁。 */
+    private fun bookKey() = Key.round(this, "我的创作", R.drawable.ic_book, VIOLET).act(::openGallery).apply {
+        post { IntArray(2).also(::getLocationInWindow).let { Log.i(WorldView.TAG, "按钮 我的创作 ${it[0] + width / 2} ${it[1] + height / 2} 1 1") } }
+    }
+    private fun bookPlace() = FrameLayout.LayoutParams(dp(64), dp(64), Gravity.END or Gravity.TOP).apply { setMargins(0, dp(14), max(dp(16), hole() + dp(8)) + dp(60), 0) }
+    private var book: Key? = null
+    private var gallery: GalleryView? = null
+
+    // MARK: 我的创作
+
+    private fun openGallery() {
+        if (gallery != null || parent != null || resting != null || board != null || isOpening || (place != null && place?.isReady != true)) return
+        isOpening = true
+        sound.hush()
+        sound.tone(660.0, 0.14, 0.1f, 990.0)
+        hidePen()
+        store.line.execute {
+            val shelves = Core.all.mapNotNull { planet ->
+                val arts = Core.open(planet.id).things.filter { store.isAwake(planet.id, it.id) }.map { GalleryView.Work(planet.id, "art", it.id, it.label.replaceFirstChar(Char::uppercase)) }
+                (arts + Core.works(planet.id)).takeIf { it.isNotEmpty() }?.let { GalleryView.Shelf("${planet.en} · ${planet.name}", it) }
+            }
+            main.post {
+                isOpening = false
+                if (isDestroyed || gallery != null || parent != null || resting != null) return@post
+                place?.view?.pause()
+                val page = GalleryView(this, shelves, max(dp(16), hole() + dp(8)), ::closeGallery, ::draw, ::visit)
+                gallery = page
+                frame.addView(page)
+                // 从按钮里长出来，关上时缩回去
+                page.pivotX = frame.width - dp(100).toFloat()
+                page.pivotY = dp(46).toFloat()
+                page.alpha = 0f
+                page.scaleX = 0.15f
+                page.scaleY = 0.15f
+                page.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(400).start()
+                listenBack()
+            }
+        }
+    }
+
+    private fun closeGallery() {
+        val page = gallery ?: return
+        gallery = null
+        page.animate().alpha(0f).scaleX(0.15f).scaleY(0.15f).setDuration(350).withEndAction { frame.removeView(page) }.start()
+        listenBack()
+        place?.view?.resume()
+    }
+
+    /** 做一张小图，好了交回去。 */
+    private fun draw(work: GalleryView.Work, done: (android.graphics.Bitmap) -> Unit) = store.line.execute {
+        if (gallery == null) return@execute
+        val whole = when (work.kind) {
+            "art" -> portrait(work.world, work.id)
+            "gift" -> giftPage(Core.Life.Ticket(work.id, "gift", work.word, work.form))
+            "keepsake" -> Core.open(work.world).things.firstOrNull { it.id == work.who }?.let { thing ->
+                val saved = store.read("_wishes/${work.world}", work.id)
+                Sheet(assets, "content/worlds/${work.world}/${thing.sheet}", null).page(saved?.first?.fills.orEmpty(), saved?.second)
+            }
+            else -> oldPicture(Core.Life.Ticket(work.id, work.kind, work.word, work.world))
+        } ?: return@execute
+        val wide = min(whole.width, dp(210))
+        val small = android.graphics.Bitmap.createScaledBitmap(whole, wide, wide * whole.height / whole.width, true)
+        main.post { if (!isDestroyed) done(small) }
+    }
+
+    /** 点一件作品：世界上的就去它那里，它开心地动一下；别的念名字。 */
+    private fun visit(work: GalleryView.Work) {
+        sound.tone(880.0, 0.1, 0.1f)
+        if (work.kind != "art") return sound.say(Core.Said(work.name.replaceFirstChar(Char::uppercase) + "!", null))
+        visiting = work
+        closeGallery()
+        if (place?.id == work.world) return arrive()
+        val planet = Core.all.first { it.id == work.world }
+        if (place != null) leaveWorld()
+        // 宇宙先盖上来，从那里飞进那座岛
+        main.postDelayed({ if (visiting === work) universe?.go(planet) }, 450)
+    }
+    private var visiting: GalleryView.Work? = null
+
+    /** 到了：念它的名字，它开心地动一下。 */
+    private fun arrive() {
+        val now = place ?: return
+        val work = visiting?.takeIf { it.world == now.id } ?: return
+        visiting = null
+        main.postDelayed({
+            if (place !== now || board != null || isOpening) return@postDelayed
+            now.view.play?.tell(Core.Life.Tell.BUSY)
+            now.view.cheer(work.id)
+            now.hints.burst(now.used[work.id].orEmpty().map(Color::parseColor), work.id)
+            sound.say(Core.name(now.id, work.id, now.colors[work.id]))
+            Log.i(WorldView.TAG, "去看 ${work.world} ${work.id}")
+        }, 500)
+    }
+
     private fun lockPlace() = FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END or Gravity.TOP).apply { setMargins(0, dp(18), max(dp(16), hole() + dp(8)), 0) }
 
     /** 涂好的小动物自己演不演小故事。试玩时站好别走开，--ez stories true 才演。 */
@@ -797,6 +903,7 @@ class MainActivity : Activity() {
         when {
             resting != null -> {}
             parent != null -> if (parent?.back() != true) closeParent()
+            gallery != null -> closeGallery()
             board != null -> close(false)
             place != null -> leaveWorld()
             else -> return false
@@ -807,7 +914,7 @@ class MainActivity : Activity() {
     /** 画板退回世界，世界退回宇宙；在宇宙里就交给系统，退出 App。 */
     private fun listenBack() {
         if (Build.VERSION.SDK_INT < 33) return
-        val wants = place != null || parent != null
+        val wants = place != null || parent != null || gallery != null
         if (wants == isListening) return
         isListening = wants
         if (wants) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back as OnBackInvokedCallback)

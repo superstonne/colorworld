@@ -28,6 +28,7 @@ int cw_gift_tap(int slot);
 void cw_gift_made(int slot);
 void cw_gift_painted(const char *id);
 char *cw_report(int awake);
+char *cw_works(const char *world);
 void cw_choose(const char *chinese, int silent);
 void cw_unlock_all(void);
 void cw_forget(void);

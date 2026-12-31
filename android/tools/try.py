@@ -1,6 +1,6 @@
 """在模拟器里真的用手指玩一遍：没开的岛点不进去；进森林画兔子（填色、画笔、魔法笔、撤销、橡皮、画好了），涂天空，
-关掉重开看画还在不在，答两个小任务，走一遍守护者的门打开下一个世界，实现小动物的三个愿望，喂小动物、点空地叫它过来、进家长中心、休息一下，看四个小故事，看傍晚和晚上、小动物睡觉，最后九个世界逐个涂满颜色截图。
-用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样，ONLY=story 只看小故事，ONLY=night 只看晚上"""
+关掉重开看画还在不在，答两个小任务，走一遍守护者的门打开下一个世界，实现小动物的三个愿望，喂小动物、点空地叫它过来、进家长中心、休息一下，看四个小故事，看傍晚和晚上、小动物睡觉，画四件每天的惊喜，最后九个世界逐个涂满颜色截图。
+用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样，ONLY=story 只看小故事，ONLY=night 只看晚上，ONLY=gift 只玩每天的惊喜"""
 import io
 import json
 import os
@@ -250,6 +250,116 @@ def night():
     print("傍晚、晚上、睡觉都看了一遍")
 
 
+def put(path, text):
+    """往 App 自己的文件夹里放一个小文件，当作以前留下的。"""
+    folder = path.rsplit("/", 1)[0]
+    subprocess.run([adb, "shell", f"run-as {APP} sh -c 'mkdir -p {folder} && cat > {path}'"], input=text.encode(), timeout=60, check=True)
+
+
+def gifts():
+    """每天的惊喜：小动物想起昨天的画，门口来蛋、小花、客人、信，都画一遍；再进来都还在，第二天花长大。"""
+    yesterday = time.time() - 978307200 - 86400
+    sh("shell", "am", "force-stop", APP)
+    put("files/worlds/forest/rabbit/art.json", json.dumps({"isAwake": True, "mainColor": "#ff3b30", "updated": yesterday, "hasBrush": False,
+                                                            "fills": {str(k): "#ff3b30" for k in range(2, 12)}, "painted": [], "log": [], "look": 5}))
+    for kind in ("egg", "flower", "guest", "letter"):
+        start("--es", "world", "forest", "--ez", "painted", "true", "--ez", "gift", "true", "--ei", "giftAfter", "25" if kind == "egg" else "4")
+        ready()
+        if kind == "egg":
+            wait("想起来 rabbit")
+            if FAST:
+                time.sleep(1)
+            (out / f"{name}-gift-think.png").write_bytes(sh("exec-out", "screencap", "-p"))
+        wait("小手 gift:")
+        rest(5)
+        shot(f"gift-{kind}")
+        slot = re.findall(r"小手 (gift:\d+)", log())[-1]
+        tap(*map(int, re.findall(rf"在 {slot} (-?\d+) (-?\d+)", log())[-1]))
+        wait(f"打开画板 {kind if kind == 'letter' else ''}")
+        wait("按钮 画纸")
+        rest(3)
+        key = spots()
+        x, y, w, h = key["画纸"]
+        tap(*key["蓝"][:2])
+        for dx, dy in ((0, 0.02), (0, 0.22), (-0.09, 0.1), (0.09, 0.1), (0, -0.15)):
+            tap(x + dx * w, y + dy * h)
+        tap(*key["红"][:2])
+        tap(*key["画笔"][:2])
+        sh("shell", "input", "swipe", *(str(int(v)) for v in (x - 0.12 * w, y + 0.18 * h, x + 0.12 * w, y + 0.14 * h)), "500")
+        rest(1)
+        shot(f"gift-{kind}-board")
+        tap(*key["画好了"][:2])
+        wait(f"打开惊喜 {kind}")
+        if kind == "letter":
+            wait("打开信 ")
+            if FAST:
+                time.sleep(1.2)
+            shot("gift-letter-open")
+            tap(width / 2, 60)
+        else:
+            if FAST:
+                time.sleep(3.6 if kind != "flower" else 1.5)
+            (out / f"{name}-gift-{kind}-open.png").write_bytes(sh("exec-out", "screencap", "-p"))
+            time.sleep(8)
+            shot(f"gift-{kind}-home")
+    # 花是昨天种的：再进来当着她的面长大
+    sh("shell", "am", "force-stop", APP)
+    folders = sh("shell", "run-as", APP, "ls", "files/worlds/_days/gifts").decode().split()
+    assert len(folders) == 4, folders
+    for one in folders:
+        gift = json.loads(sh("shell", "run-as", APP, "cat", f"files/worlds/_days/gifts/{one}/gift.json"))
+        assert gift.get("opened"), gift
+        if gift["kind"] == "flower":
+            gift["opened"] = yesterday
+            put(f"files/worlds/_days/gifts/{one}/gift.json", json.dumps(gift))
+    start("--es", "world", "forest", "--ez", "painted", "true", "--ez", "gift", "true", "--ei", "giftAfter", "40")
+    ready()
+    wait("说 Look! Your flower is growing!")
+    if FAST:
+        time.sleep(1)
+    shot("gift-grown")
+    assert log().count("摆好惊喜") >= 3, "住下来的没有都摆出来"
+    print("四件惊喜都画了一遍，花也长大了")
+
+
+def works():
+    """我的创作：翻一遍，惊喜点了念名字，兔子点了就去森林看它；从宇宙里也打得开。"""
+    start("--es", "world", "castle")
+    ready()
+    tap(*spots()["我的创作"][:2])
+    wait("按钮 作品:art:")
+    rest(4)
+    time.sleep(2)
+    shot("works")
+    shown = {k: v for k, v in spots().items() if k.startswith("作品:")}
+    gift = next((k for k in shown if k.startswith("作品:gift:")), None)
+    assert gift, f"惊喜没有挂出来：{list(shown)}"
+    said = log().count("说 ")
+    tap(*shown[gift][:2])
+    wait("说 ", said + 1)
+    tap(*shown["作品:art:rabbit"][:2])
+    wait("去看 forest rabbit")
+    rest(2)
+    shot("works-visit")
+    before = log().count("我的创作 ")
+    tap(*spots()["回到宇宙"][:2])
+    rest(3)
+    time.sleep(2)
+    tap(*spots()["我的创作"][:2])
+    wait("我的创作 ", before + 2)
+    rest(3)
+    shot("works-universe")
+    sh("shell", "input", "keyevent", "4")
+    time.sleep(1.5)
+    shot("works-closed")
+    print("我的创作翻过了，也去看了兔子")
+
+
+if os.environ.get("ONLY") == "gift":
+    width = Image.open(io.BytesIO(sh("exec-out", "screencap", "-p"))).width
+    gifts()
+    works()
+    sys.exit()
 if os.environ.get("ONLY") == "night":
     night()
     sys.exit()
@@ -464,6 +574,8 @@ wishing()
 more()
 stories()
 night()
+gifts()
+works()
 
 # 云端那台平板太慢，九个世界只在手机上截
 for world in "castle toyroom rainbow park ocean farm forest seaside stars".split() if FAST or name == "phone" else []:

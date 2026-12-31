@@ -185,10 +185,12 @@ final class Life {
     /// 凑近看 p 那里的东西，挑一个没有动物挡着的角度（World3D.frame）。
     func watch(_ p: SIMD3<Float>) {
         let rules = driver.rules, far = min(3.2, rules.home.distance), pitch = rules.rig.pitch(at: far) - 0.12
-        let free = (0..<13).lazy.map { k in
-            CameraPose(target: p, distance: far, pitch: pitch, yaw: rules.home.yaw + Float((k + 1) / 2) * 0.35 * (k % 2 == 1 ? 1 : -1))
-        }.first { pose in self.order.allSatisfy { !self.covers($0, from: pose.eye, to: p) } }
-        driver.fly(to: free ?? CameraPose(target: p, distance: far, pitch: pitch, yaw: rules.home.yaw), duration: 1.1, slack: 0.8, around: surroundings)
+        func pose(_ k: Int) -> CameraPose {
+            let turn = Float((k + 1) / 2) * 0.35
+            return CameraPose(target: p, distance: far, pitch: pitch, yaw: rules.home.yaw + (k % 2 == 1 ? turn : -turn))
+        }
+        let free = (0..<13).map(pose).first { pose in order.allSatisfy { !covers($0, from: pose.eye, to: p) } }
+        driver.fly(to: free ?? pose(0), duration: 1.1, slack: 0.8, around: surroundings)
     }
 
     /// 它现在站在哪，检查用。

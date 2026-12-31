@@ -37,6 +37,7 @@ object Core {
     private external fun giftPainted(id: ByteArray)
     private external fun playCall(x: Float, y: Float): Boolean
     private external fun report(awake: Int): ByteArray
+    private external fun works(world: ByteArray): ByteArray
     private external fun choose(chinese: ByteArray, silent: Boolean)
     /** 家长中心：解锁所有世界；清空学习记录和进度（留第一个世界）。 */
     external fun unlockAll()
@@ -82,6 +83,11 @@ object Core {
 
     /** 家长中心要的数，见 Port/Parent.swift。awake 是涂好了几样。 */
     fun numbers(awake: Int) = Report(JSONObject(String(report(awake))))
+
+    /** 「我的创作」里一个世界多出来的那些画：许愿画的、换颜色前的旧样子、每天的惊喜，新的在前。 */
+    fun works(world: String): List<GalleryView.Work> = String(works(world.toByteArray())).takeIf { it != "null" }?.let(::JSONArray)?.items {
+        GalleryView.Work(world, it.getString("kind"), it.getString("id"), it.getString("name"), it.optString("word").ifEmpty { null }, it.optString("form").ifEmpty { null }, it.optString("who").ifEmpty { null })
+    }.orEmpty()
 
     class Report(json: JSONObject) {
         class Part(val title: String, val rows: List<Pair<String, String>>, val note: String?)
@@ -206,6 +212,8 @@ class WorldLook(json: JSONObject) {
 
     class Thing(json: JSONObject) {
         val id: String = json.getString("id")
+        /** 英文名，「我的创作」里写在画下面。 */
+        val label: String = json.optString("label")
         val isActor = json.getBoolean("isActor")
         /** 主角：没涂过的点一下就进画板；别的先冒小画笔。 */
         val isHero = json.getBoolean("isHero")

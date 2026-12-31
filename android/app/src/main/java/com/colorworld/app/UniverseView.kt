@@ -127,6 +127,9 @@ class UniverseView(context: Context, private val current: String, private val op
         super.onDetachedFromWindow()
     }
 
+    /** 从别的页要去这个世界，和点了那座岛一样。 */
+    fun go(world: Core.Planet) = leave(world)
+
     /** 点中的岛留下、慢慢变大，别的淡掉；世界装好了由外面把这一页拿走。 */
     private fun leave(world: Core.Planet) {
         if (isLeaving) return
