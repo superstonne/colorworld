@@ -646,7 +646,7 @@ final class Talking {
             add(content.here.filled(["zh": actor.chinese]))
             for a in Food.all {
                 add(content.chosen.filled(["a": a.word.capitalizedFirst, "az": a.zh, "who": actor.chinese]))
-                for b in Food.all where a != b { add(content.choose.filled(["a": a.word.capitalizedFirst, "b": b.word, "az": a.zh, "bz": b.zh, "who": actor.chinese])) }
+                for b in Food.all where a.word != b.word { add(content.choose.filled(["a": a.word.capitalizedFirst, "b": b.word, "az": a.zh, "bz": b.zh, "who": actor.chinese])) }
             }
         }
         add(content.guess.filled([:]))

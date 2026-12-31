@@ -176,6 +176,7 @@ MainActor.assumeIsolated { acting() }
         let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
         let life = Life(pack, .init(bodies: bodies, rests: [:], awake: pack.heroes.map(\.id), isGentle: false))
         let play = Play(pack, teacher: teacher, life: life)
+        play.gifts?.isOn = false // 惊喜比门、小任务先来，这里不看它
         var kinds: [Play.Show.Kind] = [], said: [String] = [], passed: [String] = []
         func pass(_ seconds: Double) {
             for _ in 0..<Int(seconds * 30) {
@@ -228,6 +229,7 @@ MainActor.assumeIsolated { doors() }
         let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
         let life = Life(pack, .init(bodies: bodies, rests: [:], awake: pack.elements.map(\.id), isGentle: false))
         let play = Play(pack, teacher: teacher, life: life)
+        play.gifts?.isOn = false // 惊喜比门、小任务先来，这里不看它
         play.hidesDoor = true
         var shows: [Play.Show] = [], isServed = false, least: Float = .infinity
         func pass(_ seconds: Double, until kind: Play.Show.Kind? = nil) -> Bool {
@@ -363,6 +365,7 @@ MainActor.assumeIsolated { feeding() }
             let life = Life(pack, .init(bodies: bodies, rests: [:], awake: pack.elements.map(\.id), isGentle: false))
             life.resize(width: 850, height: 390)
             let play = Play(pack, teacher: Teacher(content: Bundle.main.root, book: nil), life: life)
+            play.gifts?.isOn = false // 惊喜比门、小任务先来，这里不看它
             play.hidesDoor = true
             return (life, play)
         }
@@ -429,6 +432,7 @@ MainActor.assumeIsolated { storytelling() }
         let life = Life(pack, .init(bodies: bodies, rests: [:], awake: pack.elements.map(\.id), isGentle: false))
         life.resize(width: 850, height: 390)
         let play = Play(pack, teacher: Teacher(content: Bundle.main.root, book: nil), life: life)
+        play.gifts?.isOn = false // 惊喜比门、小任务先来，这里不看它
         play.hidesDoor = true
         play.tellsStories(true)
         var says: [String] = [], late = 0
