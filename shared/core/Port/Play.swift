@@ -65,9 +65,12 @@ final class Play {
     private var isNight = false
     /// 每天的惊喜；它正演着、就要来了，别的先等等。
     private(set) var gifts: Gifts?
-    private var isGifting: Bool { gifts?.isHolding ?? false || talking.isActive || wearing.isBusy || isFarming || isGaming }
+    private var isGifting: Bool { gifts?.isHolding ?? false || isTalking || wearing.isBusy || isFarming || isGaming }
     /// 开口说、教小熊。
     let talking: Talking
+    /// 正和小动物聊天，或者马上要聊。
+    private var isChatting: Bool { games?.buddy.isActive ?? false }
+    private var isTalking: Bool { talking.isActive || isChatting }
     /// 穿衣服。
     let wearing: Wearing
     /// 种菜；没有菜地的世界没有。
@@ -83,7 +86,7 @@ final class Play {
         add(.passage, isDoorMoment || isPassing)
         add(.awakening, life.isInCeremony)
         add(.quest, quest != nil)
-        add(.talk, talking.isActive)
+        add(.talk, isTalking)
         add(.wish, wish != nil || life.wishes.isActive)
         add(.day, gifts?.isBusy == true)
         add(.dayNext, gifts?.isHolding == true)
@@ -191,14 +194,14 @@ final class Play {
         games.update()
         let isGaming = self.isGaming, isOnStage = quest != nil || isDoorMoment || isPassing || life.isInCeremony || life.wishes.isActive || isGaming
         if !life.hours.isBedtime { isNight = false }
-        gifts?.update(min(max(dt, 0), 0.1), isFree: !talking.isActive && !wearing.isBusy && !isFarming && !isGaming && !isBusy && !life.stories.isPlaying && life.acting.cast.isEmpty && !isRehearsing, mustStop: isOnStage, isWindingDown: isWindingDown, isNight: isNight)
-        talking.update(min(max(dt, 0), 0.1), isFree: gifts?.isHolding != true && !wearing.isBusy && !isFarming && !isOnStage && !isBusy && !isWindingDown && !isRehearsing && !life.stories.isPlaying && life.acting.cast.isEmpty,
-                       mustStop: isOnStage || gifts?.isBusy == true || wearing.isBusy || isFarming)
+        gifts?.update(min(max(dt, 0), 0.1), isFree: !isTalking && !wearing.isBusy && !isFarming && !isGaming && !isBusy && !life.stories.isPlaying && life.acting.cast.isEmpty && !isRehearsing, mustStop: isOnStage, isWindingDown: isWindingDown, isNight: isNight)
+        talking.update(min(max(dt, 0), 0.1), isFree: gifts?.isHolding != true && !isChatting && !wearing.isBusy && !isFarming && !isOnStage && !isBusy && !isWindingDown && !isRehearsing && !life.stories.isPlaying && life.acting.cast.isEmpty,
+                       mustStop: isOnStage || isChatting || gifts?.isBusy == true || wearing.isBusy || isFarming)
         // 小画笔亮着没关系，说着话要等（Wearing 自己等）
-        wearing.update(min(max(dt, 0), 0.1), isFree: gifts?.isHolding != true && !talking.isActive && !isFarming && !isOnStage && !isWindingDown && !isRehearsing && life.acting.cast.isEmpty, mustStop: isOnStage || gifts?.isBusy == true)
-        farm?.update(min(max(dt, 0), 0.1), mustStop: isOnStage || gifts?.isBusy == true || talking.isActive || wearing.isBusy)
+        wearing.update(min(max(dt, 0), 0.1), isFree: gifts?.isHolding != true && !isTalking && !isFarming && !isOnStage && !isWindingDown && !isRehearsing && life.acting.cast.isEmpty, mustStop: isOnStage || gifts?.isBusy == true)
+        farm?.update(min(max(dt, 0), 0.1), mustStop: isOnStage || gifts?.isBusy == true || isTalking || wearing.isBusy)
         life.wishes.update(min(max(dt, 0), 0.1), isFree: wishesCome && !isGifting && quest == nil && !isDoorMoment && !isPassing && !isBusy && !life.isInCeremony && life.acting.cast.isEmpty && !life.stories.isPlaying)
-        bedtime.update(dt: min(max(dt, 0), 0.1), isDue: life.hours.isBedtime && !isRehearsing, isFree: gifts?.isBusy != true && !talking.isActive && !wearing.isBusy && !isFarming && !isGaming && quest == nil && !isDoorMoment && !isPassing && !isBusy && !life.isInCeremony && !life.wishes.isActive && life.acting.cast.isEmpty, now: Hours.preview == .night)
+        bedtime.update(dt: min(max(dt, 0), 0.1), isDue: life.hours.isBedtime && !isRehearsing, isFree: gifts?.isBusy != true && !isTalking && !wearing.isBusy && !isFarming && !isGaming && quest == nil && !isDoorMoment && !isPassing && !isBusy && !life.isInCeremony && !life.wishes.isActive && life.acting.cast.isEmpty, now: Hours.preview == .night)
         let due = later.filter { $0.at <= time }
         later.removeAll { $0.at <= time }
         for one in due where one.mark == mark { one.work() }
@@ -266,7 +269,9 @@ final class Play {
     /// 每点三次涂好的小动物，有一次它做个动作，说出在做什么："Jump!" 听熟了就说 "I'm jumping!"。
     /// 动作词这样听熟了，之后才拿来问 "Who is jumping?"（Ladder.acts）。一次只带一个新的。
     func acts(_ id: String) -> Bool {
-        guard quest == nil, gifts?.isBusy != true, !talking.isActive, !wearing.isBusy, !isFarming, !isGaming, !life.isInCeremony, !life.wishes.isActive, let element = pack.element(id), element.kind == .actor, life.awake.contains(id) else { return false }
+        // 家长打开了聊天：点它就开始聊
+        if quest == nil, !isFarming, life.awake.contains(id), let element = pack.element(id), games.buddy.start(element, in: life.acting.world) { return true }
+        guard quest == nil, gifts?.isBusy != true, !isTalking, !wearing.isBusy, !isFarming, !isGaming, !life.isInCeremony, !life.wishes.isActive, let element = pack.element(id), element.kind == .actor, life.awake.contains(id) else { return false }
         taps += 1
         guard taps % 3 == 2, let command = nextAct(for: element), life.acting.show(command, by: id) else { return false }
         lastAct = command.id
@@ -381,6 +386,7 @@ final class Play {
     /// 点到一样东西。正问着的时候返回 true：这一下算回答，不进画板。
     func tapped(_ id: String) -> Bool {
         guard let q = quest else {
+            if games.buddy.tapped(id) { return true }
             farm?.tapped(id)
             // 菜地里正忙着：点到别的只弹一下、念名字，不会跑去画别的
             if isFarming {
@@ -506,7 +512,7 @@ final class Play {
 
     /// 叫最近的小动物过来。台上有别的事、没有谁过得去就返回 false。
     func call(to finger: SIMD2<Float>) -> Bool {
-        guard quest == nil, gifts?.isBusy != true, !talking.isActive, !wearing.isBusy, !isFarming, !isGaming, !isPassing, !isDoorMoment, !life.isInCeremony, !life.wishes.isActive else { return false }
+        guard quest == nil, gifts?.isBusy != true, !isTalking, !wearing.isBusy, !isFarming, !isGaming, !isPassing, !isDoorMoment, !life.isInCeremony, !life.wishes.isActive else { return false }
         return life.call(to: finger) { [weak self] who in
             guard let self, self.quest == nil, !self.life.wishes.isActive, let zh = self.pack.element(who)?.chinese, let here = TalkContent.bundled?.here.filled(["zh": zh]) else { return }
             let said = self.teacher.say(here.en, here.told ?? here.zh, word: here.en, again: false, waits: false)
@@ -626,6 +632,7 @@ final class Play {
 
     /// 去涂别的、去推门了：愿望先放下，下次还是它。
     func dropWish() {
+        games.buddy.cancel()
         gifts?.interrupt()
         talking.cancel()
         wearing.stop()
@@ -648,14 +655,14 @@ final class Play {
     func tappedGift(_ slot: Int) -> Bool {
         guard let gifts else { return false }
         let can = quest == nil && !isPassing && !life.isInCeremony && !life.wishes.isDelivering && !isFarming && !isGaming
-        if can, life.wishes.isActive || talking.isActive || wearing.isBusy { dropWish() }
+        if can, life.wishes.isActive || isTalking || wearing.isBusy { dropWish() }
         return gifts.tapped(slot, canPlay: can)
     }
 
     /// 点到了菜地里第 slot 格的那件。台上是别人的事就只动一下。
     func tappedFarm(_ slot: Int) -> Bool {
         guard let farm, quest == nil, !isPassing, !life.isInCeremony, !life.wishes.isDelivering else { return false }
-        return farm.tapped(slot, isFree: gifts?.isBusy != true && !talking.isActive && !wearing.isBusy && !isGaming && !isDoorMoment && !life.wishes.isActive)
+        return farm.tapped(slot, isFree: gifts?.isBusy != true && !isTalking && !wearing.isBusy && !isGaming && !isDoorMoment && !life.wishes.isActive)
     }
 
     /// 她自己点了右下角的按钮：对小动物说话、教小熊。正演着的小故事先散场。
@@ -666,7 +673,7 @@ final class Play {
 
     /// 点了一件挂着的衣服：打开衣柜（Wearing.tapped）。
     func tappedGarment(_ id: String, print: String) -> Bool {
-        wearing.tapped(id, print: print, isFree: quest == nil && !isDoorMoment && !isPassing && !life.isInCeremony && !life.wishes.isActive && gifts?.isHolding != true && !talking.isActive && !isFarming && !isGaming && !isWindingDown)
+        wearing.tapped(id, print: print, isFree: quest == nil && !isDoorMoment && !isPassing && !life.isInCeremony && !life.wishes.isActive && gifts?.isHolding != true && !isTalking && !isFarming && !isGaming && !isWindingDown)
     }
 
     /// 自动试玩用：当作名字和颜色都听熟了，演 what：jump、call、choose、guess、teach。

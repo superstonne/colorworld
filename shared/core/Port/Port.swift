@@ -17,7 +17,10 @@ enum Paper {
 }
 
 enum Demo {
-    static let isOn = false
+    /// 自动试玩聊天时才打开（Chatting.swift）。
+    nonisolated(unsafe) static var isOn = false
+    /// 没有声音的一段。安卓那边认得这个词，安静这么几秒（ios 的 DemoPlay.swift 是真做一段）。
+    static func silence(seconds: Int) -> Data { Data("silence:\(seconds)".utf8) }
 }
 
 /// 系统的「减弱动态效果」，安卓打开世界时告诉它。
@@ -33,8 +36,19 @@ class QuietSpeech: LineSource {
     var mouth: Float { 0 }
 }
 final class SilentSpeech: QuietSpeech {}
-final class RecordedSpeech: QuietSpeech {}
-final class SystemSpeech: QuietSpeech {}
+final class RecordedSpeech: QuietSpeech {
+    /// 多少分贝张多大的嘴，数字和 iPad 的 RecordedSpeech.swift 一样。
+    nonisolated static func open(decibels: Float) -> Float { min(max((decibels + 38) / 24, 0), 1) }
+}
+/// 只有聊天那句「没听清」会用到：交给 Kotlin 念，有录音就放录音。
+final class SystemSpeech: QuietSpeech {
+    private let say = ChatMouth()
+    override func play(_ line: SpokenLine, onStart: @escaping @MainActor () -> Void, onEnd: @escaping @MainActor () -> Void) -> Bool {
+        say.play(line.text, onEnd: onEnd)
+        return true
+    }
+    override func stop() { say.stop() }
+}
 
 @MainActor
 enum Toon {

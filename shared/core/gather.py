@@ -20,6 +20,7 @@ GAMES = {"World/StageShow.swift", "World/Thing.swift"} | {f"{d}/{n}.swift" for d
     "Doing": "DoingPlay DoingScene Outing", "Feast": "FeastPlay FeastScene", "Movie": "MoviePlay MovieScene", "Parade": "ParadePlay ParadeScene",
     "Patrol": "PatrolPlay PatrolScene", "Spring": "SpringPlay SpringScene", "Tale": "PlotShow SkillShow TalePlay TaleScene", "Tent": "Hiding TentPlay",
     "Tidy": "TidyPlay TidyScene", "Toys": "ToysPlay ToysScene", "Welcome": "WelcomePlay WelcomeScene",
+    "Talk/Buddy": "Buddy BuddyPace BuddyStore BuddyNotice BuddyLearned",
     "Mirror": "MirrorPlay MirrorScene", "Draw": "DrawPlay DrawScene DrawnToy Riding"}.items() for n in names.split()}
 STAGE |= GAMES
 
@@ -33,6 +34,11 @@ def ported(body):
     if "import Foundation\n" not in body:
         body = "import Foundation\n" + body
     body = re.sub(r"(?<!@MainActor)\n(    )((?:private )?final class \w+)", r"\n\1@MainActor \2", body)      # 苹果那边 Entity 的规矩松一点
+    # 小伙伴聊天：今天是哪天、隔了多久再来，要问真的钟；存档本来就在 App 自己的文件夹里，不进系统备份
+    body = re.sub(r"(BuddyWire\.day|LanguageBook\.dayNumber)\(Date\(\)\)", r"\1(Date.now)", body)
+    body = body.replace("ended = Date()", "ended = Date.now").replace("Date().timeIntervalSince(ended)", "Date.now.timeIntervalSince(ended)")
+    body = body.replace("[.atomic, .completeFileProtection]", ".atomic")
+    body = re.sub(r"\n        var stay = URLResourceValues\(\)\n.*?setResourceValues\(stay\)", "", body, flags=re.S).replace("guard var file, let data", "guard let file, let data")
     return body.replace("Task.sleep(", "Beat.sleep(").replace("Date()", "Beat.now()")
 
 

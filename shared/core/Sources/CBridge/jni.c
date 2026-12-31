@@ -267,6 +267,14 @@ CORE(void, gamePick)(JNIEnv *env, jobject self, jbyteArray id) {
     free(i);
 }
 CORE(jboolean, gameDrop)(JNIEnv *env, jobject self, jint piece, jdouble x, jdouble y) { return cw_game_drop(piece, x, y) != 0; }
+CORE(jbyteArray, buddyNews)(JNIEnv *env, jobject self) { return give(env, cw_buddy_news()); }
+CORE(jbyteArray, buddyPage)(JNIEnv *env, jobject self) { return give(env, cw_buddy_page()); }
+CORE(void, buddyTell)(JNIEnv *env, jobject self, jbyteArray what, jbyteArray body) {
+    char *w = take(env, what), *b = take(env, body);
+    cw_buddy_tell(w, b);
+    free(w);
+    free(b);
+}
 CORE(void, chatStart)(JNIEnv *env, jobject self, jbyteArray world, jbyteArray element) {
     char *w = take(env, world), *e = take(env, element);
     cw_chat_start(w, e);

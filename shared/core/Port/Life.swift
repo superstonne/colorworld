@@ -128,6 +128,7 @@ final class Life {
         }
         stories.update(dt: dt)
         world.updateScenes(dt: dt)
+        world.talk.update(dt: dt)
         let grown = stepCeremony(dt)
         for (id, start) in pops where time - start > 0.9 { pops[id] = nil }
 
@@ -136,8 +137,13 @@ final class Life {
         let eye = driver.pose.eye, target = driver.pose.target
         out += [eye.x, eye.y, eye.z, target.x, target.y, target.z]
         for actor in order {
-            let e = actor.entity, id = actor.element.id, q = e.orientation.vector, model = models[id]
-            var at = e.position, size = pop(id)
+            let e = actor.entity, id = actor.element.id, model = models[id]
+            var at = e.position, size = pop(id), q = e.orientation.vector
+            if let k = world.talk.now(id) {
+                let nod = simd_quatf(angle: -k * 0.07, axis: [0, 0, 1])
+                q = (e.orientation * nod).vector
+                size *= 1 + k * 0.05
+            }
             if ceremony?.id == id {
                 at.y += grown.up
                 size = grown.size

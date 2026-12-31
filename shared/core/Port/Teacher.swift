@@ -119,6 +119,7 @@ final class Teacher {
         let colors = ColorBox.all.flatMap(\.colors), taught = colors.filter { $0.en != nil }
         var en = Set(colors.compactMap(\.en)), zh = Set(colors.map(\.spokenName))
         zh.insert("让眼睛休息一下吧") // 休息提醒
+        zh.insert(Buddy.again)
         for pack in all() {
             en.insert(pack.en + "!")
             en.insert("A new world! \(pack.en)!")

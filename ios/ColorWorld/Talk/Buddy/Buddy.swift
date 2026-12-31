@@ -49,7 +49,8 @@ final class Buddy: ObservableObject {
     let store: BuddyStore
     private let link: BuddyLink
     private var ears: BuddyHearing
-    private weak var model: AppModel?
+    /// 安卓上每进一个世界换一个，苹果上一直是同一个。
+    weak var model: AppModel?
     private var role: Role?
     private var cue = TalkCue()
     private var watch: Task<Void, Never>?, work: Task<Void, Never>?
@@ -101,7 +102,7 @@ final class Buddy: ObservableObject {
     /// 猜中的那个离它多远以内，镜头一起看。再远两个都小得看不清。
     static let reach: Float = 3.5
 
-    init(model: AppModel, store: BuddyStore, link: BuddyLink? = nil, ears: BuddyHearing? = nil) {
+    init(model: AppModel?, store: BuddyStore, link: BuddyLink? = nil, ears: BuddyHearing? = nil) {
         self.model = model
         self.store = store
         let link = link ?? BuddyLink()

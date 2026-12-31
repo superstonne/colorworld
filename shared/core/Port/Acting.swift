@@ -10,6 +10,8 @@ final class World3D {
     /// 镜头朝哪；小东西挂在哪。
     let camera = Entity(), root = Entity()
     let relay = Sounds()
+    /// 正说着话的那只，身体跟着声音动。
+    let talk = Nod()
     var lush: Lush? { nil }
     /// 正演着，别的动物安静一点。
     var isHushed = false { didSet { if isHushed != oldValue { actors.values.forEach { $0.hush(isHushed) } } } }
@@ -161,6 +163,42 @@ final class World3D {
         }
     }
     func greet(_ id: String) { actors[id]?.cheer(lookingAt: eye) }
+
+    // MARK: 聊天要的（iPad 在 World3D.swift）
+
+    func pop(_ id: String) { life?.praise(id) }
+    func overview(around id: String?, duration: Float = 1) { life?.overview() }
+    func lookAtWisher(_ id: String, at spot: SIMD3<Float>? = nil) {
+        guard let actor = actors[id], !isHeld else { return }
+        guard let spot else {
+            life?.lookAtWisher(actor)
+            return
+        }
+        life?.watch(actor, over: [spot])
+    }
+    func watch(_ id: String, over places: [SIMD3<Float>], clearing: Bool = false) {
+        guard let actor = actors[id], !isHeld else { return }
+        life?.watch(actor, over: places)
+    }
+
+    /// 说话时一伸一缩、点点头。样子和 iPad 的 World/Talk.swift 一样。
+    @MainActor
+    final class Nod {
+        private(set) var who: String?
+        var mouth: () -> Float = { 0 }
+        private var stretch: Float = 0
+        func turn(to id: String?) {
+            guard who != id else { return }
+            who = id
+            stretch = 0
+        }
+        func update(dt: Float) {
+            guard who != nil, !UIAccessibility.isReduceMotionEnabled else { return }
+            stretch += (mouth() - stretch) * min(1, dt * 22)
+        }
+        /// 这只现在伸了多少；没在说就是 nil。
+        func now(_ id: String) -> Float? { id == who && stretch > 0.001 ? stretch : nil }
+    }
 }
 
 /// 小动物上台：看谁在做动作时一只一直做、别的站好；平时点到了做一下给她看。照着 iPad 的 World/PlayScene.swift。

@@ -39,6 +39,7 @@ final class AppModel {
     @MainActor
     final class Mouth {
         fileprivate(set) var isSpeaking = false
+        fileprivate(set) var cast = Cast.bundled
         fileprivate var until = Date.distantPast
         var isBusy: Bool { isSpeaking || Beat.now() < until }
     }
@@ -48,6 +49,8 @@ final class AppModel {
     final class Ear {
         fileprivate unowned let model: AppModel
         fileprivate init(_ model: AppModel) { self.model = model }
+        /// 台上正开口说着。
+        var isActive: Bool { model.play.talking.isActive }
         private var heard: (@MainActor ([String]) -> Void)?
         private var pretend: PretendEars?
         fileprivate(set) var isLent = false
@@ -84,10 +87,22 @@ final class AppModel {
     /// 苹果那边数据变了要报一声，界面才重画；这边每帧自己看。
     struct Bell { func send() {} }
 
-    /// 陪聊的小伙伴还没搬过来，先记不住她画过什么。
-    struct Buddy { func happened(_ what: String) {} }
-
-    let buddy = Buddy()
+    /// 会聊天的小伙伴，整个 App 只有一个，换世界接着聊（Chatting.swift）。
+    var buddy: Buddy { ChatDesk.shared.buddy }
+    /// 正聊着：麦克风要用，音乐和别人的话都停下。
+    var isListening = false
+    /// 有谁正和她说着话。
+    var talking = false
+    struct Light { let night: Double }
+    struct Days { let light: Light }
+    var days: Days { Days(light: Light(night: Double(world?.life?.hours.look.night ?? 0))) }
+    struct Closet {
+        fileprivate let wearing: Wearing
+        @MainActor func wears(_ who: String) -> [Wear.Worn] { wearing.wears(who) }
+    }
+    var wardrobe: Closet { Closet(wearing: play.wearing) }
+    /// 学到第几单元，家长定的；没定是空的。
+    var unit: Int? { UserDefaults.standard.object(forKey: "unit") as? Int }
     let objectWillChange = Bell()
     let sound = Tones(), voice = Mouth()
     private(set) lazy var store = Shelf(self)
@@ -115,6 +130,9 @@ final class AppModel {
     init(_ pack: WorldPack, teacher: Teacher, play: Play, world: World3D, show: @escaping (Play.Show) -> Void) {
         (self.pack, self.teacher, self.play, self.show, self.world) = (pack, teacher, play, show, world)
         sound.show = show
+        voice.cast = Cast.bundled.adding(Cast.load(pack.url("cast.json")))
+        buddy.model = self
+        world.talk.mouth = { ChatDesk.shared.buddy.mouth }
         world.onSparkle = { show(Play.Show(kind: .sparkle, ids: [$0])) }
         spring.enter(world)
         parade.enter(world)
@@ -133,6 +151,10 @@ final class AppModel {
 
     /// 世界要拆了。
     func leave() {
+        if buddy.model === self {
+            buddy.cancel()
+            buddy.model = nil
+        }
         spring.leave()
         parade.leave()
         doing.leave()
@@ -188,6 +210,9 @@ final class AppModel {
     private var isShowing: Bool { tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy || toys.isBusy || movie.isBusy || mirror.isBusy || draws.isBusy }
 
     func mustStop(_ mine: Turns.Busy) -> Bool { Turns.mustStop(mine, busy) }
+    func may(_ one: Turns.Play) -> Bool { Turns.may(one, busy) }
+    /// 她要和小动物聊天：台上的都让开。
+    func makeWay() { play.dropWish() }
     func stopAskingCan() {}
     func worldTouched() {
         focused = nil
@@ -249,6 +274,7 @@ final class AppModel {
 
     /// 手指点在画面上的哪一处（dp），底下是哪样东西；先问台上不是元素的那几样：气球摊、飘着的气球。
     func touched(at point: CGPoint, over id: String?) -> Bool {
+        if let id, buddy.tapped(id) { return true }
         let under = id.flatMap { world?.entities[$0] }
         if parade.tapped(at: point, over: under) || tale.tapped(at: point) || mirror.tapped(at: point, over: under) || draws.tapped(at: point, over: under) { return true }
         // 点了空的地方：喷泉喷天空的颜色；别的正演着，就当没点中

@@ -86,6 +86,16 @@ final class Wearing {
 
     private func tint(_ piece: Wear.Outfit.Piece) -> String? { prints(piece.id).first { $0.id == piece.print }?.color ?? paint(piece.id) }
 
+    /// 谁穿着哪几件，聊天时用（iPad 的 Wardrobe.wears）。
+    func wears(_ who: String) -> [Wear.Worn] {
+        let outfit = outfit(who)
+        return Wear.Slot.allCases.compactMap { slot -> Wear.Worn? in
+            guard let piece = outfit.piece(slot), models.contains("\(who)/\(piece.id)"), let element = pack.element(piece.id), let word = element.word else { return nil }
+            let color = tint(piece)
+            return Wear.Worn(en: element.isMany ? Count.plural(word) : word, zh: element.chinese, color: color == nil ? "" : BuddyWire.colorName(color))
+        }
+    }
+
     // MARK: 她做了什么
 
     /// 正在改这一件：还没画好就退出去的，下次点「画好了」也算新的一版。

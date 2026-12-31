@@ -1036,5 +1036,124 @@ MainActor.assumeIsolated { island() }
 }
 MainActor.assumeIsolated { gaming() }
 
+/// 和小动物聊天：没打开时点它不聊；打开后它先开口，她说两句，做两个动作，自己收场；联网、断网、停用都接得住。
+@MainActor func chatting() {
+    guard let pack = packs.first else { return }
+    let animals = pack.elements.filter { $0.kind == .actor }
+    let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0.id, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    UserDefaults.standard.open(folder.appendingPathComponent("choices.json"))
+    ChatDesk.folder = folder
+    let teacher = Teacher(content: Bundle.main.root, book: nil), desk = ChatDesk.shared
+    let life = Life(pack, .init(bodies: bodies, rests: [:], awake: pack.elements.map(\.id), isGentle: false))
+    life.resize(width: 850, height: 390)
+    let play = Play(pack, teacher: teacher, life: life)
+    play.gifts?.isOn = false
+    play.talking.isOn = false
+    play.wishesCome = false
+    play.hidesDoor = true
+    play.tellsStories(false)
+    for one in pack.elements { play.paint(one.id, main: "#ff3b30", used: ["#ff3b30"]) }
+
+    var orders: [ChatOrder] = [], stages: [String] = [], isOnline = true, playing = 0.0, isFinite = true
+    func told(_ text: String) -> ChatDesk.Told { try! JSONDecoder().decode(ChatDesk.Told.self, from: Data(text.utf8)) }
+    func reply(_ order: ChatOrder) {
+        guard let id = order.id else { return }
+        var status = 200, body = "{\\\"ok\\\":true}"
+        if !isOnline { status = 0 } else if order.path == "pair" { body = "{\\\"isKept\\\":true}" }
+        desk.tell("reply", told("{\"id\":\(id),\"status\":\(status),\"body\":\"\(body)\"}"))
+    }
+    func pass(_ seconds: Double, until stop: () -> Bool = { false }) {
+        for _ in 0..<Int(seconds * 30) {
+            if life.step(dt: 1.0 / 30).contains(where: { !$0.isFinite }) { isFinite = false }
+            play.step(1.0 / 30)
+            while play.next() != nil {}
+            if playing > 0 {
+                playing -= 1.0 / 30
+                desk.tell("sound", told("{\"loud\":0.2}"))
+                if playing <= 0 { desk.tell("played", told("{}")) }
+            }
+            let news = desk.news()
+            if stages.last != news.look.stage { stages.append(news.look.stage) }
+            for one in news.orders {
+                orders.append(one)
+                switch one.what {
+                case "ask": reply(one)
+                case "mic": desk.tell("mic", told("{\"isOn\":true}"))
+                case "play", "say": playing = 1.5
+                case "stop": playing = 0
+                default: break
+                }
+            }
+            if stop() { return }
+        }
+    }
+    guard let hero = animals.first(where: { $0.word != nil })?.id else { return }
+    pass(3)
+    _ = play.acts(hero)
+    need(!desk.buddy.isActive, "聊天：没打开时点小动物，不聊")
+
+    desk.tell("able", told("{\"missing\":[\"中文\"],\"isOn\":false}"))
+    desk.tell("on", told("{\"isOn\":true}"))
+    need(desk.page().isAsking && !desk.page().isOn, "聊天：第一次打开，先请家长看说明")
+    desk.tell("agree", told("{}"))
+    need(!desk.page().isOn && desk.page().trouble != nil, "聊天：不能离线听写就打不开：\(desk.page().trouble ?? "没说为什么")")
+    desk.tell("able", told("{\"missing\":[],\"isOn\":false}"))
+    desk.tell("on", told("{\"isOn\":true}"))
+    pass(1)
+    need(desk.page().isOn, "聊天：问过麦克风就打开了")
+    isOnline = false
+    desk.tell("pair", told("{\"address\":\"relay.example.com\",\"text\":\"abcd1234\"}"))
+    pass(1)
+    need(!desk.page().isPaired && desk.page().trouble != nil, "聊天：没网配不上：\(desk.page().trouble ?? "")")
+    isOnline = true
+    desk.tell("pair", told("{\"address\":\"relay.example.com\",\"text\":\"abcd1234\"}"))
+    pass(1)
+    let pairing = orders.last { $0.path == "pair" }?.body ?? ""
+    need(desk.page().isPaired && pairing.contains("ABCD1234") && pairing.contains("agreed"), "聊天：配对了，码变成大写，带着同意的是哪一版")
+
+    // 中转说不出话来：睡着，自己收场
+    _ = play.acts(hero)
+    need(desk.buddy.isActive, "聊天：打开以后点 \(hero) 就开始")
+    pass(12) { !desk.buddy.isActive }
+    need(!desk.buddy.isActive && stages.contains("asleep"), "聊天：回答不对就睡着，再收场：\(stages)")
+
+    // 演示的一整轮
+    stages = []
+    orders = []
+    desk.tell("pretend", told("{}"))
+    pass(3)
+    _ = play.acts(hero)
+    pass(6) { desk.buddy.stage == .ready }
+    for _ in 0..<2 {
+        pass(8) { desk.buddy.stage == .ready }
+        desk.tell("press", told("{}"))
+        pass(1)
+        desk.tell("release", told("{}"))
+        pass(1)
+    }
+    pass(30) { !desk.buddy.isActive }
+    need(!desk.buddy.isActive && stages.contains("hearing") && stages.filter { $0 == "speaking" }.count >= 3, "聊天：它先开口，她说两句，它自己收场：\(stages)")
+    need(desk.page().rounds.count >= 2, "聊天：家长看得到最近聊的 \(desk.page().rounds.count) 轮")
+    need(isFinite, "聊天：动作的数都对")
+
+    // 聊到一半她去点别的、离开世界
+    pass(3)
+    _ = play.acts(hero)
+    pass(2)
+    play.dropWish()
+    need(!desk.buddy.isActive, "聊天：她去做别的，马上让开")
+    pass(3)
+    _ = play.acts(hero)
+    pass(2)
+    play.games.leave()
+    need(!desk.buddy.isActive && desk.buddy.model == nil, "聊天：离开世界就收场")
+    desk.tell("unpair", told("{}"))
+    need(!desk.page().isPaired && desk.news().orders.contains { $0.what == "forget" }, "聊天：取消配对，凭证也扔掉")
+    Demo.isOn = false
+}
+MainActor.assumeIsolated { chatting() }
+
 print(wrong == 0 ? "都对" : "错了 \(wrong) 处")
 if wrong > 0 { exit(1) }

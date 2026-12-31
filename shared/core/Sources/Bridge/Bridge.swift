@@ -56,7 +56,11 @@ private func json(_ value: (some Encodable)?) -> UnsafeMutablePointer<CChar>? {
 public func start(_ content: UnsafePointer<CChar>, _ book: UnsafePointer<CChar>) {
     let content = URL(fileURLWithPath: String(cString: content), isDirectory: true), book = URL(fileURLWithPath: String(cString: book))
     Bundle.main = Bundle(root: content)      // 动作词表、吃的这些，规则自己去里面读
-    onMain { teacher = Teacher(content: content, book: book) }
+    onMain {
+        UserDefaults.standard.open(book.deletingLastPathComponent().appendingPathComponent("choices.json"))
+        ChatDesk.folder = book.deletingLastPathComponent()
+        teacher = Teacher(content: content, book: book)
+    }
 }
 
 @_cdecl("cw_worlds")
@@ -546,6 +550,24 @@ public func gameDemo(_ what: UnsafePointer<CChar>, _ wrong: Int32) -> Int32 {
     }
 }
 
+// MARK: 和小动物聊天（Port/Chatting.swift）
+
+/// 现在什么样、要 Kotlin 做什么。
+@_cdecl("cw_buddy_news")
+public func buddyNews() -> UnsafeMutablePointer<CChar>? { json(onMain { ChatDesk.shared.news() }) }
+
+/// 她按了、Kotlin 做完了、家长选了；body 是 ChatDesk.Told。
+@_cdecl("cw_buddy_tell")
+public func buddyTell(_ what: UnsafePointer<CChar>, _ body: UnsafePointer<CChar>) {
+    let what = String(cString: what), body = Data(String(cString: body).utf8)
+    guard let told = try? JSONDecoder().decode(ChatDesk.Told.self, from: body) else { return }
+    onMain { ChatDesk.shared.tell(what, told) }
+}
+
+/// 家长中心那一栏。
+@_cdecl("cw_buddy_page")
+public func buddyPage() -> UnsafeMutablePointer<CChar>? { json(onMain { ChatDesk.shared.page() }) }
+
 // MARK: 家长中心（Port/Parent.swift）
 
 @_cdecl("cw_report")
@@ -572,7 +594,12 @@ public func choose(_ chinese: UnsafePointer<CChar>, _ silent: Int32) {
 public func unlockAll() { onMain { teacher?.unlockAll() } }
 
 @_cdecl("cw_forget")
-public func forget() { onMain { teacher?.forget() } }
+public func forget() {
+    onMain {
+        teacher?.forget()
+        ChatDesk.shared.buddy.forget()
+    }
+}
 
 // MARK: 我的小岛（Port/Isle.swift）
 
