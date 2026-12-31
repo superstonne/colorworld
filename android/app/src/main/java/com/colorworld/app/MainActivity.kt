@@ -106,7 +106,7 @@ class MainActivity : Activity() {
         setContentView(frame)
         // 测试用：adb shell am start … --es world forest 直接进一个世界，--ez painted true 全涂上颜色
         val wanted = Core.all.firstOrNull { it.id == intent.getStringExtra("world") }
-        if (wanted != null) enter(wanted) else showUniverse()
+        if (intent.getStringExtra("world") == "mine") openIsland() else if (wanted != null) enter(wanted) else showUniverse()
     }
 
     // MARK: 宇宙
@@ -118,15 +118,10 @@ class MainActivity : Activity() {
             fanfare()
             sound.say(Core.Said("A new world! ${it.en}!", "新的世界，${it.name}！"))
             Log.i(WorldView.TAG, "新世界 ${it.id}")
-        }) { world ->
+        }, onMine = { clearUniverse(); main.postDelayed(::openIsland, 400) }) { world ->
             sound.tone(660.0, 0.14, 0.1f, 990.0)
             sound.say(Core.Said(world.en + "!", world.name))
-            lock?.let(frame::removeView)
-            lock = null
-            book?.let(frame::removeView)
-            book = null
-            growth?.let(frame::removeView)
-            growth = null
+            clearUniverse()
             main.postDelayed({ enter(world) }, 400) // 先让她看到岛动起来，再去忙着装
         }
         universe = view
@@ -145,6 +140,14 @@ class MainActivity : Activity() {
             }
         }
         listenBack()
+    }
+
+    /** 要去一座岛了：宇宙上面的按钮先收走。 */
+    private fun clearUniverse() {
+        listOfNotNull(lock, book, growth).forEach(frame::removeView)
+        lock = null
+        book = null
+        growth = null
     }
 
     private var growth: LockKey? = null
@@ -797,7 +800,7 @@ class MainActivity : Activity() {
                 now.view.play?.sow(word)
             }
             row.addView(key, android.widget.LinearLayout.LayoutParams(side, side).apply { setMargins(dp(4), 0, dp(4), 0) })
-            key.post { IntArray(2).also(key::getLocationInWindow).let { Log.i(WorldView.TAG, "按钮 种子:$word ${it[0] + key.width / 2} ${it[1] + key.height / 2} 1 1") } }
+            key.postDelayed({ IntArray(2).also(key::getLocationInWindow).let { Log.i(WorldView.TAG, "按钮 种子:$word ${it[0] + key.width / 2} ${it[1] + key.height / 2} 1 1") } }, 400) // 等它滑到位
         }
         now.bubble.hide()
         now.seeds = row
@@ -977,6 +980,7 @@ class MainActivity : Activity() {
     /** 没点「画好了」就退出的，也把画贴上、存下，留着下次接着画。 */
     private fun close(isDone: Boolean) {
         val board = board ?: return
+        isle?.let { board.view.finish(); return closeSkin(it, board, isDone) }
         val now = place ?: return
         board.view.finish()
         val thing = board.thing
@@ -1023,6 +1027,238 @@ class MainActivity : Activity() {
         }
     }
 
+    // MARK: 我的小岛（规则在 Port/Isle.swift）
+
+    /** 打开着的小岛。known 是已经做好贴图的花纹。 */
+    private class Isle(val core: Core.Isle) {
+        lateinit var stage: IslandStage
+        lateinit var view: IslandView
+        val known = mutableSetOf<String>()
+    }
+    private var isle: Isle? = null
+
+    private fun openIsland() {
+        if (isle != null || place != null) return
+        sound.tone(660.0, 0.14, 0.1f, 990.0)
+        val isDemo = intent.getBooleanExtra("painted", false)
+        store.line.execute {
+            // 她在各个世界涂好的，和用得最多的颜色
+            val painted = Core.all.flatMap { world ->
+                Core.things(world.id).mapNotNull { id -> (if (isDemo) DEMO[id.hashCode().mod(DEMO.size)] else store.color(world.id, id))?.let { "${world.id}/$id" to it } }
+            }.toMap()
+            main.post { if (!isDestroyed && isle == null) enterIsland(Isle(Core.Isle(painted, memory.getInt("isleHint", 0)))) }
+        }
+    }
+
+    private fun enterIsland(now: Isle) {
+        isle = now
+        now.view = IslandView(this, now.core, max(dp(16), hole() + dp(8)), ::leaveIsland)
+        now.view.isTold = intent.getBooleanExtra("tell", false)
+        now.stage = IslandStage(this, now.core, intent.getBooleanExtra("vulkan", false), { show(it, now) }, now.view::follow)
+        frame.addView(now.stage, 0)
+        frame.addView(now.view, 1)
+        // 白的那几张、草地，再是带来的东西和小动物
+        for (paper in now.core.papers) store.line.execute {
+            val isGround = paper.kind == "ground"
+            val page = Sheet(FoodPaper.of(paper.parts)).page(if (isGround) mapOf("2" to now.core.groundColor) else emptyMap(), null, ink = if (isGround) Color.parseColor(now.core.groundLine) else WARM)
+            dressIsle(now, paper.kind, null, page)
+        }
+        now.core.halfway?.let { (kind, skin) -> store.line.execute {
+            val saved = store.read(SKIN_SHELF, skin)
+            val color = saved?.let { (art, brush) -> PaintEngine(skinSheet(now, kind), art, brush, undoFolder).let { engine -> engine.mainColor().also { engine.close() } } }
+            main.post { if (isle === now) now.core.tell(if (saved == null) Core.Isle.Tell.BLANK else Core.Isle.Tell.PAINTED, color.orEmpty()) }
+        } }
+        for (one in now.core.guests) store.line.execute {
+            val bytes = assets.open("models/${one.world}/${one.id}.glb").use { it.readBytes() }
+            val page = picture(one.world, one.id)?.first ?: return@execute
+            main.post { if (isle === now) now.stage.invite(one, bytes, page) }
+        }
+        for (one in now.core.things) store.line.execute { mold(now, one) }
+        store.line.execute { main.post { if (isle === now) arriveIsland(now) } }
+        now.stage.resume()
+        listenBack()
+    }
+
+    /** 都装好了：把宇宙那一页拿走。 */
+    private fun arriveIsland(now: Isle) {
+        sound.startMusic("forest-music")
+        Log.i(WorldView.TAG, "小岛开了，${now.core.guests.size} 只小动物，${now.core.things.size} 样带来的")
+        // 自动试玩：--ez wish true 马上来要东西
+        if (intent.getBooleanExtra("wish", false)) main.postDelayed(object : Runnable {
+            override fun run() { if (isle === now) { now.core.tell(Core.Isle.Tell.TRY_WISH); main.postDelayed(this, 3000) } }
+        }, 5000)
+        val page = universe ?: return
+        universe = null
+        page.animate().alpha(0f).setDuration(450).withEndAction { frame.removeView(page) }.start()
+    }
+
+    private fun leaveIsland() {
+        val now = isle ?: return
+        if (board != null || isOpening) return
+        sound.hush()
+        sound.tone(660.0, 0.14, 0.1f, 440.0)
+        isle = null
+        now.stage.pause()
+        now.core.close()
+        showUniverse()
+        frame.removeView(now.view)
+        universe?.post { frame.removeView(now.stage); now.stage.close() }
+    }
+
+    /** 她涂的一样东西：整张纸，和它原来的画纸。只在 store.line 上叫。 */
+    private fun picture(world: String, id: String): Pair<Bitmap, Sheet>? {
+        val thing = Core.open(world).things.firstOrNull { it.id == id } ?: return null
+        val sheet = Sheet(assets, "content/worlds/$world/${thing.sheet}", null)
+        if (intent.getBooleanExtra("painted", false)) return sheet.page(demo(sheet, id), null) to sheet
+        val saved = store.read(world, id)
+        return sheet.page(saved?.first?.fills.orEmpty(), saved?.second) to sheet
+    }
+
+    /** 带来的一样：剪下来当小图，再鼓成立体的，实的和半透明的各一份。只在 store.line 上叫。 */
+    private fun mold(now: Isle, one: Core.Isle.Thing) {
+        if (isle !== now) return
+        val (page, sheet) = picture(one.id.substringBefore('/'), one.id.substringAfter('/')) ?: return
+        val cut = page.copy(Bitmap.Config.ARGB_8888, true)
+        android.graphics.Canvas(cut).drawBitmap(sheet.outside, null, android.graphics.Rect(0, 0, cut.width, cut.height),
+            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT) })
+        val mask = FoodPaper.mask(cut)
+        val solid = Glb.puffed(mask, one.size, 2f, hasEdge = false, thin = 3.2f) ?: return
+        val clear = Glb.puffed(mask, one.size, 2f, hasEdge = false, isClear = true, thin = 3.2f) ?: return
+        val small = trim(cut)
+        main.post {
+            if (isle !== now) return@post
+            now.stage.mold(one.id, solid, clear, page)
+            now.view.picture(one.id, small)
+        }
+    }
+
+    /** 四周透明的边裁掉，缩成小图。 */
+    private fun trim(cut: Bitmap): Bitmap {
+        val pixels = IntArray(cut.width * cut.height).also { cut.getPixels(it, 0, cut.width, 0, 0, cut.width, cut.height) }
+        var left = cut.width; var top = cut.height; var right = -1; var bottom = -1
+        for (i in pixels.indices) if (Color.alpha(pixels[i]) > 20) {
+            val x = i % cut.width; val y = i / cut.width
+            left = min(left, x); right = max(right, x); top = min(top, y); bottom = max(bottom, y)
+        }
+        if (right < left) return cut
+        val part = Bitmap.createBitmap(cut, left, top, right - left + 1, bottom - top + 1)
+        val k = min(1f, 240f / max(part.width, part.height))
+        return Bitmap.createScaledBitmap(part, max(1, (part.width * k).toInt()), max(1, (part.height * k).toInt()), true)
+    }
+
+    private fun skinSheet(now: Isle, kind: String) = Sheet(FoodPaper.of(now.core.papers.first { it.kind == kind }.parts))
+
+    /** 一张花纹剪出正方形，贴到这种东西上，托盘里的小图也换上。skin 空着是白的那张。只在 store.line 上叫。 */
+    private fun dressIsle(now: Isle, kind: String, skin: String?, page: Bitmap) {
+        val k = page.width / Sheet.PIXELS_WIDE.toFloat()
+        val (x, y, side) = now.core.square.map { (it * k).toInt() }
+        val part = Bitmap.createScaledBitmap(Bitmap.createBitmap(page, x, y, side, side), 512, 512, true)
+        val icon = if (kind == "ground") part else icon(kind, part) ?: part
+        main.post {
+            if (isle !== now) return@post
+            now.stage.paint(if (kind == "ground" || skin == null) kind else "$kind:$skin", part)
+            now.view.picture(if (kind == "ground") kind else skin ?: kind, icon)
+        }
+    }
+
+    /** 托盘里的小图：真实的样子，包着这张花纹，和 iPad 同一套算法。 */
+    private fun icon(kind: String, picture: Bitmap): Bitmap? {
+        val grain = Core.Isle.GRAIN
+        val dots = java.nio.ByteBuffer.allocate(grain * grain * 4).also { Bitmap.createScaledBitmap(picture, grain, grain, true).copyPixelsToBuffer(it) }
+        val made = Core.Isle.icon(kind, dots.array()) ?: return null
+        return Bitmap.createBitmap(Core.Isle.ICON, Core.Isle.ICON, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(made)) }
+    }
+
+    private fun show(one: org.json.JSONObject, now: Isle) {
+        when (one.getString("kind")) {
+            "say" -> {
+                val en = one.optString("en").ifEmpty { null }
+                sound.say(Core.Said(en, one.optString("zh").ifEmpty { null }))
+                now.view.says(one.optString("picture").ifEmpty { null })
+                Log.i(WorldView.TAG, "小岛说 $en")
+            }
+            "tone" -> sound.tone(one.getDouble("low"), one.getDouble("seconds"), one.getDouble("volume").toFloat(), if (one.has("high")) one.getDouble("high") else null)
+            "play" -> sound.play(one.getString("name"), one.getDouble("volume").toFloat())
+            "right" -> {
+                sound.tone(784.0, 0.16, 0.14f)
+                main.postDelayed({ sound.tone(1175.0, 0.28, 0.14f) }, 130)
+                Log.i(WorldView.TAG, "小岛答对了")
+            }
+            "sparkle" -> now.view.sparkle()
+            "taught" -> memory.edit().putInt("isleHint", one.getInt("count")).apply()
+            "paint" -> paintSkin(now, one.getString("look"), one.getString("skin"))
+            "state" -> {
+                val state = one.getJSONObject("state")
+                now.stage.detail = state.optInt("detail")
+                val skins = state.getJSONObject("skins").let { all -> all.keys().asSequence().flatMap { kind -> all.getJSONArray(kind).texts().map { kind to it } }.toList() }
+                for ((kind, skin) in skins + listOfNotNull(state.optString("ground").ifEmpty { null }?.let { "ground" to it })) {
+                    if (!now.known.add(skin)) continue
+                    store.line.execute {
+                        val saved = store.read(SKIN_SHELF, skin) ?: return@execute
+                        dressIsle(now, kind, skin, skinSheet(now, kind).page(saved.first.fills, saved.second, ink = WARM))
+                    }
+                }
+                now.view.show(state)
+            }
+        }
+    }
+
+    /** 给积木、门、草地画花纹。 */
+    private fun paintSkin(now: Isle, kind: String, skin: String) {
+        if (board != null || isOpening) return
+        isOpening = true
+        now.core.tell(Core.Isle.Tell.BUSY)
+        store.line.execute {
+            val saved = store.read(SKIN_SHELF, skin)
+            val engine = PaintEngine(skinSheet(now, kind), saved?.first, saved?.second, undoFolder)
+            engine.sheet.outside
+            engine.sheet.lines
+            main.post {
+                isOpening = false
+                if (isDestroyed || isle !== now) return@post
+                val view = BoardView(this, engine, sound, ::close)
+                board = Board(SKIN_SHELF, skin, null, Core.Life.Ticket(skin, "skin", kind, null), engine, view, true)
+                engine.onEdit = {
+                    view.refresh()
+                    now.core.tell(Core.Isle.Tell.DREW)
+                    main.removeCallbacks(save)
+                    main.postDelayed(save, 600)
+                }
+                frame.addView(view)
+                view.alpha = 0f
+                view.animate().alpha(1f).setDuration(220).withEndAction { if (board?.view === view) now.stage.pause() }.start()
+                Log.i(WorldView.TAG, "打开画板 $kind")
+            }
+        }
+    }
+
+    /** 画板收起来了，画好了还是半路退出来都一样：画过的就留着、换上。 */
+    private fun closeSkin(now: Isle, board: Board, isDone: Boolean) {
+        val engine = board.engine
+        val kind = board.ticket!!.word!!
+        if (isDone) sound.play("awaken", 0.7f)
+        if (engine.isBlank) main.removeCallbacks(save) else keep()
+        this.board = null
+        now.stage.resume()
+        board.view.animate().alpha(0f).setDuration(220).withEndAction { frame.removeView(board.view) }.start()
+        store.line.execute {
+            val isBlank = engine.isBlank
+            val color = engine.mainColor()
+            if (!isBlank) {
+                store.note(board.world, board.id, color)
+                val art = engine.art(true)
+                dressIsle(now, kind, board.id, engine.sheet.page(art.fills, engine.brushCopy(), ink = WARM))
+            }
+            engine.close()
+            main.post {
+                if (isDestroyed || isle !== now) return@post
+                now.known += board.id
+                now.core.tell(Core.Isle.Tell.FREE)
+                now.core.tell(if (isBlank) Core.Isle.Tell.BLANK else Core.Isle.Tell.PAINTED, color.orEmpty())
+            }
+        }
+    }
+
     // MARK: 家长中心、休息
 
     private fun lockKey() = LockKey(this, "家长中心，长按两秒", ::openParent).apply {
@@ -1053,7 +1289,7 @@ class MainActivity : Activity() {
             main.post {
                 isOpening = false
                 if (isDestroyed || gallery != null || parent != null || resting != null) return@post
-                place?.view?.pause()
+                still()
                 val page = GalleryView(this, shelves, max(dp(16), hole() + dp(8)), ::closeGallery, ::draw, ::visit)
                 gallery = page
                 frame.addView(page)
@@ -1074,7 +1310,7 @@ class MainActivity : Activity() {
         gallery = null
         page.animate().alpha(0f).scaleX(0.15f).scaleY(0.15f).setDuration(350).withEndAction { frame.removeView(page) }.start()
         listenBack()
-        place?.view?.resume()
+        live()
     }
 
     /** 做一张小图，好了交回去。 */
@@ -1157,7 +1393,7 @@ class MainActivity : Activity() {
         stopTalk()
         sound.hush()
         hidePen()
-        place?.view?.pause()
+        still()
         store.line.execute {
             val awake = Core.all.sumOf { one -> Core.things(one.id).count { store.isAwake(one.id, it) } }
             main.post {
@@ -1173,12 +1409,16 @@ class MainActivity : Activity() {
         }
     }
 
+    /** 3D 画面停下、接着动：世界和小岛，开着哪个是哪个。 */
+    private fun still() { place?.view?.pause(); isle?.run { core.tell(Core.Isle.Tell.BUSY); stage.pause() } }
+    private fun live() { place?.view?.resume(); isle?.run { core.tell(Core.Isle.Tell.FREE); stage.resume() } }
+
     private fun closeParent() {
         val page = parent ?: return
         parent = null
         page.animate().alpha(0f).setDuration(200).withEndAction { frame.removeView(page) }.start()
         listenBack()
-        place?.view?.resume()
+        live()
         // 世界可能刚解锁：宇宙换一张新的
         universe?.let { old -> showUniverse(); page.bringToFront(); old.post { frame.removeView(old) } }
     }
@@ -1216,7 +1456,7 @@ class MainActivity : Activity() {
         sound.say(Core.Said(null, "让眼睛休息一下吧"))
         frame.addView(night)
         night.alpha = 0f
-        night.animate().alpha(1f).setDuration(1500).withEndAction { place?.view?.pause() }.start()
+        night.animate().alpha(1f).setDuration(1500).withEndAction { still() }.start()
         Log.i(WorldView.TAG, "休息")
     }
 
@@ -1224,7 +1464,7 @@ class MainActivity : Activity() {
         val night = resting ?: return
         resting = null
         played = 0
-        if (board == null) place?.view?.resume()
+        if (board == null) live()
         night.animate().alpha(0f).setDuration(1200).withEndAction { frame.removeView(night) }.start()
         place?.view?.play?.tell(Core.Life.Tell.AGAIN) // 没答完的题再念一遍
         Log.i(WorldView.TAG, "接着玩")
@@ -1243,6 +1483,7 @@ class MainActivity : Activity() {
             board != null -> close(false)
             place?.talk != null -> place?.view?.play?.tell(Core.Life.Tell.LEAVE)
             place != null -> leaveWorld()
+            isle != null -> leaveIsland()
             else -> return false
         }
         return true
@@ -1251,7 +1492,7 @@ class MainActivity : Activity() {
     /** 画板退回世界，世界退回宇宙；在宇宙里就交给系统，退出 App。 */
     private fun listenBack() {
         if (Build.VERSION.SDK_INT < 33) return
-        val wants = place != null || parent != null || gallery != null
+        val wants = place != null || isle != null || parent != null || gallery != null
         if (wants == isListening) return
         isListening = wants
         if (wants) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back as OnBackInvokedCallback)
@@ -1276,7 +1517,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         sound.resume()
-        if (board == null && parent == null && resting == null) place?.view?.resume()
+        if (board == null && parent == null && resting == null) live()
         main.postDelayed(clock, 1000)
     }
 
@@ -1284,7 +1525,7 @@ class MainActivity : Activity() {
         stopTalk()
         sound.rest()
         main.removeCallbacks(clock)
-        place?.view?.pause()
+        still()
         board?.view?.finish()
         keep()
         store.flush() // 离开之前写完，后台被收走也不丢
@@ -1296,6 +1537,7 @@ class MainActivity : Activity() {
         store.line.shutdown()
         sound.close()
         place?.view?.close()
+        isle?.run { core.close(); stage.close() }
         super.onDestroy()
     }
 
@@ -1307,6 +1549,10 @@ class MainActivity : Activity() {
         const val GIFT_SHELF = "_days/gifts"
         /** 种的菜画在 worlds/_garden/<世界>/<编号> 里，和 iPad 一样。 */
         const val CROP_SHELF = "_garden"
+        /** 小岛上的花纹画在 worlds/_island/skins/<编号> 里，和 iPad 一样。 */
+        const val SKIN_SHELF = "_island/skins"
+        /** 花纹的线是暖棕色的，和 iPad 的 Toy.warm 一样。 */
+        val WARM = Color.rgb(92, 64, 59)
         /** 衣服穿在哪，次序同 Wear.Slot。 */
         val SLOTS = listOf("top", "bottom", "whole", "head", "socks", "shoes")
         val GIFTS = setOf("egg", "flower", "guest", "letter")

@@ -30,7 +30,7 @@ import kotlin.math.min
  * 没开的岛是灰的，挂一把小锁；fresh 是刚穿过门打开的那座，当着她的面开锁。
  */
 @SuppressLint("ViewConstructor")
-class UniverseView(context: Context, private val current: String, private val opened: Set<String>, private val fresh: String?, private val onLocked: () -> Unit, private val onFresh: (Core.Planet) -> Unit, private val onPick: (Core.Planet) -> Unit) : ViewGroup(context) {
+class UniverseView(context: Context, private val current: String, private val opened: Set<String>, private val fresh: String?, private val onLocked: () -> Unit, private val onFresh: (Core.Planet) -> Unit, private val onMine: () -> Unit, private val onPick: (Core.Planet) -> Unit) : ViewGroup(context) {
     private class Spot(val world: Core.Planet, val art: String, val x: Float, val y: Float)
 
     private val isPhone = resources.configuration.smallestScreenWidthDp < 600
@@ -42,6 +42,9 @@ class UniverseView(context: Context, private val current: String, private val op
     private val spots: List<Spot>
     private val islands: List<Key>
     private var isLeaving = false
+    /** 我的小岛：一直开着，不用涂满哪个世界。 */
+    private val mine: Key
+    private val mineAt: Pair<Float, Float>
     /** 没开的岛：去掉颜色，暗一点。 */
     private val grey = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.15f); postConcat(ColorMatrix().apply { setScale(0.72f, 0.72f, 0.85f, 1f) }) })
 
@@ -49,7 +52,8 @@ class UniverseView(context: Context, private val current: String, private val op
         setWillNotDraw(false)
         isClickable = true
         clipChildren = false
-        val map = JSONObject(context.assets.open("content/universe.json").use { it.reader().readText() }).getJSONArray("planets")
+        val whole = JSONObject(context.assets.open("content/universe.json").use { it.reader().readText() })
+        val map = whole.getJSONArray("planets")
         val all = map.items { p ->
             Core.all.firstOrNull { it.level == p.getInt("level") }?.let { Spot(it, p.getString("art"), p.getJSONArray("at").getDouble(0).toFloat(), p.getJSONArray("at").getDouble(1).toFloat()) }
         }.filterNotNull()
@@ -64,6 +68,12 @@ class UniverseView(context: Context, private val current: String, private val op
             Key(context, spot.world.en) { g, _ -> island(g, width / 1.4f, image, spot.world, isBig) }.act { if (isOpen(spot.world)) leave(spot.world) else { shake(spot.world, 5); onLocked() } }.apply { reach = 1 / 1.4f }
         }
         islands.forEach(::addView)
+        whole.getJSONObject("mine").let { one ->
+            mineAt = one.getJSONArray("at").let { it.getDouble(0).toFloat() to it.getDouble(1).toFloat() }
+            val image = picture(one.getString("art") + ".png")
+            mine = Key(context, one.getString("name")) { g, _ -> own(g, width / 1.4f, image, one.getString("name")) }.act(::leaveMine).apply { reach = 1 / 1.4f }
+        }
+        addView(mine)
     }
 
     private var isWaiting = fresh != null
@@ -105,6 +115,37 @@ class UniverseView(context: Context, private val current: String, private val op
             islands[i].put(x, height * spot.y, wide * 1.4f, wide * 1.4f)
             if (changed) Log.i(WorldView.TAG, "按钮 岛:${spot.world.id} ${x.toInt()} ${(height * spot.y).toInt()} ${wide.toInt()} ${wide.toInt()}")
         }
+        val wide = 176 * u
+        val edge = if (isPhone) hole + 16 * whole + wide / 2 else wide / 2
+        val x = (width * mineAt.first).coerceIn(edge, width - edge)
+        mine.put(x, height * mineAt.second, wide * 1.4f, wide * 1.4f)
+        if (changed) Log.i(WorldView.TAG, "按钮 我的小岛 ${x.toInt()} ${(height * mineAt.second).toInt()} 1 1")
+    }
+
+    /** 去我的小岛：它留下变大，别的淡掉。 */
+    private fun leaveMine() {
+        if (isLeaving) return
+        isLeaving = true
+        for (one in islands) { (one.tag as? ObjectAnimator)?.cancel(); one.animate().alpha(0f).setDuration(350).start() }
+        val big = height * 0.8f / mine.height
+        mine.animate().setInterpolator(AccelerateDecelerateInterpolator()).scaleX(big).scaleY(big).x(width / 2f - mine.width / 2f).y(height / 2f - mine.height / 2f).setDuration(1100).start()
+        invalidate()
+        onMine()
+    }
+
+    private fun own(g: Canvas, wide: Float, image: Bitmap, name: String) {
+        val high = wide * image.height / image.width
+        g.drawBitmap(image, null, RectF(-wide / 2, -high / 2 - wide * 0.05f, wide / 2, high / 2 - wide * 0.05f), paint)
+        if (isLeaving) return
+        paint.typeface = medium
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = 16 * u
+        val half = paint.measureText(name) / 2 + 16 * u
+        val plate = RectF(-half, wide * 0.3f, half, wide * 0.3f + 32 * u)
+        paint.color = Color.parseColor("#e0793a")
+        g.drawRoundRect(plate, 16 * u, 16 * u, paint)
+        paint.color = Color.WHITE
+        g.drawText(name, 0f, plate.centerY() + 5.5f * u, paint)
     }
 
     override fun onAttachedToWindow() {

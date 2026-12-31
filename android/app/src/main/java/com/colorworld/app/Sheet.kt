@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import org.json.JSONObject
 import java.nio.ByteBuffer
@@ -67,7 +69,7 @@ class Sheet(private val source: Source) {
     fun areas() = IntArray(65536).also { all -> labels.forEach { all[it.toInt() and 0xffff]++ } }
 
     /** 贴到模型上的整张画：底色、笔迹、线。一半大，几十样东西一起放进显存也放得下。 */
-    fun page(fills: Map<String, String>, brush: Bitmap?, hasLines: Boolean = true): Bitmap {
+    fun page(fills: Map<String, String>, brush: Bitmap?, hasLines: Boolean = true, ink: Int? = null): Bitmap {
         base?.let { base ->
             val all = fills(inside.associate { it.toString() to "#ffffff" }, Color.TRANSPARENT, step = 2)
             return SoftPaint.page(base, all, if (fills.isEmpty()) null else fills(fills, Color.TRANSPARENT, step = 2), brush)
@@ -79,6 +81,7 @@ class Sheet(private val source: Source) {
         val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
         Canvas(page).run {
             brush?.let { drawBitmap(it, null, all, smooth) }
+            ink?.let { smooth.colorFilter = PorterDuffColorFilter(it, PorterDuff.Mode.SRC_IN) } // 线换一种颜色
             if (hasLines) drawBitmap(source.body ?: lines, null, all, smooth)
         }
         return page

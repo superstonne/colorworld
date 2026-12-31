@@ -55,9 +55,7 @@ class FoodPaper(private val parts: List<Path>) : Sheet.Source {
             repeat(3) { now = Bitmap.createScaledBitmap(now!!, now!!.width / 2, now!!.height / 2, true) }
             for ((x, y) in listOf(0f to 0f, 0.4f to 0f, -0.4f to 0f, 0f to 0.4f, 0f to -0.4f)) g.drawBitmap(now!!, x, y, Paint(Paint.FILTER_BITMAP_FLAG))
         }
-        val pixels = IntArray(COLUMNS * ROWS)
-        small.getPixels(pixels, 0, COLUMNS, 0, 0, COLUMNS, ROWS)
-        val mask = FloatArray(pixels.size) { Color.alpha(pixels[it]) / 255f }
+        val mask = solid(small)
         return if (parts.isEmpty()) filled(mask) else mask
     }
 
@@ -71,6 +69,15 @@ class FoodPaper(private val parts: List<Path>) : Sheet.Source {
         private val PEN = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = LINE; strokeJoin = Paint.Join.ROUND; color = Color.parseColor("#2a2333") }
         private val FILL = Paint(Paint.ANTI_ALIAS_FLAG)
         private val DIG = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+
+        /** 一张 200×150 的图，每格有多实。 */
+        private fun solid(small: Bitmap): FloatArray {
+            val pixels = IntArray(COLUMNS * ROWS)
+            small.getPixels(pixels, 0, COLUMNS, 0, 0, COLUMNS, ROWS)
+            return FloatArray(pixels.size) { Color.alpha(pixels[it]) / 255f }
+        }
+        /** 剪下来的一张画（外面是透明的）的剪影。 */
+        fun mask(cut: Bitmap) = solid(Bitmap.createScaledBitmap(cut, COLUMNS, ROWS, true))
 
         /** 笔画围起来的空白也算在里面。 */
         private fun filled(mask: FloatArray): FloatArray {
@@ -179,8 +186,11 @@ class Glb {
     private fun floats(all: FloatArray, wide: Int): Int {
         val bytes = ByteBuffer.allocate(all.size * 4).order(ByteOrder.LITTLE_ENDIAN).apply { asFloatBuffer().put(all) }.array()
         val one = JSONObject().put("bufferView", view(bytes)).put("componentType", 5126).put("count", all.size / wide).put("type", "VEC$wide")
-        if (wide == 3) for ((key, pick) in listOf<Pair<String, (List<Float>) -> Float>>("min" to { it.min() }, "max" to { it.max() })) {
-            one.put(key, JSONArray((0 until 3).map { a -> pick(all.filterIndexed { i, _ -> i % 3 == a }).toDouble() }))
+        if (wide == 3) {
+            val low = FloatArray(3) { Float.MAX_VALUE }
+            val high = FloatArray(3) { -Float.MAX_VALUE }
+            for (i in all.indices) { low[i % 3] = minOf(low[i % 3], all[i]); high[i % 3] = maxOf(high[i % 3], all[i]) }
+            one.put("min", JSONArray(low.map { it.toDouble() })).put("max", JSONArray(high.map { it.toDouble() }))
         }
         accessors.put(one)
         return accessors.length() - 1
@@ -231,13 +241,18 @@ class Glb {
 
         /** 她画好的东西鼓成立体的，正面就是她的画。最长的一边 size 米；什么都没画是 null。 */
         fun toy(paper: FoodPaper, brush: Bitmap?, size: Float): ByteArray? {
-            val all = Core.puff(paper.mask(brush), size, paper.skip) ?: return null
+            return puffed(paper.mask(brush), size, paper.skip, hasEdge = true)
+        }
+
+        /** 一个剪影鼓成立体的。 */
+        fun puffed(mask: FloatArray, size: Float, skip: Float, hasEdge: Boolean, isClear: Boolean = false, thin: Float = 0f): ByteArray? {
+            val all = Core.puff(mask, size, skip, thin) ?: return null
             val n = all[0].toInt()
             val points = all.copyOfRange(3, 3 + n * 3)
             val normals = all.copyOfRange(3 + n * 3, 3 + n * 6)
             val uvs = all.copyOfRange(3 + n * 6, 3 + n * 8).also { for (i in 1 until it.size step 2) it[i] = 1 - it[i] } // glTF 的 v 从上往下
             val faces = IntArray(all[1].toInt()) { all[3 + n * 8 + it].toInt() }
-            return Glb().apply { add(points, normals, faces, uvs = uvs); outline(points, normals, faces, size * 0.02f) }.bytes()
+            return Glb().apply { add(points, normals, faces, uvs = uvs, isFlat = isClear, isClear = isClear); if (hasEdge) outline(points, normals, faces, size * 0.02f) }.bytes()
         }
 
         /** 一垄土：几个压扁的圆球挨在一起，只做上半个。每个六个数：位置、三个方向多大。 */

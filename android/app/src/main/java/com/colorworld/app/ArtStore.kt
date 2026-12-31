@@ -76,6 +76,10 @@ class ArtStore(private val root: File) {
         runCatching { JSONObject(AtomicFile(File(folder(world, id), "art.json")).openRead().use { it.reader().readText() }).optBoolean("isAwake") }.getOrDefault(false)
 
 
+    /** 涂好的一样用得最多的颜色，没有就是空的；没涂好是 null。只看说明，不解笔迹。只在 line 上调用。 */
+    fun color(world: String, id: String): String? =
+        runCatching { JSONObject(AtomicFile(File(folder(world, id), "art.json")).openRead().use { it.reader().readText() }) }.getOrNull()?.takeIf { it.optBoolean("isAwake") }?.optString("mainColor")
+
     /** 一整张画：衣柜里的每一版（_wardrobe/<世界>/<衣服>/<编号>.png）。在 line 上叫。 */
     fun picture(path: String): Bitmap? = android.graphics.BitmapFactory.decodeFile(File(root, "$path.png").path)
     fun keep(path: String, page: Bitmap) {

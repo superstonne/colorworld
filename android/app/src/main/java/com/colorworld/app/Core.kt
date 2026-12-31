@@ -24,7 +24,7 @@ object Core {
     private external fun unlocked(): ByteArray
     private external fun playServe(color: ByteArray)
     /** 把剪影（200×150 格）鼓成立体的，见 Bridge.swift；在后台线上叫也可以。 */
-    external fun puff(mask: FloatArray, size: Float, skip: Float): FloatArray?
+    external fun puff(mask: FloatArray, size: Float, skip: Float, thin: Float): FloatArray?
     private external fun playNext(): ByteArray?
     private external fun playTap(id: ByteArray): Boolean
     private external fun playActs(id: ByteArray): Boolean
@@ -54,6 +54,17 @@ object Core {
     external fun unlockAll()
     external fun forget()
     private external fun playPaint(id: ByteArray, color: ByteArray, used: ByteArray)
+    private external fun isleOpen(painted: ByteArray, taught: Int): ByteArray
+    private external fun isleClose()
+    private external fun isleWelcome(key: ByteArray, box: FloatArray): Boolean
+    private external fun isleSize(width: Float, height: Float)
+    private external fun isleStep(dt: Float, out: FloatArray): Int
+    private external fun isleNext(): ByteArray?
+    private external fun isleShape(id: Int): FloatArray?
+    private external fun isleTouch(kind: Int, finger: Int, x: Float, y: Float, time: Double)
+    private external fun isleCarry(kind: ByteArray, x: Float, y: Float, what: Int)
+    private external fun isleTell(what: Int, text: ByteArray)
+    private external fun isleIcon(kind: ByteArray, dots: ByteArray): ByteArray?
     private external fun lifeTouch(kind: Int, finger: Int, x: Float, y: Float, time: Double): Int
 
     /** 最先叫：内容文件夹，和学习记录存在哪。 */
@@ -127,6 +138,55 @@ object Core {
     val boxes: List<Box> by lazy {
         JSONArray(String(colors())).items { box ->
             Box(box.getString("name"), box.getJSONArray("colors").items { it.getString("name") to it.getString("hex") })
+        }
+    }
+
+    /** 我的小岛，规则在 Swift 的 Port/Isle.swift：手指、按钮交进去，画什么、说什么一件件拿出来。painted 是她涂好的 "世界/元素" 和用得最多的颜色。 */
+    class Isle(painted: Map<String, String>, taught: Int) {
+        class Paper(val kind: String, val parts: List<String>)
+        class Guest(val world: String, val id: String, val isAwake: Boolean)
+        /** id 是 "世界/元素"。 */
+        class Thing(val id: String, val zh: String, val size: Float)
+
+        private val json = JSONObject(String(isleOpen(JSONObject(painted).toString().toByteArray(), taught)))
+        /** 画纸上当花纹用的那块正方形：左、上、边长（1600×1200 里的）。 */
+        val square = json.getJSONArray("square").floats()
+        val papers = json.getJSONArray("sheets").items { Paper(it.getString("kind"), it.getJSONArray("parts").texts()) } +
+            Paper("ground", json.getJSONObject("ground").getJSONArray("parts").texts())
+        val groundColor: String = json.getJSONObject("ground").getString("color")
+        val groundLine: String = json.getJSONObject("ground").getString("line")
+        val guests = json.getJSONArray("guests").items { Guest(it.getString("world"), it.getString("id"), it.getBoolean("isAwake")) }
+        val things = json.getJSONArray("things").items { Thing(it.getString("id"), it.getString("zh"), it.getDouble("size").toFloat()) }
+        /** 上次画到一半的那张：哪一种、编号。 */
+        val halfway = json.optJSONObject("halfway")?.let { it.getString("kind") to it.getString("id") }
+
+        val numbers = FloatArray(COUNT)
+        fun step(dt: Float) = isleStep(dt, numbers) > 0
+        fun next(): JSONObject? = isleNext()?.let { JSONObject(String(it)) }
+        fun shape(id: Int) = isleShape(id)
+        fun size(width: Float, height: Float) = isleSize(width, height)
+        fun welcome(guest: Guest, box: FloatArray) = isleWelcome("${guest.world}/${guest.id}".toByteArray(), box)
+        fun touch(kind: Life.Touch, finger: Int, x: Float, y: Float, seconds: Double) = isleTouch(kind.ordinal, finger, x, y, seconds)
+        /** 从托盘拖：what 0 跟着手指，1 松手放好，2 不要了。 */
+        fun carry(kind: String, x: Float, y: Float, what: Int) = isleCarry(kind.toByteArray(), x, y, what)
+        fun tell(what: Tell, text: String = "") = isleTell(what.ordinal, text.toByteArray())
+        fun close() = isleClose()
+
+        /** 次序和 Swift 的 cw_isle_tell 一样。 */
+        enum class Tell { FREE, BUSY, HAMMER, PEEK, WIDE, AROUND, UNDO, PAINT, PAINT_GROUND, TURN, BRUSH, SMASH, WISH, CHOOSE, SKIN, THING, DREW, PAINTED, BLANK, LET_GO, TRY_WISH }
+
+        companion object {
+            /** 前六个是镜头；RING、WISH、HAND 各三个（在屏幕上哪里、有没有）；CAST 起是几只小动物，MOVES 起是几件挪了地方。见 Isle.step。 */
+            const val RING = 6
+            const val WISH = 9
+            const val HAND = 12
+            const val CAST = 15
+            const val MOVES = 49
+            const val COUNT = 50 + 256 * 9
+            const val GRAIN = 256
+            const val ICON = 192
+            /** 托盘里的小图，在后台做。 */
+            fun icon(kind: String, dots: ByteArray) = isleIcon(kind.toByteArray(), dots)
         }
     }
 
@@ -290,6 +350,7 @@ class WorldLook(json: JSONObject) {
 }
 
 fun <T> JSONArray.items(body: (JSONObject) -> T): List<T> = List(length()) { body(getJSONObject(it)) }
+fun JSONArray.texts(): List<String> = List(length(), ::getString)
 private fun JSONArray.floats() = FloatArray(length()) { getDouble(it).toFloat() }
 
 /** Swift 只会读文件夹，打开时把 APK 里的说明抄出来；涂色纸和声音不抄，Kotlin 直接从 APK 读。 */
