@@ -1,4 +1,6 @@
+#if canImport(UIKit)
 import CoreGraphics
+#endif
 import Foundation
 import simd
 
@@ -45,8 +47,11 @@ enum IslandIcon {
         return [(IslandShape.make([c], in: grid), false)]
     }
 
-    private static let grain = 256
+    /// paint 要的花纹有几个点见方，每个点四个字节。
+    static let grain = 256
 
+    // 安卓用同一套算法画小图，图片从 Kotlin 那边来（shared/core），所以这一段只给苹果
+    #if canImport(UIKit)
     /// 花纹缩成 grain 见方的点。
     private static func read(_ image: CGImage) -> [UInt8]? {
         var dots = [UInt8](repeating: 255, count: grain * grain * 4)
@@ -68,11 +73,12 @@ enum IslandIcon {
         return CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4, space: space,
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
+    #endif
 
     /// 每个点画成 2×2 个再缩小，边上才光滑。
     private static let fine = 2
 
-    private static func paint(_ kind: IslandKind, _ dots: [UInt8], side: Int) -> [UInt8]? {
+    static func paint(_ kind: IslandKind, _ dots: [UInt8], side: Int) -> [UInt8]? {
         let parts = shapes(kind), wide = side * fine, (yaw, pitch) = angle(kind)
         let right = SIMD3<Float>(cos(yaw), 0, -sin(yaw))
         let up = SIMD3<Float>(-sin(yaw) * sin(pitch), cos(pitch), -cos(yaw) * sin(pitch))

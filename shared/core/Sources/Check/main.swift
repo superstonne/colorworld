@@ -830,5 +830,137 @@ MainActor.assumeIsolated { dressing() }
 }
 MainActor.assumeIsolated { farming() }
 
+/// 我的小岛：一整套新操作，照孩子那样用手指来。
+@MainActor func island() {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("isle-\(UUID().uuidString)")
+    let folder = home.appendingPathComponent("worlds/_island"), teacher = Teacher(content: Bundle.main.root, book: nil)
+    let tree = teacher.pack("forest")!.elements.first { $0.word == "tree" && $0.kind == .scenery && !$0.isMany }?.id ?? "tree"
+    let painted = ["forest/" + tree: "#34c759", "forest/rabbit": "#ff9500"]
+    var isle: Isle!, shows: [Isle.Show] = [], alive: [Int: String] = [:], state: Isle.State?, now = 100.0, blank = 0
+    func open() {
+        isle = Isle(teacher: teacher, folder: folder, painted: painted, taught: 3)
+        for guest in isle.opening.guests {
+            need(isle.welcome(guest.world + "/" + guest.id, box: BoundingBox(min: [-0.3, 0, -0.2], max: [0.3, 0.7, 0.2])), "小岛：\(guest.id) 住下")
+        }
+        isle.scene.resize(800, 360)
+        (shows, alive, state) = ([], [:], nil)
+    }
+    func pass(_ seconds: Double, until stop: () -> Bool = { false }) {
+        var t = 0.0
+        while t < seconds, !stop() {
+            t += 1 / 30
+            now += 1 / 30
+            let all = isle.step(1 / 30)
+            if all.count > Isle.count || all.contains(where: { !$0.isFinite }) { blank += 1 }
+            while let one = isle.next() {
+                switch one.kind {
+                case .put:
+                    alive[one.id!] = one.look
+                    if !one.look!.hasPrefix("thing:"), isle.scene.shape(one.id!) == nil { blank += 1 }
+                case .drop: if alive.removeValue(forKey: one.id!) == nil { blank += 1 }
+                case .state: state = one.state
+                default: shows.append(one)
+                }
+            }
+        }
+    }
+    func screen(_ c: IslandCell, up: Float = 0) -> SIMD2<Float> { isle.scene.screen(isle.grid.floor(c) + SIMD3<Float>(0, up, 0))! }
+    func tap(_ p: SIMD2<Float>) {
+        isle.tapped(at: p, time: now)
+        pass(0.5)
+    }
+    func drag(_ a: SIMD2<Float>, _ b: SIMD2<Float>, holding: Bool = false) {
+        isle.touch(.down, finger: 0, at: a, time: now)
+        pass(holding ? 0.45 : 0.05)
+        if holding { isle.touch(.hold, finger: 0, at: a, time: now) }
+        for k in 1...12 {
+            isle.touch(.move, finger: 0, at: a + (b - a) * (Float(k) / 12), time: now)
+            pass(0.03)
+        }
+        isle.touch(.up, finger: 0, at: b, time: now)
+        pass(0.5)
+    }
+    func said(_ en: String) -> Bool { shows.contains { $0.kind == .say && $0.en == en } }
+    open()
+    pass(1)
+    need(said("Let's build a house!") && state?.kind == "block" && isle.scene.walkers.count == 3 && !(state?.canUndo ?? true), "小岛：打开了，\(isle.scene.walkers.count) 只小动物")
+    let m = isle.grid.margin, a = IslandCell(m + 3, 0, m + 3), b = IslandCell(m + 6, 0, m + 3)
+    tap(screen(a))
+    need(isle.grid[a]?.kind == .block && shows.contains { $0.name == "island-put1" } && state?.canUndo == true, "小岛：点一下放一块")
+    drag(screen(IslandCell(m + 3, 0, m + 5)), screen(IslandCell(m + 6, 0, m + 5)))
+    need(isle.grid.pieces.count == 5, "小岛：拖出一排，现在 \(isle.grid.pieces.count) 块")
+    drag(screen(a, up: 0.5), screen(b), holding: true)
+    need(isle.grid[a] == nil && isle.grid.pieces.count == 5, "小岛：按住拿起来挪走，还是 \(isle.grid.pieces.count) 块")
+    isle.hammer()
+    let row = isle.grid
+    drag(screen(IslandCell(m + 3, 0, m + 5), up: 0.5), screen(IslandCell(m + 6, 0, m + 5), up: 0.5))
+    need(isle.grid.pieces.count <= 2, "小岛：锤子划过去，剩 \(isle.grid.pieces.count) 块")
+    isle.undo()
+    pass(0.5)
+    need(isle.grid == row, "小岛：撤销一次全回来")
+    isle.hammer()
+    isle.toggleWide()
+    pass(1.2)
+    need(state?.isWide == true, "小岛：看整座岛")
+    isle.toggleWide()
+    pass(1.2)
+    need(state?.isWide == false, "小岛：回到刚才的地方")
+    // 画一张红花纹，拿在手里
+    isle.choose("block")
+    isle.paintNew()
+    pass(0.1)
+    let paint = shows.last { $0.kind == .paint }
+    isle.drew()
+    isle.painted(color: "#ff3b30", isBlank: false)
+    pass(0.1)
+    need(paint?.look == "block" && state?.held["block"] == paint?.skin && state?.skins["block"]?.count == 1, "小岛：画好一张花纹")
+    need(shows.last { $0.kind == .say }?.en == "A red block!", "小岛：念 \(shows.last { $0.kind == .say }?.en ?? "没念")")
+    // 它要一块红积木
+    shows = []
+    isle.makeWish(IslandWish(word: "block", zh: "积木", isMany: false, color: "red"))
+    pass(0.2)
+    need(said("I want a red block, please!") && state?.ask?.picture == "block" && state?.ask?.hex != nil, "小岛：来要 \(shows.compactMap(\.en))")
+    let near = isle.scene.walkers.map(\.cell)
+    let free = [IslandCell(m + 1, 0, m + 1), IslandCell(m + 8, 0, m + 2), IslandCell(m + 2, 0, m + 7)].first { !near.contains($0) }!
+    tap(screen(free))
+    need(said("Wow, a red block! Thank you!") && state?.ask == nil && alive.values.contains("block:" + (paint?.skin ?? "")), "小岛：给了它，说 \(shows.compactMap(\.en))")
+    // 带来的树
+    isle.choose("thing")
+    pass(0.1)
+    need(state?.thing == "forest/" + tree && state?.isPicking == true, "小岛：带来的有 \(isle.things.map(\.word))")
+    // 盖一间房子：墙和门摆好，屋顶用手点上去
+    var house = isle.scene.grid
+    house = IslandGrid(size: house.size, height: house.height, most: house.most, mostThings: house.mostThings)
+    for x in 0..<4 {
+        for z in 0..<4 where x == 0 || z == 0 || x == 3 || z == 3 {
+            let isDoor = x == 1 && z == 3
+            house.put(IslandPiece(kind: isDoor ? .door : .block, turn: 1, skin: isDoor ? nil : paint?.skin), at: IslandCell(m + 3 + x, 0, m + 3 + z))
+        }
+    }
+    isle.demo(house)
+    isle.choose("roof")
+    pass(0.6)
+    shows = []
+    tap(screen(IslandCell(m + 6, 0, m + 3), up: 1))
+    need(isle.grid.rooms().count == 1 && shows.contains { $0.en?.hasPrefix("Wow, a") ?? false && ($0.en?.hasSuffix("house!") ?? false) }, "小岛：盖好房子，说 \(shows.compactMap(\.en))")
+    pass(60) { isle.scene.walkers.contains { $0.isAsleep } }
+    need(isle.scene.walkers.contains { $0.isAsleep }, "小岛：进屋睡觉")
+    isle.peek()
+    pass(0.2)
+    need(state?.isPeeking == true, "小岛：掀开屋顶")
+    pass(120)
+    need(blank == 0, "小岛：画面上的东西对得上，错了 \(blank) 次")
+    let kept = isle.grid
+    isle.close()
+    open()
+    pass(0.5)
+    need(isle.grid == kept && state?.skins["block"]?.count == 1, "小岛：关掉重开，\(isle.grid.pieces.count) 块都在")
+    let dots = [UInt8](repeating: 255, count: IslandIcon.grain * IslandIcon.grain * 4)
+    need(isle.content.kinds.allSatisfy { (IslandIcon.paint($0, dots, side: 192) ?? []).count == 192 * 192 * 4 }, "小岛：托盘里的小图")
+    isle.close()
+    try? FileManager.default.removeItem(at: home)
+}
+MainActor.assumeIsolated { island() }
+
 print(wrong == 0 ? "都对" : "错了 \(wrong) 处")
 if wrong > 0 { exit(1) }

@@ -40,6 +40,8 @@ final class SystemSpeech: QuietSpeech {}
 enum Toon {
     /// 脚下的影子不算身体。Kotlin 量大小时已经去掉了。
     static func isShadow(_ entity: Entity) -> Bool { entity.name.hasPrefix("shadow_") }
+    /// 换画在 Kotlin 那边。
+    static func retexture(_ material: any RealityKit.Material, texture: TextureResource) -> any RealityKit.Material { material }
     nonisolated static let inkLine: Float = 0.0014, softLine: Float = 0.0012
 }
 

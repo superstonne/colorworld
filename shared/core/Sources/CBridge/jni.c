@@ -90,6 +90,66 @@ CORE(void, lifeSize)(JNIEnv *env, jobject self, jfloat width, jfloat height) { c
 CORE(jint, lifeTouch)(JNIEnv *env, jobject self, jint kind, jint finger, jfloat x, jfloat y, jdouble time) {
     return cw_life_touch(kind, finger, x, y, time);
 }
+
+CORE(jbyteArray, isleOpen)(JNIEnv *env, jobject self, jbyteArray painted, jint taught) {
+    char *p = take(env, painted), *text = cw_isle_open(p, taught);
+    free(p);
+    return give(env, text);
+}
+CORE(void, isleClose)(JNIEnv *env, jobject self) { cw_isle_close(); }
+CORE(jboolean, isleWelcome)(JNIEnv *env, jobject self, jbyteArray key, jfloatArray box) {
+    char *k = take(env, key);
+    float b[6];
+    (*env)->GetFloatArrayRegion(env, box, 0, 6, b);
+    jboolean stays = cw_isle_welcome(k, b) != 0;
+    free(k);
+    return stays;
+}
+CORE(void, isleSize)(JNIEnv *env, jobject self, jfloat width, jfloat height) { cw_isle_size(width, height); }
+CORE(jint, isleStep)(JNIEnv *env, jobject self, jfloat dt, jfloatArray out) {
+    jfloat *o = (*env)->GetFloatArrayElements(env, out, 0);
+    jint n = cw_isle_step(dt, o, (*env)->GetArrayLength(env, out));
+    (*env)->ReleaseFloatArrayElements(env, out, o, 0);
+    return n;
+}
+CORE(jbyteArray, isleNext)(JNIEnv *env, jobject self) {
+    char *text = cw_isle_next();
+    return text ? give(env, text) : 0;
+}
+CORE(jfloatArray, isleShape)(JNIEnv *env, jobject self, jint id) {
+    int count = 0;
+    float *all = cw_isle_shape(id, &count);
+    if (!all) return 0;
+    jfloatArray back = (*env)->NewFloatArray(env, count);
+    (*env)->SetFloatArrayRegion(env, back, 0, count, all);
+    free(all);
+    return back;
+}
+CORE(void, isleTouch)(JNIEnv *env, jobject self, jint kind, jint finger, jfloat x, jfloat y, jdouble time) { cw_isle_touch(kind, finger, x, y, time); }
+CORE(void, isleCarry)(JNIEnv *env, jobject self, jbyteArray kind, jfloat x, jfloat y, jint what) {
+    char *k = take(env, kind);
+    cw_isle_carry(k, x, y, what);
+    free(k);
+}
+CORE(void, isleTell)(JNIEnv *env, jobject self, jint what, jbyteArray text) {
+    char *t = take(env, text);
+    cw_isle_tell(what, t);
+    free(t);
+}
+CORE(jbyteArray, isleIcon)(JNIEnv *env, jobject self, jbyteArray kind, jbyteArray dots) {
+    const int side = 192 * 192 * 4;
+    char *k = take(env, kind);
+    jbyte *d = (*env)->GetByteArrayElements(env, dots, 0), *out = malloc(side);
+    jbyteArray back = 0;
+    if (cw_isle_icon(k, (const unsigned char *)d, (unsigned char *)out)) {
+        back = (*env)->NewByteArray(env, side);
+        (*env)->SetByteArrayRegion(env, back, 0, side, out);
+    }
+    (*env)->ReleaseByteArrayElements(env, dots, d, JNI_ABORT);
+    free(out);
+    free(k);
+    return back;
+}
 #endif
 
 CORE(jbyteArray, playNext)(JNIEnv *env, jobject self) {

@@ -76,10 +76,18 @@ public struct ComponentSet {
     var hasModel = false
     public init() {}
     public func has(_ kind: ModelComponent.Type) -> Bool { hasModel }
+    public subscript(_ kind: ModelComponent.Type) -> ModelComponent? { hasModel ? ModelComponent() : nil }
     public mutating func set(_ model: ModelComponent) { hasModel = true }
 }
 
-public struct ModelComponent { public init() {} }
+/// 材质和贴图在 Kotlin 那边，这里只要有个名字。
+public protocol Material {}
+public final class TextureResource: Sendable {}
+
+public struct ModelComponent {
+    public var materials: [any Material] = []
+    public init() {}
+}
 
 public struct BoundingBox: Equatable, Sendable {
     public var min: SIMD3<Float>, max: SIMD3<Float>

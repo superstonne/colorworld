@@ -145,6 +145,9 @@ final class Teacher {
             slow.formUnion(more.slow)
             zh.formUnion(more.zh)
         }
+        let isle = Isle.everyLine(all())
+        en.formUnion(isle.en)
+        zh.formUnion(isle.zh)
         return en.sorted().map { "en-US|normal|" + $0 } + slow.sorted().map { "en-US|slow|" + $0 } + zh.sorted().map { "zh-CN|normal|" + $0 }
     }
 }

@@ -1,5 +1,6 @@
 import CBridge
 @testable import Core
+import RealityKit
 import Foundation
 #if canImport(Android)
 import Android
@@ -388,3 +389,125 @@ public func unlockAll() { onMain { teacher?.unlockAll() } }
 
 @_cdecl("cw_forget")
 public func forget() { onMain { teacher?.forget() } }
+
+// MARK: 我的小岛（Port/Isle.swift）
+
+@MainActor private var isle: Isle?
+
+/// 打开小岛。painted 是她涂好的东西 "世界/元素" 和用得最多的颜色（JSON）；taught 是小手示范过几次。还回要准备的画纸、小动物、带来的东西。
+@_cdecl("cw_isle_open")
+public func isleOpen(_ painted: UnsafePointer<CChar>, _ taught: Int32) -> UnsafeMutablePointer<CChar>? {
+    let painted = (try? JSONDecoder().decode([String: String].self, from: Data(String(cString: painted).utf8))) ?? [:]
+    return json(onMain { () -> Isle.Opening? in
+        guard let teacher else { return nil }
+        let folder = teacher.closets?.deletingLastPathComponent().appendingPathComponent("_island", isDirectory: true)
+        isle = Isle(teacher: teacher, folder: folder, painted: painted, taught: Int(taught))
+        return isle?.opening
+    })
+}
+
+@_cdecl("cw_isle_close")
+public func isleClose() {
+    onMain {
+        isle?.close()
+        isle = nil
+    }
+}
+
+/// 一只小动物的模型装好了，box 是量出来的最小、最大三个数。返回 1 就是住下了，每帧照住下的次序给数。
+@_cdecl("cw_isle_welcome")
+public func isleWelcome(_ key: UnsafePointer<CChar>, _ box: UnsafePointer<Float>) -> Int32 {
+    let key = String(cString: key)
+    let box = BoundingBox(min: SIMD3<Float>(box[0], box[1], box[2]), max: SIMD3<Float>(box[3], box[4], box[5]))
+    return onMain { isle?.welcome(key, box: box) == true ? 1 : 0 }
+}
+
+@_cdecl("cw_isle_size")
+public func isleSize(_ width: Float, _ height: Float) { onMain { isle?.scene.resize(width, height) } }
+
+/// 走一帧，见 Isle.step。
+@_cdecl("cw_isle_step")
+public func isleStep(_ dt: Float, _ out: UnsafeMutablePointer<Float>, _ room: Int32) -> Int32 {
+    onMain {
+        guard let all = isle?.step(dt), all.count <= Int(room) else { return 0 }
+        out.update(from: all, count: all.count)
+        return Int32(all.count)
+    }
+}
+
+@_cdecl("cw_isle_next")
+public func isleNext() -> UnsafeMutablePointer<CChar>? { onMain { isle?.next() }.flatMap { json($0) } }
+
+/// 第 id 件的网格，只给一次：点数、角数、位置、朝向、贴图，再是三角形。用完要 free。
+@_cdecl("cw_isle_shape")
+public func isleShape(_ id: Int32, _ count: UnsafeMutablePointer<Int32>) -> UnsafeMutablePointer<Float>? {
+    onMain { () -> [Float]? in
+        guard let s = isle?.scene.shape(Int(id)) else { return nil }
+        var all: [Float] = [Float(s.positions.count), Float(s.indices.count)]
+        all.reserveCapacity(2 + s.positions.count * 8 + s.indices.count)
+        for v in s.positions { all += [v.x, v.y, v.z] }
+        for v in s.normals { all += [v.x, v.y, v.z] }
+        for v in s.uvs { all += [v.x, v.y] }
+        for i in s.indices { all.append(Float(i)) }
+        return all
+    }.map { all in
+        count.pointee = Int32(all.count)
+        let out = UnsafeMutableRawPointer(malloc(all.count * 4)!).bindMemory(to: Float.self, capacity: all.count)
+        out.update(from: all, count: all.count)
+        return out
+    }
+}
+
+@_cdecl("cw_isle_touch")
+public func isleTouch(_ kind: Int32, _ finger: Int32, _ x: Float, _ y: Float, _ time: Double) {
+    onMain { if let kind = Life.Touch(rawValue: kind) { isle?.touch(kind, finger: finger, at: SIMD2(x, y), time: time) } }
+}
+
+/// 从托盘拖：what 0 跟着手指，1 松手放好，2 不要了。
+@_cdecl("cw_isle_carry")
+public func isleCarry(_ kind: UnsafePointer<CChar>, _ x: Float, _ y: Float, _ what: Int32) {
+    let kind = String(cString: kind)
+    onMain { isle?.carry(kind, to: SIMD2(x, y), what: what) }
+}
+
+/// what：0 她忙完了，1 正忙着，2 锤子，3 看看屋里，4 看整座岛，5 转到另一边，6 撤销，7 画一张新花纹，8 给草地画，9 转、10 换颜色、11 敲掉（浮着的三个按钮），
+/// 12 再听一遍要什么，13 选 text 这种，14 拿 text 这张花纹（空的是白的），15 拿 text 这样带来的，16 画了第一笔，
+/// 17 画板收起来了（text 是用得最多的颜色）、18 收起来了但一笔也没画，19 手里的不算了，20 马上来要东西（自动试玩）。
+@_cdecl("cw_isle_tell")
+public func isleTell(_ what: Int32, _ text: UnsafePointer<CChar>) {
+    let text = String(cString: text)
+    onMain {
+        guard let isle else { return }
+        switch what {
+        case 0, 1: isle.isBusy = what == 1
+        case 2: isle.hammer()
+        case 3: isle.peek()
+        case 4: isle.toggleWide()
+        case 5: isle.scene.walkAround()
+        case 6: isle.undo()
+        case 7: isle.paintNew()
+        case 8: isle.paintGround()
+        case 9: isle.turnRing()
+        case 10: isle.brushRing()
+        case 11: isle.removeRing()
+        case 12: isle.repeatWish()
+        case 13: isle.choose(text)
+        case 14: isle.hold(skin: text.isEmpty ? nil : text)
+        case 15: isle.hold(thing: text)
+        case 16: isle.drew()
+        case 17, 18: isle.painted(color: text.isEmpty ? nil : text, isBlank: what == 18)
+        case 19: isle.letGo()
+        default: isle.makeWish()
+        }
+    }
+}
+
+/// 托盘里的小图。dots 是 256 见方的花纹，每个点四个字节（红绿蓝和多实）；写回 192 见方的一张。在后台线上叫也可以。返回 0 是没画成。
+@_cdecl("cw_isle_icon")
+public func isleIcon(_ kind: UnsafePointer<CChar>, _ dots: UnsafePointer<UInt8>, _ out: UnsafeMutablePointer<UInt8>) -> Int32 {
+    guard let kind = IslandKind(rawValue: String(cString: kind)) else { return 0 }
+    let picture = Array(UnsafeBufferPointer(start: dots, count: IslandIcon.grain * IslandIcon.grain * 4))
+    guard let icon = IslandIcon.paint(kind, picture, side: 192) else { return 0 }
+    out.update(from: icon, count: icon.count)
+    return 1
+}
