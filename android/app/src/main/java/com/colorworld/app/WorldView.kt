@@ -109,7 +109,19 @@ class WorldView(context: Context, private val world: String, private val look: W
             } }
         }
         surface()
+        // 草和叶子在后台种，种好一块放一块，不耽误进世界
+        kotlin.concurrent.thread(name = "lush") {
+            val kit = lush.grow() ?: return@thread
+            main.post {
+                if (isClosed) return@post
+                todo.addLast { lush.open(kit) }
+                for (one in kit.sprigs) todo.addLast { lush.plant(one, pages[one.paper]) }
+                todo.addLast { Log.i(TAG, "草种好了，${kit.sprigs.size} 块") }
+            }
+        }
     }
+
+    private val lush by lazy { Lush(context, world, engine, scene) }
 
     private fun lights() {
         val sun = EntityManager.get().create()
@@ -188,10 +200,12 @@ class WorldView(context: Context, private val world: String, private val look: W
         }
     }
 
+    /** 系统里关了动画：什么都不晃。 */
+    private val isGentle = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
     /** 都装好了，开始过日子。 */
     private fun begin() {
-        val gentle = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        val new = Core.Life(world, bodies, props.mapValues { it.value.rest.copyOfRange(12, 15) }, awake, gentle)
+        val new = Core.Life(world, bodies, props.mapValues { it.value.rest.copyOfRange(12, 15) }, awake, isGentle)
         cast = new.names.map { performers[it] ?: props[it] }
         new.size(width / density, height / density)
         life = new
@@ -217,10 +231,10 @@ class WorldView(context: Context, private val world: String, private val look: W
         if (soon) todo.addFirst(put) else todo.addLast(put)
     }
 
-    /** 点到了：弹一下；小动物转过来，高兴一下。 */
     /** 小动物有多大（米）。 */
     fun size(id: String): Float = bodies[id]?.let { b -> maxOf(b[3] - b[0], b[4] - b[1], b[5] - b[2]) * look.things.first { it.id == id }.scale } ?: 0.8f
 
+    /** 点到了：弹一下；小动物转过来，高兴一下。 */
     fun cheer(id: String) { life?.tapped(id) }
 
     /** 每样东西的第一张画都交过来了：贴完这些就能给她看。 */
@@ -231,6 +245,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         val texture = texture(page)
         val spots = papers[id].orEmpty()
         spots.forEach { it.setParameter("baseColorMap", texture, SMOOTH) }
+        lush.dye(id, texture)
         pages.put(id, texture)?.let(engine::destroyTexture)
         if (id in awake) Log.i(TAG, "涂好 $id，贴在 ${spots.size} 处，第 $frames 帧")
     }
@@ -287,7 +302,8 @@ class WorldView(context: Context, private val world: String, private val look: W
                 Log.i(TAG, "点到门")
                 return@pick onDoor()
             }
-            val names = (0 until shapes.getPrimitiveCount(one)).map { shapes.getMaterialInstanceAt(one, it).name }
+            val leaf = lush.owner(hit.renderable)
+            val names = if (leaf != null) listOf("paint_$leaf") else (0 until shapes.getPrimitiveCount(one)).map { shapes.getMaterialInstanceAt(one, it).name }
             val id = names.firstOrNull { it.startsWith("paint_") }?.removePrefix("paint_") ?: return@pick
             Log.i(TAG, "点到 $id")
             look.things.firstOrNull { it.id == id }?.let { onTap(it, x.toFloat(), y.toFloat(), isLong) }
@@ -301,7 +317,11 @@ class WorldView(context: Context, private val world: String, private val look: W
         todo.removeFirstOrNull()?.invoke()
         val dt = if (last == 0L) 0f else (now - last) / 1e9f
         last = now
-        life?.step(dt)?.let { pose(it); if (isTold) tell(now) } ?: home()
+        life?.step(dt)?.let { all ->
+            pose(all)
+            lush.step(dt, awake, floatArrayOf(all[0], all[1], all[2]), isGentle) { props[it]?.entity }
+            if (isTold) tell(now)
+        } ?: home()
         while (true) onShow(life?.next() ?: break)
         val swap = swap ?: return
         if (screen.isReadyToRender && renderer.beginFrame(swap, now)) {
@@ -316,6 +336,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         camera.lookAt(all[0].toDouble(), all[1].toDouble(), all[2].toDouble(), all[3].toDouble(), all[4].toDouble(), all[5].toDouble(), 0.0, 1.0, 0.0)
         val moves = engine.transformManager
         moves.openLocalTransformTransaction()
+        var feet = 0
         cast.forEachIndexed { i, one ->
             val k = Core.Life.CAMERA + i * Core.Life.WIDTH
             when (one) {
@@ -323,6 +344,7 @@ class WorldView(context: Context, private val world: String, private val look: W
                     turned(all, k, all[k + 7] * scales.getOrPut(i) { look.things.first { it.id == life?.names?.get(i) }.scale })
                     for (axis in 0..2) spot[12 + axis] = all[k + axis]
                     moves.setTransform(moves.getInstance(one.root), spot)
+                    bodies[one.id]?.let { b -> lush.foot(feet++, all[k], all[k + 1], all[k + 2], (b[3] - b[0]) * scales[i]!!, (b[4] - b[1]) * scales[i]!!) }
                     if (one.animator.animationCount > 0) {
                         one.animator.applyAnimation(0, all[k + 8] + FRAME)
                         if (all[k + 10] < 1) one.animator.applyCrossFade(0, all[k + 9] + FRAME, all[k + 10])

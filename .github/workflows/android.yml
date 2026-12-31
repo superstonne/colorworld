@@ -90,6 +90,12 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -yq libxrender1 libxi6 libxkbcommon0 libsm6 libxfixes3 libgl1 libegl1 > /dev/null
           mkdir "$HOME/blender" && curl -fsSL https://download.blender.org/release/Blender5.2/blender-5.2.0-linux-x64.tar.xz | tar xJ -C "$HOME/blender" --strip-components 1
           BLENDER="$HOME/blender/blender" python3 android/tools/pack.py
+      - name: 编材质（草、叶子）
+        run: |
+          mkdir "$HOME/filament" && curl -fsSL https://github.com/google/filament/releases/download/v1.71.5/filament-v1.71.5-linux.tgz | tar xz -C "$HOME/filament"
+          python3 android/tools/mats.py "$(find "$HOME/filament" -name matc -type f | head -1)"
+      - uses: actions/upload-artifact@v4
+        with: { name: materials, path: android/app/src/main/assets/materials }
       - run: mv android/app/libs/voices.txt android/app/voices.txt && cd android && gradle assembleDebug --console=plain && ls -lh app/build/outputs/apk/debug
       - uses: actions/upload-artifact@v4
         with: { name: ColorWorld-android, path: android/app/build/outputs/apk/debug/*.apk }
