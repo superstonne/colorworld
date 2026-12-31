@@ -1,6 +1,6 @@
 """在模拟器里真的用手指玩一遍：没开的岛点不进去；进森林画兔子（填色、画笔、魔法笔、撤销、橡皮、画好了），涂天空，
-关掉重开看画还在不在，答两个小任务，走一遍守护者的门打开下一个世界，最后九个世界逐个涂满颜色截图。
-用法：python3 try.py <adb> <截图文件夹> <截图前缀>"""
+关掉重开看画还在不在，答两个小任务，走一遍守护者的门打开下一个世界，实现小动物的三个愿望，最后九个世界逐个涂满颜色截图。
+用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿"""
 import io
 import json
 import os
@@ -89,6 +89,53 @@ def ink(px, py):
     data = sh("exec-out", "run-as", APP, "cat", "files/worlds/forest/rabbit/brush.png")
     return Image.open(io.BytesIO(data)).convert("RGBA").getpixel((px * 2, py * 2))
 
+
+def wishing():
+    """小动物许愿：一样想吃的、换个颜色、一个惊喜。点泡泡去画，乌云送来，它跑过去吃掉。"""
+    for kind in ("food", "color", "surprise"):
+        start("--es", "world", "forest", "--ez", "painted", "true", "--ez", "wish", "true")
+        ready()
+        wait("许愿 ")
+        wait("按钮 去画")
+        who, what, word = re.findall(r"许愿 (\S+) (\S+) ?(\S*)", log())[-1]
+        assert what == kind, (what, kind)
+        shot(f"wish-{kind}")
+        tap(*spots()["去画"][:2])
+        wait("打开画板 ")
+        wait("按钮 画纸")
+        rest(3)
+        key = spots()
+        x, y, w, h = key["画纸"]
+        tap(*key["红"][:2])
+        if kind != "surprise":
+            tap(x, y)
+        if kind != "color":
+            if kind == "food":
+                tap(*key["画笔"][:2])
+            for (ax, ay), (bx, by) in [((-0.15, -0.1), (0.15, 0.15)), ((0.15, -0.15), (-0.15, 0.15)), ((-0.2, 0), (0.2, 0.02))]:
+                sh("shell", "input", "swipe", *(str(int(v)) for v in (x + ax * w, y + ay * h, x + bx * w, y + by * h)), "500")
+                rest(1)
+            if kind == "surprise":
+                tap(*key["蓝"][:2])
+                sh("shell", "input", "swipe", *(str(int(v)) for v in (x - 0.1 * w, y + 0.2 * h, x + 0.12 * w, y + 0.22 * h)), "500")
+        shot(f"wish-{kind}-board")
+        tap(*key["画好了"][:2])
+        if kind != "color":
+            wait("送吃的")
+            if FAST:
+                time.sleep(2.4)
+            (out / f"{name}-wish-{kind}-cloud.png").write_bytes(sh("exec-out", "screencap", "-p"))
+            wait("咬一口")
+            (out / f"{name}-wish-{kind}-eat.png").write_bytes(sh("exec-out", "screencap", "-p"))
+            wait("咬一口", 4)
+        wait("Thank you!")
+        shot(f"wish-{kind}-thanks")
+    print("三个愿望都实现了")
+
+
+if os.environ.get("ONLY") == "wish":
+    wishing()
+    sys.exit()
 
 start()
 wait("按钮 岛:forest")
@@ -280,6 +327,8 @@ tap(*spots()["岛:toyroom"][:2])
 ready(2)
 shot("toyroom-blank")
 lost |= set(re.findall("没有录音 (.*)", log()))
+
+wishing()
 
 # 云端那台平板太慢，九个世界只在手机上截
 for world in "castle toyroom rainbow park ocean farm forest seaside stars".split() if FAST or name == "phone" else []:

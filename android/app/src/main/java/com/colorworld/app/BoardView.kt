@@ -122,6 +122,7 @@ class BoardView(context: Context, private val engine: PaintEngine, private val s
         paper = PaperView(context, engine, 28 * u) { sound.tone(660.0, 0.08, 0.08f) }
         // 魔法笔的小窗要盖在纸上面，最后加
         for (one in listOf(paper, back, undo, done) + tools + sizes + swatches + boxes + tray + magics) addView(one)
+        if (engine.sheet.isPlain) tools[0].visibility = GONE // 白纸上没有格子可以填
         refresh()
     }
 
@@ -196,7 +197,7 @@ class BoardView(context: Context, private val engine: PaintEngine, private val s
     private fun pick(hex: String) {
         sound.say(Core.nameColor(hex, again = engine.color == hex))
         engine.color = hex
-        if (engine.tool == Tool.eraser) engine.tool = Tool.fill
+        if (engine.tool == Tool.eraser) engine.tool = if (engine.sheet.isPlain) Tool.pen else Tool.fill
         samples.clear()
         refresh()
     }

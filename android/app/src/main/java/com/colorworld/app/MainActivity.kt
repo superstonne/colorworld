@@ -36,10 +36,14 @@ class MainActivity : Activity() {
         lateinit var bubble: BubbleView
         lateinit var hints: HintView
         lateinit var stars: StarsView
+        /** 许愿的泡泡，和正在许的愿。 */
+        var wish: WishView? = null
+        /** 她给吃的用的颜色，咬的时候溅出来。 */
+        var crumbs = emptyList<Int>()
         /** 每样涂了哪些颜色，出题时问「蓝色的鸟」用。 */
         val used = mutableMapOf<String, Set<String>>()
         /** 世界上面盖着的几样，走的时候一起拿掉。 */
-        val extras get() = listOf(hints, home, stars, bubble)
+        val extras get() = listOfNotNull(hints, home, stars, bubble, wish)
         /** 画好过的。 */
         val awake = mutableSetOf<String>()
         /** 每样用得最多的颜色，点到时念。 */
@@ -48,7 +52,8 @@ class MainActivity : Activity() {
     }
     private var place: Place? = null
 
-    private class Board(val thing: WorldLook.Thing, val engine: PaintEngine, val view: BoardView, var isAwake: Boolean)
+    /** 正在画的。world、id 是存在哪；许愿画吃的没有 thing，存在 _wishes 里。 */
+    private class Board(val world: String, val id: String, val thing: WorldLook.Thing?, val ticket: Core.Life.Ticket?, val engine: PaintEngine, val view: BoardView, var isAwake: Boolean)
     private var board: Board? = null
     /** 正在打开画板，再点别的不算。 */
     private var isOpening = false
@@ -131,6 +136,8 @@ class MainActivity : Activity() {
         if (intent.getBooleanExtra("painted", false) && !intent.getBooleanExtra("door", false)) now.view.play?.tell(Core.Life.Tell.NO_DOOR)
         // 测试用：--ez ask true 马上出一题
         if (intent.getBooleanExtra("ask", false)) main.postDelayed({ if (place === now) now.view.play?.tell(Core.Life.Tell.TRY) }, 4000)
+        // --ez wish true 马上许一个愿
+        if (intent.getBooleanExtra("wish", false)) now.view.play?.tell(Core.Life.Tell.TRY_WISH)
         // --ez act true 出一道看动作的：请不来就过两秒再请
         if (intent.getBooleanExtra("act", false)) main.postDelayed(object : Runnable {
             override fun run() {
@@ -265,6 +272,19 @@ class MainActivity : Activity() {
                 now.hints.finger = null
                 Log.i(WorldView.TAG, "答对了")
             }
+            "wish" -> one.ticket?.let { wish(one.ids.first(), it, now) }
+            "unwish" -> { now.wish?.let(frame::removeView); now.wish = null }
+            "paint" -> one.ticket?.let { ticket ->
+                served = one.ids.first()
+                hidePen()
+                sound.hush()
+                now.bubble.hide()
+                val thing = now.look.things.firstOrNull { it.id == served }
+                if (ticket.kind != "color") paintWish(now, ticket) else if (thing != null) open(now, thing, ticket)
+            }
+            "call" -> one.ids.firstOrNull()?.let { sound.play(it, 0.6f) }
+            "bounce" -> { sound.tone(520.0, 0.12, 0.12f); now.hints.burst(now.crumbs) }
+            "bite" -> { sound.tone(210.0, 0.07, 0.22f, 120.0); now.hints.burst(now.crumbs); Log.i(WorldView.TAG, "咬一口") }
             "door" -> { sound.play("awaken", 0.7f); fanfare() }
             "lit" -> sound.tone(1319.0, 0.2, 0.12f)
             "open" -> { fanfare(); now.hints.invalidate(); Log.i(WorldView.TAG, "门打开了") }
@@ -315,8 +335,9 @@ class MainActivity : Activity() {
 
     // MARK: 画板
 
-    private fun open(now: Place, one: WorldLook.Thing) {
+    private fun open(now: Place, one: WorldLook.Thing, ticket: Core.Life.Ticket? = null) {
         if (board != null || isOpening) return
+        if (ticket == null) now.view.play?.tell(Core.Life.Tell.DROP) // 去涂别的：愿望先放下
         isOpening = true
         Core.paints(now.id, one.id)
         store.line.execute {
@@ -324,14 +345,64 @@ class MainActivity : Activity() {
             val engine = PaintEngine(sheet(now.id, one), saved?.first, saved?.second, undoFolder)
             engine.sheet.outside // 在后台先算好，打开就能画
             engine.sheet.lines
-            main.post { if (!isDestroyed) present(now, one, engine, saved?.first?.isAwake == true) }
+            main.post { if (!isDestroyed) present(now, now.id, one.id, one, ticket, engine, saved?.first?.isAwake == true) }
         }
     }
 
-    private fun present(now: Place, one: WorldLook.Thing, engine: PaintEngine, isAwake: Boolean) {
+    /** 小动物想吃的，或者一个惊喜：拿一张现画的画纸，上次没画完的接着画。 */
+    private fun paintWish(now: Place, ticket: Core.Life.Ticket) {
+        if (board != null || isOpening) return
+        isOpening = true
+        store.line.execute {
+            val world = "_wishes/${now.id}"
+            val saved = store.read(world, ticket.id)
+            val paper = FoodPaper.of(this, ticket.word)
+            val engine = PaintEngine(Sheet(paper), saved?.first, saved?.second, undoFolder)
+            engine.sheet.outside
+            engine.sheet.lines
+            main.post { if (!isDestroyed) present(now, world, ticket.id, null, ticket, engine, false) }
+        }
+    }
+
+    /** 头上冒出泡泡，画着它想要的。 */
+    private fun wish(who: String, ticket: Core.Life.Ticket, now: Place) = store.line.execute {
+        val image = if (ticket.kind == "food") FoodPaper.of(this, ticket.word).lines.let { android.graphics.Bitmap.createScaledBitmap(it, 400, 300, true) } else null
+        main.post {
+            if (place !== now || board != null) return@post
+            now.wish?.let(frame::removeView)
+            val view = WishView(this, now.view, image, ticket.color?.let(Color::parseColor), who) { hidePen(); now.view.play?.tell(Core.Life.Tell.ACCEPT) }
+            now.wish = view
+            frame.addView(view, frame.indexOfChild(now.hints) + 1, FrameLayout.LayoutParams(dp(172), dp(136)))
+            Log.i(WorldView.TAG, "许愿 $who ${ticket.kind} ${ticket.word.orEmpty()}")
+        }
+    }
+
+    /** 画好了：鼓成立体的，交给乌云送去。 */
+    private fun serve(now: Place, board: Board) {
+        val engine = board.engine
+        val who = served ?: return
+        val size = (now.view.size(who) * 0.85f).coerceIn(0.4f, 0.7f)
+        store.line.execute {
+            val color = engine.mainColor()
+            val used = engine.art(true).used.map(Color::parseColor)
+            store.note(board.world, board.id, color)
+            val toy = Glb.toy(FoodPaper.of(this, board.ticket?.word), engine.brushCopy(), engine.page(), size)
+            engine.close()
+            main.post {
+                if (isDestroyed || place !== now) return@post
+                now.crumbs = used
+                if (toy == null) now.view.play?.tell(Core.Life.Tell.KEEP)
+                else now.view.bring(toy) { now.view.play?.serve(color); Log.i(WorldView.TAG, "送吃的 ${board.ticket?.word.orEmpty()}") }
+            }
+        }
+    }
+    /** 正在替谁实现愿望。 */
+    private var served: String? = null
+
+    private fun present(now: Place, world: String, id: String, one: WorldLook.Thing?, ticket: Core.Life.Ticket?, engine: PaintEngine, isAwake: Boolean) {
         isOpening = false
         val view = BoardView(this, engine, sound, ::close)
-        board = Board(one, engine, view, isAwake)
+        board = Board(world, id, one, ticket, engine, view, isAwake)
         engine.onEdit = {
             view.refresh()
             main.removeCallbacks(save)
@@ -341,16 +412,15 @@ class MainActivity : Activity() {
         view.alpha = 0f
         view.animate().alpha(1f).setDuration(220).withEndAction { if (board?.view === view) now.view.pause() }.start() // 盖住了就不用再画 3D
         listenBack()
-        Log.i(WorldView.TAG, "打开画板 ${one.id}")
+        Log.i(WorldView.TAG, "打开画板 ${ticket?.word ?: ticket?.kind ?: id}")
     }
 
     private val save = Runnable { keep() }
 
     private fun keep() {
         val board = board ?: return
-        val now = place ?: return
         main.removeCallbacks(save)
-        store.save(now.id, board.thing.id, board.engine.art(board.isAwake), board.engine.brushCopy())
+        store.save(board.world, board.id, board.engine.art(board.isAwake), board.engine.brushCopy())
     }
 
     /** 没点「画好了」就退出的，也把画贴上、存下，留着下次接着画。 */
@@ -358,35 +428,43 @@ class MainActivity : Activity() {
         val board = board ?: return
         val now = place ?: return
         board.view.finish()
+        val thing = board.thing
         if (isDone) {
             board.isAwake = true
-            now.awake += board.thing.id
             sound.play("awaken", 0.7f)
-            sound.play(board.thing.id, 0.5f) // 会叫的小动物叫一声
-        }
+            if (thing != null) {
+                now.awake += thing.id
+                sound.play(thing.id, 0.5f) // 会叫的小动物叫一声
+            }
+        } else if (board.ticket != null) now.view.play?.tell(Core.Life.Tell.KEEP)
         keep()
         this.board = null
         listenBack()
         now.view.resume()
+        board.view.animate().alpha(0f).setDuration(220).withEndAction { frame.removeView(board.view) }.start()
         val engine = board.engine
+        if (thing == null) {
+            if (isDone) serve(now, board) else store.line.execute(engine::close)
+            return
+        }
         store.line.execute {
             val page = engine.page()
             val color = engine.mainColor()
             val used = engine.art(true).used
-            store.note(now.id, board.thing.id, color)
+            store.note(now.id, thing.id, color)
             engine.close()
             main.post {
                 if (isDestroyed || place !== now) return@post
-                now.colors[board.thing.id] = color
-                now.used[board.thing.id] = used
-                tellPaint(now, board.thing.id)
+                now.colors[thing.id] = color
+                now.used[thing.id] = used
+                tellPaint(now, thing.id)
                 count(now)
-                now.view.show(board.thing.id, page, board.isAwake, soon = true, hops = isDone)
+                now.view.show(thing.id, page, board.isAwake, soon = true, hops = isDone)
                 // 念她涂的颜色："A pink rabbit!"
-                if (isDone) main.postDelayed({ if (place === now && this.board == null) sound.say(Core.name(now.id, board.thing.id, color, waking = true)) }, 900)
+                if (isDone) main.postDelayed({ if (place === now && this.board == null) sound.say(Core.name(now.id, thing.id, color, waking = true)) }, 900)
+                if (isDone && board.ticket != null) now.view.play?.serve(color) // 换好颜色了，它要道谢
             }
         }
-        board.view.animate().alpha(0f).setDuration(220).withEndAction { frame.removeView(board.view) }.start()
     }
 
     // MARK: 返回

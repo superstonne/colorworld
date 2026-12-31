@@ -12,16 +12,17 @@ import java.nio.ByteBuffer
 import java.util.zip.Inflater
 
 /** 一张涂色纸：线稿，加上每个点属于哪一块。和 iPad 用同一份文件。纸面坐标是 800×600，位图是它的两倍。 */
-class Sheet(private val assets: AssetManager, private val folder: String) {
+class Sheet(private val source: Source) {
+    constructor(assets: AssetManager, folder: String) : this(Printed(assets, folder))
+
     /** 透明底的线。 */
-    val lines: Bitmap by lazy { assets.open("$folder/lines.png").use { BitmapFactory.decodeStream(it) } }
+    val lines: Bitmap get() = source.lines
     /** 每个像素属于哪一块，从 1 开始。 */
-    private val labels: ShortArray by lazy(::readLabels)
+    private val labels: ShortArray by lazy(source::labels)
     /** 哪些块是这样东西的，其余是纸的空白。 */
-    val inside: Set<Int> by lazy {
-        val list = JSONObject(assets.open("$folder/sheet.json").use { it.reader().readText() }).getJSONArray("inside")
-        (0 until list.length()).mapTo(mutableSetOf()) { list.getInt(it) }
-    }
+    val inside: Set<Int> get() = source.inside
+    /** 一张白纸，只能画，没有格子可以填。 */
+    val isPlain get() = inside == setOf(1)
     /** 整样东西的外面，笔迹永远不会画到那里。 */
     val outside: Bitmap by lazy { around(inside) }
 
@@ -59,9 +60,7 @@ class Sheet(private val assets: AssetManager, private val folder: String) {
     }
 
     /** 没涂时的样子，只有天空有：她的画化成柔和的颜色染在上面。 */
-    private val base: Bitmap? by lazy {
-        try { assets.open("$folder/base.png").use { BitmapFactory.decodeStream(it) } } catch (_: java.io.IOException) { null }
-    }
+    private val base: Bitmap? get() = source.base
 
     /** 每一块有多大，算她用得最多的颜色时用。 */
     fun areas() = IntArray(65536).also { all -> labels.forEach { all[it.toInt() and 0xffff]++ } }
@@ -84,19 +83,38 @@ class Sheet(private val assets: AssetManager, private val folder: String) {
         return page
     }
 
-    /** labels.bin：1600×1200 个两字节的编号，苹果的 zlib 压的（没有头）。 */
-    private fun readLabels(): ShortArray {
-        val raw = ByteArray(PIXELS_WIDE * PIXELS_HIGH * 2)
-        val inflater = Inflater(true)
-        inflater.setInput(assets.open("$folder/labels.bin").use { it.readBytes() })
-        var done = 0
-        while (done < raw.size) {
-            val n = inflater.inflate(raw, done, raw.size - done)
-            if (n == 0) break
-            done += n
+    /** 画纸从哪来：内容包里印好的，或者现画的（吃的，见 Toy.kt）。 */
+    interface Source {
+        val lines: Bitmap
+        val inside: Set<Int>
+        val base: Bitmap?
+        fun labels(): ShortArray
+    }
+
+    private class Printed(private val assets: AssetManager, private val folder: String) : Source {
+        override val lines: Bitmap by lazy { assets.open("$folder/lines.png").use { BitmapFactory.decodeStream(it) } }
+        override val inside: Set<Int> by lazy {
+            val list = JSONObject(assets.open("$folder/sheet.json").use { it.reader().readText() }).getJSONArray("inside")
+            (0 until list.length()).mapTo(mutableSetOf()) { list.getInt(it) }
         }
-        inflater.end()
-        return ShortArray(PIXELS_WIDE * PIXELS_HIGH) { ((raw[it * 2].toInt() and 255) or (raw[it * 2 + 1].toInt() shl 8)).toShort() }
+        override val base: Bitmap? by lazy {
+            try { assets.open("$folder/base.png").use { BitmapFactory.decodeStream(it) } } catch (_: java.io.IOException) { null }
+        }
+
+        /** labels.bin：1600×1200 个两字节的编号，苹果的 zlib 压的（没有头）。 */
+        override fun labels(): ShortArray {
+            val raw = ByteArray(PIXELS_WIDE * PIXELS_HIGH * 2)
+            val inflater = Inflater(true)
+            inflater.setInput(assets.open("$folder/labels.bin").use { it.readBytes() })
+            var done = 0
+            while (done < raw.size) {
+                val n = inflater.inflate(raw, done, raw.size - done)
+                if (n == 0) break
+                done += n
+            }
+            inflater.end()
+            return ShortArray(PIXELS_WIDE * PIXELS_HIGH) { ((raw[it * 2].toInt() and 255) or (raw[it * 2 + 1].toInt() shl 8)).toShort() }
+        }
     }
 
     companion object {

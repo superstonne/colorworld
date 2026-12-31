@@ -218,6 +218,9 @@ class WorldView(context: Context, private val world: String, private val look: W
     }
 
     /** 点到了：弹一下；小动物转过来，高兴一下。 */
+    /** 小动物有多大（米）。 */
+    fun size(id: String): Float = bodies[id]?.let { b -> maxOf(b[3] - b[0], b[4] - b[1], b[5] - b[2]) * look.things.first { it.id == id }.scale } ?: 0.8f
+
     fun cheer(id: String) { life?.tapped(id) }
 
     /** 每样东西的第一张画都交过来了：贴完这些就能给她看。 */
@@ -334,11 +337,62 @@ class WorldView(context: Context, private val world: String, private val look: W
         }
         moves.commitLocalTransformTransaction()
         stand(all)
+        val k = all.size - Core.Life.WISH
+        hang(cloud, all, k)
+        hang(toy, all, k + 6)
     }
+
+    // MARK: 许愿送来的
+
+    /** 现做的模型：乌云，和她画的吃的。大小是 0 的时候不在画面里。 */
+    private class Made(val asset: FilamentAsset) { var isIn = false }
+    private var cloud: Made? = null
+    private var toy: Made? = null
+
+    private fun make(bytes: ByteArray): Made? {
+        val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).apply { flip() }
+        val asset = loader.createAsset(buffer) ?: return null.also { Log.e(TAG, "做好的模型打不开") }
+        fetcher.loadResources(asset)
+        asset.releaseSourceData()
+        return Made(asset)
+    }
+
+    /** 她画的吃的装进画面，装好了叫 done，再让乌云送来。 */
+    fun bring(bytes: ByteArray, done: () -> Unit) {
+        todo.addLast {
+            if (cloud == null) cloud = make(Glb.cloud())
+            toy?.let { scene.removeEntities(it.asset.entities); loader.destroyAsset(it.asset) }
+            toy = make(bytes)
+            done()
+        }
+    }
+
+    private fun hang(one: Made?, all: FloatArray, k: Int) {
+        one ?: return
+        val isOn = all[k + 3] > 0.001f
+        if (isOn != one.isIn) {
+            one.isIn = isOn
+            if (isOn) scene.addEntities(one.asset.entities) else scene.removeEntities(one.asset.entities)
+        }
+        if (!isOn) return
+        val yaw = all[all.size - 1]
+        val m = FloatArray(16)
+        m[0] = cos(yaw) * all[k + 3]; m[2] = -sin(yaw) * all[k + 3]
+        m[5] = all[k + 4]
+        m[8] = sin(yaw) * all[k + 5]; m[10] = cos(yaw) * all[k + 5]
+        for (a in 0..2) m[12 + a] = all[k + a]
+        m[15] = 1f
+        engine.transformManager.run { setTransform(getInstance(one.asset.root), m) }
+        if (one === toy) toyAt = floatArrayOf(all[k], all[k + 1] + 0.3f * all[k + 4], all[k + 2], 1f)
+    }
+    private var toyAt: FloatArray? = null
+
+    /** 吃的在屏幕上哪里、大概多大。 */
+    fun toySpot() = toyAt?.let { project(it.copyOf(), 0.3f) }
 
     /** 门多大：长出来的时候从小变大。 */
     private fun stand(all: FloatArray) {
-        all.copyInto(doorNow, 0, all.size - Core.Life.DOOR)
+        all.copyInto(doorNow, 0, all.size - Core.Life.DOOR - Core.Life.WISH, all.size - Core.Life.WISH)
         val one = door ?: return
         val size = doorNow[0]
         if (size <= 0) return
@@ -492,6 +546,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         life = null
         screen.detach()
         assets.forEach(loader::destroyAsset)
+        listOfNotNull(cloud, toy).forEach { loader.destroyAsset(it.asset) }
         materials.destroyMaterials()
         materials.destroy()
         loader.destroy()

@@ -32,7 +32,7 @@ enum class Tool(val title: String) { fill("填色"), pen("画笔"), crayon("蜡�
 
 /** 一样东西正在画的样子：填色、笔迹、撤销。规则照着 iPad 的 PaperEngine.swift。坐标都是纸面的 800×600。 */
 class PaintEngine(val sheet: Sheet, saved: Art?, savedBrush: Bitmap?, private val undoFolder: File) {
-    var tool = Tool.fill
+    var tool = if (sheet.isPlain) Tool.pen else Tool.fill
     var color = "#ff3b30"
     var size = 26f
     var magic = MagicKind.rainbow

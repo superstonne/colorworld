@@ -22,6 +22,9 @@ object Core {
     private external fun lifePoke(id: ByteArray, waking: Boolean)
     private external fun lifeSize(width: Float, height: Float)
     private external fun unlocked(): ByteArray
+    private external fun playServe(color: ByteArray)
+    /** 把剪影（200×150 格）鼓成立体的，见 Bridge.swift；在后台线上叫也可以。 */
+    external fun puff(mask: FloatArray, size: Float, skip: Float): FloatArray?
     private external fun playNext(): ByteArray?
     private external fun playTap(id: ByteArray): Boolean
     private external fun playActs(id: ByteArray): Boolean
@@ -79,7 +82,7 @@ object Core {
             val seen = JSONObject().put("bodies", json(bodies)).put("rests", json(rests)).put("awake", JSONArray(awake.toList())).put("isGentle", isGentle)
             val back = JSONArray(String(lifeOpen(world.toByteArray(), seen.toString().toByteArray())))
             names = List(back.length(), back::getString)
-            numbers = FloatArray(CAMERA + names.size * WIDTH + DOOR)
+            numbers = FloatArray(CAMERA + names.size * WIDTH + DOOR + WISH)
         }
 
         /** 前 CAMERA 个是镜头站在哪、看着哪；后面每样东西 WIDTH 个：位置、旋转、大小、动作第几秒、上一段第几秒、换到新的几成。
@@ -95,6 +98,8 @@ object Core {
         // 小任务，规则在 Swift 的 Play.swift
         /** 下一件要给她看、给她听的，没有就是 null。 */
         fun next(): Show? = playNext()?.let { Show(JSONObject(String(it))) }
+        /** 许愿的画好了，color 是用得最多的颜色。 */
+        fun serve(color: String?) = playServe(color.orEmpty().toByteArray())
         /** 正问着的时候，点到的算回答，返回 true。 */
         fun answers(id: String) = playTap(id.toByteArray())
         /** 点到涂好的小动物，轮到它做个动作了就返回 true。 */
@@ -103,7 +108,10 @@ object Core {
         /** 她涂的颜色：main 是用得最多的，还没活过来就是 null。 */
         fun paint(id: String, main: String?, used: Set<String>) = playPaint(id.toByteArray(), main.orEmpty().toByteArray(), used.joinToString(",").toByteArray())
 
-        enum class Tell { FREE, BUSY, AGAIN, TRY, TRY_ACT, DOOR, NO_DOOR }
+        enum class Tell { FREE, BUSY, AGAIN, TRY, TRY_ACT, DOOR, NO_DOOR, ACCEPT, KEEP, DROP, TRY_WISH }
+
+        /** 一个愿：kind 是 food、color、surprise；color 是想要的颜色。 */
+        class Ticket(val id: String, val kind: String, val word: String?, val color: String?)
 
         class Show(json: JSONObject) {
             val kind: String = json.getString("kind")
@@ -112,11 +120,14 @@ object Core {
             val symbols = json.getJSONArray("symbols").let { a -> List(a.length(), a::getString) }
             val ids = json.getJSONArray("ids").let { a -> List(a.length(), a::getString) }
             val isAsk = json.getBoolean("isAsk")
+            val ticket = json.optJSONObject("ticket")?.let { Ticket(it.getString("id"), it.getString("kind"), it.optString("word").ifEmpty { null }, it.optString("color").ifEmpty { null }) }
         }
 
         enum class Touch { DOWN, MOVE, UP, CANCEL, HOLD, DROP }
         companion object { const val CAMERA = 6; const val WIDTH = 11
             const val DOOR = 103
+            /** 乌云的位置、大小，吃的位置、大小，朝哪边。 */
+            const val WISH = 13
             const val DOOR_ID = "door:guardian"; const val TAP = 1; const val LONG = 2 }
     }
 

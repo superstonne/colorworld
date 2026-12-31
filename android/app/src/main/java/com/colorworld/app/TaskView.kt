@@ -17,6 +17,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.View
 import android.view.animation.OvershootInterpolator
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -99,8 +100,74 @@ class BubbleView(context: Context, onAgain: () -> Unit) : View(context) {
             "magnifyingglass" to (R.drawable.ic_find to VIOLET), "questionmark" to (R.drawable.ic_ask to VIOLET),
             "pawprint.fill" to (R.drawable.ic_paw to ORANGE), "arrow.right" to (R.drawable.ic_right to VIOLET),
             "door.left.hand.open" to (R.drawable.ic_door to VIOLET), "hand.tap.fill" to (R.drawable.ic_finger to ORANGE),
+            "heart.fill" to (R.drawable.ic_heart to Color.parseColor("#ff6fae")), "gift.fill" to (R.drawable.ic_gift to Color.parseColor("#ff6fae")),
+            "paintbrush.pointed.fill" to (R.drawable.ic_pen to VIOLET),
             "star.fill" to (R.drawable.ic_star to Color.parseColor("#ffc83d")),
         )
+    }
+}
+
+/** 许愿的小动物头上的泡泡：画着它想要的东西，点它就去画。没有字。 */
+@SuppressLint("ViewConstructor")
+class WishView(context: Context, private val world: WorldView, private val picture: Bitmap?, private val color: Int?, private val who: String, onTap: () -> Unit) : View(context) {
+    private val began = SystemClock.uptimeMillis()
+    private val brush = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private var isTold = false
+
+    init {
+        contentDescription = "去画"
+        pivotY = 0f
+        alpha = 0f
+        setOnClickListener { onTap() }
+    }
+
+    override fun onDraw(g: Canvas) {
+        postInvalidateOnAnimation()
+        val area = parent as? View ?: return
+        val at = world.spot(who) ?: return
+        val dp = resources.displayMetrics.density
+        val time = (SystemClock.uptimeMillis() - began) / 1000f
+        // 在头顶上，出了画面就停在边上；从它头顶上冒出来
+        x = (at[0] - width / 2f).coerceIn(16 * dp, max(16 * dp, area.width - width - 16 * dp))
+        y = (at[1] - at[2] * 0.8f - height - 10 * dp).coerceIn(16 * dp, max(16 * dp, area.height - height - 16 * dp)) + sin(time * 2.4f) * 4 * dp
+        val k = min(1f, time / 0.4f) - 1
+        val grown = 1 + 2.7f * k * k * k + 1.7f * k * k
+        pivotX = width / 2f
+        pivotY = height.toFloat()
+        scaleX = max(0.2f, grown); scaleY = scaleX
+        alpha = 1f
+        if (!isTold && time > 0.6f) { isTold = true; Log.i(WorldView.TAG, "按钮 去画 ${(x + width / 2).toInt()} ${(y + height / 2).toInt()} $width $height") }
+
+        val w = width * 0.88f
+        val h = height * 0.86f
+        val edge = 4 * dp
+        val box = RectF(edge, edge, w, h)
+        brush.style = Paint.Style.FILL
+        brush.color = Color.WHITE
+        brush.setShadowLayer(6 * dp, 0f, 2 * dp, Color.argb(46, 0, 0, 0))
+        g.drawRoundRect(box, h * 0.32f, h * 0.32f, brush)
+        brush.clearShadowLayer()
+        brush.style = Paint.Style.STROKE
+        brush.strokeWidth = 4 * dp
+        brush.color = Color.parseColor("#ffc04d")
+        g.drawRoundRect(box, h * 0.32f, h * 0.32f, brush)
+        brush.style = Paint.Style.FILL
+        val image = picture
+        if (image != null) {
+            val s = min(box.width() * 0.8f / image.width, box.height() * 0.84f / image.height)
+            g.drawBitmap(image, null, RectF(box.centerX() - image.width * s / 2, box.centerY() - image.height * s / 2, box.centerX() + image.width * s / 2, box.centerY() + image.height * s / 2), brush)
+        } else icon(g, if (color != null) R.drawable.ic_fill else R.drawable.ic_gift, box.centerX(), box.centerY(), h * 0.62f, color ?: Color.parseColor("#ff6fae"))
+        // 右下角一支画笔：点了是去画
+        brush.color = Color.parseColor("#7b5cf0")
+        g.drawCircle(w - h * 0.08f, h - h * 0.06f, h * 0.19f, brush)
+        icon(g, R.drawable.ic_pen, w - h * 0.08f, h - h * 0.06f, h * 0.22f, Color.WHITE)
+    }
+
+    private fun icon(g: Canvas, id: Int, x: Float, y: Float, size: Float, color: Int) {
+        g.save()
+        g.translate(x, y)
+        Key.icon(context, g, id, size, color)
+        g.restore()
     }
 }
 
@@ -134,7 +201,35 @@ class HintView(context: Context, private val world: WorldView) : View(context) {
             g.restore()
         }
         val isBusy = gate(g)
-        if (isBusy || finger != null || time < GLOW && glows.isNotEmpty()) postInvalidateOnAnimation()
+        val isBursting = crumbs(g)
+        if (isBusy || isBursting || finger != null || time < GLOW && glows.isNotEmpty()) postInvalidateOnAnimation()
+    }
+
+    /** 吃的落地、咬一口时溅起来的小点，用她画的颜色。 */
+    fun burst(colors: List<Int>) {
+        val at = world.toySpot() ?: return
+        pops += Pop(at, colors.ifEmpty { listOf(Color.parseColor("#ffd34d")) }, SystemClock.uptimeMillis())
+        invalidate()
+    }
+    private class Pop(val at: FloatArray, val colors: List<Int>, val began: Long)
+    private val pops = mutableListOf<Pop>()
+
+    private fun crumbs(g: Canvas): Boolean {
+        val now = SystemClock.uptimeMillis()
+        pops.removeAll { now - it.began > 600 }
+        light.shader = null
+        for (pop in pops) {
+            val t = (now - pop.began) / 600f
+            for (k in 0 until 12) {
+                val a = k * 0.5236f + pop.began % 7
+                val far = pop.at[2] * (0.6f + (k % 3) * 0.35f) * (1 - (1 - t) * (1 - t)) * 1.6f
+                light.color = pop.colors[k % pop.colors.size]
+                light.alpha = (255 * (1 - t)).toInt()
+                g.drawCircle(pop.at[0] + kotlin.math.cos(a) * far, pop.at[1] + sin(a) * far * 0.8f + t * t * pop.at[2], pop.at[2] * 0.16f * (1 - t * 0.5f), light)
+            }
+        }
+        light.color = Color.BLACK
+        return pops.isNotEmpty()
     }
 
     /** 门框上的星星、飞过去的星星；门打开时从门里涌出来的光。还有东西要画就返回 true。 */

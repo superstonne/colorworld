@@ -1,0 +1,250 @@
+package com.colorworld.app
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+
+/** 小动物想吃的东西的画纸，形状在 wishes.json 里，和 iPad 是同一份。parts 空着就是一张白纸，画什么都行。 */
+class FoodPaper(private val parts: List<Path>) : Sheet.Source {
+    /** 后面的一块先把底下的线擦掉，再描自己的边。 */
+    override val lines: Bitmap by lazy {
+        Bitmap.createBitmap(Sheet.PIXELS_WIDE, Sheet.PIXELS_HIGH, Bitmap.Config.ARGB_8888).also {
+            val g = Canvas(it)
+            for (part in parts) { g.drawPath(part, DIG); g.drawPath(part, PEN) }
+        }
+    }
+    override val inside: Set<Int> = if (parts.isEmpty()) setOf(1) else (2..parts.size + 1).toSet()
+    override val base: Bitmap? = null
+
+    /** 外面是 1，形状从 2 起，后面的盖住前面的。 */
+    override fun labels(): ShortArray {
+        val map = Bitmap.createBitmap(Sheet.PIXELS_WIDE, Sheet.PIXELS_HIGH, Bitmap.Config.ARGB_8888)
+        map.eraseColor(Color.rgb(0, 0, 1))
+        val g = Canvas(map)
+        parts.forEachIndexed { i, part -> g.drawPath(part, Paint().apply { color = Color.rgb(0, 0, i + 2) }) }
+        val pixels = IntArray(Sheet.PIXELS_WIDE * Sheet.PIXELS_HIGH)
+        map.getPixels(pixels, 0, Sheet.PIXELS_WIDE, 0, 0, Sheet.PIXELS_WIDE, Sheet.PIXELS_HIGH)
+        return ShortArray(pixels.size) { (pixels[it] and 255).toShort() }
+    }
+
+    /** 这样东西的剪影，连外圈的线一起，缩到 200×150 格。白纸上是她的笔画。 */
+    fun mask(brush: Bitmap?): FloatArray {
+        val small = Bitmap.createBitmap(COLUMNS, ROWS, Bitmap.Config.ARGB_8888)
+        val g = Canvas(small)
+        if (parts.isNotEmpty()) {
+            g.scale(COLUMNS / Sheet.PIXELS_WIDE.toFloat(), ROWS / Sheet.PIXELS_HIGH.toFloat())
+            for (part in parts) { g.drawPath(part, FILL); g.drawPath(part, PEN) }
+        } else if (brush != null) {
+            // 一次缩太多会丢掉细线，一半一半地缩；再往四周加粗一点，细线也鼓得起来
+            var now = brush
+            repeat(3) { now = Bitmap.createScaledBitmap(now!!, now!!.width / 2, now!!.height / 2, true) }
+            for ((x, y) in listOf(0f to 0f, 0.4f to 0f, -0.4f to 0f, 0f to 0.4f, 0f to -0.4f)) g.drawBitmap(now!!, x, y, Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        val pixels = IntArray(COLUMNS * ROWS)
+        small.getPixels(pixels, 0, COLUMNS, 0, 0, COLUMNS, ROWS)
+        val mask = FloatArray(pixels.size) { Color.alpha(pixels[it]) / 255f }
+        return if (parts.isEmpty()) filled(mask) else mask
+    }
+
+    /** 侧面取色时跳过边上几格：印好的外圈线，加一点余量。 */
+    val skip get() = if (parts.isEmpty()) 0.6f else LINE / (Sheet.PIXELS_WIDE / COLUMNS) + 0.7f
+
+    companion object {
+        const val COLUMNS = 200
+        const val ROWS = 150
+        private const val LINE = 11f
+        private val PEN = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = LINE; strokeJoin = Paint.Join.ROUND; color = Color.parseColor("#2a2333") }
+        private val FILL = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val DIG = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+
+        /** 笔画围起来的空白也算在里面。 */
+        private fun filled(mask: FloatArray): FloatArray {
+            val out = BooleanArray(mask.size)
+            val todo = ArrayDeque<Int>()
+            fun visit(x: Int, y: Int) {
+                if (x < 0 || y < 0 || x >= COLUMNS || y >= ROWS) return
+                val i = y * COLUMNS + x
+                if (out[i] || mask[i] >= 0.5f) return
+                out[i] = true
+                todo += i
+            }
+            for (x in 0 until COLUMNS) { visit(x, 0); visit(x, ROWS - 1) }
+            for (y in 0 until ROWS) { visit(0, y); visit(COLUMNS - 1, y) }
+            while (todo.isNotEmpty()) {
+                val i = todo.removeLast()
+                val x = i % COLUMNS
+                val y = i / COLUMNS
+                visit(x - 1, y); visit(x + 1, y); visit(x, y - 1); visit(x, y + 1)
+            }
+            return FloatArray(mask.size) { if (out[it]) mask[it] else 1f }
+        }
+
+        /** 一样吃的的画纸；word 空着就是白纸。 */
+        fun of(context: Context, word: String?): FoodPaper {
+            if (word == null) return FoodPaper(emptyList())
+            val foods = JSONObject(context.assets.open("content/wishes.json").use { it.reader().readText() }).getJSONArray("foods")
+            val one = (0 until foods.length()).map(foods::getJSONObject).first { it.getString("word") == word }
+            return FoodPaper(one.getJSONArray("parts").let { p -> List(p.length()) { path(p.getString(it)) } })
+        }
+
+        /** M 起点、L 直线、C 三次曲线、Q 二次曲线、Z 收口，E cx cy rx ry 是椭圆，都是 1600×1200 里的绝对坐标。 */
+        private fun path(text: String) = Path().apply {
+            for (m in Regex("([A-Z])([^A-Z]*)").findAll(text)) {
+                val n = Regex("-?[0-9.]+").findAll(m.groupValues[2]).map { it.value.toFloat() }.toList()
+                when (m.groupValues[1]) {
+                    "M" -> moveTo(n[0], n[1])
+                    "L" -> lineTo(n[0], n[1])
+                    "C" -> cubicTo(n[0], n[1], n[2], n[3], n[4], n[5])
+                    "Q" -> quadTo(n[0], n[1], n[2], n[3])
+                    "E" -> addOval(n[0] - n[2], n[1] - n[3], n[0] + n[2], n[1] + n[3], Path.Direction.CW)
+                }
+            }
+            close()
+        }
+    }
+}
+
+/** 现做一个模型：几块网格拼成一份 glb，交给 Filament 装，和内容包里转好的模型一样画。 */
+class Glb {
+    private val data = ByteArrayOutputStream()
+    private val views = JSONArray()
+    private val accessors = JSONArray()
+    private val materials = JSONArray()
+    private val primitives = JSONArray()
+    private val images = JSONArray()
+    private val textures = JSONArray()
+
+    private fun view(bytes: ByteArray): Int {
+        while (data.size() % 4 != 0) data.write(0)
+        views.put(JSONObject().put("buffer", 0).put("byteOffset", data.size()).put("byteLength", bytes.size))
+        data.write(bytes)
+        return views.length() - 1
+    }
+
+    private fun floats(all: FloatArray, wide: Int): Int {
+        val bytes = ByteBuffer.allocate(all.size * 4).order(ByteOrder.LITTLE_ENDIAN).apply { asFloatBuffer().put(all) }.array()
+        val one = JSONObject().put("bufferView", view(bytes)).put("componentType", 5126).put("count", all.size / wide).put("type", "VEC$wide")
+        if (wide == 3) for ((key, pick) in listOf<Pair<String, (List<Float>) -> Float>>("min" to { it.min() }, "max" to { it.max() })) {
+            one.put(key, JSONArray((0 until 3).map { a -> pick(all.filterIndexed { i, _ -> i % 3 == a }).toDouble() }))
+        }
+        accessors.put(one)
+        return accessors.length() - 1
+    }
+
+    /** picture 是贴图；没有就是一种颜色。isFlat：不管光，永远这个颜色。 */
+    fun add(points: FloatArray, normals: FloatArray, faces: IntArray, color: Int = Color.WHITE, uvs: FloatArray? = null, picture: Bitmap? = null, isFlat: Boolean = false) {
+        val look = JSONObject().put("metallicFactor", 0).put("roughnessFactor", 1)
+        if (picture != null) {
+            val png = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            images.put(JSONObject().put("bufferView", view(png)).put("mimeType", "image/png"))
+            textures.put(JSONObject().put("source", images.length() - 1))
+            look.put("baseColorTexture", JSONObject().put("index", textures.length() - 1))
+        } else look.put("baseColorFactor", JSONArray(listOf(Color.red(color), Color.green(color), Color.blue(color)).map { (it / 255.0).pow(2.2) } + 1.0))
+        val material = JSONObject().put("pbrMetallicRoughness", look)
+        if (isFlat) material.put("extensions", JSONObject().put("KHR_materials_unlit", JSONObject()))
+        materials.put(material)
+        val parts = JSONObject().put("POSITION", floats(points, 3)).put("NORMAL", floats(normals, 3))
+        uvs?.let { parts.put("TEXCOORD_0", floats(it, 2)) }
+        val bytes = ByteBuffer.allocate(faces.size * 4).order(ByteOrder.LITTLE_ENDIAN).apply { asIntBuffer().put(faces) }.array()
+        accessors.put(JSONObject().put("bufferView", view(bytes)).put("componentType", 5125).put("count", faces.size).put("type", "SCALAR"))
+        primitives.put(JSONObject().put("attributes", parts).put("indices", accessors.length() - 1).put("material", materials.length() - 1))
+    }
+
+    /** 描边：往外撑一圈、翻过来的深色外壳。 */
+    fun outline(points: FloatArray, normals: FloatArray, faces: IntArray, wide: Float) =
+        add(FloatArray(points.size) { points[it] + normals[it] * wide }, normals, faces.copyOf().also { for (i in it.indices step 3) { val a = it[i + 1]; it[i + 1] = it[i + 2]; it[i + 2] = a } }, INK, isFlat = true)
+
+    fun bytes(): ByteArray {
+        while (data.size() % 4 != 0) data.write(0)
+        val doc = JSONObject().put("asset", JSONObject().put("version", "2.0")).put("extensionsUsed", JSONArray(listOf("KHR_materials_unlit")))
+            .put("scene", 0).put("scenes", JSONArray().put(JSONObject().put("nodes", JSONArray(listOf(0))))).put("nodes", JSONArray().put(JSONObject().put("mesh", 0)))
+            .put("meshes", JSONArray().put(JSONObject().put("primitives", primitives))).put("materials", materials).put("accessors", accessors)
+            .put("bufferViews", views).put("buffers", JSONArray().put(JSONObject().put("byteLength", data.size())))
+        if (images.length() > 0) doc.put("images", images).put("textures", textures)
+        var text = doc.toString().toByteArray()
+        text += ByteArray((4 - text.size % 4) % 4) { ' '.code.toByte() }
+        return ByteBuffer.allocate(28 + text.size + data.size()).order(ByteOrder.LITTLE_ENDIAN)
+            .putInt(0x46546C67).putInt(2).putInt(28 + text.size + data.size()).putInt(text.size).putInt(0x4E4F534A).put(text)
+            .putInt(data.size()).putInt(0x004E4942).put(data.toByteArray()).array()
+    }
+
+    companion object {
+        private val INK = Color.parseColor("#2a2333")
+
+        /** 她画好的东西鼓成立体的，正面就是她的画。最长的一边 size 米；什么都没画是 null。 */
+        fun toy(paper: FoodPaper, brush: Bitmap?, page: Bitmap, size: Float): ByteArray? {
+            val all = Core.puff(paper.mask(brush), size, paper.skip) ?: return null
+            val n = all[0].toInt()
+            val points = all.copyOfRange(3, 3 + n * 3)
+            val normals = all.copyOfRange(3 + n * 3, 3 + n * 6)
+            val uvs = all.copyOfRange(3 + n * 6, 3 + n * 8).also { for (i in 1 until it.size step 2) it[i] = 1 - it[i] } // glTF 的 v 从上往下
+            val faces = IntArray(all[1].toInt()) { all[3 + n * 8 + it].toInt() }
+            return Glb().apply { add(points, normals, faces, uvs = uvs, picture = page); outline(points, normals, faces, size * 0.02f) }.bytes()
+        }
+
+        /** 一朵胖乌云，有脸，不吓人。数字照着 iPad 的 WishScene.makeCloud。 */
+        fun cloud(): ByteArray {
+            val body = Balls(14)
+            for ((x, y, z, r) in listOf(
+                floatArrayOf(0f, 0.08f, 0f, 0.46f), floatArrayOf(-0.48f, -0.04f, 0f, 0.33f), floatArrayOf(0.5f, -0.03f, 0f, 0.35f), floatArrayOf(-0.24f, 0.26f, -0.05f, 0.33f),
+                floatArrayOf(0.28f, 0.24f, -0.05f, 0.34f), floatArrayOf(0f, -0.1f, 0.05f, 0.38f), floatArrayOf(-0.78f, -0.12f, 0f, 0.2f), floatArrayOf(0.82f, -0.1f, 0f, 0.21f),
+            )) body.add(x, y, z, r)
+            val ink = Balls(6)
+            val blush = Balls(6)
+            for (side in listOf(-1, 1)) {
+                ink.add(side * 0.15f, 0.1f, 0.45f, 0.045f)
+                blush.add(side * 0.27f, 0f, 0.41f, 0.06f, 0.4f)
+            }
+            for (k in 0..24) { // 嘴：一串挨得很紧的小点连成一条笑的弧线
+                val a = PI * (1 + k / 24.0)
+                ink.add((cos(a) * 0.065).toFloat(), (0.05 + sin(a) * 0.065).toFloat(), 0.47f, 0.013f)
+            }
+            return Glb().apply {
+                add(body.points(), body.normals(), body.faces(), Color.parseColor("#8790ad"))
+                outline(body.points(), body.normals(), body.faces(), 0.018f)
+                add(ink.points(), ink.normals(), ink.faces(), INK, isFlat = true)
+                add(blush.points(), blush.normals(), blush.faces(), Color.parseColor("#f2a0b5"), isFlat = true)
+            }.bytes()
+        }
+    }
+
+    /** 一堆球。 */
+    private class Balls(private val rings: Int) {
+        private val points = ArrayList<Float>()
+        private val normals = ArrayList<Float>()
+        private val faces = ArrayList<Int>()
+        fun points() = points.toFloatArray()
+        fun normals() = normals.toFloatArray()
+        fun faces() = faces.toIntArray()
+
+        fun add(x: Float, y: Float, z: Float, r: Float, deep: Float = 1f) {
+            val first = points.size / 3
+            val wide = rings * 2
+            for (i in 0..rings) for (j in 0..wide) {
+                val a = PI * i / rings
+                val b = 2 * PI * j / wide
+                val n = floatArrayOf((sin(a) * sin(b)).toFloat(), cos(a).toFloat(), (sin(a) * cos(b)).toFloat())
+                points += listOf(x + n[0] * r, y + n[1] * r, z + n[2] * r * deep)
+                normals += n.toList()
+                if (i == rings || j == wide) continue
+                val k = first + i * (wide + 1) + j
+                faces += listOf(k, k + wide + 1, k + 1, k + 1, k + wide + 1, k + wide + 2)
+            }
+        }
+    }
+}

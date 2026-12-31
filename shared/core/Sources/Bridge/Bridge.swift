@@ -198,7 +198,7 @@ public func puff(_ mask: UnsafePointer<Float>, _ size: Float, _ skip: Float, _ c
     for v in p.positions { all += [v.x, v.y, v.z] }
     for v in p.normals { all += [v.x, v.y, v.z] }
     for v in p.uvs { all += [v.x, v.y] }
-    all += p.indices.map(Float.init)
+    all += p.indices.map { Float($0) } // 写成 map(Float.init) 会挑中按二进制位读的那个，全是 0
     count.pointee = Int32(all.count)
     let out = UnsafeMutableRawPointer(malloc(all.count * 4)!).bindMemory(to: Float.self, capacity: all.count)
     out.update(from: all, count: all.count)
