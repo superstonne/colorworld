@@ -107,7 +107,10 @@ class BubbleView(context: Context, onAgain: () -> Unit) : View(context) {
             "star.fill" to (R.drawable.ic_star to Color.parseColor("#ffc83d")), "sparkles" to (R.drawable.ic_magic to Color.parseColor("#ffc83d")),
             "mouth.fill" to (R.drawable.ic_mouth to ORANGE), "ear.fill" to (R.drawable.ic_ear to Color.parseColor("#34c759")),
             "shippingbox.fill" to (R.drawable.ic_box to Color.parseColor("#e0a45c")), "paintpalette.fill" to (R.drawable.ic_palette to VIOLET),
-            "leaf.fill" to (R.drawable.ic_leaf to Color.parseColor("#34c759")), "hand.wave.fill" to (R.drawable.ic_paw to ORANGE),
+            "leaf.fill" to (R.drawable.ic_leaf to Color.parseColor("#34c759")), "hand.wave.fill" to (R.drawable.ic_palm to ORANGE),
+            "balloon.fill" to (R.drawable.ic_balloon to Color.parseColor("#ff6fae")), "drop.fill" to (R.drawable.ic_drop to Color.parseColor("#0a84ff")),
+            "flag.fill" to (R.drawable.ic_flag to ORANGE), "hand.point.up.left.fill" to (R.drawable.ic_finger to ORANGE),
+            "music.note" to (R.drawable.ic_note to Color.parseColor("#0a84ff")), "rainbow" to (R.drawable.ic_rainbow to Color.parseColor("#ff6fae")),
         )
     }
 }

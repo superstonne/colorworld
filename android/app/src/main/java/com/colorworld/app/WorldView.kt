@@ -272,7 +272,8 @@ class WorldView(context: Context, private val world: String, private val look: W
 
     /** 都装好了，开始过日子。 */
     private fun begin() {
-        val new = Core.Life(world, bodies, props.mapValues { it.value.rest.copyOfRange(12, 15) }, awake, isGentle)
+        val boxes = props.values.mapNotNull { one -> box(one.entity)?.let { one.id to it } }.toMap()
+        val new = Core.Life(world, bodies, props.mapValues { it.value.rest.copyOfRange(12, 15) }, boxes, awake, isGentle)
         cast = new.names.map { performers[it] ?: props[it] }
         new.size(width / density, height / density)
         life = new
@@ -317,6 +318,7 @@ class WorldView(context: Context, private val world: String, private val look: W
             try { context.assets.open("content/worlds/$world/${sky.sheet}/base.png").use(android.graphics.BitmapFactory::decodeStream) } catch (_: java.io.IOException) { null }?.let { lush.sky(page, it) }
         }
         pages.put(id, texture)?.let(engine::destroyTexture)
+        game.forget("art:$world/$id")
         if (id in awake) Log.i(TAG, "涂好 $id，贴在 ${spots.size} 处，第 $frames 帧")
     }
 
@@ -367,7 +369,9 @@ class WorldView(context: Context, private val world: String, private val look: W
         view.pick(x, height - y, main) { hit ->
             if (isClosed) return@pick
             val shapes = engine.renderableManager
-            if (!shapes.hasComponent(hit.renderable)) return@pick
+            /** 小玩法台上的先挑：气球、它拿着的东西；底下是谁也告诉它。 */
+            fun isGame(id: String?) = !isLong && onGame(x / density, y / density, id)
+            if (!shapes.hasComponent(hit.renderable)) { isGame(null); return@pick }
             val one = shapes.getInstance(hit.renderable)
             if (gate?.entities?.contains(hit.renderable) == true) {
                 Log.i(TAG, "点到门")
@@ -375,16 +379,19 @@ class WorldView(context: Context, private val world: String, private val look: W
             }
             suits.firstOrNull { hit.renderable in it.asset.entities }?.let { suit -> // 点到身上的衣服，就是点到它
                 Log.i(TAG, "点到 ${suit.who}")
+                if (isGame(suit.who)) return@pick
                 look.things.firstOrNull { it.id == suit.who }?.let { onTap(it, x.toFloat(), y.toFloat(), isLong) }
                 return@pick
             }
             val leaf = lush.owner(hit.renderable)
             val behind = if (lush.isLow(hit.renderable)) near(x.toFloat(), y.toFloat()) else null
             val names = if (leaf != null) listOf("paint_${behind ?: leaf}") else (0 until shapes.getPrimitiveCount(one)).map { shapes.getMaterialInstanceAt(one, it).name }
-            val hitId = names.firstOrNull { it.startsWith("paint_") }?.removePrefix("paint_") ?: return@pick
+            val hitId = names.firstOrNull { it.startsWith("paint_") }?.removePrefix("paint_")
+                ?: near(x.toFloat(), y.toFloat()) ?: run { isGame(null); return@pick } // 点在台上的东西上，就算它旁边的小动物
             // 桥栏杆是镂空的，后面的动物看得见，就该点得中
             val id = if (hitId == look.rail) near(x.toFloat(), y.toFloat()) ?: hitId else hitId
             Log.i(TAG, "点到 $id")
+            if (isGame(id)) return@pick
             look.things.firstOrNull { it.id == id }?.let { onTap(it, x.toFloat(), y.toFloat(), isLong) }
         }
     }
@@ -398,6 +405,8 @@ class WorldView(context: Context, private val world: String, private val look: W
         last = now
         life?.step(dt)?.let { all ->
             pose(all)
+            val sky = Core.Life.CAMERA + cast.size * Core.Life.WIDTH + Core.Life.BITS
+            life?.stage { props, n -> game.show(props, n, shade(all[sky], all[sky + 1])) }
             lush.step(dt, awake, still, floatArrayOf(all[0], all[1], all[2]), isGentle) { props[it]?.entity }
             if (isTold) tell(now)
         } ?: home()
@@ -464,6 +473,37 @@ class WorldView(context: Context, private val world: String, private val look: W
         hang(cloud, all, k)
         hang(toy, all, k + 6)
         stage(all, sky + Core.Life.HOUR, feet)
+    }
+
+    // MARK: 小玩法台上的（GameStage.kt）
+
+    /** 点在画面上哪里（dp）、底下是哪样东西；返回 true 就是台上的，办了。 */
+    var onGame: (Float, Float, String?) -> Boolean = { _, _, _ -> false }
+    /** 要她的一张画（key 见 Port/Stage.swift）鼓成多大的，做好了交回来。 */
+    var onToy: (String, Float, (ByteArray, Bitmap) -> Unit) -> Unit = { _, _, _ -> }
+    private val game by lazy { GameStage(engine, scene, { id -> life?.shape(id) }, { bytes -> make(bytes)?.asset?.also { asset -> stuff.removeAll { it.asset === asset } } }, loader::destroyAsset, ::texture, SMOOTH, { key, size, done ->
+        onToy(key, size) { bytes, page -> todo.addLast { if (!isClosed) done(bytes, page) } }
+    }, ::copy) }
+
+    /** 夜里、晚霞时，东西的颜色乘多少（红绿蓝）。 */
+    private fun shade(night: Float, glow: Float) = FloatArray(3) { (1 + (DUSK[it] - 1) * glow) * (1 + (DIM[it] - 1) * night) }
+
+    /** 照着世界里的一样东西再装一份，贴上她的画；还回模型，和它原来占的地方。在后台读，不卡住。 */
+    private fun copy(id: String, done: (FilamentAsset, FloatArray) -> Unit) {
+        val one = look.things.firstOrNull { it.id == id } ?: return
+        kotlin.concurrent.thread(name = "copy") {
+            val name = if (!one.isActor) "scene" else if (Lush.isFurry(context, world, id)) "fur/$id" else id
+            val all = context.assets.open("models/$world/$name.glb").use { it.readBytes() }
+            val bytes = (if (one.isActor) all else Glb.only(all, one.entity ?: return@thread)) ?: return@thread
+            main.post { if (!isClosed) todo.addLast {
+                make(bytes)?.asset?.let { asset ->
+                    asset.instance.animator.run { if (animationCount > 0) { applyAnimation(0, FRAME); updateBoneMatrices() } }
+                    note(asset)
+                    pages[id]?.let { page -> asset.instance.materialInstances.filter { it.name == "paint_$id" }.forEach { it.setParameter("baseColorMap", page, SMOOTH) } }
+                    done(asset, measure(asset))
+                }
+            } }
+        }
     }
 
     // MARK: 每天的惊喜
@@ -759,6 +799,7 @@ class WorldView(context: Context, private val world: String, private val look: W
 
     /** 一样东西在屏幕上哪里、大概多大：x、y、半径。看不见就是 null。 */
     fun spot(id: String): FloatArray? {
+        if (id.startsWith("at:")) return id.drop(3).split(",").map(String::toFloat).let { (x, y, z, size) -> project(floatArrayOf(x, y, z, 1f), size) }
         if (id.startsWith("gift:")) return gifts.getOrNull(id.drop(5).toInt())?.takeIf { it.grown > 0.05f }?.let { project(it.spot.copyOf(), it.size * it.grown / 2) }
         val one = if (id == Core.Life.DOOR_ID) door.takeIf { hasDoor } else cast.firstOrNull { it is Performer && it.id == id || it is Prop && it.id == id }
         val moves = engine.transformManager
@@ -772,27 +813,32 @@ class WorldView(context: Context, private val world: String, private val look: W
                 size = maxOf(body[3] - body[0], body[4] - body[1], body[5] - body[2]) / 2 * kotlin.math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2])
             }
             is Prop -> {
-                val shapes = engine.renderableManager
-                val low = floatArrayOf(1e9f, 1e9f, 1e9f)
-                val high = floatArrayOf(-1e9f, -1e9f, -1e9f)
-                for (e in parts(one.entity)) if (shapes.hasComponent(e)) {
-                    val box = shapes.getAxisAlignedBoundingBox(shapes.getInstance(e), null)
-                    val m = moves.getWorldTransform(moves.getInstance(e), FloatArray(16))
-                    for (a in 0..2) {
-                        val c = m[a] * box.center[0] + m[4 + a] * box.center[1] + m[8 + a] * box.center[2] + m[12 + a]
-                        val h = abs(m[a]) * box.halfExtent[0] + abs(m[4 + a]) * box.halfExtent[1] + abs(m[8 + a]) * box.halfExtent[2]
-                        low[a] = minOf(low[a], c - h)
-                        high[a] = maxOf(high[a], c + h)
-                    }
-                }
-                if (low[0] > high[0]) return null
-                for (a in 0..2) at[a] = (low[a] + high[a]) / 2
+                val b = box(one.entity) ?: return null
+                for (a in 0..2) at[a] = (b[a] + b[3 + a]) / 2
                 at[3] = 1f
-                size = maxOf(high[0] - low[0], high[1] - low[1], high[2] - low[2]) / 2
+                size = maxOf(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2
             }
             else -> return null
         }
         return project(at, size)
+    }
+
+    /** 一样布景现在在世界里从哪到哪：最小的三个数、最大的三个数。 */
+    private fun box(root: Int): FloatArray? {
+        val moves = engine.transformManager
+        val shapes = engine.renderableManager
+        val out = floatArrayOf(1e9f, 1e9f, 1e9f, -1e9f, -1e9f, -1e9f)
+        for (e in parts(root)) if (shapes.hasComponent(e)) {
+            val box = shapes.getAxisAlignedBoundingBox(shapes.getInstance(e), null)
+            val m = moves.getWorldTransform(moves.getInstance(e), FloatArray(16))
+            for (a in 0..2) {
+                val c = m[a] * box.center[0] + m[4 + a] * box.center[1] + m[8 + a] * box.center[2] + m[12 + a]
+                val h = abs(m[a]) * box.halfExtent[0] + abs(m[4 + a]) * box.halfExtent[1] + abs(m[8 + a]) * box.halfExtent[2]
+                out[a] = minOf(out[a], c - h)
+                out[3 + a] = maxOf(out[3 + a], c + h)
+            }
+        }
+        return out.takeIf { it[0] <= it[3] }
     }
 
     /** 屏幕这里是哪只小动物：草尖挡在它脚前面，点它的脚也算点它。 */
@@ -829,6 +875,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         if (now - told < 500_000_000) return
         told = now
         for (id in look.things.map { it.id } + Core.Life.DOOR_ID + gifts.indices.map { "gift:$it" }) spot(id)?.let { Log.i(TAG, "在 $id ${it[0].toInt()} ${it[1].toInt()}") }
+        if (game.count > 0) Log.i(TAG, "台上有 ${game.count} 件")
         if (look.plot != null) Log.i(TAG, "菜地该点 gift:${life?.wants(false)} 别的 gift:${life?.wants(true)}")
     }
 
@@ -888,6 +935,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         assets.forEach(loader::destroyAsset)
         suits.forEach { loader.destroyAsset(it.asset) }
         (listOfNotNull(cloud, toy, halo, soil) + gifts.mapNotNull { it?.made }).forEach { loader.destroyAsset(it.asset) }
+        game.close()
         materials.destroyMaterials()
         materials.destroy()
         loader.destroy()

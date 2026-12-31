@@ -427,3 +427,8 @@ extension Command.Move {
         return Array(repeating: once, count: 60).flatMap { $0 }
     }
 }
+
+/// 和 iPad 的 TalkDirector.swift 一样。
+extension Role {
+    func then(_ more: [Step]) { for step in more { then(step) } }
+}

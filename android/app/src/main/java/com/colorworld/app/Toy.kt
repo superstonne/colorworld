@@ -197,7 +197,7 @@ class Glb {
     }
 
     /** 有 uvs 的贴她的画（先占个白色的位置，画由 WorldView 贴上去）；没有就是一种颜色。isFlat：不管光，永远这个颜色。 */
-    fun add(points: FloatArray, normals: FloatArray, faces: IntArray, color: Int = Color.WHITE, uvs: FloatArray? = null, isFlat: Boolean = false, isClear: Boolean = false) {
+    fun add(points: FloatArray, normals: FloatArray, faces: IntArray, color: Int = Color.WHITE, uvs: FloatArray? = null, isFlat: Boolean = false, isClear: Boolean = false, isDouble: Boolean = false) {
         val look = JSONObject().put("metallicFactor", 0).put("roughnessFactor", 1)
         if (uvs != null) {
             val white = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
@@ -209,6 +209,7 @@ class Glb {
         val material = JSONObject().put("name", if (uvs != null) PAINT else "plain").put("pbrMetallicRoughness", look)
         if (isFlat) material.put("extensions", JSONObject().put("KHR_materials_unlit", JSONObject()))
         if (isClear) material.put("alphaMode", "BLEND")
+        if (isDouble) material.put("doubleSided", true)
         materials.put(material)
         val parts = JSONObject().put("POSITION", floats(points, 3)).put("NORMAL", floats(normals, 3))
         uvs?.let { parts.put("TEXCOORD_0", floats(it, 2)) }
@@ -281,11 +282,53 @@ class Glb {
             return Glb().apply { add(points.toFloatArray(), normals.toFloatArray(), faces.toIntArray(), color) }.bytes()
         }
 
+        /** 小玩法里的球、盒子、别的形状：白的，什么颜色、多实由外面每帧说。 */
+        fun ball(r: Float, isFlat: Boolean, isClear: Boolean) = Balls(12).apply { add(0f, 0f, 0f, r) }.let { b -> Glb().apply { add(b.points(), b.normals(), b.faces(), isFlat = isFlat, isClear = isClear) }.bytes() }
+
+        fun box(w: Float, h: Float, d: Float, isFlat: Boolean, isClear: Boolean): ByteArray {
+            val half = floatArrayOf(w / 2, h / 2, d / 2)
+            val points = mutableListOf<Float>()
+            val normals = mutableListOf<Float>()
+            val faces = mutableListOf<Int>()
+            for (axis in 0..2) for (side in listOf(1f, -1f)) {
+                val first = points.size / 3
+                val u = (axis + 1) % 3
+                val v = (axis + 2) % 3
+                for ((a, b) in listOf(-1f to -1f, 1f to -1f, 1f to 1f, -1f to 1f)) {
+                    val p = FloatArray(3)
+                    p[axis] = half[axis] * side; p[u] = half[u] * a * side; p[v] = half[v] * b
+                    points += p.toList()
+                    normals += FloatArray(3).also { it[axis] = side }.toList()
+                }
+                faces += listOf(first, first + 1, first + 2, first, first + 2, first + 3)
+            }
+            return Glb().apply { add(points.toFloatArray(), normals.toFloatArray(), faces.toIntArray(), isFlat = isFlat, isClear = isClear) }.bytes()
+        }
+
+        fun mesh(points: FloatArray, normals: FloatArray, faces: IntArray, isFlat: Boolean, isClear: Boolean) =
+            Glb().apply { add(points, normals, faces, isFlat = isFlat, isClear = isClear, isDouble = true) }.bytes()
+
+        /** 从一份大的 glb 里只留一样东西：里面的数据不动，只换掉「画哪些」。 */
+        fun only(all: ByteArray, name: String): ByteArray? {
+            val size = ByteBuffer.wrap(all, 12, 4).order(ByteOrder.LITTLE_ENDIAN).int
+            val doc = JSONObject(String(all, 20, size))
+            val nodes = doc.getJSONArray("nodes")
+            val k = (0 until nodes.length()).firstOrNull { nodes.getJSONObject(it).optString("name") == name } ?: return null
+            doc.put("scenes", JSONArray().put(JSONObject().put("nodes", JSONArray(listOf(k))))).put("scene", 0)
+            doc.remove("animations")
+            var text = doc.toString().toByteArray()
+            text += ByteArray((4 - text.size % 4) % 4) { ' '.code.toByte() }
+            val rest = all.size - 20 - size
+            return ByteBuffer.allocate(20 + text.size + rest).order(ByteOrder.LITTLE_ENDIAN).putInt(0x46546C67).putInt(2).putInt(20 + text.size + rest)
+                .putInt(text.size).putInt(0x4E4F534A).put(text).put(all, 20 + size, rest).array()
+        }
+
         /** 平放在地上的一团光，边上慢慢淡掉；多亮由外面每帧说。 */
-        fun halo(wide: Float): ByteArray {
+        fun halo(wide: Float, deep: Float = wide): ByteArray {
             val r = wide / 2
+            val d = deep / 2
             return Glb().apply {
-                add(floatArrayOf(-r, 0f, -r, r, 0f, -r, r, 0f, r, -r, 0f, r), FloatArray(12) { if (it % 3 == 1) 1f else 0f }, intArrayOf(0, 2, 1, 0, 3, 2),
+                add(floatArrayOf(-r, 0f, -d, r, 0f, -d, r, 0f, d, -r, 0f, d), FloatArray(12) { if (it % 3 == 1) 1f else 0f }, intArrayOf(0, 2, 1, 0, 3, 2),
                     uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f), isFlat = true, isClear = true)
             }.bytes()
         }

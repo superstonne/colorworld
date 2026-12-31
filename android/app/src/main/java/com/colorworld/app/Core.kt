@@ -57,6 +57,14 @@ object Core {
     private external fun isleOpen(painted: ByteArray, taught: Int): ByteArray
     private external fun isleClose()
     private external fun isleWelcome(key: ByteArray, box: FloatArray): Boolean
+    private external fun stage(out: FloatArray): Int
+    private external fun stageShape(id: Int): ByteArray
+    private external fun setPainted(all: ByteArray)
+    private external fun setTall(key: ByteArray, share: Float)
+    private external fun gameTouch(x: Float, y: Float, id: ByteArray): Boolean
+    private external fun gamePick(id: ByteArray)
+    private external fun gameDrop(piece: Int, x: Double, y: Double): Boolean
+    private external fun gameDemo(what: ByteArray, wrong: Boolean): Boolean
     private external fun isleSize(width: Float, height: Float)
     private external fun isleStep(dt: Float, out: FloatArray): Int
     private external fun isleNext(): ByteArray?
@@ -96,6 +104,11 @@ object Core {
 
     /** 先说英文，中文跟在后面；isLater 是等几秒、她没有别的动作再说。 */
     class Said(val en: String?, val zh: String?, val isLater: Boolean = false)
+
+    /** 各个世界里她涂好的："世界/元素" 和用得最多的颜色。放电影要用。 */
+    fun painted(all: Map<String, String>) = setPainted(JSONObject(all).toString().toByteArray())
+    /** 一张画（"art:世界/元素"）竖着占最长一边的几成。 */
+    fun tall(key: String, share: Float) = setTall(key.toByteArray(), share)
 
     /** 一个世界里有哪些东西，只要名字。 */
     fun things(world: String) = open(world).things.map { it.id }
@@ -194,13 +207,13 @@ object Core {
      * 世界里会动的一切：小动物过日子、树摇云飘、镜头。规则在 Swift 的 Life.swift，这边只照着数摆。
      * bodies、rests 是装好模型后量出来的。一次只有一个，新的开了旧的就没了。
      */
-    class Life(world: String, bodies: Map<String, FloatArray>, rests: Map<String, FloatArray>, awake: Set<String>, isGentle: Boolean) {
+    class Life(world: String, bodies: Map<String, FloatArray>, rests: Map<String, FloatArray>, boxes: Map<String, FloatArray>, awake: Set<String>, isGentle: Boolean) {
         val names: List<String>
         private val numbers: FloatArray
 
         init {
             fun json(all: Map<String, FloatArray>) = JSONObject(all.mapValues { (_, v) -> JSONArray(v.map(Float::toDouble)) })
-            val seen = JSONObject().put("bodies", json(bodies)).put("rests", json(rests)).put("awake", JSONArray(awake.toList())).put("isGentle", isGentle)
+            val seen = JSONObject().put("bodies", json(bodies)).put("rests", json(rests)).put("boxes", json(boxes)).put("awake", JSONArray(awake.toList())).put("isGentle", isGentle)
             val back = JSONArray(String(lifeOpen(world.toByteArray(), seen.toString().toByteArray())))
             names = List(back.length(), back::getString)
             numbers = FloatArray(CAMERA + names.size * WIDTH + BITS + HOUR + GIFT + FARM + DOOR + WISH)
@@ -219,6 +232,42 @@ object Core {
         fun size(width: Float, height: Float) = lifeSize(width, height)
         fun touch(kind: Touch, finger: Int, x: Float, y: Float, seconds: Double) = lifeTouch(kind.ordinal, finger, x, y, seconds)
         fun close() = lifeClose()
+
+        // 小玩法，规则在 Swift 的 Port/Games.swift
+        private var props = FloatArray(STAGE * 80)
+        /** 台上的东西，每件 STAGE 个数：第几件、哪个形状、颜色 3、多实、不管光、4×4 矩阵。在 step 后面叫。 */
+        fun stage(body: (FloatArray, Int) -> Unit) {
+            var n = stage(props)
+            if (n < 0) { props = FloatArray(-n * 2); n = stage(props) }
+            body(props, n / STAGE)
+        }
+        fun shape(id: Int) = String(stageShape(id)).takeIf { it != "null" }?.let(::JSONObject)
+        /** 点在画面上哪里（dp），底下是哪样东西；是台上的就返回 true。 */
+        fun touches(x: Float, y: Float, id: String?) = gameTouch(x, y, id.orEmpty().toByteArray())
+        fun picks(card: String) = gamePick(card.toByteArray())
+        /** 一块拼图放在板子的哪里（边长算 1），放对了返回 true。 */
+        fun drops(piece: Int, x: Double, y: Double) = gameDrop(piece, x, y)
+        /** 自动试玩：开始玩 what，空着就替她做一步；还玩着返回 true。 */
+        fun game(what: String, wrong: Boolean = false) = gameDemo(what.toByteArray(), wrong)
+
+        /** 下面那一排。每样的意思见 Port/Games.swift 的 Tray。 */
+        class Tray(json: JSONObject) {
+            class Card(json: JSONObject) {
+                val id: String = json.getString("id")
+                val picture = json.optString("picture").ifEmpty { null }
+                val symbol = json.optString("symbol").ifEmpty { null }
+                val color = json.optString("color").ifEmpty { null }
+                val isOn = json.getBoolean("isOn")
+                val isHinted = json.getBoolean("isHinted")
+            }
+            val kind: String = json.getString("kind")
+            val cards = json.getJSONArray("cards").items(::Card)
+            val isHearing = json.getBoolean("isHearing")
+            val picture = json.optString("picture").ifEmpty { null }
+            val starts = spots(json, "starts")
+            val homes = spots(json, "homes")
+            private fun spots(json: JSONObject, key: String) = json.optJSONArray(key)?.let { a -> List(a.length()) { a.getJSONArray(it).floats() } }.orEmpty()
+        }
 
         // 小任务，规则在 Swift 的 Play.swift
         /** 下一件要给她看、给她听的，没有就是 null。 */
@@ -283,6 +332,9 @@ object Core {
 
         class Show(json: JSONObject) {
             val scene = json.optJSONObject("scene")?.let(::Scene)
+            /** 气泡里放哪张画；下面那一排。 */
+            val picture = json.optString("picture").ifEmpty { null }
+            val tray = json.optJSONObject("tray")?.let(::Tray)
             val kind: String = json.getString("kind")
             val en: String? = json.optString("en").ifEmpty { null }
             val zh: String? = json.optString("zh").ifEmpty { null }
@@ -293,7 +345,7 @@ object Core {
         }
 
         enum class Touch { DOWN, MOVE, UP, CANCEL, HOLD, DROP }
-        companion object { const val CAMERA = 6; const val WIDTH = 11
+        companion object { const val CAMERA = 6; const val STAGE = 23; const val WIDTH = 11
             const val BITS = 222
             const val HOUR = 2
             const val GIFTS = 20

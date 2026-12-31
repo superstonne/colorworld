@@ -1,6 +1,6 @@
 """在模拟器里真的用手指玩一遍：没开的岛点不进去；进森林画兔子（填色、画笔、魔法笔、撤销、橡皮、画好了），涂天空，
 关掉重开看画还在不在，答两个小任务，走一遍守护者的门打开下一个世界，实现小动物的三个愿望，喂小动物、点空地叫它过来、进家长中心、休息一下，看四个小故事，看傍晚和晚上、小动物睡觉，画四件每天的惊喜，最后九个世界逐个涂满颜色截图。
-用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样，ONLY=story 只看小故事，ONLY=night 只看晚上，ONLY=gift 只玩每天的惊喜，ONLY=talk 只玩开口说和教小熊，ONLY=wear 只玩穿衣服，ONLY=farm 只种菜，ONLY=island 只玩我的小岛"""
+用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样，ONLY=story 只看小故事，ONLY=night 只看晚上，ONLY=gift 只玩每天的惊喜，ONLY=talk 只玩开口说和教小熊，ONLY=wear 只玩穿衣服，ONLY=farm 只种菜，ONLY=island 只玩我的小岛，ONLY=game 只玩小玩法"""
 import io
 import json
 import os
@@ -641,6 +641,74 @@ def building():
     print("小岛玩了一遍")
 
 
+# 每个世界里有哪些小玩法，见 shared/core/Port/Games.swift 的 doors
+GAMES = {
+    "castle": ["welcome", "feast", "tale"], "farm": ["tale"], "forest": ["skills", "tale"], "ocean": ["patrol", "tidy", "tale"], "park": ["tent", "tale", "doing"],
+    "rainbow": ["spring", "parade", "tale"], "seaside": ["tale"], "stars": ["movie", "tale"], "toyroom": ["feast", "toys-show", "toys-cup", "toys-gift", "toys-puzzle"],
+}
+ENDLESS = {"spring", "doing", "movie"}  # 这几样她不走就一直开着
+
+
+def gaming():
+    """小玩法：每一样都由 App 自己替她玩一遍（第三步故意错一次），中间截几张图；再用手指真的点几样。GAME=castle/feast 只玩一样，HANDS=1 只用手指。"""
+    only = os.environ.get("GAME", "")
+    bad = []
+    for world, all in GAMES.items() if "HANDS" not in os.environ else ():
+        for what in all:
+            if only and only not in f"{world}/{what}":
+                continue
+            start("--es", "world", world, "--ez", "painted", "true", "--es", "game", what)
+            ready()
+            began = time.time()
+            while "开始玩" not in log() and time.time() - began < 60:
+                time.sleep(1)
+            if "开始玩" not in log():
+                bad.append(f"{world}/{what} 没开始")
+                shot(f"game-{world}-{what}-none")
+                continue
+            began, k = time.time(), 0
+            while "玩完了" not in log() and time.time() - began < (45 if what in ENDLESS else 240):
+                if k < 8:
+                    (out / f"{name}-game-{world}-{what}-{k}.png").write_bytes(sh("exec-out", "screencap", "-p"))
+                    k += 1
+                time.sleep(5 if k < 5 else 9)
+            text = log()
+            is_over = "玩完了" in text
+            seen = re.findall(r"小玩法摆出 (\S+)", text)
+            pieces = max(map(int, re.findall(r"台上有 (\d+) 件", text)), default=0)
+            print(f"{world}/{what}：{'玩完了' if is_over else '还开着'}，{time.time() - began:.0f} 秒，摆出 {sorted(set(seen))}，台上最多 {pieces} 件，说了 {text.count('说 ')} 句，做不出 {re.findall('做不出 (.*)', text)[:3]}")
+            if not is_over and what not in ENDLESS or "FATAL" in text or not sh("shell", "pidof", APP).strip():
+                bad.append(f"{world}/{what} 没玩完")
+    if not only or "HANDS" in os.environ:
+        # 真的用手指：点盘子开水果宴，再点下面的水果；拼图从两边拖到自己那格
+        start("--es", "world", "castle", "--ez", "painted", "true", "--es", "game", "feast", "--ez", "hands", "true")
+        ready()
+        wait("小玩法摆出 fruit")
+        time.sleep(1.5)
+        for _ in range(12):
+            for key in [k for k in spots() if k.startswith("牌:")]:
+                tap(*spots()[key][:2])
+                time.sleep(1.2)
+            if log().count("小玩法摆出 fruit") >= 1 and "玩完了" in log():
+                break
+        shot("game-hands-feast")
+        start("--es", "world", "toyroom", "--ez", "painted", "true", "--es", "game", "toys-puzzle", "--ez", "hands", "true")
+        ready()
+        wait("小玩法摆出 jigsaw")
+        time.sleep(1.5)
+        shot("game-hands-puzzle")
+        for x1, y1, x2, y2 in re.findall(r"按钮 拼图:\d+ (-?\d+) (-?\d+) (\d+) (\d+)", log()):
+            sh("shell", "input", "swipe", x1, y1, x2, y2, "700")
+            time.sleep(0.8)
+        shot("game-hands-puzzle-done")
+    print("小玩法玩了一遍" if not bad else f"有问题：{bad}")
+    if bad:
+        sys.exit(1)
+
+
+if os.environ.get("ONLY") == "game":
+    gaming()
+    sys.exit()
 if os.environ.get("ONLY") == "island":
     building()
     sys.exit()
@@ -871,6 +939,7 @@ shot("toyroom-blank")
 lost |= set(re.findall("没有录音 (.*)", log()))
 
 wishing()
+gaming()
 more()
 stories()
 night()

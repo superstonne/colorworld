@@ -68,7 +68,9 @@ class MainActivity : Activity() {
         var rack: RackView? = null
         /** 种什么的那一排。 */
         var seeds: View? = null
-        val extras get() = listOfNotNull(seeds, hints, home, stars, lock, book, bubble, wish, tray, thought, card, talk, leave, rack) + offers
+        /** 小玩法下面的那一排。 */
+        var shelf: GameTray? = null
+        val extras get() = listOfNotNull(shelf, seeds, hints, home, stars, lock, book, bubble, wish, tray, thought, card, talk, leave, rack) + offers
         /** 画好过的。 */
         val awake = mutableSetOf<String>()
         /** 每样用得最多的颜色，点到时念。 */
@@ -97,6 +99,7 @@ class MainActivity : Activity() {
         val folder = File(filesDir, "content")
         unpack(assets, folder)
         Core.begin(folder, File(filesDir, "language.json"))
+        org.json.JSONObject(assets.open("tall.json").use { it.reader().readText() }).run { keys().forEach { Core.tall("art:$it", getDouble(it).toFloat()) } } // 她的画站起来有多高
         store = ArtStore(File(filesDir, "worlds"))
         sound = Sound(this)
         settings.preview = intent.getIntExtra("preview", 0) // 测试用：--ei preview 1 傍晚，2 晚上
@@ -187,6 +190,12 @@ class MainActivity : Activity() {
             if (isOurs) { hidePen(); sound.tone(880.0, 0.1, 0.1f); Log.i(WorldView.TAG, "点到惊喜 $slot") }
             isOurs
         }
+        now.view.onGame = { x, y, id ->
+            val isOurs = place === now && now.isReady && board == null && !isOpening && now.view.play?.touches(x, y, id) == true
+            if (isOurs) { hidePen(); Log.i(WorldView.TAG, "点到台上的 ${id ?: "-"}") }
+            isOurs
+        }
+        now.view.onToy = { key, size, done -> store.line.execute { mold(key, size)?.let { (bytes, page) -> main.post { done(bytes, page) } } ?: Log.e(WorldView.TAG, "做不出 $key") } }
         now.hints = HintView(this, now.view)
         frame.addView(now.hints, 1)
         frame.addView(now.home, 2, FrameLayout.LayoutParams(dp(68), dp(68)).apply { setMargins(max(dp(16), hole() + dp(8)), dp(14), 0, 0) })
@@ -216,6 +225,8 @@ class MainActivity : Activity() {
         for (one in now.look.things) tellPaint(now, one.id)
         watch.run()
         mouth.run()
+        tellPainted(now)
+        play(now)
         tellMic()
         now.view.play?.dress(assets.list("models/${now.id}/wear").orEmpty().flatMap { who -> assets.list("models/${now.id}/wear/$who").orEmpty().map { "$who/" + it.removeSuffix(".glb") } })
         // 自动试玩、截图时不来邀请，也没有按钮；--ez offers true 才有；--es talk jump（call、choose、guess、teach）马上演
@@ -274,6 +285,40 @@ class MainActivity : Activity() {
         val page = universe ?: return
         universe = null
         page.animate().alpha(0f).setDuration(450).withEndAction { frame.removeView(page) }.start()
+    }
+
+    /** 放电影要用别的世界里她涂好的，先告诉 Swift。 */
+    private fun tellPainted(now: Place) {
+        val isDemo = intent.getBooleanExtra("painted", false)
+        store.line.execute {
+            val all = painted(isDemo)
+            main.post { if (place === now) Core.painted(all) }
+        }
+    }
+
+    /** 她在各个世界涂好的："世界/元素" 和用得最多的颜色。 */
+    private fun painted(isDemo: Boolean) = Core.all.flatMap { world ->
+        Core.things(world.id).mapNotNull { id -> (if (isDemo) DEMO[id.hashCode().mod(DEMO.size)] else store.color(world.id, id))?.let { "${world.id}/$id" to it } }
+    }.toMap()
+
+    /** 自动试玩：--es game feast 马上开始玩这一样，再一步步替她做；做到第三步故意错一次。 */
+    private fun play(now: Place) {
+        val what = intent.getStringExtra("game") ?: return
+        var step = 0
+        var isOn = false
+        main.postDelayed(object : Runnable {
+            override fun run() {
+                val life = now.view.play
+                if (place !== now || life == null) return
+                val was = isOn
+                isOn = life.game(if (isOn) "" else what, wrong = step == 3)
+                if (isOn && intent.getBooleanExtra("hands", false)) return // --ez hands true：只开个头，后面用手指玩
+                if (isOn != was) Log.i(WorldView.TAG, if (isOn) "开始玩 $what" else "玩完了 $what")
+                if (was && !isOn) return
+                if (isOn) step++
+                main.postDelayed(this, if (isOn) 3500 else 1500)
+            }
+        }, 5000)
     }
 
     private fun leaveWorld(fresh: String? = null) {
@@ -394,9 +439,13 @@ class MainActivity : Activity() {
                 now.bubble.show(one.symbols)
                 one.ids.firstOrNull()?.let { picture(it, now) }
                 one.ticket?.word?.let { word -> now.bubble.put(drawing(word)) } // 菜的线稿
+                one.picture?.let { key -> small(key, now) { now.bubble.put(it) } }
                 if (one.isAsk) Log.i(WorldView.TAG, "出题 ${one.en}")
             }
-            "add" -> sound.add(one.en, one.zh)
+            "add" -> { sound.add(one.en, one.zh); one.picture?.let { key -> small(key, now) { now.bubble.put(it) } } }
+            "started" -> hidePen()
+            "tone" -> sound.tone(one.ids[0].toDouble(), one.ids[1].toDouble(), one.ids[2].toFloat(), one.ids.getOrNull(3)?.toDouble())
+            "shelf" -> shelf(one.tray, now)
             "slowly" -> one.en?.let(sound::saySlowly)
             "chinese" -> one.zh?.let(sound::addChinese)
             "picture" -> one.ids.firstOrNull()?.let { picture(it, now) }
@@ -501,6 +550,58 @@ class MainActivity : Activity() {
         now.lock.visibility = View.VISIBLE
         now.book.visibility = View.VISIBLE
     }
+
+    // MARK: 小玩法（规则在 Port/Games.swift）
+
+    private fun shelf(tray: Core.Life.Tray?, now: Place) {
+        val old = now.shelf
+        if (tray != null && old?.change(tray) == true) return
+        old?.leave { frame.removeView(old) }
+        now.shelf = null
+        for (one in listOf(now.stars, now.lock, now.book) + now.offers) one.visibility = if (tray == null) View.VISIBLE else View.INVISIBLE
+        tray ?: return
+        hidePen()
+        val new = GameTray(this, tray, max(dp(16), hole() + dp(8)), { id -> sound.tone(880.0, 0.1, 0.1f); now.view.play?.picks(id) }, { k, x, y -> now.view.play?.drops(k, x, y) == true })
+        now.shelf = new
+        frame.addView(new, frame.indexOfChild(now.bubble))
+        for (key in new.wanted) small(key, now) { new.put(key, it) }
+    }
+
+    /** 一张画的小图，key 的写法见 Port/Stage.swift。 */
+    private fun small(key: String, now: Place, done: (Bitmap) -> Unit) = store.line.execute {
+        val page = paper(key, isWhole = true)?.first ?: return@execute
+        val small = Bitmap.createScaledBitmap(page, 400, 400 * page.height / page.width, true)
+        main.post { if (place === now) done(small) }
+    }
+
+    /** key 说的那张画，和它的剪影。isWhole：小图要整张的，不要长毛的那种只有鼻子嘴的。只在 store.line 上叫。 */
+    private fun paper(key: String, isWhole: Boolean = false): Triple<Bitmap, () -> FloatArray, Float>? {
+        val (kind, rest) = key.split(":", limit = 2)
+        when (kind) {
+            "art" -> {
+                val (world, id) = rest.split("/")
+                val isDemo = intent.getBooleanExtra("painted", false)
+                if (isWhole && !isDemo) return portrait(world, id)?.let { Triple(it, { floatArrayOf() }, 0f) }
+                val (page, sheet) = picture(world, id) ?: return null
+                return Triple(page, { FoodPaper.mask(cut(page, sheet)) }, 2f)
+            }
+            "wish" -> {
+                val (world, id, word) = rest.split("/")
+                val food = FoodPaper.of(this, word)
+                val saved = store.read("_wishes/$world", id)
+                return Triple(Sheet(food).page(saved?.first?.fills.orEmpty(), saved?.second), { food.mask(null) }, food.skip)
+            }
+            else -> {
+                val json = org.json.JSONObject(rest)
+                val food = FoodPaper.of(json.getJSONArray("parts").texts())
+                val fills = json.getJSONArray("colors").texts().withIndex().associate { "${it.index + 2}" to it.value }
+                return Triple(Sheet(food).page(fills, null), { food.mask(null) }, food.skip)
+            }
+        }
+    }
+
+    /** 鼓成立体的，最长的一边 size 米。 */
+    private fun mold(key: String, size: Float): Pair<ByteArray, Bitmap>? = paper(key)?.let { (page, mask, skip) -> Glb.puffed(mask(), size, skip, hasEdge = true)?.let { it to page } }
 
     // MARK: 穿衣服
 
@@ -1043,9 +1144,7 @@ class MainActivity : Activity() {
         val isDemo = intent.getBooleanExtra("painted", false)
         store.line.execute {
             // 她在各个世界涂好的，和用得最多的颜色
-            val painted = Core.all.flatMap { world ->
-                Core.things(world.id).mapNotNull { id -> (if (isDemo) DEMO[id.hashCode().mod(DEMO.size)] else store.color(world.id, id))?.let { "${world.id}/$id" to it } }
-            }.toMap()
+            val painted = painted(isDemo)
             main.post { if (!isDestroyed && isle == null) enterIsland(Isle(Core.Isle(painted, memory.getInt("isleHint", 0)))) }
         }
     }
@@ -1114,13 +1213,17 @@ class MainActivity : Activity() {
         return sheet.page(saved?.first?.fills.orEmpty(), saved?.second) to sheet
     }
 
+    /** 把一样东西从纸上剪下来，外面变成透明的。 */
+    private fun cut(page: Bitmap, sheet: Sheet): Bitmap = page.copy(Bitmap.Config.ARGB_8888, true).also { cut ->
+        android.graphics.Canvas(cut).drawBitmap(sheet.outside, null, android.graphics.Rect(0, 0, cut.width, cut.height),
+            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT) })
+    }
+
     /** 带来的一样：剪下来当小图，再鼓成立体的，实的和半透明的各一份。只在 store.line 上叫。 */
     private fun mold(now: Isle, one: Core.Isle.Thing) {
         if (isle !== now) return
         val (page, sheet) = picture(one.id.substringBefore('/'), one.id.substringAfter('/')) ?: return
-        val cut = page.copy(Bitmap.Config.ARGB_8888, true)
-        android.graphics.Canvas(cut).drawBitmap(sheet.outside, null, android.graphics.Rect(0, 0, cut.width, cut.height),
-            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT) })
+        val cut = cut(page, sheet)
         val mask = FoodPaper.mask(cut)
         val solid = Glb.puffed(mask, one.size, 2f, hasEdge = false, thin = 3.2f) ?: return
         val clear = Glb.puffed(mask, one.size, 2f, hasEdge = false, isClear = true, thin = 3.2f) ?: return
