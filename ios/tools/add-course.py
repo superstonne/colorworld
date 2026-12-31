@@ -2,6 +2,10 @@
 
     python ios/tools/add-course.py ColorWorld-unsigned.ipa 对照表.json 装这个.ipa --relay relay.local.json
 
+给别人家的包：对照表写成 - ，不放我们家的课程，原来包里带着的课程和配对码也去掉；地址文件里不许写 code，配对码让对方家长自己填。
+
+    python ios/tools/add-course.py ColorWorld-unsigned.ipa - 给别人家.ipa --relay relay.local.json
+
 家长页填了学到第几单元，才知道该开哪些世界。给了中转地址，家长页配对时只填配对码。
 
 对照表是私人资料，只留在本机，不进仓库。里面要有 worlds：{"世界的中文名": [从第几单元, 到第几单元]}。
@@ -53,8 +57,11 @@ def names(root: Path = ROOT) -> dict[str, str]:
     return {p["id"]: p["name"] for p in sorted(packs, key=lambda p: p["level"]) if not p.get("draft")}
 
 
+PRIVATE = ("course.json", "relay.json")
+
+
 def add(ipa: Path, files: dict[str, dict], out: Path) -> None:
-    """files：放进 App 里的文件名 → 内容。"""
+    """files：放进 App 里的文件名 → 内容。原来包里的课程和配对都不留。"""
     if ipa.resolve() == out.resolve():
         raise ValueError("新安装包要换个名字，原来的不动")
     with zipfile.ZipFile(ipa) as old:
@@ -65,7 +72,7 @@ def add(ipa: Path, files: dict[str, dict], out: Path) -> None:
         spots = {f"Payload/{app}/{name}": content for name, content in files.items()}
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
             for item in old.infolist():
-                if item.filename not in spots:
+                if item.filename not in spots and item.filename not in {f"Payload/{app}/{name}" for name in PRIVATE}:
                     new.writestr(item, old.read(item))
             for spot, content in spots.items():
                 info = zipfile.ZipInfo(spot)
@@ -80,9 +87,12 @@ if __name__ == "__main__":
     parser.add_argument("--relay", type=Path)
     args = parser.parse_args()
     try:
-        files = {"course.json": starts(json.loads(args.book.read_text(encoding="utf-8")), names())}
+        is_guest = str(args.book) == "-"
+        files = {} if is_guest else {"course.json": starts(json.loads(args.book.read_text(encoding="utf-8")), names())}
         if args.relay:
             files["relay.json"] = relay(json.loads(args.relay.read_text(encoding="utf-8")))
+            if is_guest and "code" in files["relay.json"]:
+                raise ValueError("给别人家的包里不能带配对码，先把地址文件里的 code 删掉")
         add(args.ipa, files, args.out)
     except (ValueError, KeyError, OSError) as problem:
         raise SystemExit(f"没做成：{problem}")

@@ -108,6 +108,12 @@ struct BuddySettings: View {
     var body: some View {
         Section {
             Toggle("和小伙伴聊天（要联网）", isOn: Binding(get: { buddy.isOn }, set: { buddy.setOn($0) }))
+                .sheet(isPresented: $buddy.isAsking) {
+                    if let notice = BuddyNotice.bundled {
+                        BuddyNoticePage(notice: notice, agree: buddy.agree) { buddy.isAsking = false }
+                            .interactiveDismissDisabled()
+                    }
+                }
                 // 开关早就开着、装了带配对码的新包，或者上次没连上网：打开这一页就再试
                 .onAppear {
                     Task { await buddy.join() }
@@ -115,7 +121,10 @@ struct BuddySettings: View {
                 }
             if let deaf = buddy.deaf { Text(deaf).font(.footnote).foregroundStyle(.orange) }
             if let trouble = buddy.trouble, trouble != buddy.deaf { Text(trouble).font(.footnote).foregroundStyle(.orange) }
-            if buddy.isOn {
+            if buddy.isOn, let rest = buddy.rest, buddy.isResting { Label(rest.explained, systemImage: "moon.zzz.fill").font(.footnote).foregroundStyle(.secondary) }
+            if buddy.isOn, !buddy.hasAgreed {
+                Button("请先看说明并同意") { buddy.isAsking = true }
+            } else if buddy.isOn {
                 if buddy.isJoining {
                     HStack(spacing: 10) {
                         ProgressView()
@@ -157,6 +166,7 @@ struct BuddySettings: View {
                 NavigationLink("试一试离线听写") { BuddyEarTest(buddy: buddy) }
                 if let lately = buddy.lately { Text("上一次听到：" + lately).font(.footnote).foregroundStyle(.secondary) }
             }
+            if let notice = BuddyNotice.bundled { NavigationLink("孩子的话会发到哪里") { BuddyNoticePage(notice: notice).navigationTitle("说明") } }
             ForEach(Array(store.record.cares.enumerated().reversed()), id: \.offset) { _, care in
                 LabeledContent {
                     Text(LanguageBook.date(of: care.day), format: .dateTime.month().day())
@@ -171,7 +181,7 @@ struct BuddySettings: View {
         } header: {
             Text("和小伙伴聊天")
         } footer: {
-            Text("默认关着。打开以后，点任何一个涂好的、会动的角色，它就会先开口，带她玩小游戏、练英语。它说完，圆钮变绿，就轮到她说；停下来一会儿，它就回答。圆钮随时也可以按住说，松手就算说完。周围太吵时，这次聊天会自己改成只用按住说。麦克风只在聊天时、轮到她说的时候开着。换一个角色，它也记得刚才聊过什么。云、房子这些不会聊。\n录音只在这台设备 上变成文字，用完就丢，不上传。变成的文字、小伙伴记得她的事、练过哪些英语、世界里涂了什么，会经过中转发到阿里云，由 DeepSeek 想怎么回答；中转不保存。中转如果放在 Cloudflare，文字也会经过 Cloudflare。名字、电话、住址、学校会尽量遮掉，但不能保证每次都遮得到。\n聊过的话、小笔记和练习记录只存在这台设备 里。话和笔记可以在上面删掉，练习记录在清空作品和记录时一起清。连不上时它会睡着，涂色和别的玩法照常。")
+            Text("默认关着。打开以后，点任何一个涂好的、会动的角色，它就会先开口，带她玩小游戏、练英语。它说完，圆钮变绿，就轮到她说；停下来一会儿，它就回答。圆钮随时也可以按住说，松手就算说完。周围太吵时，这次聊天会自己改成只用按住说。麦克风只在聊天时、轮到她说的时候开着。换一个角色，它也记得刚才聊过什么。云、房子这些不会聊。\n聊天时请大人在旁边。孩子说的话会变成文字发出去，发到哪里、存多久，看上面的「孩子的话会发到哪里」。\n聊过的话、小笔记和练习记录只存在这台设备 里。话和笔记可以在上面删掉，练习记录在清空作品和记录时一起清。连不上、今天聊够了，它会睡着，涂色和别的玩法照常。")
         }
     }
 
@@ -183,6 +193,33 @@ struct BuddySettings: View {
             await body()
             isBusy = false
         }
+    }
+}
+
+/// 给家长看的说明。第一次打开时要点同意；平时在家长中心里也能再看。
+private struct BuddyNoticePage: View {
+    let notice: BuddyNotice
+    var agree: (() -> Void)?
+    var decline: (() -> Void)?
+
+    var body: some View {
+        List {
+            if agree != nil { Text(notice.title).font(.title2.bold()).listRowSeparator(.hidden) }
+            ForEach(notice.parts, id: \.title) { part in
+                Label {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(part.title).font(.headline)
+                        Text(part.text).foregroundStyle(.secondary)
+                    }
+                } icon: { Image(systemName: part.symbol) }
+            }
+            // 放在最后面，要看到底才点得到
+            if let agree {
+                Button(notice.agree, action: agree).font(.headline).frame(maxWidth: .infinity)
+                Button(notice.decline) { decline?() }.frame(maxWidth: .infinity)
+            }
+        }
+        .buttonStyle(.borderless)
     }
 }
 

@@ -50,6 +50,11 @@ class AddCourse(unittest.TestCase):
                 self.assertEqual(json.loads(z.read("Payload/X.app/course.json")), {"a": 30})
                 self.assertEqual(json.loads(z.read("Payload/X.app/relay.json")), place)
             self.assertRaises(ValueError, tool.add, old, {}, old)
+            # 拿我们家的包做给别人家的：课程和配对码都不留
+            guest = Path(folder) / "guest.ipa"
+            tool.add(new, {}, guest)
+            with zipfile.ZipFile(guest) as z:
+                self.assertEqual(z.namelist(), ["Payload/X.app/X"])
 
 
 if __name__ == "__main__":

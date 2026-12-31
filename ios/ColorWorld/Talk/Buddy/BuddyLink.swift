@@ -5,8 +5,8 @@ import Security
 @MainActor
 final class BuddyLink {
     enum Trouble: Error, Equatable {
-        /// 还没配对；凭证被作废；配对码不对或过期；太快或今天太多；余额快没了；连不上；中转或 DeepSeek 出错。
-        case notPaired, revoked, code, busy, money, offline, server
+        /// 还没配对；凭证被作废；配对码不对或过期；太快或今天太多；余额快没了；连不上；中转或 DeepSeek 出错；这一家被停用了；家长还没同意现在这版说明。
+        case notPaired, revoked, stopped, agree, code, busy, money, offline, server
     }
 
     struct Pass: Codable, Equatable {
@@ -15,6 +15,8 @@ final class BuddyLink {
     }
 
     private(set) var pass: Pass?
+    /// 中转说这一家停用了：凭证已经扔掉。
+    var onStopped: (@MainActor () -> Void)?
     private let session: URLSession
     private let keychain: Bool
 
@@ -72,10 +74,15 @@ final class BuddyLink {
         return half.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
     }
 
-    func pair(address text: String, code: String) async throws {
+    /// agreed：家长同意的是第几版说明，没同意是 nil。别人家没同意，中转不给配。
+    func pair(address text: String, code: String, agreed: Int? = nil) async throws {
         guard let address = Self.address(text) else { throw Trouble.offline }
+        struct Ask: Encodable {
+            let code: String
+            let agreed: Int?
+        }
         struct Out: Decodable { let token: String }
-        let out: Out = try await post("pair", ["code": Self.tidy(code: code)], to: address, token: nil)
+        let out: Out = try await post("pair", Ask(code: Self.tidy(code: code), agreed: agreed), to: address, token: nil)
         let new = Pass(address: address, token: out.token)
         if keychain, !Self.write(new) { throw Trouble.server }
         pass = new
@@ -112,16 +119,27 @@ final class BuddyLink {
         return try await send("talk", ask)
     }
 
-    func notes(_ memory: BuddyWire.Memory) async throws -> [String] {
-        if pretend != nil { return [] }
-        struct Out: Decodable { let notes: [String] }
-        let out: Out = try await send("notes", ["memory": memory])
-        return out.notes
+    struct Notes: Decodable {
+        var notes: [String] = []
+        /// 记笔记也花钱，新的账一起带回来。
+        var tab: String?
+    }
+
+    func notes(_ memory: BuddyWire.Memory) async throws -> Notes {
+        if pretend != nil { return Notes() }
+        return try await send("notes", ["memory": memory])
     }
 
     private func send<In: Encodable, Out: Decodable>(_ path: String, _ body: In) async throws -> Out {
         guard let pass else { throw Trouble.notPaired }
-        return try await post(path, body, to: pass.address, token: pass.token)
+        do { return try await post(path, body, to: pass.address, token: pass.token) } catch Trouble.stopped {
+            // 等回答时换过配对的，不能扔新的
+            if self.pass == pass {
+                forget()
+                onStopped?()
+            }
+            throw Trouble.stopped
+        }
     }
 
     private func post<In: Encodable, Out: Decodable>(_ path: String, _ body: In, to address: URL, token: String?) async throws -> Out {
@@ -137,12 +155,20 @@ final class BuddyLink {
             throw Trouble.offline
         }
         let status = (reply as? HTTPURLResponse)?.statusCode ?? 0
-        if let trouble = Self.trouble(status) { throw trouble }
+        if let trouble = Self.trouble(status, why: Self.why(data)) { throw trouble }
         do { return try JSONDecoder().decode(Out.self, from: data) } catch { throw Trouble.server }
     }
 
-    nonisolated static func trouble(_ status: Int) -> Trouble? {
+    /// 中转说的原因，一个英文词。
+    nonisolated static func why(_ data: Data) -> String? {
+        struct Out: Decodable { let error: String? }
+        return (try? JSONDecoder().decode(Out.self, from: data))?.error
+    }
+
+    nonisolated static func trouble(_ status: Int, why: String? = nil) -> Trouble? {
         switch status {
+        case 401 where why == "stopped": return .stopped
+        case 403 where why == "agree": return .agree
         case 200: return nil
         case 400, 403: return .code
         case 401: return .revoked

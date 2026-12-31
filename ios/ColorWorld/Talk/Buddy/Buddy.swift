@@ -30,6 +30,12 @@ final class Buddy: ObservableObject {
     /// 正在用包里带的配对码自动配对；刚自动配上了。
     @Published private(set) var isJoining = false
     @Published private(set) var hasJoined = false
+    /// 家长看过说明、同意了没有。没同意就不能聊、不能配对。
+    @Published private(set) var hasAgreed: Bool
+    /// 正请家长看说明。
+    @Published var isAsking = false
+    /// 今天聊够了，今天不再聊。
+    @Published private(set) var rest: BuddyRest?
     /// 给家长看的话：为什么打不开、为什么连不上。
     @Published private(set) var trouble: String?
 
@@ -103,7 +109,28 @@ final class Buddy: ObservableObject {
         self.ears = ears ?? BuddyEars()
         isPaired = link.pass != nil
         isAuto = UserDefaults.standard.object(forKey: "buddyAuto") as? Bool ?? true
-        isOn = UserDefaults.standard.bool(forKey: "buddyOn")
+        let wasOn = UserDefaults.standard.bool(forKey: "buddyOn")
+        isOn = wasOn
+        // 有说明以前就打开、配好的，不拦；以后换新版说明时一样要看
+        if wasOn, link.pass != nil, UserDefaults.standard.object(forKey: BuddyNotice.key) == nil { UserDefaults.standard.set(1, forKey: BuddyNotice.key) }
+        hasAgreed = BuddyNotice.isAgreed()
+        rest = BuddyRest.read()
+        link.onStopped = { [weak self] in
+            self?.isPaired = false
+            self?.hasJoined = false
+            self?.trouble = Self.explain(.stopped)
+        }
+    }
+
+    var isResting: Bool { rest?.isOver(on: BuddyWire.day(Date())) == false }
+
+    /// 家长点了「我同意」：记下是哪一版，接着打开。
+    func agree() {
+        guard let notice = BuddyNotice.bundled else { return }
+        UserDefaults.standard.set(notice.version, forKey: BuddyNotice.key)
+        hasAgreed = true
+        isAsking = false
+        setOn(true)
     }
 
     var isActive: Bool { stage != .none }
@@ -119,7 +146,7 @@ final class Buddy: ObservableObject {
 
     /// 她点了涂好的东西。是会动的、现在又能聊，就开始，返回 true。
     func start(_ element: WorldPack.Element, in world: World3D) -> Bool {
-        guard isOn, isPaired, canHear, let model, model.voiceOn, model.may(.talk),
+        guard isOn, hasAgreed || Demo.isOn, isPaired, !isResting, canHear, let model, model.voiceOn, model.may(.talk),
               element.kind == .actor, element.word != nil, let actor = world.actors[element.id] else { return false }
         if woken.map({ Date().timeIntervalSince($0) > 60 }) ?? true {
             woken = Date()
@@ -253,7 +280,10 @@ final class Buddy: ObservableObject {
         let era = eras
         Task { [weak self, link, old] in
             guard let new = try? await link.notes(old), let self, self.eras == era else { return }
-            self.store.change { $0.add(notes: new) }
+            self.store.change {
+                $0.add(notes: new.notes)
+                $0.tab = new.tab ?? $0.tab
+            }
         }
     }
 
@@ -496,7 +526,13 @@ final class Buddy: ObservableObject {
             just = nil
             memory = answer.memory
             memory.game = answer.memory.game ?? full.game
-            pace.answered(wait: answer.wait, over: answer.over)
+            // 今天聊够了：说完这句就收场，今天不再聊
+            if let why = answer.rest {
+                let new = BuddyRest(day: BuddyWire.day(Date()), why: why)
+                rest = new
+                if !Demo.isOn { BuddyRest.write(new) }
+            }
+            pace.answered(wait: answer.wait, over: answer.over || answer.rest != nil)
             fresh += 1
             trouble = nil
             store.change {
@@ -755,6 +791,10 @@ final class Buddy: ObservableObject {
             isOn = false
             return drop()
         }
+        guard hasAgreed else {
+            isAsking = true
+            return
+        }
         let missing = BuddyEars.missing
         guard missing.isEmpty else {
             trouble = "这台设备 现在不能离线识别\(missing.joined(separator: "和"))，所以打不开。我们不会改用联网识别。可以到系统「设置 → 通用 → 键盘」里打开「启用听写」，加上中文和英语键盘，连着 Wi-Fi 等它下载好再试。"
@@ -816,7 +856,7 @@ final class Buddy: ObservableObject {
     private static let usedKey = "buddyUsedCode"
 
     func canJoin(_ packed: BuddyLink.Packed? = BuddyLink.builtIn) -> Bool {
-        guard isOn, !isPaired, !isJoining, let code = packed?.code else { return false }
+        guard isOn, hasAgreed, !isPaired, !isJoining, let code = packed?.code else { return false }
         return UserDefaults.standard.string(forKey: Self.usedKey) != code
     }
 
@@ -827,8 +867,9 @@ final class Buddy: ObservableObject {
         defer { isJoining = false }
         trouble = nil
         do {
-            try await link.pair(address: packed.address.absoluteString, code: code)
+            try await link.pair(address: packed.address.absoluteString, code: code, agreed: agreedVersion)
             hasJoined = true
+            clearRest()
         } catch {
             let why = error as? BuddyLink.Trouble ?? .server
             trouble = why == .revoked ? Self.explain(.code) : Self.explain(why)
@@ -838,20 +879,29 @@ final class Buddy: ObservableObject {
         isPaired = link.pass != nil
     }
 
+    private var agreedVersion: Int? { hasAgreed ? BuddyNotice.bundled?.version : nil }
+
     /// 配上了返回 true。
     @discardableResult
     func pair(address: String, code: String) async -> Bool {
         trouble = nil
         var isDone = false
         do {
-            try await link.pair(address: address, code: code)
+            try await link.pair(address: address, code: code, agreed: agreedVersion)
             isDone = true
+            clearRest()
         } catch {
             let why = error as? BuddyLink.Trouble ?? .server
             trouble = why == .revoked ? Self.explain(.code) : Self.explain(why)
         }
         isPaired = link.pass != nil
         return isDone
+    }
+
+    /// 换了一家的配对码，之前那家聊够了不算。
+    private func clearRest() {
+        rest = nil
+        BuddyRest.write(nil)
     }
 
     func unpair() {
@@ -881,6 +931,8 @@ final class Buddy: ObservableObject {
         switch trouble {
         case .notPaired: return "还没有配对。"
         case .revoked: return "这台设备 的配对已经作废，请重新配对。"
+        case .stopped: return "这台设备的聊天已经停用。想接着用，请找给您配对码的人。"
+        case .agree: return "配对前，请先看完说明并同意：把上面的开关关掉再打开，就会出来。"
         case .code: return "配对码不对，或者已经过期。请重新要一个。"
         case .busy: return "用得太频繁，先停一会儿。平常聊天不会碰到；要是经常出现，请检查是不是别人拿到了配对。"
         case .money: return "阿里云的余额快用完了，小伙伴先不聊，免得欠费。"
