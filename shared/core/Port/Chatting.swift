@@ -220,7 +220,7 @@ final class BuddyLink {
         let code: String?
     }
 
-    static var builtIn: Packed? { packed(Bundle.main.url(forResource: "relay", withExtension: "json").flatMap { try? Data(contentsOf: $0) }) }
+    nonisolated static var builtIn: Packed? { packed(Bundle.main.url(forResource: "relay", withExtension: "json").flatMap { try? Data(contentsOf: $0) }) }
 
     nonisolated static func packed(_ data: Data?) -> Packed? {
         struct File: Decodable {
