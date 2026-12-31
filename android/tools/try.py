@@ -160,9 +160,13 @@ for turn in range(6):  # 涂过的先冒小画笔，点它才进画板；小画�
     if turn == 0 and FAST:
         shot("pen")
     tap(*spots()["涂它"][:2])
-    rest(3)
-    if "打开画板 rabbit" in log():
-        break
+    for _ in range(20):  # 慢的机器画板要等一会儿才开；急着再点，会点到画纸上多涂一块
+        if "打开画板 rabbit" in log():
+            break
+        rest(1)
+    else:
+        continue
+    break
 wait("按钮 画纸")
 shot("board-again")
 again = saved()
@@ -210,6 +214,22 @@ if "答对了" not in log():  # 偶尔问的就是山
         rest(1.5)
 wait("答对了")
 shot("task-right")
+wait("收起小任务")
+
+# 看动作：谁在跳？点正在做的那只
+start("--es", "world", "forest", "--ez", "painted", "true", "--ez", "act", "true")
+ready()
+wait("出题 Who is ")
+wait("小手 ")
+shot("act")
+target = re.findall(r"小手 (\S+)", log())[-1]
+for _ in range(10):
+    at = re.findall(rf"在 {target} (-?\d+) (-?\d+)", log())
+    tap(*map(int, at[-1]))
+    if "答对了" in log():
+        break
+    rest(1.5)
+wait("答对了")
 wait("收起小任务")
 
 # 回宇宙，再去一座别的岛

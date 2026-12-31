@@ -44,6 +44,7 @@ private func json(_ value: (some Encodable)?) -> UnsafeMutablePointer<CChar>? {
 @_cdecl("cw_start")
 public func start(_ content: UnsafePointer<CChar>, _ book: UnsafePointer<CChar>) {
     let content = URL(fileURLWithPath: String(cString: content), isDirectory: true), book = URL(fileURLWithPath: String(cString: book))
+    Bundle.main = Bundle(root: content)      // 动作词表、吃的这些，规则自己去里面读
     onMain { teacher = Teacher(content: content, book: book) }
 }
 
