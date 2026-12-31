@@ -294,6 +294,37 @@ class Lush(private val context: Context, private val world: String, private val 
     }
     private var drops: ByteBuffer? = null
 
+    /** 一处描边。id 是它描的东西，空的是岛和云这些不能涂的；soft 是没涂时退到后面几成。 */
+    private class Line(val id: String?, val shape: Int, val part: Int, val old: MaterialInstance, val look: MaterialInstance, val soft: Float) { var warm = 0f }
+    private val lines = mutableListOf<Line>()
+    private val pen by lazy { material("ink") }
+
+    /** 模型装好了，描边换成会变细变暖的。actor 是哪只小动物，布景是 null。 */
+    fun trace(asset: FilamentAsset, actor: String?) {
+        val shapes = engine.renderableManager
+        for (e in asset.renderableEntities) {
+            val one = shapes.getInstance(e)
+            val parts = (0 until shapes.getPrimitiveCount(one)).map { shapes.getMaterialInstanceAt(one, it) }
+            val id = actor ?: parts.firstOrNull { it.name.startsWith("paint_") }?.name?.removePrefix("paint_")
+            parts.forEachIndexed { k, old ->
+                if (old.name != "ink") return@forEachIndexed
+                val look = (pen ?: return).createInstance("ink")
+                lines += Line(id, e, k, old, look, if (actor == null) 1f else 0.5f)
+                look.setParameter("line", BOLD, 0f, 0f, 0f)
+                shapes.setMaterialInstanceAt(one, k, look)
+            }
+        }
+    }
+
+    private fun draw(dt: Float, awake: Set<String>) {
+        for (one in lines) {
+            one.warm = if (one.id == null) life else (one.warm + if (one.id in awake) dt / 1.8f else -dt / 0.9f).coerceIn(0f, 1f)
+            val warm = smooth(one.warm)
+            val wide = BOLD + (SOFT - BOLD) * one.soft
+            one.look.setParameter("line", wide + (WARM - wide) * warm, one.soft * (1 - warm), warm, 0f)
+        }
+    }
+
     private fun stain(bytes: ByteBuffer?) {
         if (bytes != null) drops = bytes
         if (skies.isEmpty()) return
@@ -366,7 +397,8 @@ class Lush(private val context: Context, private val world: String, private val 
 
     /** awake 是涂好了的；tree 给出一样东西在布景里的实体，叶子跟着它晃。 */
     fun step(dt: Float, awake: Set<String>, still: List<String>, eye: FloatArray, isStill: Boolean, tree: (String) -> Int?) {
-        if (made.isEmpty()) return
+        draw(dt, awake)
+        if (clouds == null) return
         if (!isStill) clock += min(dt, 0.1f)
         val moves = engine.transformManager
         for (id in still) alive[id] = ((alive[id] ?: 0f) + (if (id in awake) dt / 1.8f else -dt / 0.9f)).coerceIn(0f, 1f)
@@ -442,6 +474,11 @@ class Lush(private val context: Context, private val world: String, private val 
             wear(one, false)
             engine.destroyMaterialInstance(one.look)
         }
+        for (one in lines) {
+            engine.renderableManager.run { setMaterialInstanceAt(getInstance(one.shape), one.part, one.old) }
+            engine.destroyMaterialInstance(one.look)
+        }
+        lines.clear()
         waters.clear()
         skies.clear()
         made.forEach(engine::destroyMaterial)
@@ -460,6 +497,9 @@ class Lush(private val context: Context, private val world: String, private val 
         private const val PI = 3.1415927f
         private const val RECORD = 16
         private const val STRIDE = 36
+        private const val BOLD = 0.0014f
+        private const val SOFT = 0.0012f
+        private const val WARM = 0.0007f
         private const val SKY_WIDE = 80
         private const val SKY_HIGH = 60
         private const val WHOLE = 1.15f

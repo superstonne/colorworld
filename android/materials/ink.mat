@@ -1,0 +1,31 @@
+// 描边：镜头凑近时往里收，线在屏幕上不会越来越粗；活过来的线细一点、暖一点。
+// 同 ToonShared.h 的 inkShrink 和 Toon.metal 的 inkSurface。
+material {
+    name : ink,
+    shadingModel : unlit,
+    flipUV : false,
+    requires : [ uv0, tangents ],
+    parameters : [
+        // 线多宽（÷ 到镜头的距离）、多浅、多暖
+        { type : float4, name : line }
+    ]
+}
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        // uv0.x 是外壳往外扩了多少米
+        float width = getUV0().x;
+        float4x4 model = getWorldFromModelMatrix();
+        float scale = max(length(model[0].xyz), 1e-4);
+        float far = max(-mulMat4x4Float3(getViewFromWorldMatrix(), material.worldPosition.xyz).z, 0.0);
+        float world = max(abs(width) * scale, 1e-6);
+        float shrink = 1.0 - clamp(materialParams.line.x * far / world, -0.5, 1.0);
+        if (abs(width) > 1e-5) { material.worldPosition.xyz += normalize(material.worldNormal) * width * scale * shrink; }
+    }
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float3 ink = mix(float3(0.102, 0.061, 0.077), float3(0.552, 0.485, 0.440), materialParams.line.y);
+        material.baseColor = float4(mix(ink, float3(0.107, 0.051, 0.043), materialParams.line.z), 1.0);
+    }
+}

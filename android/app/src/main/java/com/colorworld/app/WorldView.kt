@@ -99,7 +99,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         view.camera = camera
         view.colorGrading = ColorGrading.Builder().toneMapper(ToneMapper.Linear()).build(engine) // 颜色是孩子挑的，不替她调
         lights()
-        todo += { load("scene")?.let { note(it); calmSky(it); find(it); scenery = it } }
+        todo += { load("scene")?.let { note(it); calmSky(it); find(it); scenery = it; lush.trace(it, null) } }
         for (one in look.things) if (one.isActor) todo += { load(one.id)?.let { place(it, one) } }
         todo += {
             look.door?.let { at -> load("door")?.let { asset ->
@@ -116,7 +116,7 @@ class WorldView(context: Context, private val world: String, private val look: W
                 main.post {
                     if (isClosed) return@post
                     todo.addLast { lush.open(kit) }
-                    todo.addLast { scenery?.let { lush.dress(it, kit.plan) { id -> pages[id] } } }
+                    todo.addLast { scenery?.let { lush.dress(it, kit.plan) { id -> pages[id] ?: blankSky(id) } } }
                     for (one in kit.sprigs) todo.addLast { lush.plant(one, pages[one.paper]) }
                     todo.addLast { Log.i(TAG, "草种好了，${kit.sprigs.size} 块") }
                 }
@@ -125,6 +125,11 @@ class WorldView(context: Context, private val world: String, private val look: W
     }
 
     private var scenery: FilamentAsset? = null
+
+    /** 还没涂的天空用自带的底图，云照样飘。 */
+    private fun blankSky(id: String): Texture? = look.things.firstOrNull { it.id == id && it.isSky }?.let { sky ->
+        try { context.assets.open("content/worlds/$world/${sky.sheet}/base.png").use(android.graphics.BitmapFactory::decodeStream) } catch (_: java.io.IOException) { null }
+    }?.let { texture(it) }?.also { pages[id] = it }
     private val still = look.things.filter { !it.isActor }.map { it.id }
     private val lush by lazy { Lush(context, world, engine, scene) }
 
@@ -170,6 +175,7 @@ class WorldView(context: Context, private val world: String, private val look: W
 
     private fun place(asset: FilamentAsset, one: WorldLook.Thing) {
         note(asset)
+        lush.trace(asset, one.id)
         bodies[one.id] = measure(asset)
         performers[one.id] = Performer(one.id, asset.instance.animator, asset.root)
     }
@@ -260,7 +266,7 @@ class WorldView(context: Context, private val world: String, private val look: W
 
     /** 画纸传到显卡上。 */
     private fun texture(page: Bitmap): Texture {
-        val texture = Texture.Builder().width(page.width).height(page.height).levels(10).sampler(Texture.Sampler.SAMPLER_2D)
+        val texture = Texture.Builder().width(page.width).height(page.height).levels(minOf(10, 32 - maxOf(page.width, page.height).countLeadingZeroBits())).sampler(Texture.Sampler.SAMPLER_2D)
             .format(Texture.InternalFormat.SRGB8_A8).usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE).build(engine)
         TextureHelper.setBitmap(engine, texture, 0, page)
         texture.generateMipmaps(engine)
@@ -589,9 +595,9 @@ class WorldView(context: Context, private val world: String, private val look: W
         life?.close()
         life = null
         screen.detach()
+        lush.close()
         assets.forEach(loader::destroyAsset)
         listOfNotNull(cloud, toy).forEach { loader.destroyAsset(it.asset) }
-        lush.close()
         materials.destroyMaterials()
         materials.destroy()
         loader.destroy()
