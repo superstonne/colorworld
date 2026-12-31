@@ -11,7 +11,7 @@ import Android
 struct WorldLook: Encodable {
     struct Thing: Encodable {
         let id: String, isActor: Bool, isHero: Bool, isBackdrop: Bool, isSky: Bool, sheet: String, keepsLook: Bool
-        let home: [Float]?, heading: Float?, scale: Float?, idle: [Int]?, happy: [Int]?
+        let entity: String?, scale: Float?
     }
     let name: String, en: String
     let target: [Float], distance: Float, pitch: Float, yaw: Float
@@ -24,7 +24,7 @@ struct WorldLook: Encodable {
         things = pack.elements.map {
             Thing(id: $0.id, isActor: $0.kind == .actor, isHero: pack.isHero($0.id), isBackdrop: $0.isBackdrop, isSky: $0.place == .sky,
                   sheet: $0.sheet, keepsLook: $0.blank == "model",
-                  home: $0.home, heading: $0.heading, scale: $0.scale, idle: $0.anims?["idle"], happy: $0.anims?["happy"])
+                  entity: $0.entity, scale: $0.scale)
         }
     }
 }
@@ -84,4 +84,47 @@ public func colors() -> UnsafeMutablePointer<CChar>? {
     struct Box: Encodable { let name: String, colors: [Pot] }
     struct Pot: Encodable { let name: String, hex: String }
     return json(ColorBox.all.map { Box(name: $0.name, colors: $0.colors.map { Pot(name: $0.name, hex: $0.hex) }) })
+}
+
+// MARK: 世界里会动的（Port/Life.swift），一次只有一个世界
+
+@MainActor private var life: Life?
+
+/// 模型都装好了。seen 是量出来的大小和位置；还回一份名单，cw_life_step 每帧照这个次序给数。
+@_cdecl("cw_life_open")
+public func lifeOpen(_ world: UnsafePointer<CChar>, _ seen: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
+    let world = String(cString: world), seen = Data(String(cString: seen).utf8)
+    return json(onMain { () -> [String]? in
+        guard let pack = teacher?.pack(world), let seen = try? JSONDecoder().decode(Life.Measured.self, from: seen) else { return nil }
+        life = Life(pack, seen)
+        return life?.names
+    })
+}
+
+@_cdecl("cw_life_close")
+public func lifeClose() { onMain { life = nil } }
+
+/// 走一帧，数写进 out，还回写了几个；装不下就不写。
+@_cdecl("cw_life_step")
+public func lifeStep(_ dt: Float, _ out: UnsafeMutablePointer<Float>, _ room: Int32) -> Int32 {
+    onMain {
+        guard let all = life?.step(dt: dt), all.count <= Int(room) else { return 0 }
+        out.update(from: all, count: all.count)
+        return Int32(all.count)
+    }
+}
+
+/// 点到了（waking 0）、画好活过来（waking 1）。
+@_cdecl("cw_life_poke")
+public func lifePoke(_ id: UnsafePointer<CChar>, _ waking: Int32) {
+    let id = String(cString: id)
+    onMain { waking != 0 ? life?.awaken(id) : life?.tapped(id) }
+}
+
+@_cdecl("cw_life_size")
+public func lifeSize(_ width: Float, _ height: Float) { onMain { life?.resize(width: width, height: height) } }
+
+@_cdecl("cw_life_touch")
+public func lifeTouch(_ kind: Int32, _ finger: Int32, _ x: Float, _ y: Float, _ time: Double) -> Int32 {
+    onMain { Life.Touch(rawValue: kind).flatMap { life?.touch($0, finger: finger, at: SIMD2(x, y), time: time) } ?? 0 }
 }

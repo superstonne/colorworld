@@ -113,6 +113,8 @@ class PaintEngine(val sheet: Sheet, saved: Art?, savedBrush: Bitmap?, private va
         var midX = x
         var midY = y
         var distance = 0f
+        /** 蜡笔离下一把颗粒还有多远。 */
+        var nextDab = 0f
         val path = mutableListOf<Int>()
     }
 
@@ -195,7 +197,7 @@ class PaintEngine(val sheet: Sheet, saved: Art?, savedBrush: Bitmap?, private va
         val area = RectF(min(fromX, min(viaX, toX)), min(fromY, min(viaY, toY)), max(fromX, max(viaX, toX)), max(fromY, max(viaY, toY)))
         stamp(s, area) { g ->
             when (tool) {
-                Tool.crayon -> crayon(g, fromX, fromY, toX, toY, size * width)
+                Tool.crayon -> crayon(s, g, fromX, fromY, toX, toY, size * width)
                 Tool.magic -> s.pen?.segment(g, fromX, fromY, viaX, viaY, toX, toY, width)
                 else -> {
                     line.color = if (tool == Tool.eraser) Color.BLACK else Color.parseColor(color)
@@ -219,12 +221,12 @@ class PaintEngine(val sheet: Sheet, saved: Art?, savedBrush: Bitmap?, private va
         ink.restore()
     }
 
-    /** 蜡笔：沿路径撒半透明的小颗粒。 */
-    private fun crayon(g: Canvas, fromX: Float, fromY: Float, toX: Float, toY: Float, width: Float) {
-        val steps = max(1, (hypot(toX - fromX, toY - fromY) / (width / 5)).toInt())
+    /** 蜡笔：沿路径每隔一小段撒一把半透明的小颗粒。隔多远记在这一笔上，画得慢、触点密也不会糊成实心。 */
+    private fun crayon(s: Stroke, g: Canvas, fromX: Float, fromY: Float, toX: Float, toY: Float, width: Float) {
+        val length = hypot(toX - fromX, toY - fromY)
         val base = Color.parseColor(color) and 0xffffff
-        for (k in 1..steps) {
-            val t = k.toFloat() / steps
+        while (s.nextDab <= length) {
+            val t = if (length > 0) s.nextDab / length else 0f
             repeat((width * 0.9f).toInt()) {
                 val angle = Random.nextFloat() * 6.2831855f
                 val r = sqrt(Random.nextFloat()) * width / 2
@@ -233,7 +235,9 @@ class PaintEngine(val sheet: Sheet, saved: Art?, savedBrush: Bitmap?, private va
                 grain.color = base or ((255 * (0.35f + Random.nextFloat() * 0.45f)).toInt() shl 24)
                 g.drawRect(x, y, x + 2.4f, y + 2.4f, grain)
             }
+            s.nextDab += max(width / 5, 1f)
         }
+        s.nextDab -= length
     }
 
     /** 一个点上最粗的笔触能碰到多远，宁大勿小。 */

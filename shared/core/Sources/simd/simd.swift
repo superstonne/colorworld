@@ -1,5 +1,16 @@
 // 安卓和 Linux 没有苹果的 simd，规则里用到的这几样自己写。向量类型 SIMD2/3/4 是 Swift 自带的。
 
+#if canImport(Android)
+import Android
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
+private extension Double {
+    var sine: Double { sin(self) }
+    var cosine: Double { cos(self) }
+}
+
 public func simd_dot<V: SIMD>(_ a: V, _ b: V) -> V.Scalar where V.Scalar: FloatingPoint { (a * b).sum() }
 public func simd_length_squared<V: SIMD>(_ v: V) -> V.Scalar where V.Scalar: FloatingPoint { simd_dot(v, v) }
 public func simd_length<V: SIMD>(_ v: V) -> V.Scalar where V.Scalar: FloatingPoint { simd_length_squared(v).squareRoot() }
@@ -50,3 +61,29 @@ public struct simd_float4x4: Equatable, Sendable {
         return Self(out[0], out[1], out[2], out[3])
     }
 }
+
+/// 旋转。四个数是 (x, y, z, w)，和苹果的一样。
+public struct simd_quatf: Equatable, Sendable {
+    public var vector: SIMD4<Float>
+
+    public init(vector: SIMD4<Float>) { self.vector = vector }
+    public init(angle: Float, axis: SIMD3<Float>) {
+        // 只在这里用三角函数，用 Double 的，安卓和 Linux 都有
+        let half = Double(angle) / 2, s = Float(half.sine), c = Float(half.cosine)
+        vector = SIMD4(axis.x * s, axis.y * s, axis.z * s, c)
+    }
+
+    public static func * (a: Self, b: Self) -> Self {
+        let p = SIMD3(a.vector.x, a.vector.y, a.vector.z), q = SIMD3(b.vector.x, b.vector.y, b.vector.z)
+        let v = q * a.vector.w + p * b.vector.w + simd_cross(p, q)
+        return Self(vector: SIMD4(v.x, v.y, v.z, a.vector.w * b.vector.w - simd_dot(p, q)))
+    }
+
+    /// 转一个向量。
+    public func act(_ v: SIMD3<Float>) -> SIMD3<Float> {
+        let q = SIMD3(vector.x, vector.y, vector.z), t = simd_cross(q, v) * 2
+        return v + t * vector.w + simd_cross(q, t)
+    }
+}
+
+public func simd_abs(_ v: SIMD2<Float>) -> SIMD2<Float> { SIMD2(abs(v.x), abs(v.y)) }

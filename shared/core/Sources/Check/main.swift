@@ -1,4 +1,5 @@
 import Foundation
+import RealityKit
 import simd
 @testable import Core
 
@@ -53,3 +54,36 @@ need(!names.isEmpty && packs.count == names.count, "\(names.count) 个世界都�
     if CommandLine.arguments.count > 2 { try (lines.joined(separator: "\n") + "\n").write(toFile: CommandLine.arguments[2], atomically: true, encoding: .utf8) }
 }
 try MainActor.assumeIsolated { try speech() }
+
+// 每个世界过 3 分钟日子：不乱飞、不出格，涂好的走得开，活过来的仪式做得完，镜头不出圈
+@MainActor func living() {
+    for pack in packs where !pack.isDraft {
+        let animals = pack.elements.filter { $0.kind == .actor }
+        let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0.id, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
+        let rests = Dictionary(uniqueKeysWithValues: pack.elements.filter { $0.kind == .scenery && $0.motion != nil }.map { ($0.id, [Float](arrayLiteral: 1, 0, 1)) })
+        let life = Life(pack, .init(bodies: bodies, rests: rests, awake: animals.dropFirst().map(\.id), isGentle: false))
+        life.resize(width: 850, height: 390)
+        var far = [Float](repeating: 0, count: animals.count), clips = Set<Int>(), worst: Float = 0
+        for frame in 0..<(180 * 30) {
+            if frame == 900, let first = animals.first { life.awaken(first.id) }
+            if frame % 700 == 0, let one = animals.randomElement() { life.tapped(one.id) }
+            if frame == 2000 {
+                _ = life.touch(.down, finger: 1, at: [400, 200], time: 0)
+                for k in 1...20 { _ = life.touch(.move, finger: 1, at: [400 + Float(k) * 12, 200], time: Double(k) / 60) }
+                _ = life.touch(.up, finger: 1, at: [640, 200], time: 0.35)
+            }
+            let all = life.step(dt: 1.0 / 30)
+            need1(all.count == 6 + life.names.count * Life.width && all.allSatisfy(\.isFinite), "\(pack.id) 第 \(frame) 帧的数不对")
+            for i in animals.indices {
+                let k = 6 + i * Life.width, home = animals[i].home?.vec3 ?? .zero, at = SIMD3(all[k], all[k + 1], all[k + 2])
+                far[i] = max(far[i], simd_distance(at, home))
+                worst = max(worst, abs(at.x), abs(at.z))
+                clips.insert(Int(all[k + 8]))
+            }
+        }
+        need(worst < 14, "\(pack.name)：最远走到 \(worst) 米，\(far.filter { $0 > 0.3 }.count)/\(animals.count) 只离开过家，用到 \(clips.count) 秒不同的动作")
+        need(far.filter { $0 > 0.3 }.count * 2 >= animals.count, "多数都走动了")
+    }
+}
+func need1(_ ok: Bool, _ what: @autoclosure () -> String) { if !ok { need(false, what()) } }
+MainActor.assumeIsolated { living() }

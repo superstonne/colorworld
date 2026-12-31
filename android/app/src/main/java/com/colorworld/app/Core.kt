@@ -16,6 +16,12 @@ object Core {
     private external fun color(hex: ByteArray, again: Boolean): ByteArray
     private external fun opened(world: ByteArray, id: ByteArray)
     private external fun colors(): ByteArray
+    private external fun lifeOpen(world: ByteArray, seen: ByteArray): ByteArray
+    private external fun lifeClose()
+    private external fun lifeStep(dt: Float, out: FloatArray): Int
+    private external fun lifePoke(id: ByteArray, waking: Boolean)
+    private external fun lifeSize(width: Float, height: Float)
+    private external fun lifeTouch(kind: Int, finger: Int, x: Float, y: Float, time: Double): Int
 
     /** 最先叫：内容文件夹，和学习记录存在哪。 */
     fun begin(content: File, book: File) = start(content.path.toByteArray(), book.path.toByteArray())
@@ -51,6 +57,35 @@ object Core {
         }
     }
 
+    /**
+     * 世界里会动的一切：小动物过日子、树摇云飘、镜头。规则在 Swift 的 Life.swift，这边只照着数摆。
+     * bodies、rests 是装好模型后量出来的。一次只有一个，新的开了旧的就没了。
+     */
+    class Life(world: String, bodies: Map<String, FloatArray>, rests: Map<String, FloatArray>, awake: Set<String>, isGentle: Boolean) {
+        val names: List<String>
+        private val numbers: FloatArray
+
+        init {
+            fun json(all: Map<String, FloatArray>) = JSONObject(all.mapValues { (_, v) -> JSONArray(v.map(Float::toDouble)) })
+            val seen = JSONObject().put("bodies", json(bodies)).put("rests", json(rests)).put("awake", JSONArray(awake.toList())).put("isGentle", isGentle)
+            val back = JSONArray(String(lifeOpen(world.toByteArray(), seen.toString().toByteArray())))
+            names = List(back.length(), back::getString)
+            numbers = FloatArray(CAMERA + names.size * WIDTH)
+        }
+
+        /** 前 CAMERA 个是镜头站在哪、看着哪；后面每样东西 WIDTH 个：位置、旋转、大小、动作第几秒、上一段第几秒、换到新的几成。 */
+        fun step(dt: Float): FloatArray? = numbers.takeIf { lifeStep(dt, it) == it.size }
+        fun tapped(id: String) = lifePoke(id.toByteArray(), false)
+        fun awaken(id: String) = lifePoke(id.toByteArray(), true)
+        /** 画面多大、手指在哪，都用 dp。 */
+        fun size(width: Float, height: Float) = lifeSize(width, height)
+        fun touch(kind: Touch, finger: Int, x: Float, y: Float, seconds: Double) = lifeTouch(kind.ordinal, finger, x, y, seconds)
+        fun close() = lifeClose()
+
+        enum class Touch { DOWN, MOVE, UP, CANCEL, HOLD, DROP }
+        companion object { const val CAMERA = 6; const val WIDTH = 11; const val TAP = 1; const val LONG = 2 }
+    }
+
     class Box(val name: String, val colors: List<Pair<String, String>>)
 }
 
@@ -73,11 +108,9 @@ class WorldLook(json: JSONObject) {
         val sheet: String = json.getString("sheet")
         /** 没涂色时留着模型自带的样子（天空）。 */
         val keepsLook = json.getBoolean("keepsLook")
-        val home = json.optJSONArray("home")?.floats()
-        val heading = json.optDouble("heading", 0.0).toFloat()
+        /** 布景在 scene.glb 里叫什么。 */
+        val entity: String? = json.optString("entity").ifEmpty { null }
         val scale = json.optDouble("scale", 1.0).toFloat()
-        val idle = json.optJSONArray("idle")?.floats()
-        val happy = json.optJSONArray("happy")?.floats()
     }
 }
 

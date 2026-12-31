@@ -145,10 +145,11 @@ class MainActivity : Activity() {
     private var lastNamed = "" to 0L
 
     /** 念出名字，高兴一下。没涂过的主角直接进画板；别的先冒小画笔，免得想转镜头时误开。 */
-    private fun tapped(one: WorldLook.Thing, x: Float, y: Float) {
+    private fun tapped(one: WorldLook.Thing, x: Float, y: Float, isLong: Boolean) {
         val now = place ?: return
         if (!now.isReady || board != null || isOpening) return
         hidePen()
+        if (isLong) return open(now, one)
         val time = SystemClock.uptimeMillis()
         val again = lastNamed.first == one.id && time - lastNamed.second < 8000
         lastNamed = one.id to time

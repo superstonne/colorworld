@@ -61,4 +61,33 @@ CORE(void, opened)(JNIEnv *env, jobject self, jbyteArray world, jbyteArray id) {
 }
 
 CORE(jbyteArray, colors)(JNIEnv *env, jobject self) { return give(env, cw_colors()); }
+
+CORE(jbyteArray, lifeOpen)(JNIEnv *env, jobject self, jbyteArray world, jbyteArray seen) {
+    char *w = take(env, world), *s = take(env, seen), *text = cw_life_open(w, s);
+    free(w);
+    free(s);
+    return give(env, text);
+}
+
+CORE(void, lifeClose)(JNIEnv *env, jobject self) { cw_life_close(); }
+
+CORE(jint, lifeStep)(JNIEnv *env, jobject self, jfloat dt, jfloatArray out) {
+    float numbers[4096];
+    jsize room = (*env)->GetArrayLength(env, out);
+    int n = cw_life_step(dt, numbers, room < 4096 ? room : 4096);
+    (*env)->SetFloatArrayRegion(env, out, 0, n, numbers);
+    return n;
+}
+
+CORE(void, lifePoke)(JNIEnv *env, jobject self, jbyteArray id, jboolean waking) {
+    char *i = take(env, id);
+    cw_life_poke(i, waking);
+    free(i);
+}
+
+CORE(void, lifeSize)(JNIEnv *env, jobject self, jfloat width, jfloat height) { cw_life_size(width, height); }
+
+CORE(jint, lifeTouch)(JNIEnv *env, jobject self, jint kind, jint finger, jfloat x, jfloat y, jdouble time) {
+    return cw_life_touch(kind, finger, x, y, time);
+}
 #endif

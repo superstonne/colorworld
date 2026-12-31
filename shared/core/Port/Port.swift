@@ -1,4 +1,5 @@
 import Foundation
+import RealityKit
 
 // 苹果那边住在界面或 3D 文件里、规则又要用到的几样。搬家时把它们从界面文件里拆出来，这里就不用再写一遍。
 
@@ -19,22 +20,20 @@ enum Demo {
     static let isOn = false
 }
 
-/// 真身在安卓那边的 3D 里；规则只拿它当个记号，再问一问脾气。
-final class Actor {
-    enum Trait: String { case tempo, patience, sleepy, curious }
+/// 系统的「减弱动态效果」，安卓打开世界时告诉它。
+enum UIAccessibility {
+    nonisolated(unsafe) static var isReduceMotionEnabled = false
+}
 
-    nonisolated static func trait(_ kind: Trait, of id: String) -> Float {
-        var h: UInt32 = 2_166_136_261
-        for byte in (kind.rawValue + id).utf8 { h = (h ^ UInt32(byte)) &* 16_777_619 }
-        h = (h ^ (h >> 15)) &* 0x2c1b_3c6d
-        h ^= h >> 13
-        let k = Float(Double(h) / 4_294_967_296)
-        switch kind {
-        case .tempo: return 0.92 + 0.16 * k
-        case .patience, .curious: return 0.75 + 0.55 * k
-        case .sleepy: return 0.5 + k
-        }
-    }
+/// 小故事的导演还没搬过来（它连着整个 3D 世界），Role 要问它的先都答「没有」。
+@MainActor
+final class Stories {
+    var isClosing: Bool { true }
+    var isHolding: Bool { false }
+    var child: SIMD2<Float> { .zero }
+    func greet(_ actor: Actor) {}
+    func splash(at spot: SIMD2<Float>, big: Float) {}
+    func bubble(over actor: Actor) {}
 }
 
 /// 出声的那一头由安卓来放（录好的文件、系统朗读），先占个位置。
@@ -48,8 +47,11 @@ final class SilentSpeech: QuietSpeech {}
 final class RecordedSpeech: QuietSpeech {}
 final class SystemSpeech: QuietSpeech {}
 
+@MainActor
 enum Toon {
-    static let inkLine: Float = 0.0014, softLine: Float = 0.0012
+    /// 脚下的影子不算身体。Kotlin 量大小时已经去掉了。
+    static func isShadow(_ entity: Entity) -> Bool { entity.name.hasPrefix("shadow_") }
+    nonisolated static let inkLine: Float = 0.0014, softLine: Float = 0.0012
 }
 
 /// 苹果的 Combine 里的两样。安卓的界面要知道数据变了，接上界面时在 didSet 里报一声。

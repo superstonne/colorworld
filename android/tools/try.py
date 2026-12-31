@@ -3,6 +3,7 @@
 用法：python3 try.py <adb> <截图文件夹> <截图前缀> <兔子在世界里的 x> <y>"""
 import io
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -11,12 +12,20 @@ import time
 
 from PIL import Image
 
+# 云端没有真显卡，要多等，也只能用 Vulkan。本机：FAST=1，默认用 OpenGL，和多数真机一样
+FAST = "FAST" in os.environ
+VULKAN = os.environ.get("VULKAN", "false" if FAST else "true")
+
 adb, out, name, x, y = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
 APP = "com.colorworld.app"
 
 
 def sh(*words):
     return subprocess.run([adb, *words], capture_output=True, timeout=120).stdout
+
+
+def rest(seconds):
+    time.sleep(seconds * 0.2 if FAST and seconds > 3 else min(seconds, 1.5) if FAST else seconds)
 
 
 def log():
@@ -27,18 +36,18 @@ def wait(text, count=1, most=150):
     for _ in range(most // 3):
         if log().count(text) >= count:
             return
-        time.sleep(3)
+        rest(3)
     sys.exit(f"没等到：{text}\n{log()[-3000:]}")
 
 
 def shot(what):
-    time.sleep(4)
+    rest(4)
     (out / f"{name}-{what}.png").write_bytes(sh("exec-out", "screencap", "-p"))
 
 
 def tap(px, py):
     sh("shell", "input", "tap", str(int(px)), str(int(py)))
-    time.sleep(1.5)
+    rest(1.5)
 
 
 def spots():
@@ -49,13 +58,13 @@ def spots():
 def start(*words):
     sh("shell", "am", "force-stop", APP)
     sh("logcat", "-c")
-    sh("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity", "--ez", "vulkan", "true", *words) # 云端没有真显卡，Vulkan 快一些
+    sh("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity", "--ez", "vulkan", VULKAN, *words)
 
 
 def ready(count=1):
     """世界装好了，再等它把画都贴完、画出来。"""
     wait("装好了", count, 240)
-    time.sleep(15)
+    rest(15)
 
 
 def saved():
@@ -79,7 +88,7 @@ shot("forest-blank")
 tap(x, y)
 wait("按钮 画纸")
 wait("说 Rabbit!")
-time.sleep(5)
+rest(5)
 key = spots()
 cx, cy, w, h = key["画纸"]
 
@@ -95,7 +104,7 @@ def press(what):
 def drag(a, b):
     p, q = at(*a), at(*b)
     sh("shell", "input", "swipe", *(str(int(v)) for v in (*p, *q)), "700")
-    time.sleep(1.5)
+    rest(1.5)
 
 
 shot("board-blank")
@@ -107,10 +116,10 @@ press("红"); press("魔法笔"); shot("board-magic"); press("爱心笔"); drag(
 press("绿"); press("蜡笔"); drag((290, 420), (290, 470))  # 左手
 press("紫"); press("填色"); tap(*at(387, 545))  # 脚
 shot("board-drawn")
-time.sleep(2)
+rest(2)
 before = saved()
 press("撤销")
-time.sleep(2)
+rest(2)
 after = saved()
 assert len(before["log"]) == 6 and len(after["log"]) == 5, (len(before["log"]), len(after["log"]))
 assert sorted(after["fills"].values()) == ["#ff8fa3", "#ffd60a"], after["fills"]
@@ -123,7 +132,7 @@ shot("board-erased")
 assert ink(392, 439)[3] == 0, "橡皮没擦掉"
 press("画好了")
 wait("涂好 rabbit")
-time.sleep(60)
+rest(60)
 wait("说 A ")  # 念她涂的颜色
 shot("alive")
 assert saved()["isAwake"]
@@ -143,7 +152,7 @@ shot("board-again")
 again = saved()
 assert len(again["log"]) == 6 and again["isAwake"], again
 press("回到世界")
-time.sleep(10)
+rest(10)
 
 # 天空：点它，涂满，再画一笔
 tap(x * 0.6, 40)
@@ -151,18 +160,18 @@ wait("点到 sky")
 wait("按钮 涂它", 3)
 tap(*spots()["涂它"][:2])
 wait("打开画板 sky")
-time.sleep(5)
+rest(5)
 press("粉"); press("填色"); tap(*at(400, 60)); press("紫"); press("画笔"); press("粗"); drag((20, 330), (780, 330))
 shot("sky-board")
 press("画好了")
 wait("涂好 sky")
-time.sleep(20)
+rest(20)
 shot("sky")
 
 # 回宇宙，再去一座别的岛
 tap(*spots()["回到宇宙"][:2])
 wait("按钮 岛:ocean")
-time.sleep(8)
+rest(8)
 shot("universe-again")
 tap(*spots()["岛:ocean"][:2])
 ready(2)

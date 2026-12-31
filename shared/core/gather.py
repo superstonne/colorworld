@@ -12,6 +12,8 @@ IOS = ROOT / "ios" / "ColorWorld"
 OUT = Path(__file__).resolve().parent / "Sources" / "Core"
 PORT = Path(__file__).resolve().parent / "Port"  # 安卓自己给的那几样，和 Core 编在一起
 SHARED = {"Foundation", "simd"}
+# 这几个管小动物怎么过日子，用到一点 RealityKit；安卓那边有替身（Sources/RealityKit），所以也能原样抄
+STAGE = {"World/Actor.swift", "World/Role.swift"}
 
 text = {f: f.read_text(encoding="utf-8") for f in IOS.rglob("*.swift")}
 
@@ -35,7 +37,7 @@ top = {f: set(re.findall(r"^(?:[\w@()]+ )*?(?:struct|class|enum|protocol|actor|t
 inner = {f: set(re.findall(DECL, strip(t))) for f, t in text.items()}
 used = {f: set(re.findall(r"(?<![.\w])[A-Z]\w*", strip(t))) for f, t in text.items()}
 
-keep = {f for f, t in text.items() if imports(t) <= SHARED}
+keep = {f for f, t in text.items() if imports(t) <= SHARED or f.relative_to(IOS).as_posix() in STAGE}
 total = len(keep)
 dropped = {}
 ported = set().union(*(set(re.findall(DECL, strip(f.read_text(encoding="utf-8")))) for f in PORT.glob("*.swift")))
@@ -54,7 +56,8 @@ OUT.mkdir(parents=True)
 for f in keep:
     to = OUT / f.relative_to(IOS)
     to.parent.mkdir(parents=True, exist_ok=True)
-    to.write_text(text[f], encoding="utf-8", newline="\n")
+    # UIKit 只用来问「减弱动态效果」，Port.swift 里有；留着这行，规则里 canImport(UIKit) 的几段会以为在苹果上
+    to.write_text(text[f].replace("import UIKit\n", "import Foundation\n"), encoding="utf-8", newline="\n")
 
 for f in PORT.glob("*.swift"):
     shutil.copy(f, OUT / f.name)

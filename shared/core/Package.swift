@@ -7,9 +7,10 @@ let package = Package(
     products: [.library(name: "colorworld", type: .dynamic, targets: ["Bridge"])],      // 安卓装的 libcolorworld.so
     targets: [
         .target(name: "simd"),
-        .target(name: "Core", dependencies: ["simd"], swiftSettings: [.swiftLanguageMode(.v5), .unsafeFlags(["-enable-testing"])]),
+        .target(name: "RealityKit", dependencies: ["simd"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "Core", dependencies: ["simd", "RealityKit"], swiftSettings: [.swiftLanguageMode(.v5), .unsafeFlags(["-enable-testing"])]),
         .target(name: "CBridge"),
-        .target(name: "Bridge", dependencies: ["Core", "CBridge"], swiftSettings: [.swiftLanguageMode(.v5)]),
-        .executableTarget(name: "Check", dependencies: ["Core", "simd"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "Bridge", dependencies: ["Core", "CBridge", "RealityKit"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .executableTarget(name: "Check", dependencies: ["Core", "simd", "RealityKit"], swiftSettings: [.swiftLanguageMode(.v5)]),
     ]
 )

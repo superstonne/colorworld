@@ -3,8 +3,10 @@ package com.colorworld.app
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.opengl.Matrix
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import android.view.Choreographer
 import android.view.MotionEvent
@@ -34,15 +36,12 @@ import com.google.android.filament.gltfio.UbershaderProvider
 import com.google.android.filament.utils.Utils
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.max
 import kotlin.math.sin
 
 /** 一个世界的 3D 画面：岛、小动物、她涂的颜色。拖一下转镜头，点一下告诉外面点到了什么。 */
 @SuppressLint("ViewConstructor")
-class WorldView(context: Context, private val world: String, private val look: WorldLook, private val onTap: (WorldLook.Thing, Float, Float) -> Unit, private val onReady: () -> Unit, usesVulkan: Boolean = false) : SurfaceView(context), Choreographer.FrameCallback {
+class WorldView(context: Context, private val world: String, private val look: WorldLook, private val onTap: (WorldLook.Thing, Float, Float, Boolean) -> Unit, private val onReady: () -> Unit, usesVulkan: Boolean = false) : SurfaceView(context), Choreographer.FrameCallback {
     private val engine: Engine
     private val renderer by lazy { engine.createRenderer() }
     private val scene by lazy { engine.createScene() }
@@ -56,17 +55,16 @@ class WorldView(context: Context, private val world: String, private val look: W
     private val pace = DisplayHelper(context)
     private var swap: SwapChain? = null
 
-    /** 一只小动物，没涂色时也是活的。happy 是高兴的那一段，点到、画好时演一遍；没有就跳两下。 */
-    private class Performer(val animator: Animator, val idle: Clip, val happy: Clip?, val root: Int, val spot: FloatArray) {
-        var joyAt = Float.NaN
-    }
-
-    /** 时间轴上的一段，秒。 */
-    private class Clip(frames: FloatArray) {
-        val from = (frames[0] - 1) / FPS
-        val length = max((frames[1] - frames[0]) / FPS, 0.1f)
-    }
+    /** 一只小动物的模型，动作由 Life 说放到哪。 */
+    private class Performer(val animator: Animator, val root: Int)
+    /** 会动的布景：原来的位置，外面再乘一层。 */
+    private class Prop(val entity: Int, val rest: FloatArray)
     private val performers = mutableMapOf<String, Performer>()
+    private val props = mutableMapOf<String, Prop>()
+    private val bodies = mutableMapOf<String, FloatArray>()
+    private var life: Core.Life? = null
+    /** 和 life.names 一样的次序，每帧不用再查名字。 */
+    private var cast: List<Any?> = emptyList()
     private val awake = mutableSetOf<String>()
     private val assets = mutableListOf<FilamentAsset>()
     /** 每样东西贴画的地方，和现在贴的那张。 */
@@ -77,8 +75,7 @@ class WorldView(context: Context, private val world: String, private val look: W
     private val todo = ArrayDeque<() -> Unit>()
     private var isClosed = false
 
-    private var yaw = look.yaw
-    private var began = 0L
+    private var last = 0L
     private var frames = 0
 
     init {
@@ -91,7 +88,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         view.camera = camera
         view.colorGrading = ColorGrading.Builder().toneMapper(ToneMapper.Linear()).build(engine) // 颜色是孩子挑的，不替她调
         lights()
-        todo += { load("scene")?.let { note(it); calmSky(it) } }
+        todo += { load("scene")?.let { note(it); calmSky(it); find(it) } }
         for (one in look.things) if (one.isActor) todo += { load(one.id)?.let { place(it, one) } }
         surface()
     }
@@ -138,15 +135,48 @@ class WorldView(context: Context, private val world: String, private val look: W
 
     private fun place(asset: FilamentAsset, one: WorldLook.Thing) {
         note(asset)
-        val at = one.home ?: return
-        val a = Math.toRadians(one.heading.toDouble())
-        val c = cos(a).toFloat() * one.scale
-        val s = sin(a).toFloat() * one.scale
+        bodies[one.id] = measure(asset)
+        performers[one.id] = Performer(asset.instance.animator, asset.root)
+    }
+
+    /** 身体多大：模型自己的坐标里最小的三个数、最大的三个数，脚下的影子不算。 */
+    private fun measure(asset: FilamentAsset): FloatArray {
+        val out = floatArrayOf(1e9f, 1e9f, 1e9f, -1e9f, -1e9f, -1e9f)
+        val shapes = engine.renderableManager
         val moves = engine.transformManager
-        val spot = floatArrayOf(c, 0f, -s, 0f, 0f, one.scale, 0f, 0f, s, 0f, c, 0f, at[0], at[1], at[2], 1f)
-        moves.setTransform(moves.getInstance(asset.root), spot)
-        val idle = one.idle ?: return
-        performers[one.id] = Performer(asset.instance.animator, Clip(idle), one.happy?.let(::Clip), asset.root, spot)
+        val spot = FloatArray(16)
+        for (e in asset.renderableEntities) {
+            if (asset.getName(e)?.startsWith("shadow_") == true) continue
+            val box = shapes.getAxisAlignedBoundingBox(shapes.getInstance(e), null)
+            moves.getWorldTransform(moves.getInstance(e), spot)
+            for (corner in 0..7) {
+                val p = FloatArray(3) { box.center[it] + box.halfExtent[it] * if (corner shr it and 1 == 1) 1 else -1 }
+                for (axis in 0..2) {
+                    val v = spot[axis] * p[0] + spot[4 + axis] * p[1] + spot[8 + axis] * p[2] + spot[12 + axis]
+                    out[axis] = minOf(out[axis], v)
+                    out[3 + axis] = maxOf(out[3 + axis], v)
+                }
+            }
+        }
+        return out
+    }
+
+    /** 布景里每样东西原来在哪。 */
+    private fun find(asset: FilamentAsset) {
+        val moves = engine.transformManager
+        for (one in look.things) {
+            val e = asset.getFirstEntityByName(one.entity ?: continue)
+            if (e != 0) props[one.id] = Prop(e, moves.getTransform(moves.getInstance(e), FloatArray(16)))
+        }
+    }
+
+    /** 都装好了，开始过日子。 */
+    private fun begin() {
+        val gentle = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        val new = Core.Life(world, bodies, props.mapValues { it.value.rest.copyOfRange(12, 15) }, awake, gentle)
+        cast = new.names.map { performers[it] ?: props[it] }
+        new.size(width / density, height / density)
+        life = new
     }
 
     // MARK: 上色
@@ -163,17 +193,17 @@ class WorldView(context: Context, private val world: String, private val look: W
         val put = {
             if (turns[id] == turn) {
                 paste(page, id)
-                if (hops) cheer(id)
+                if (hops) life?.awaken(id)
             }
         }
         if (soon) todo.addFirst(put) else todo.addLast(put)
     }
 
-    /** 高兴一下。 */
-    fun cheer(id: String) { performers[id]?.joyAt = -1f }
+    /** 点到了：弹一下；小动物转过来，高兴一下。 */
+    fun cheer(id: String) { life?.tapped(id) }
 
     /** 每样东西的第一张画都交过来了：贴完这些就能给她看。 */
-    fun dressed() { todo.addLast { Log.i(TAG, "装好了：${look.name}"); onReady() } }
+    fun dressed() { todo.addLast { begin(); Log.i(TAG, "装好了：${look.name}"); onReady() } }
 
     private fun paste(page: Bitmap, id: String) {
         // 每次换一张新的：正在画的那张上改内容，有的显卡不认
@@ -188,25 +218,40 @@ class WorldView(context: Context, private val world: String, private val look: W
         if (id in awake) Log.i(TAG, "涂好 $id，贴在 ${spots.size} 处，第 $frames 帧")
     }
 
-    private var downX = 0f
+    private val density = context.resources.displayMetrics.density
     private var lastX = 0f
-    private var isDrag = false
+    private var lastY = 0f
+    /** 按住 1 秒：直接打开它的画板。 */
+    private val hold = Runnable { if (touch(Core.Life.Touch.HOLD, 0, lastX, lastY, 0) == Core.Life.LONG) tap(lastX.toInt(), lastY.toInt(), isLong = true) }
 
+    private fun touch(kind: Core.Life.Touch, finger: Int, x: Float, y: Float, time: Long) = life?.touch(kind, finger, x / density, y / density, time / 1000.0) ?: 0
+
+    /** 什么算点、什么算拖、什么算捏，都由 Swift 那边认。 */
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        val i = e.actionIndex
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downX = e.x; lastX = e.x; isDrag = false }
-            MotionEvent.ACTION_MOVE -> {
-                if (abs(e.x - downX) > 12 * context.resources.displayMetrics.density) isDrag = true
-                if (isDrag) yaw -= (e.x - lastX) / width * 120
-                lastX = e.x
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                touch(Core.Life.Touch.DOWN, e.getPointerId(i), e.getX(i), e.getY(i), e.eventTime)
+                main.removeCallbacks(hold)
+                if (e.pointerCount == 1) { lastX = e.x; lastY = e.y; main.postDelayed(hold, 1000) }
             }
-            MotionEvent.ACTION_UP -> if (!isDrag) tap(e.x.toInt(), e.y.toInt())
+            MotionEvent.ACTION_MOVE -> for (k in 0 until e.pointerCount) touch(Core.Life.Touch.MOVE, e.getPointerId(k), e.getX(k), e.getY(k), e.eventTime)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                main.removeCallbacks(hold)
+                if (touch(Core.Life.Touch.UP, e.getPointerId(i), e.getX(i), e.getY(i), e.eventTime) == Core.Life.TAP) tap(e.getX(i).toInt(), e.getY(i).toInt(), isLong = false)
+            }
+            MotionEvent.ACTION_CANCEL -> drop()
         }
         return true
     }
 
-    private fun tap(x: Int, y: Int) {
+    private fun drop() {
+        main.removeCallbacks(hold)
+        touch(Core.Life.Touch.DROP, 0, 0f, 0f, 0)
+    }
+
+    private fun tap(x: Int, y: Int, isLong: Boolean) {
         view.pick(x, height - y, main) { hit ->
             if (isClosed) return@pick
             val shapes = engine.renderableManager
@@ -215,7 +260,7 @@ class WorldView(context: Context, private val world: String, private val look: W
             val names = (0 until shapes.getPrimitiveCount(one)).map { shapes.getMaterialInstanceAt(one, it).name }
             val id = names.firstOrNull { it.startsWith("paint_") }?.removePrefix("paint_") ?: return@pick
             Log.i(TAG, "点到 $id")
-            look.things.firstOrNull { it.id == id }?.let { onTap(it, x.toFloat(), y.toFloat()) }
+            look.things.firstOrNull { it.id == id }?.let { onTap(it, x.toFloat(), y.toFloat(), isLong) }
         }
     }
 
@@ -223,19 +268,10 @@ class WorldView(context: Context, private val world: String, private val look: W
 
     override fun doFrame(now: Long) {
         Choreographer.getInstance().postFrameCallback(this)
-        if (began == 0L) began = now
         todo.removeFirstOrNull()?.invoke()
-        val t = (now - began) / 1e9f
-        performers.values.forEachIndexed { i, one ->
-            if (one.joyAt < 0) one.joyAt = t
-            if (one.animator.animationCount > 0) {
-                val joy = one.happy?.takeIf { t - one.joyAt < it.length }
-                one.animator.applyAnimation(0, if (joy != null) joy.from + t - one.joyAt else one.idle.from + (t + i * 0.7f) % one.idle.length)
-                one.animator.updateBoneMatrices()
-            }
-            if (one.happy == null && !one.joyAt.isNaN()) hop(one, t)
-        }
-        aim()
+        val dt = if (last == 0L) 0f else (now - last) / 1e9f
+        last = now
+        life?.step(dt)?.let(::pose) ?: home()
         val swap = swap ?: return
         if (screen.isReadyToRender && renderer.beginFrame(swap, now)) {
             renderer.render(view)
@@ -244,18 +280,54 @@ class WorldView(context: Context, private val world: String, private val look: W
         }
     }
 
-    /** 跳两下，第二下矮一点。 */
-    private fun hop(one: Performer, t: Float) {
-        val k = (t - one.joyAt) / 0.45f
-        val up = if (k < 2) abs(sin(k * PI.toFloat())) * if (k < 1) 0.5f else 0.25f else 0f
-        if (k >= 2) one.joyAt = Float.NaN
+    /** 照 Life 给的数摆好镜头、每只动物、每样会动的布景。 */
+    private fun pose(all: FloatArray) {
+        camera.lookAt(all[0].toDouble(), all[1].toDouble(), all[2].toDouble(), all[3].toDouble(), all[4].toDouble(), all[5].toDouble(), 0.0, 1.0, 0.0)
         val moves = engine.transformManager
-        moves.setTransform(moves.getInstance(one.root), one.spot.copyOf().also { it[13] += up * one.spot[5] })
+        moves.openLocalTransformTransaction()
+        cast.forEachIndexed { i, one ->
+            val k = Core.Life.CAMERA + i * Core.Life.WIDTH
+            when (one) {
+                is Performer -> {
+                    turned(all, k, all[k + 7] * scales.getOrPut(i) { look.things.first { it.id == life?.names?.get(i) }.scale })
+                    for (axis in 0..2) spot[12 + axis] = all[k + axis]
+                    moves.setTransform(moves.getInstance(one.root), spot)
+                    if (one.animator.animationCount > 0) {
+                        one.animator.applyAnimation(0, all[k + 8] + FRAME)
+                        if (all[k + 10] < 1) one.animator.applyCrossFade(0, all[k + 9] + FRAME, all[k + 10])
+                        one.animator.updateBoneMatrices()
+                    }
+                }
+                is Prop -> {
+                    // 绕自己原来的位置转、放大，再挪开一点
+                    turned(all, k, all[k + 7])
+                    for (axis in 0..2) spot[12 + axis] = 0f
+                    val rest = one.rest.copyOf().also { it[12] = 0f; it[13] = 0f; it[14] = 0f }
+                    Matrix.multiplyMM(made, 0, spot, 0, rest, 0)
+                    for (axis in 0..2) made[12 + axis] = one.rest[12 + axis] + all[k + axis]
+                    moves.setTransform(moves.getInstance(one.entity), made)
+                }
+            }
+        }
+        moves.commitLocalTransformTransaction()
     }
 
-    private fun aim() {
+    private val spot = FloatArray(16).also { it[15] = 1f }
+    private val made = FloatArray(16)
+    private val scales = mutableMapOf<Int, Float>()
+
+    /** 四元数加放大，写进 spot 的左上角。 */
+    private fun turned(all: FloatArray, k: Int, size: Float) {
+        val x = all[k + 3]; val y = all[k + 4]; val z = all[k + 5]; val w = all[k + 6]
+        spot[0] = (1 - 2 * (y * y + z * z)) * size; spot[1] = 2 * (x * y + z * w) * size; spot[2] = 2 * (x * z - y * w) * size
+        spot[4] = 2 * (x * y - z * w) * size; spot[5] = (1 - 2 * (x * x + z * z)) * size; spot[6] = 2 * (y * z + x * w) * size
+        spot[8] = 2 * (x * z + y * w) * size; spot[9] = 2 * (y * z - x * w) * size; spot[10] = (1 - 2 * (x * x + y * y)) * size
+    }
+
+    /** 还没装完时镜头先放好，那时宇宙那一页还盖着。 */
+    private fun home() {
         val p = Math.toRadians(-look.pitch.toDouble())
-        val y = Math.toRadians(yaw.toDouble())
+        val y = Math.toRadians(look.yaw.toDouble())
         val (tx, ty, tz) = look.target.map { it.toDouble() }
         val d = look.distance
         camera.lookAt(tx + d * sin(y) * cos(p), ty + d * sin(p), tz + d * cos(y) * cos(p), tx, ty, tz, 0.0, 1.0, 0.0)
@@ -280,6 +352,7 @@ class WorldView(context: Context, private val world: String, private val look: W
 
             override fun onResized(width: Int, height: Int) {
                 view.viewport = Viewport(0, 0, width, height)
+                life?.size(width / density, height / density)
                 camera.setProjection(40.0, width.toDouble() / height, 0.1, 200.0, Camera.Fov.VERTICAL)
             }
         }
@@ -289,13 +362,19 @@ class WorldView(context: Context, private val world: String, private val look: W
     fun resume() {
         if (isClosed) return
         pause() // 不会排进去两次
+        last = 0L // 停着的时间不算
         Choreographer.getInstance().postFrameCallback(this)
     }
-    fun pause() = Choreographer.getInstance().removeFrameCallback(this)
+    fun pause() {
+        drop()
+        Choreographer.getInstance().removeFrameCallback(this)
+    }
 
     fun close() {
         isClosed = true
         pause()
+        life?.close()
+        life = null
         screen.detach()
         assets.forEach(loader::destroyAsset)
         materials.destroyMaterials()
@@ -307,7 +386,8 @@ class WorldView(context: Context, private val world: String, private val look: W
 
     companion object {
         const val TAG = "ColorWorld"
-        private const val FPS = 24f
+        /** 模型的时间轴从第 1 帧开始，第 1 帧在 1/24 秒。 */
+        private const val FRAME = 1 / 24f
 
         // 下面的属性一建就要用 Filament，所以类一加载就先把它的库装进来
         init { Utils.init() }

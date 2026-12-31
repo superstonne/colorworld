@@ -7,3 +7,9 @@ char *cw_name(const char *world, const char *id, const char *color, int waking, 
 char *cw_color(const char *hex, int again);
 void cw_opened(const char *world, const char *id);
 char *cw_colors(void);
+char *cw_life_open(const char *world, const char *seen);
+void cw_life_close(void);
+int cw_life_step(float dt, float *out, int room);
+void cw_life_poke(const char *id, int waking);
+void cw_life_size(float width, float height);
+int cw_life_touch(int kind, int finger, float x, float y, double time);
