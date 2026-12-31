@@ -51,8 +51,8 @@ struct WorldView: View {
             world.drag(dx: dx, dy: dy, dt: dt)
         case .pinch(let factor, let from, let to):
             world.pinch(by: factor, from: Self.point(from), to: Self.point(to))
-        case .twist:
-            break       // 世界里双指只放大缩小
+        case .twist, .press, .slide, .drop, .cancel:
+            break       // 世界里双指只放大缩小，单指也不搭东西
         case .release(let still):
             world.release(still: still)
         case .tap(let at):
@@ -78,10 +78,13 @@ struct TouchLayer: UIViewRepresentable {
     let onHold: @MainActor (CGPoint?) -> Void
     /// 两根手指能拧着转（我的小岛）。
     var twists = false
+    /// 单指是搭东西（我的小岛）。
+    var builds = false
 
     func makeUIView(context: Context) -> TouchView {
         let view = TouchView(action: action, onHold: onHold)
         view.twists = twists
+        view.builds = builds
         return view
     }
     func updateUIView(_ view: TouchView, context: Context) {
@@ -97,6 +100,10 @@ final class TouchView: UIView {
     var twists: Bool {
         get { fingers.twists }
         set { fingers.twists = newValue }
+    }
+    var builds: Bool {
+        get { fingers.builds }
+        set { fingers.builds = newValue }
     }
     private var holding: Task<Void, Never>?
     /// 光圈正亮着。
@@ -135,7 +142,14 @@ final class TouchView: UIView {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches { perform(fingers.begin(finger(touch), time: touch.timestamp)) }
         guard fingers.isPressed, holding == nil, let at = touches.first?.location(in: self) else { return }
+        let isBuilding = builds
         holding = Task { @MainActor [weak self] in
+            // 搭东西时没有光圈，拿起来的样子就看得见
+            if isBuilding {
+                try? await Task.sleep(nanoseconds: UInt64(Fingers.liftSeconds * 1_000_000_000))
+                guard !Task.isCancelled, let self else { return }
+                return self.perform(self.fingers.hold())
+            }
             // 先等一小会儿再画光圈：只是点一下时不闪
             try? await Task.sleep(nanoseconds: UInt64(HoldRing.wait * 1_000_000_000))
             guard !Task.isCancelled else { return }

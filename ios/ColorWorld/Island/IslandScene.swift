@@ -35,6 +35,11 @@ final class IslandScene {
         didSet {
             driver.rules.width = Float(viewSize.width)
             driver.rules.height = Float(viewSize.height)
+            // 刚打开：屏幕矮的（手机）离近一些，一格不能比手指小
+            guard !isPlaced, viewSize.width > 0, viewSize.height > 0 else { return }
+            isPlaced = true
+            look(at: nearby, seconds: 0)
+            placeCamera()
         }
     }
     private(set) var driver: CameraDriver
@@ -56,6 +61,9 @@ final class IslandScene {
     var isResting = false
 
     private let board = Entity()
+    /// 手指还没松开时，要放的东西半透明地摆在那里。
+    private let ghost = Entity()
+    private(set) var ghostCells: [IslandCell: IslandPiece] = [:]
     private var groups: [Patch: ModelEntity] = [:]
     private var leaves: [IslandCell: Leaf] = [:]
     private var toys: [IslandCell: Entity] = [:]
@@ -102,8 +110,35 @@ final class IslandScene {
 
     /// 缩到头：整座岛都在画面里。
     private static func home(_ size: Int) -> CameraPose { CameraPose(target: SIMD3(0, 0.35, 0), distance: Float(size) * 2.42, pitch: -0.72, yaw: 0.5) }
-    /// 刚打开时离多近。
+    /// 刚打开时离多近；矮的屏幕再近一些，一格至少这么多点。
     private static let close: Float = 15
+    private static let cellAtLeast: Float = 57
+    private var isPlaced = false
+    /// 一格在画面上小于这么多点就点不准了：点一下是走近，不是放东西。
+    static let tooSmall: Float = 30
+
+    /// 离 1 米时，1 米高的东西在画面上有多少点。
+    private var points: Float { driver.rules.height / (2 * tan(driver.rules.halfView)) }
+    /// 现在一格大概多少点。
+    var cellPoints: Float { points / max(driver.pose.distance, 0.1) }
+    /// 平常搭东西离多远。
+    private var workingDistance: Float { min(Self.close, points / Self.cellAtLeast) }
+
+    /// 在她盖的东西跟前。
+    var nearby: CameraPose {
+        let built = grid.pieces.keys.map { grid.floor($0) }
+        let middle: SIMD3<Float> = built.isEmpty ? .zero : built.reduce(SIMD3<Float>.zero, +) / Float(built.count)
+        return closeUp(on: middle)
+    }
+
+    /// 走近看这个地方。
+    func closeUp(on at: SIMD3<Float>) -> CameraPose {
+        let far = workingDistance
+        return CameraPose(target: SIMD3(at.x, 0.35, at.z), distance: far, pitch: driver.rules.rig.pitch(at: far), yaw: driver.pose.yaw)
+    }
+
+    /// 是不是在看整座岛（飞过去的路上也算）。
+    var isWide: Bool { driver.destination.distance > driver.rules.home.distance * 0.55 }
 
     init(content: IslandContent, grid: IslandGrid) {
         self.content = content
@@ -118,6 +153,7 @@ final class IslandScene {
         camera.camera.fieldOfViewInDegrees = 40
         root.addChild(camera)
         root.addChild(board)
+        root.addChild(ghost)
         let key = DirectionalLight()
         key.light.color = UIColor(hex: "#fff2df")
         key.light.intensity = 3200
@@ -125,10 +161,7 @@ final class IslandScene {
         root.addChild(key)
         makeLand()
         // 一打开就在她盖的东西跟前
-        let built = grid.pieces.keys.map { grid.floor($0) }
-        let middle: SIMD3<Float> = built.isEmpty ? .zero : built.reduce(SIMD3<Float>.zero, +) / Float(built.count)
-        driver.fly(to: CameraPose(target: SIMD3(middle.x, 0.35, middle.z), distance: Self.close, pitch: rules.rig.pitch(at: Self.close), yaw: rules.home.yaw),
-                   duration: 0, slack: 100, around: around)
+        driver.fly(to: nearby, duration: 0, slack: 100, around: around)
         placeCamera()
     }
 
@@ -247,8 +280,36 @@ final class IslandScene {
 
     // MARK: 放、拿走
 
-    /// 换成新的样子。只重做变了的那几组。
-    func show(_ new: IslandGrid, isQuiet: Bool = false) {
+    /// 先看看放在那里是什么样：半透明的，不算放下。空的就是收起来。
+    func preview(_ cells: [IslandCell: IslandPiece]) {
+        guard cells != ghostCells else { return }
+        ghostCells = cells
+        for old in Array(ghost.children) { old.removeFromParent() }
+        guard !cells.isEmpty else { return }
+        // 和旁边已经有的一起算，栅栏、屋顶才连得上
+        var all = grid
+        for (c, piece) in cells { all.put(piece, at: c) }
+        for (look, list) in Dictionary(grouping: cells.keys.filter { cells[$0]?.kind != .thing }, by: { Look(kind: cells[$0]?.kind ?? .block, skin: cells[$0]?.skin) }) {
+            guard let mesh = Self.mesh(IslandShape.make(list, in: all)) else { continue }
+            var material = UnlitMaterial(applyPostProcessToneMap: false)
+            if let texture = pictures[look] ?? pictures[Look(kind: look.kind, skin: nil)] {
+                material.color = UnlitMaterial.BaseColor(tint: .white, texture: UnlitMaterial.Texture(texture))
+            }
+            material.blending = .transparent(opacity: 0.7)
+            ghost.addChild(ModelEntity(mesh: mesh, materials: [material]))
+        }
+        for (c, piece) in cells where piece.kind == .thing {
+            guard let thing = piece.thing, let mold = molds[thing] else { continue }
+            let toy = mold.clone(recursive: true)
+            toy.position = grid.floor(c)
+            toy.orientation = Self.front(piece.turn)
+            toy.components.set(OpacityComponent(opacity: 0.6))
+            ghost.addChild(toy)
+        }
+    }
+
+    /// 换成新的样子。只重做变了的那几组。isQuick：手指划着连着敲，不等停下来就换。
+    func show(_ new: IslandGrid, isQuiet: Bool = false, isQuick: Bool = false) {
         let old = grid
         guard new != old || isQuiet else { return }
         let start = CACurrentMediaTime()
@@ -280,9 +341,10 @@ final class IslandScene {
                 }
             }
         }
+        let isFresh = waiting.isEmpty
         waiting.formUnion(patches)
         // 第一次摆出来马上做；平时先留着旧的，等会动的那份画出来再换，中间不会空一下
-        if isQuiet { flush() } else { wait = Self.settle }
+        if isQuiet { flush() } else if !isQuick || isFresh { wait = Self.settle }
         hang()
         placeToys()
         isShadeStale = true
@@ -523,7 +585,8 @@ final class IslandScene {
     // MARK: 手指
 
     func grab() { driver.grab(around: around) }
-    func drag(dx: Float, dy: Float, dt: Float) { driver.drag(dx: dx, dy: dy, dt: dt) }
+    /// 单指拖天空：左右转着看。
+    func spin(dx: Float) { driver.turn(by: -dx * Hand.turnRate / max(driver.rules.width, 1)) }
     func pinch(by factor: Float, from: SIMD2<Float>, to: SIMD2<Float>) { driver.pinch(by: factor, from: from, to: to, level: 0.5) }
     func twist(by angle: Float) { driver.turn(by: angle) }
     /// 绕到另一边看：每点一下转四分之一圈。
@@ -540,8 +603,16 @@ final class IslandScene {
         return abs(x) > abs(z) ? (x > 0 ? 0 : 2) : (z > 0 ? 1 : 3)
     }
 
-    func hit(at point: SIMD2<Float>) -> IslandHit? {
-        grid.hit(from: driver.pose.eye, along: driver.rules.ray(through: point, from: driver.pose), skipping: isPeeking ? [.roof] : [])
+    /// old：照那时候的岛算，连着敲时不会一下一下往里钻。
+    func hit(at point: SIMD2<Float>, in old: IslandGrid? = nil) -> IslandHit? {
+        (old ?? grid).hit(from: driver.pose.eye, along: driver.rules.ray(through: point, from: driver.pose), skipping: isPeeking ? [.roof] : [])
+    }
+
+    /// 手指指着第 y 层的哪一格，指到岛外面也算；指着天空是 nil。
+    func column(at point: SIMD2<Float>, level y: Int) -> (x: Int, z: Int)? {
+        guard let p = driver.rules.point(under: point, height: Float(y), from: driver.pose) else { return nil }
+        let half = Float(grid.size) / 2
+        return (Int((p.x + half).rounded(.down)), Int((p.z + half).rounded(.down)))
     }
 
     /// 点中了哪只小动物；被墙挡着的不算。

@@ -4,18 +4,22 @@ import SwiftUI
 /// 我的小岛的画面：天空、3D 的岛、按钮和托盘。没有字，只有图和声音。
 struct IslandView: View {
     @ObservedObject var play: IslandPlay
+    /// 岛的画面，托盘里拖出来的也照它量位置。
+    static let space = "island"
 
     var body: some View {
         ZStack {
             LinearGradient(colors: [.hex("#8fd3ff"), .hex("#cdeeff"), .hex("#fff3dc")], startPoint: .top, endPoint: .bottom)
             IslandStage(play: play, scene: play.scene)
-            if let c = play.turning { IslandTurner(play: play, scene: play.scene, cell: c).id(c).transition(.scale.combined(with: .opacity)) }
+            if let c = play.ring { IslandRing(play: play, scene: play.scene, cell: c).id(c).transition(.scale.combined(with: .opacity)) }
             if let wish = play.wish { IslandBubble(play: play, scene: play.scene).id(wish.id).transition(.opacity) }
             if !Demo.isShot { IslandControls(play: play) }
+            IslandHintHand(hint: play.hint)
         }
+        .coordinateSpace(.named(Self.space))
         .ignoresSafeArea()
         .animation(Ease.fade, value: play.wish)
-        .animation(Ease.pop, value: play.turning)
+        .animation(Ease.pop, value: play.ring)
     }
 }
 
@@ -24,7 +28,6 @@ private struct IslandStage: View {
     @ObservedObject var play: IslandPlay
     /// 不抓住场景，道理和 WorldView 一样：RealityView 撤下来以后，系统还留着搭它的闭包。
     weak var scene: IslandScene?
-    @State private var held: CGPoint?
     @State private var updates: EventSubscription?
 
     var body: some View {
@@ -46,64 +49,80 @@ private struct IslandStage: View {
             if isPlain { content.renderingEffects.antialiasing = .none }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { scene?.viewSize = $0 }
-        .overlay {
-            ZStack { if let held { HoldRing(point: held).transition(.scale(scale: 1.2).combined(with: .opacity)) } }
-                .animation(.easeOut(duration: 0.18), value: held)
-        }
-        .overlay { TouchLayer(action: act, onHold: hold, twists: true) }
+        .overlay { TouchLayer(action: act, onHold: { _ in }, twists: true, builds: true) }
     }
 
     private func act(_ action: Fingers.Action) {
         guard let scene else { return }
         switch action {
-        case .grab: scene.grab()
-        case .drag(let dx, let dy, let dt): scene.drag(dx: dx, dy: dy, dt: dt)
+        case .press(let at):
+            // 正在飞的停下来，手指底下才不会跑掉
+            scene.grab()
+            scene.release(still: true)
+            play.press(at: at)
+        case .slide(let at): play.slide(to: at)
+        case .drop: play.drop()
+        case .cancel: play.letGo()
+        case .grab: if play.isLooking { scene.grab() }
+        case .drag(let dx, _, _): scene.spin(dx: dx)
         case .pinch(let factor, let from, let to): scene.pinch(by: factor, from: from, to: to)
         case .twist(let angle): scene.twist(by: angle)
         case .release(let still): scene.release(still: still)
-        case .tap(let at): play.tapped(at: at)
-        case .longPress(let at): play.pressed(at: at)
+        case .tap: play.tap()
+        case .longPress: play.hold()
         }
-    }
-
-    private func hold(_ at: CGPoint?) {
-        guard let at else { return held = nil }
-        if play.canPaint(at: SIMD2(Float(at.x), Float(at.y))) { held = at }
     }
 }
 
-/// 刚放下的楼梯、门上面浮着的转圈按钮：点它，或者点那样东西自己，都转一格。
-private struct IslandTurner: View {
+/// 一块东西上面浮着的按钮：转个方向、换颜色、敲掉。用不上的不出现。
+private struct IslandRing: View {
     @Environment(\.unit) private var u
+    @Environment(\.screen) private var screen
     let play: IslandPlay
     let scene: IslandScene
     let cell: IslandCell
     @State private var spins = 0.0
 
     var body: some View {
-        let size = max(80 * u, 64)
+        let size = max(80 * u, 64), gap = 10 * u
+        let count = CGFloat((play.canTurn(cell) ? 1 : 0) + (play.canPaint(cell) ? 1 : 0) + 1)
+        // 不出画面，也不压到四边的按钮
+        let half = (count * size + (count - 1) * gap) / 2, side = Style.margin * u + screen.side
         TimelineView(.animation) { _ in
             if let p = scene.screen(scene.grid.floor(cell) + SIMD3(0, 1.1, 0)) {
-                PressButton(name: "转个方向", action: turn) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: size * 0.46, weight: .heavy))
-                        .foregroundStyle(Color.white)
-                        .rotationEffect(.degrees(spins * 90))
-                        .frame(width: size, height: size)
-                        .background(Circle().fill(Color.hex("#2fb5a0")))
-                        .overlay(Circle().stroke(Color.white, lineWidth: 5 * u))
-                        .shadow(color: .black.opacity(0.22), radius: 10 * u, y: 4 * u)
-                        .contentShape(Circle())
+                HStack(spacing: gap) {
+                    if play.canTurn(cell) {
+                        button("转个方向", "arrow.clockwise", "#2fb5a0", size, spin: spins * 90) {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { spins += 1 }
+                            play.turn(cell)
+                        }
+                        .demoFrame("island-turn")
+                    }
+                    if play.canPaint(cell) {
+                        button("换颜色", "paintbrush.pointed.fill", "#7a5cd6", size) { play.brush(cell) }
+                            .demoFrame("island-brush")
+                    }
+                    button("敲掉", "hammer.fill", "#ff8a1f", size) { play.remove(cell) }
+                        .demoFrame("island-smash")
                 }
-                .demoFrame("island-turn")
-                .position(x: CGFloat(p.x), y: max(CGFloat(p.y) - size * 0.6, size))
+                .position(x: min(max(CGFloat(p.x), side + half), max(side + half, scene.viewSize.width - side - half)),
+                          y: min(max(CGFloat(p.y) - size * 0.6, size * 0.5 + side + 80 * u), max(size, scene.viewSize.height - 150 * u - size * 0.5)))
             }
         }
     }
 
-    private func turn() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { spins += 1 }
-        play.turn(cell)
+    private func button(_ name: String, _ symbol: String, _ color: String, _ size: CGFloat, spin: Double = 0, action: @escaping () -> Void) -> some View {
+        PressButton(name: name, action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.44, weight: .heavy))
+                .foregroundStyle(Color.white)
+                .rotationEffect(.degrees(spin))
+                .frame(width: size, height: size)
+                .background(Circle().fill(Color.hex(color)))
+                .overlay(Circle().stroke(Color.white, lineWidth: 5 * u))
+                .shadow(color: .black.opacity(0.22), radius: 10 * u, y: 4 * u)
+                .contentShape(Circle())
+        }
     }
 }
 
@@ -134,9 +153,9 @@ private struct IslandBubble: View {
         }
     }
 
-    /// 泡泡的中心离屏幕底最近多少。手机矮，下面两排托盘占的地方要全让开。
+    /// 泡泡的中心离屏幕底最近多少。手机矮，把下面的托盘让开。
     private func lowest(_ side: CGFloat) -> CGFloat {
-        screen.isPhone ? side / 2 + max(96 * u, 72) + max(76 * u, 62) + 78 * u : side * 2
+        screen.isPhone ? side / 2 + 144 * u : side * 2
     }
 
     private func card(_ side: CGFloat) -> some View {
@@ -194,10 +213,8 @@ private struct IslandControls: View {
                 }
                 .allowsHitTesting(false)
                 Spacer()
-                RoundButton(name: "撤销", symbol: "arrow.uturn.backward", action: play.undo)
-                    .opacity(play.canUndo ? 1 : 0.4)
-                    .disabled(!play.canUndo)
-                    .demoFrame("island-undo")
+                RoundButton(name: play.isWide ? "走近" : "看整座岛", symbol: play.isWide ? "plus.magnifyingglass" : "minus.magnifyingglass", action: play.toggleWide)
+                    .demoFrame("island-wide")
                 RoundButton(name: "转到另一边看", symbol: "rotate.3d", action: play.scene.walkAround)
                     .demoFrame("island-around")
                 RoundButton(name: play.isPeeking ? "盖上屋顶" : "看看屋里", symbol: play.isPeeking ? "eye.slash.fill" : "eye.fill", action: play.peek)
@@ -206,13 +223,15 @@ private struct IslandControls: View {
             Spacer()
             ZStack(alignment: .bottom) {
                 VStack(spacing: 10 * u) {
-                    if play.kind == .thing { thingRow } else { skinRow }
+                    if play.isPicking {
+                        Group { if play.kind == .thing { thingRow } else { skinRow } }.transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
+                    }
                     kindRow
                 }
-                // 手机窄，托盘靠左，右边留给两个工具
+                // 手机窄，托盘靠左，右边留给撤销和锤子
                 .frame(maxWidth: .infinity, alignment: screen.isPhone ? .leading : .center)
                 VStack(spacing: 14 * u) {
-                    toolButton(.brush, name: "涂颜色", symbol: "paintbrush.pointed.fill", tint: Style.violet)
+                    undoButton
                     toolButton(.take, name: "拿走", symbol: "hammer.fill", tint: Color.hex("#ff8a1f"))
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -222,6 +241,7 @@ private struct IslandControls: View {
         .animation(Ease.settle, value: model.cue)
         .animation(Ease.pop, value: play.kind)
         .animation(Ease.quick, value: play.tool)
+        .animation(Ease.pop, value: play.isPicking)
         .animation(Ease.pop, value: play.skins)
     }
 
@@ -237,7 +257,23 @@ private struct IslandControls: View {
                 .shadow(color: .black.opacity(0.18), radius: 10 * u, y: 4 * u)
                 .contentShape(Circle())
         }
-        .demoFrame(tool == .take ? "island-take" : "island-brush")
+        .demoFrame("island-take")
+    }
+
+    /// 敲错了马上点得到：就在锤子上面。
+    private var undoButton: some View {
+        let size = max(84 * u, 68)
+        return PressButton(name: "撤销", action: play.undo) {
+            Image(systemName: "arrow.uturn.backward")
+                .font(.system(size: size * 0.42, weight: .bold))
+                .foregroundStyle(Style.ink.opacity(play.canUndo ? 1 : 0.3))
+                .frame(width: size, height: size)
+                .background(Circle().fill(Color.white))
+                .shadow(color: .black.opacity(0.18), radius: 10 * u, y: 4 * u)
+                .contentShape(Circle())
+        }
+        .disabled(!play.canUndo)
+        .demoFrame("island-undo")
     }
 
     private func tile(_ picture: UIImage?, size: CGFloat, isOn: Bool, symbol: String = "square.dashed") -> some View {
@@ -255,26 +291,49 @@ private struct IslandControls: View {
         .contentShape(shape)
     }
 
-    /// 放什么。
+    /// 放什么，最后一格是给草地画花纹。拿着锤子时只剩一格，点它就回来搭。
     private var kindRow: some View {
-        let size = max(96 * u, 72), isBuilding = play.tool == .build
-        return HStack(spacing: 10 * u) {
+        // 手机上八格要和右边的锤子摆得下
+        let size = screen.isPhone ? 84 * u : max(96 * u, 72), isBuilding = play.tool == .build
+        return HStack(spacing: (screen.isPhone ? 7 : 10) * u) {
             ForEach(play.content.kinds, id: \.self) { kind in
-                PressButton(name: play.content.piece(kind)?.zh ?? "", isSelected: isBuilding && play.kind == kind, action: { play.choose(kind) }) {
-                    tile(play.held[kind].flatMap { play.pictures[$0] } ?? play.pictures[kind.rawValue], size: size, isOn: isBuilding && play.kind == kind)
-                }
-                .demoFrame("island-" + kind.rawValue)
+                if isBuilding || kind == play.kind { kindTile(kind, name: play.content.piece(kind)?.zh ?? "", size: size) }
             }
-            if !play.things.isEmpty {
-                PressButton(name: "别的世界带来的", isSelected: isBuilding && play.kind == .thing, action: { play.choose(.thing) }) {
-                    tile(play.things.first { $0.id == play.thing }?.picture ?? play.things.first?.picture, size: size, isOn: isBuilding && play.kind == .thing)
+            if !play.things.isEmpty, isBuilding || play.kind == .thing { kindTile(.thing, name: "别的世界带来的", size: size) }
+            if isBuilding {
+                PressButton(name: "给草地画花纹", action: play.paintGround) {
+                    tile(play.pictures["ground"], size: size, isOn: false)
+                        .overlay(alignment: .bottomTrailing) { brushBadge(size) }
                 }
-                .demoFrame("island-thing")
+                .demoFrame("island-ground")
             }
         }
-        .padding(.horizontal, 16 * u)
+        .padding(.horizontal, (screen.isPhone ? 12 : 16) * u)
         .padding(.vertical, 10 * u)
         .glass(Capsule())
+    }
+
+    /// 点一下选它，再点一下换花纹，按着能直接拖到岛上。
+    private func kindTile(_ kind: IslandKind, name: String, size: CGFloat) -> some View {
+        let isOn = play.tool == .build && play.kind == kind
+        let picture = kind == .thing ? play.things.first { $0.id == play.thing }?.picture ?? play.things.first?.picture
+            : play.held[kind].flatMap { play.pictures[$0] } ?? play.pictures[kind.rawValue]
+        return CarryTile(name: name, isSelected: isOn, play: play, kind: kind) {
+            tile(picture, size: size, isOn: isOn)
+                .overlay(alignment: .bottomTrailing) { if isOn, kind != .thing { brushBadge(size) } }
+        }
+        .demoFrame("island-" + kind.rawValue)
+    }
+
+    /// 角上的小画笔：这一格里还能画花纹。
+    private func brushBadge(_ size: CGFloat) -> some View {
+        Image(systemName: "paintbrush.pointed.fill")
+            .font(.system(size: size * 0.2, weight: .bold))
+            .foregroundStyle(Color.white)
+            .frame(width: size * 0.36, height: size * 0.36)
+            .background(Circle().fill(Style.violet))
+            .overlay(Circle().stroke(Color.white, lineWidth: 2.5 * u))
+            .offset(x: size * 0.06, y: size * 0.06)
     }
 
     /// 这种东西有哪些花纹：白的、她画过的，最后一个是画一张新的。
@@ -324,5 +383,36 @@ private struct IslandControls: View {
         }
         .padding(.horizontal, 12 * u)
         .padding(.vertical, 8 * u)
+    }
+}
+
+/// 托盘里能拖出来的一格：按下就选中，拖出去就跟着手指到岛上，松手放好。
+private struct CarryTile<Label: View>: View {
+    let name: String
+    let isSelected: Bool
+    let play: IslandPlay
+    let kind: IslandKind
+    @ViewBuilder let label: () -> Label
+    /// 手指在画面的哪里；松手、被系统收走都会变回 nil。
+    @GestureState private var finger: CGPoint?
+
+    var body: some View {
+        label()
+            .contentShape(Rectangle())
+            .scaleEffect(finger == nil ? 1 : 0.9)
+            .animation(Ease.quick, value: finger == nil)
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(IslandView.space)).updating($finger) { value, state, _ in state = value.location }
+                .onChanged { value in
+                    // 手指会抖：挪出一截才算拖
+                    guard play.isCarrying || hypot(value.translation.width, value.translation.height) > 24 else { return }
+                    play.carry(kind, to: SIMD2(Float(value.location.x), Float(value.location.y)))
+                })
+            .onChange(of: finger == nil) { _, isUp in
+                if !isUp { play.choose(kind) } else if play.isCarrying { play.drop() }
+            }
+            .accessibilityElement()
+            .accessibilityLabel(name)
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { play.choose(kind) }
     }
 }

@@ -15,7 +15,7 @@ struct IslandPaint: Equatable {
 /// 这里管手里拿着什么、花纹、存档、小动物说什么。
 @MainActor
 final class IslandPlay: ObservableObject {
-    enum Tool { case build, take, brush }
+    enum Tool { case build, take }
 
     /// 从别的世界带来的一样。
     struct Thing: Identifiable {
@@ -48,9 +48,17 @@ final class IslandPlay: ObservableObject {
     @Published private(set) var wish: IslandWish?
     /// 正在要东西的是谁。
     private(set) var asker: IslandWalker?
-    /// 刚放下、还能转方向的那块：上面浮着一个转圈的按钮，过几秒收起来。
-    @Published private(set) var turning: IslandCell?
-    private var turningAge: Float = 0
+    /// 这一块上面浮着按钮：转、换颜色、敲掉。再按岛上别处就收起来。
+    @Published private(set) var ring: IslandCell?
+    /// 托盘上面打开着花纹（或者带来的东西）让她挑。
+    @Published private(set) var isPicking = false
+    /// 正在看整座岛。
+    @Published private(set) var isWide = false
+    private var grip = Grip.look
+    /// 刚才想放的，岛上剩的地方不够。
+    private var isTight = false
+    /// 第一次来，一只小手示范拖出一排。
+    let hint = IslandHint()
     private var groundSkin: String?
     /// 画板上正画着的那张。
     private var unfinished: IslandSkin?
@@ -60,6 +68,8 @@ final class IslandPlay: ObservableObject {
     @Published private(set) var detail = IslandEase.Level.full
     private var ease = IslandEase()
     private var past: [IslandGrid] = []
+    /// 去看整座岛以前在看哪里。
+    private var near: CameraPose?
     private var strange: [IslandSave.Item] = []
     private var isClosed = false
     /// 多久以后再开口要；要了多久了；上次念名字过了多久。
@@ -120,11 +130,13 @@ final class IslandPlay: ObservableObject {
             let hello = content.lines.hello
             app.say(hello.en, chinese: hello.zh)
         }
+        await hint.show(self)
     }
 
     /// 宇宙盖上来了：先歇着，马上又进来就接着动。
     func rest() {
         ease.pause()
+        letGo()
         scene.isResting = true
         save()
     }
@@ -133,12 +145,14 @@ final class IslandPlay: ObservableObject {
     /// 画板整个盖住了：岛不画也不动，手指底下的线才跟得上。
     func cover(_ on: Bool) {
         ease.pause()
+        if on { letGo() }
         scene.root.isEnabled = !on
         scene.isResting = on
     }
 
     func close() {
         guard !isClosed else { return }
+        letGo()
         isClosed = true
         save()
         store.flush()
@@ -183,7 +197,9 @@ final class IslandPlay: ObservableObject {
 
     private func dressGround() {
         let mine = groundSkin.flatMap { store.picture($0, square: content.square, side: 512) }
-        if let image = mine ?? blank("ground") { scene.dressGround(with: image) }
+        guard let image = mine ?? blank("ground") else { return }
+        scene.dressGround(with: image)
+        pictures["ground"] = UIImage(cgImage: image)
     }
 
     private func dress(_ kind: IslandKind, _ skin: String) {
@@ -260,10 +276,9 @@ final class IslandPlay: ObservableObject {
             var grid = scene.grid
             for c in paint.cells where grid[c]?.kind == kind { grid.wear(skin.id, at: c) }
             change(to: grid)
-        } else {
-            self.kind = kind
-            tool = .build
-        }
+        } else { self.kind = kind }
+        // 画完就接着搭
+        tool = .build
         save()
         name(kind, color: Voice.english(skin.color))
     }
@@ -371,6 +386,10 @@ final class IslandPlay: ObservableObject {
 
     func choose(_ kind: IslandKind) {
         let again = self.kind == kind && tool == .build
+        letGo()
+        ring = nil
+        // 再点一次选中的，花纹就冒出来；带来的东西有十几样，一点就都摆出来
+        isPicking = again ? !isPicking : kind == .thing
         self.kind = kind
         tool = .build
         if kind == .thing, thing == nil { thing = things.first?.id }
@@ -381,6 +400,7 @@ final class IslandPlay: ObservableObject {
     func hold(_ skin: String?, of kind: IslandKind) {
         held[kind] = skin
         tool = .build
+        isPicking = false
         if let skin, !scene.isDressed(IslandScene.Look(kind: kind, skin: skin)) { dress(kind, skin) }
         app?.sound.tone(760, 0.08, volume: 0.08)
         name(kind, color: color(of: skin))
@@ -390,14 +410,17 @@ final class IslandPlay: ObservableObject {
         thing = id
         kind = .thing
         tool = .build
+        isPicking = false
         app?.sound.tone(760, 0.08, volume: 0.08)
         nameThing()
     }
 
-    /// 锤子和画笔：再点一次就放下，回到搭建。
+    /// 锤子：再点一次就放下，回到搭建。
     func toggle(_ wanted: Tool) {
+        letGo()
         tool = tool == wanted ? .build : wanted
-        turning = nil
+        ring = nil
+        isPicking = false
         app?.sound.tone(tool == .build ? 620 : 520, 0.09, volume: 0.09)
     }
 
@@ -407,7 +430,25 @@ final class IslandPlay: ObservableObject {
         app?.sound.tone(isPeeking ? 880 : 660, 0.12, volume: 0.08)
     }
 
+    /// 看整座岛；再点一下回到刚才的地方。
+    func toggleWide() {
+        letGo()
+        ring = nil
+        if scene.isWide {
+            var back = near ?? scene.nearby
+            back.yaw = scene.driver.pose.yaw
+            scene.look(at: back, seconds: 0.8)
+        } else {
+            near = scene.driver.pose
+            var all = scene.overview
+            all.yaw = scene.driver.pose.yaw
+            scene.look(at: all, seconds: 0.8)
+        }
+        app?.sound.tone(scene.isWide ? 560 : 700, 0.1, volume: 0.08)
+    }
+
     func undo() {
+        letGo()
         guard let last = past.popLast() else { return }
         canUndo = !past.isEmpty
         app?.sound.play("island-pop", volume: 0.6)
@@ -419,14 +460,185 @@ final class IslandPlay: ObservableObject {
 
     // MARK: 点岛上
 
-    func tapped(at point: SIMD2<Float>) {
-        if tool != .take, let walker = scene.walker(at: point) { return greet(walker) }
-        guard let hit = scene.hit(at: point) else { return }
-        switch tool {
-        case .build: if let c = hit.cell, canTurn(c, hit) { turn(c) } else { build(at: hit) }
-        case .take: take(hit)
-        case .brush: brush(hit)
+    /// 这根手指在做什么。按下时就定了，抬起来才算数。
+    private enum Grip {
+        /// 转着看；没按着也是它。
+        case look
+        case greet(IslandWalker)
+        /// 离得太远，点哪里就走近哪里。
+        case approach(IslandCell)
+        /// 放东西，从按下的这里开始。
+        case build(IslandHit)
+        /// 点有方向的东西：抬起来就转一格，挪开了就是放东西。
+        case turn(IslandCell, IslandHit)
+        /// 敲掉：before 是动手以前的岛。
+        case smash(IslandHit, before: IslandGrid)
+        /// 拿起来了：before 是拿起来以前的岛。
+        case lift(IslandCell, IslandPiece, before: IslandGrid)
+        /// 按住了屋顶：拿不起来，松手出现按钮。
+        case mark(IslandCell)
+        /// 从下面的托盘拖上来的。
+        case carry
+    }
+
+    /// 这根手指是在转着看，镜头跟着它走。
+    var isLooking: Bool {
+        switch grip {
+        case .look, .greet, .approach: return true
+        default: return false
         }
+    }
+
+    /// 手指底下看不见，拖着的东西往上让这么多点。
+    private static let raised: Float = 44
+    private static func above(_ p: SIMD2<Float>) -> SIMD2<Float> { p - SIMD2(0, raised) }
+
+    /// 按下：先看见要放在哪，还不算放。
+    func press(at point: SIMD2<Float>) {
+        letGo()
+        ring = nil
+        isPicking = false
+        if tool != .take, let walker = scene.walker(at: point) { return grip = .greet(walker) }
+        guard let hit = scene.hit(at: point) else { return }
+        if scene.cellPoints < IslandScene.tooSmall { return grip = .approach(hit.beside) }
+        if tool == .take { return grip = .smash(hit, before: scene.grid) }
+        if let c = hit.cell, canTurn(c, hit) { return grip = .turn(c, hit) }
+        grip = .build(hit)
+        preview(scene.grid.spots(for: kind, at: hit))
+    }
+
+    /// 挪动：岛上拖出一排，拿起来的跟着走，锤子划过去连着敲。
+    func slide(to point: SIMD2<Float>) {
+        switch grip {
+        case .look, .mark: break
+        case .greet, .approach: grip = .look
+        case .turn(_, let hit):
+            grip = .build(hit)
+            slide(to: point)
+        case .build(let hit):
+            guard kind.makesRows else { return preview(scene.hit(at: point).map { scene.grid.spots(for: kind, at: $0) } ?? []) }
+            guard let to = scene.column(at: point, level: hit.beside.y) else { return }
+            preview(scene.grid.row(from: hit.beside, toX: to.x, z: to.z))
+        case .lift(let c, let piece, _):
+            let to = scene.hit(at: Self.above(point))?.beside
+            let spot = to.flatMap { scene.grid.isFree($0) ? $0 : nil } ?? c
+            scene.preview([spot: scene.grid.fitted(piece, at: spot)])
+        case .carry:
+            preview(scene.hit(at: Self.above(point)).map { scene.grid.spots(for: kind, at: $0) } ?? [])
+        case .smash(let first, let before):
+            smash(first, before)
+            if let hit = scene.hit(at: point, in: before) { smash(hit, before) }
+        }
+    }
+
+    /// 挪过以后抬起来。
+    func drop() {
+        let was = grip
+        grip = .look
+        switch was {
+        case .look, .greet, .approach, .turn: break
+        case .build, .carry:
+            let cells = scene.ghostCells.keys.sorted { ($0.y, $0.z, $0.x) < ($1.y, $1.z, $1.x) }
+            scene.preview([:])
+            place(cells)
+        case .lift(let c, _, let before):
+            let to = scene.ghostCells.keys.first ?? c
+            scene.preview([:])
+            guard let new = before.moving(c, to: to) else {
+                scene.show(before)
+                return offer(c)
+            }
+            change(to: new, from: before)
+            offer(to)
+            app?.sound.play("island-pop", volume: 0.8)
+        case .mark(let c): offer(c)
+        case .smash(_, let before): settle(from: before)
+        }
+    }
+
+    /// 没挪动就抬起来：点一下。
+    func tap() {
+        switch grip {
+        case .greet(let walker):
+            grip = .look
+            greet(walker)
+        case .approach(let c):
+            grip = .look
+            scene.look(at: scene.closeUp(on: scene.grid.floor(c)), seconds: 0.7)
+        case .turn(let c, _):
+            grip = .look
+            turn(c)
+        case .smash(let hit, _):
+            grip = .look
+            take(hit)
+        default: drop()
+        }
+    }
+
+    /// 按住一会儿：把它拿起来。按着空地没有反应。
+    func hold() {
+        let hit: IslandHit
+        switch grip {
+        case .build(let one), .turn(_, let one): hit = one
+        default: return
+        }
+        guard let c = hit.cell, let piece = scene.grid[c] else { return }
+        app?.sound.tone(760, 0.1, volume: 0.1)
+        guard piece.kind != .roof else {
+            scene.preview([:])
+            return grip = .mark(c)
+        }
+        let before = scene.grid
+        var rest = before
+        rest.take(c)
+        grip = .lift(c, piece, before: before)
+        scene.show(rest)
+        scene.preview([c: piece])
+    }
+
+    /// 来了第二根手指、画面盖住了：手里的不算，拿起来的放回原处；已经敲掉的留着，能撤销。
+    func letGo() {
+        let was = grip
+        grip = .look
+        hint.stop()
+        scene.preview([:])
+        switch was {
+        case .lift(_, _, let before): scene.show(before)
+        case .smash(_, let before): settle(from: before)
+        default: break
+        }
+    }
+
+    /// 从托盘里把 kind 拖到岛上。
+    func carry(_ kind: IslandKind, to point: SIMD2<Float>) {
+        if case .carry = grip {} else {
+            letGo()
+            ring = nil
+            isPicking = false
+            self.kind = kind
+            tool = .build
+            grip = .carry
+        }
+        slide(to: point)
+    }
+    var isCarrying: Bool {
+        if case .carry = grip { return true }
+        return false
+    }
+
+    /// 照着孩子那样点一下，演示和测试用。
+    func tapped(at point: SIMD2<Float>) {
+        press(at: point)
+        tap()
+    }
+
+    /// 照着孩子那样按下、（按住、）拖过去、松手。
+    func dragged(from: SIMD2<Float>, to: SIMD2<Float>, holding: Bool = false) {
+        press(at: from)
+        if holding { hold() }
+        let step = (to - from) / 12
+        for k in 1...12 { slide(to: from + step * Float(k)) }
+        drop()
     }
 
     /// 点有方向的东西就是转它。点门的顶上、拿着屋顶点门，还是盖上去。
@@ -441,62 +653,108 @@ final class IslandPlay: ObservableObject {
         var new = scene.grid
         new.turn(c, to: to)
         change(to: new)
-        offerTurn(c)
+        offer(c)
         app?.sound.play("island-turn", volume: 0.9)
     }
 
-    private func offerTurn(_ c: IslandCell) {
-        turningAge = 0
-        let one = scene.grid.turned(c) == nil ? nil : c
-        if turning != one { turning = one }
-    }
+    func canTurn(_ c: IslandCell) -> Bool { scene.grid.turned(c) != nil }
+    /// 从别的世界带来的已经涂过了，这里不换颜色。
+    func canPaint(_ c: IslandCell) -> Bool { scene.grid[c].map { $0.kind != .thing } ?? false }
 
-    /// 按住一会儿，和拿着画笔点一下一样。
-    func pressed(at point: SIMD2<Float>) {
-        if let hit = scene.hit(at: point) { brush(hit) }
-    }
-
-    func canPaint(at point: SIMD2<Float>) -> Bool {
-        guard let hit = scene.hit(at: point) else { return false }
-        return hit.cell.map { scene.grid[$0]?.kind != .thing } ?? true
+    /// 上面浮出按钮：转、换颜色、敲掉。
+    private func offer(_ c: IslandCell) {
+        let one = scene.grid[c] == nil ? nil : c
+        if ring != one { ring = one }
     }
 
     private func nope() { app?.sound.tone(330, 0.12, volume: 0.07, slide: 300) }
 
-    private func build(at hit: IslandHit) {
-        let grid = scene.grid, cells = grid.spots(for: kind, at: hit)
-        guard !cells.isEmpty else { return nope() }
-        guard grid.room(for: kind) >= cells.count else {
+    /// 手里的东西放在这几格是什么样。
+    private func pieces(at cells: [IslandCell]) -> [IslandCell: IslandPiece] {
+        let grid = scene.grid, room = grid.room(for: kind)
+        isTight = room < cells.count
+        // 屋顶要么整片，要么不盖
+        guard !isTight || kind.makesRows else { return [:] }
+        return cells.prefix(room).reduce(into: [:]) { all, c in
+            all[c] = IslandPiece(kind: kind, turn: grid.turn(for: kind, at: c, away: scene.away), skin: kind == .thing ? nil : held[kind], thing: kind == .thing ? thing : nil)
+        }
+    }
+
+    /// 小手示范时摆出来看看，不放下。
+    func rehearse(from hit: IslandHit, to point: SIMD2<Float>) {
+        guard let to = scene.column(at: point, level: hit.beside.y) else { return }
+        preview(scene.grid.row(from: hit.beside, toX: to.x, z: to.z))
+    }
+
+    private func preview(_ cells: [IslandCell]) {
+        if !cells.isEmpty { dressHand() }
+        scene.preview(kind == .thing && thing == nil ? [:] : pieces(at: cells))
+    }
+
+    /// 手里拿的先准备好样子。
+    private func dressHand() {
+        if kind == .thing {
+            if let thing { makeMold(thing) }
+        } else if let skin = held[kind], !scene.isDressed(IslandScene.Look(kind: kind, skin: skin)) {
+            dress(kind, skin)
+        }
+    }
+
+    private func place(_ cells: [IslandCell]) {
+        let grid = scene.grid
+        guard !cells.isEmpty else {
+            // 岛满了，或者那里放不了
             nope()
+            guard isTight else { return }
             let full = content.lines.full
             if quiet > 5 { app?.say(full.en, chinese: full.zh) }
             quiet = 0
             return
         }
-        if kind == .thing {
-            guard let thing else { return nope() }
-            makeMold(thing)
-        } else if let skin = held[kind], !scene.isDressed(IslandScene.Look(kind: kind, skin: skin)) {
-            dress(kind, skin)
-        }
+        guard kind != .thing || thing != nil else { return nope() }
+        dressHand()
         var new = grid
         for c in cells {
             new.put(IslandPiece(kind: kind, turn: new.turn(for: kind, at: c, away: scene.away), skin: kind == .thing ? nil : held[kind], thing: kind == .thing ? thing : nil), at: c)
         }
         let homes = grid.rooms().count
         change(to: new)
-        offerTurn(cells[0])
+        // 有方向的才马上浮出按钮，不然每放一块都冒出来
+        if cells.count == 1, new.turned(cells[0]) != nil { offer(cells[0]) }
         app?.sound.play(noise(cells), volume: 0.9)
+        if cells.count > 1, kind.makesRows { hint.learned() }
         if new.rooms().count > homes { return housed(new, near: cells[0]) }
-        placed(at: cells[0])
+        placed(at: cells)
     }
 
     private func take(_ hit: IslandHit) {
         guard let c = hit.cell else { return nope() }
+        remove(c)
+    }
+
+    /// 敲掉这一块；屋顶一次一整片。
+    func remove(_ c: IslandCell) {
+        guard scene.grid[c] != nil else { return nope() }
         var new = scene.grid
         for one in new.whole(c) { new.take(one) }
+        ring = nil
         change(to: new)
         app?.sound.play("island-break", volume: 0.9)
+    }
+
+    /// 划到的敲掉。屋顶要单独点，免得划一下整片都没了。
+    private func smash(_ hit: IslandHit, _ before: IslandGrid) {
+        guard let c = hit.cell, let piece = scene.grid[c], piece.kind != .roof else { return }
+        var new = scene.grid
+        new.take(c)
+        scene.show(new, isQuick: true)
+        app?.sound.play("island-break", volume: 0.7)
+    }
+
+    /// 划着敲完了：一整下算一步，撤销一次全回来。
+    private func settle(from before: IslandGrid) {
+        guard scene.grid != before else { return }
+        remember(before)
     }
 
     /// 放下时的声音：越高的一层越高；整片屋顶是一串；摆东西是啵的一下。
@@ -507,9 +765,20 @@ final class IslandPlay: ObservableObject {
     /// 见 ios/tools/island/sounds.py。
     static let noises = ["put1", "put2", "put3", "put4", "roof", "break", "turn", "pop"].map { "island-" + $0 }
 
-    private func brush(_ hit: IslandHit) {
-        guard let c = hit.cell, let piece = scene.grid[c] else { return paint(IslandPaint(kind: "ground", skin: groundSkin ?? "ground")) }
-        guard piece.kind != .thing else { return nope() }
+    /// 给草地画花纹。
+    func paintGround() {
+        letGo()
+        ring = nil
+        isPicking = false
+        tool = .build
+        app?.sound.tone(660, 0.12, volume: 0.1)
+        paint(IslandPaint(kind: "ground", skin: groundSkin ?? "ground"))
+    }
+
+    /// 给放好的这一块、和连着它一样的换颜色。
+    func brush(_ c: IslandCell) {
+        guard let piece = scene.grid[c], piece.kind != .thing else { return nope() }
+        ring = nil
         app?.sound.tone(660, 0.12, volume: 0.1)
         if let skin = piece.skin { return paint(IslandPaint(kind: piece.kind.rawValue, skin: skin)) }
         let cells = scene.grid.alike(c)
@@ -521,19 +790,26 @@ final class IslandPlay: ObservableObject {
         change(to: new)
     }
 
-    private func change(to grid: IslandGrid) {
-        guard grid != scene.grid else { return }
-        past = past.suffix(29) + [scene.grid]
-        canUndo = true
+    /// from：拿起来以前的岛，撤销回到那里；平时就是现在的。
+    private func change(to grid: IslandGrid, from before: IslandGrid? = nil) {
+        let old = before ?? scene.grid
+        guard grid != old else { return }
         scene.show(grid)
-        isEmpty = grid.pieces.isEmpty
+        remember(old)
+    }
+
+    /// 岛已经变了：记下变以前的样子，存起来。
+    private func remember(_ old: IslandGrid) {
+        past = past.suffix(29) + [old]
+        canUndo = true
+        isEmpty = scene.grid.pieces.isEmpty
         recount()
         save()
     }
 
     /// 拿走了的不算给过它。
     private func recount() {
-        if let c = turning, scene.grid.turned(c) == nil { turning = nil }
+        if let c = ring, scene.grid[c] == nil { ring = nil }
         guard var now = wish else { return }
         now.keep { scene.grid[$0] != nil }
         if now != wish { wish = now }
@@ -585,9 +861,15 @@ final class IslandPlay: ObservableObject {
         return content.piece(kind).map { ($0.word, color(of: held[kind])) }
     }
 
-    /// 放好一样：正好是它要的就谢谢她；不是就什么也不说，不算错。
-    private func placed(at c: IslandCell) {
-        guard let now = give(at: c), let asker else { return }
+    /// 放好了：正好是它要的就谢谢她；不是就什么也不说，不算错。一排里每块都算。
+    private func placed(at cells: [IslandCell]) {
+        var last: IslandWish?
+        for c in cells {
+            guard let now = give(at: c) else { continue }
+            last = now
+            if now.isGranted { break }
+        }
+        guard let now = last, let asker else { return }
         guard now.isGranted else {
             // 还没够：说还差几个，再等她
             asker.face(for: 3, with: "happy")
@@ -619,7 +901,7 @@ final class IslandPlay: ObservableObject {
     private func housed(_ grid: IslandGrid, near c: IslandCell) {
         let at = grid.floor(c)
         guard let app, let room = grid.rooms().min(by: { a, b in Self.far(a, at, grid) < Self.far(b, at, grid) }),
-              let walker = scene.walkers.min(by: { simd_distance($0.holder.position, at) < simd_distance($1.holder.position, at) }) else { return placed(at: c) }
+              let walker = scene.walkers.min(by: { simd_distance($0.holder.position, at) < simd_distance($1.holder.position, at) }) else { return placed(at: [c]) }
         // 用得最多的颜色，教过的大小
         var count: [String: Int] = [:]
         for w in room.walls { if let en = color(of: grid[w]?.skin) { count[en, default: 0] += 1 } }
@@ -664,10 +946,7 @@ final class IslandPlay: ObservableObject {
     private func tick(_ dt: Float) {
         quiet += dt
         clock.add(dt, work: scene.work)
-        if turning != nil {
-            turningAge += dt
-            if turningAge > 5 { turning = nil }
-        }
+        if isWide != scene.isWide { isWide = scene.isWide }
         // 演示时不自己降，每次量的才能比；录像最后会专门降下来量
         if !Demo.isOn, ease.add(dt) { lower(to: ease.level) }
         if wish != nil {

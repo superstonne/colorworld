@@ -318,6 +318,15 @@ struct Fingers {
         case release(still: Bool)
         case tap(SIMD2<Float>)
         case longPress(SIMD2<Float>)
+        // 下面四种只有 builds 开着才有（我的小岛）
+        /// 第一根手指刚按下。
+        case press(SIMD2<Float>)
+        /// 单指挪到了这里，跟在 grab、drag 后面。
+        case slide(SIMD2<Float>)
+        /// 单指挪过以后抬起来了。
+        case drop
+        /// 来了第二根手指，或者被系统收走了：刚才按着的不算。
+        case cancel
     }
 
     /// 一根手指：id 认出是哪一根，at 是在画面上的位置（点）。
@@ -341,11 +350,15 @@ struct Fingers {
     static let slop: Float = 12
     /// 按住多少秒算长按。
     static let holdSeconds: Double = 1
+    /// 小岛上按住多久算把东西拿起来。
+    static let liftSeconds: Double = 0.4
     /// 停了这么多秒才松手，就不再滑。
     static let pause: Double = 0.08
 
     /// 两根手指能不能拧着转。平常的世界双指只放大缩小。
     var twists = false
+    /// 单指是在搭东西：按下、挪动、抬起都要知道。长按以后还能接着挪。
+    var builds = false
     private var phase = Phase.idle
     /// 按着的手指，按先后排，最多两根。
     private var down: [Finger] = []
@@ -368,12 +381,12 @@ struct Fingers {
         if down.count == 1 {
             phase = .pressed(from: finger.at)
             pair = nil
-            return []
+            return builds ? [.press(finger.at)] : []
         }
         if case .done = phase { return [] }
         phase = .pinching
         pair = measure()
-        return [.grab]
+        return builds ? [.cancel, .grab] : [.grab]
     }
 
     /// 一次可以有两根手指一起动。
@@ -402,11 +415,12 @@ struct Fingers {
             // 从这里开始跟手，前面攒的 12 点不一下跳过去
             phase = .dragging
             last = time
-            return [.grab]
+            return builds ? [.grab, .slide(now)] : [.grab]
         case .dragging:
             let step = now - old, seconds = Float(max(0.001, time - last))
             last = time
-            return [.drag(dx: step.x, dy: step.y, dt: seconds)]
+            let drag = Action.drag(dx: step.x, dy: step.y, dt: seconds)
+            return builds ? [drag, .slide(now)] : [drag]
         }
     }
 
@@ -420,9 +434,10 @@ struct Fingers {
         pair = nil
         switch was {
         case .pressed:
-            return cancelled ? [] : [.tap(finger.at)]
+            return cancelled ? (builds ? [.cancel] : []) : [.tap(finger.at)]
         case .dragging:
-            return [.release(still: time - last > Self.pause)]
+            let release = Action.release(still: time - last > Self.pause)
+            return builds ? [release, cancelled ? .cancel : .drop] : [release]
         case .pinching:
             return [.release(still: true)]
         case .idle, .done:
@@ -433,7 +448,7 @@ struct Fingers {
     /// 按满 1 秒了：还没挪开、也没有第二根手指才算。
     mutating func hold() -> [Action] {
         guard case .pressed = phase, let at = down.first?.at else { return [] }
-        phase = .done
+        if !builds { phase = .done }
         return [.longPress(at)]
     }
 
@@ -444,8 +459,9 @@ struct Fingers {
         pair = nil
         down = []
         switch was {
-        case .dragging, .pinching: return [.release(still: true)]
-        case .idle, .pressed, .done: return []
+        case .dragging, .pinching: return builds ? [.release(still: true), .cancel] : [.release(still: true)]
+        case .pressed: return builds ? [.cancel] : []
+        case .idle, .done: return []
         }
     }
 

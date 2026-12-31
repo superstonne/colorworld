@@ -105,6 +105,50 @@ extension Demo {
             await wait(1)
             log("撤销，回到 \(play.scene.grid.pieces.count) 块")
 
+            /// 一点一点拖过去，录像里看得见半透明的那一排。
+            func drag(_ from: IslandCell, _ to: IslandCell, holding: Bool = false, up: Float = 0) async {
+                let floor = play.scene.grid
+                guard let a = play.scene.screen(floor.floor(from) + SIMD3(0, up, 0)), let b = play.scene.screen(floor.floor(to)) else { return }
+                play.press(at: a)
+                await wait(0.5)
+                if holding {
+                    play.hold()
+                    await wait(0.6)
+                }
+                // 拿起来的比手指高 44 点
+                let end = b + SIMD2<Float>(0, holding ? 44 : 0), step = (end - a) / 20
+                for k in 1...20 {
+                    play.slide(to: a + step * Float(k))
+                    await wait(0.05)
+                }
+                await wait(0.5)
+                play.drop()
+                await wait(1.2)
+            }
+            play.choose(.block)
+            await wait(1)
+            await drag(cell(0, 0, 2), cell(5, 0, 2))
+            log("拖出一排，共 \(play.scene.grid.pieces.count) 块")
+            await drag(cell(5, 0, 2), cell(7, 0, 1), holding: true, up: 0.8)
+            log("按住挪走一块，还是 \(play.scene.grid.pieces.count) 块，浮出按钮：\(play.ring != nil)")
+            await wait(1.5)
+            play.choose(.block)
+            await wait(2)
+            log("再点一次，花纹冒出来：\(play.isPicking)")
+            play.toggle(.take)
+            await wait(1.2)
+            await drag(cell(0, 0, 2), cell(5, 0, 2), up: 0.4)
+            log("锤子划过去，剩 \(play.scene.grid.pieces.count) 块")
+            play.undo()
+            await wait(1.2)
+            log("撤销一次，回到 \(play.scene.grid.pieces.count) 块")
+            play.toggleWide()
+            await wait(2.5)
+            let before = play.scene.grid.pieces.count
+            await tap(cell(5, 0, 5))
+            await wait(1.5)
+            log("看整座岛时点一下：走近了 \(!play.scene.isWide)，没有乱放 \(play.scene.grid.pieces.count == before)")
+
             // 楼梯自己朝着旁边那块；再点一下、点浮着的按钮，各转一格，按四下回到原来
             play.choose(.stairs)
             await wait(1)
@@ -118,7 +162,7 @@ extension Demo {
                 play.turn(step)
                 await wait(0.6)
             }
-            log("楼梯先朝 \(first ?? -1)，点一下朝 \(second ?? -1)，再点三下朝 \(play.scene.grid[step]?.turn ?? -1)，按钮亮着：\(play.turning == step)")
+            log("楼梯先朝 \(first ?? -1)，点一下朝 \(second ?? -1)，再点三下朝 \(play.scene.grid[step]?.turn ?? -1)，按钮亮着：\(play.ring == step)")
 
             // 画花纹
             for (kind, colors) in [(IslandKind.block, ["#ff3b30"]), (.door, ["#0a84ff", "#ffd60a", "#ffd60a", "#ff3b30"]), (.roof, ["#a259e6", "#ff8fa3"]),
@@ -130,6 +174,12 @@ extension Demo {
                 model.finishBoard()
                 await wait(1.6)
             }
+            play.paintGround()
+            await wait(1.5)
+            if let engine = model.board?.engine { paint(engine, colors: ["#bfe58a"], scribble: false) }
+            await wait(1)
+            model.finishBoard()
+            await wait(1.6)
             log("画了 \(play.skins.count) 张花纹，内存 \(LushGate.megabytes()) 兆")
 
             let skins = play.held

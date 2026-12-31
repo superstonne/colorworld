@@ -256,6 +256,25 @@ final class HandTests: XCTestCase {
         }
     }
 
+    /// 小岛上单指是在搭东西：按下、挪、抬起都说；按住以后还能接着拖；第二根手指来了就不算。
+    func testBuildingFingersTellEverything() {
+        var f = Fingers()
+        f.builds = true
+        XCTAssertEqual(f.begin(finger(1, 100, 100), time: 0), [.press([100, 100])])
+        XCTAssertEqual(f.end(finger(1, 104, 100), time: 0.1), [.tap([104, 100])])
+        _ = f.begin(finger(1, 100, 100), time: 1)
+        XCTAssertEqual(f.hold(), [.longPress([100, 100])])
+        XCTAssertEqual(f.move([finger(1, 130, 100)], time: 2), [.grab, .slide([130, 100])])
+        XCTAssertEqual(f.move([finger(1, 134, 98)], time: 2.5), [.drag(dx: 4, dy: -2, dt: 0.5), .slide([134, 98])])
+        XCTAssertEqual(f.end(finger(1, 134, 98), time: 2.52), [.release(still: false), .drop])
+        _ = f.begin(finger(1, 100, 100), time: 3)
+        XCTAssertEqual(f.begin(finger(2, 200, 100), time: 3), [.cancel, .grab])
+        _ = f.end(finger(1, 100, 100), time: 3.1)
+        XCTAssertEqual(f.end(finger(2, 200, 100), time: 3.2), [.release(still: true)])
+        _ = f.begin(finger(1, 100, 100), time: 4)
+        XCTAssertEqual(f.end(finger(1, 100, 100), time: 4.1, cancelled: true), [.cancel])
+    }
+
     func testLongPress() {
         var f = Fingers()
         _ = f.begin(finger(1, 100, 100), time: 0)
