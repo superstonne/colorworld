@@ -8,7 +8,7 @@ import tempfile
 
 root = pathlib.Path(__file__).resolve().parents[2]
 shared = (root / "ios/ColorWorld/World/LushMath.h").read_text(encoding="utf-8")
-shared = re.sub(r"//[^\n]*", "", re.sub(r"^#.*$", "", shared, flags=re.M)).replace("static ", "")
+shared = re.sub(r"//[^\n]*", "", re.sub(r"^#.*$", "", shared, flags=re.M)).replace("static ", "").replace("atan2(", "atan(")
 shared = re.sub(r"\n\s*\n+", "\n", shared)
 out = root / "android/app/src/main/assets/materials"
 out.mkdir(parents=True, exist_ok=True)
