@@ -21,6 +21,8 @@ final class Play {
             case door, lit, open, pass
             /// 小动物许愿：ids 那只头上冒出泡泡；去画（ticket 里写着画什么）；收起来；吃的落地弹一下；咬一口；叫一声。
             case wish, paint, unwish, bounce, bite, call
+            /// 喂食：摆出盘子（ids 是吃的，symbols 是她画过的那张在哪个愿望里，没画过是空的）；拿起 ids；ids 那样发亮；吃了一口。
+            case tray, pick, light, chew
         }
         let kind: Kind
         var en: String?
@@ -40,6 +42,8 @@ final class Play {
     private var help: ChineseHelp { teacher.help }
     private unowned let life: Life
     private var painted: [String: Ladder.Painted] = [:]
+    /// 每样用得最多的颜色，念名字用。
+    private var mains: [String: String] = [:]
     private var shows: [Show] = []
 
     private var time: Double = 0
@@ -66,6 +70,7 @@ final class Play {
 
     /// 她给一样东西用了哪些颜色。main 空着是还没活过来。
     func paint(_ id: String, main: String?, used: [String]) {
+        mains[id] = main
         painted[id] = Ladder.Painted(main: Voice.english(main), used: Set(used.compactMap(PaintColor.find).flatMap(\.looksLike)))
     }
 
@@ -98,17 +103,23 @@ final class Play {
     /// 出一题。from 是记在哪本学习记录里；试玩用一本用完就扔的。
     @discardableResult
     private func offer(from book: LanguageBook, acts: Bool = true) -> Offer {
-        // 喂食、店里的还没搬过来，先不报有什么吃的，轮到店里就换成找一找
-        let here = acts ? Ladder.Here(actors: life.acting.free, awake: life.awake) : .nobody
+        // 店里的还没搬过来，轮到就换成找一找
+        let here = acts ? Ladder.Here(actors: life.acting.free, foods: Food.all.map(\.word), awake: life.awake) : .nobody
         var next = Quest.task(world: pack, book: book, painted: painted, here: here, variant: variant)
         switch next?.current?.play {
-        case .buy, .seek, .give: next = Quest.task(world: pack, book: book, painted: painted, variant: variant)
-        case .act, nil: break
+        case .buy, .seek: next = Quest.task(world: pack, book: book, painted: painted, variant: variant)
+        case .act, .give, nil: break
         }
         guard let q = next, q.current?.usesGems == false else { return .nothing }
         if case .act(let id, let who) = q.current?.play {
             guard let command = Command.shown.first(where: { $0.id == id }), life.acting.begin(command, by: who, awake: life.awake) else { return .busy }
             life.overview()
+        }
+        if let give = q.current?.give {
+            guard life.acting.gather(give.stage == .what ? give.who.first : nil) else { return .busy }
+            life.overview()
+            let drawn = teacher.wishes.all(in: pack.id).filter { $0.granted != nil }
+            shows.append(Show(kind: .tray, symbols: give.tray.map { food in drawn.first { $0.word == food }?.id ?? "" }, ids: give.tray))
         }
         variant += 1
         pace.ask(Date())
@@ -164,6 +175,18 @@ final class Play {
         }
     }
 
+    /// 自动试玩用：马上喂一次。
+    func tryFeed() {
+        let book = Self.known(pack)
+        for food in Food.all { for _ in 0..<3 { book.heard(food.word, in: "wish"); book.heard(food.word, in: "tap") } }
+        for _ in 0..<12 where quest == nil {
+            offer(from: book)
+            if quest?.current?.give != nil { return }
+            close()
+            shows = []
+        }
+    }
+
     static func known(_ pack: WorldPack, isSolid: Bool = false) -> LanguageBook {
         let book = LanguageBook(file: nil)
         for word in pack.coreWords + pack.elements.compactMap(\.spoken) + Command.all.map(\.key) {
@@ -178,7 +201,13 @@ final class Play {
         guard let quest, let q = quest.current else { return }
         isAsking = true
         lastTouch = time
-        shows.append(Show(kind: .say, en: q.prompt, symbols: q.askSymbols, isAsk: true))
+        // 想吃东西的自己开口：叫一声、动一动，气泡里是它
+        let asker = q.give.flatMap { $0.stage == .what ? $0.who.first : nil }
+        if let asker {
+            shows.append(Show(kind: .call, ids: [asker]))
+            life.tapped(asker)
+        }
+        shows.append(Show(kind: .say, en: q.prompt, symbols: q.askSymbols, ids: asker.map { [$0] } ?? [], isAsk: true))
         for word in [q.word] + q.skills { quest.book.heard(word, in: "task") }
     }
 
@@ -189,7 +218,7 @@ final class Play {
 
     private func startHelp() {
         guard let q = quest else { return }
-        for step in q.helpPlan(chinese: help) { after(step.after) { [weak self] in self?.give(step.help) } }
+        for step in q.helpPlan(chinese: help, isSilent: teacher.isSilent) { after(step.after) { [weak self] in self?.give(step.help) } }
     }
 
     private func give(_ help: Quest.Help) {
@@ -198,6 +227,7 @@ final class Play {
         let one = example(of: now)
         switch help {
         case .slowly: shows.append(Show(kind: .slowly, en: now.phrase))
+        case .picture where now.give.map { $0.stage != .who } == true: shows.append(Show(kind: .light, ids: now.give.map { [$0.food] } ?? []))
         case .picture: shows.append(Show(kind: .picture, ids: one.map { [$0] } ?? []))
         case .chinese: shows.append(Show(kind: .chinese, zh: now.chinese))
         case .glow: nudge(now)
@@ -235,6 +265,10 @@ final class Play {
         }
         lastTouch = time
         guard let element = pack.element(id) else { return true }
+        if let give = q.current?.give {
+            tapped(element, give)
+            return true
+        }
         life.tapped(id)
         guard isAsking, let asked = q.current else { return true }
         let colors = painted[id].flatMap { life.awake.contains(id) ? $0 : nil }
@@ -264,8 +298,87 @@ final class Play {
         return true
     }
 
+    // MARK: 喂食（照着 AppModel 的「喂食」一段；盘子在 Kotlin 的 TrayView）
+
+    /// 拿在手里的，等她点小动物。
+    private var picked: String?
+
+    /// 正拖着吃的：别当成没人理。
+    func holdsFood() { lastTouch = time }
+
+    /// 点了盘子里的一样：它自己说想吃什么时，点一下就给它；别的时候先拿着，等她点小动物。
+    func pick(_ food: String) {
+        guard isAsking, let give = quest?.current?.give else { return }
+        lastTouch = time
+        if give.stage == .what, let who = give.who.first { return feed(food, to: who) }
+        picked = food
+        shows.append(Show(kind: .pick, ids: [food]))
+    }
+
+    /// 拖到 who 身上松手。说想吃的只有一只，拖到旁边那只身上也是给它的。
+    func drop(_ food: String, on who: String) {
+        guard isAsking, let give = quest?.current?.give, life.awake.contains(who) else { return }
+        lastTouch = time
+        feed(food, to: give.stage == .what ? give.who.first ?? who : who)
+    }
+
+    /// 喂食时点了世界里的东西：拿着吃的点小动物就是喂它；没拿就只念名字。
+    private func tapped(_ element: WorldPack.Element, _ give: Give) {
+        if element.kind == .actor, life.awake.contains(element.id), let food = picked ?? (give.tray.count == 1 ? give.tray.first : nil) { return feed(food, to: element.id) }
+        life.tapped(element.id)
+        guard let said = teacher.name(element.id, in: pack.id, color: mains[element.id], waking: false, again: false) else { return }
+        shows.append(Show(kind: .add, en: said.en, zh: said.isLater ? nil : said.zh))
+    }
+
+    private func feed(_ food: String, to who: String) {
+        guard isAsking, let q = quest, let now = q.current, let give = now.give, let element = pack.element(who) else { return }
+        let zh = Food.find(food)?.zh ?? food
+        picked = nil
+        isAsking = false
+        mark += 1 // 帮助先停，不打断它道谢
+        life.tapped(who)
+        shows.append(Show(kind: .chew, ids: [who]))
+        switch q.answer(element: give.answer(food, to: who), word: food) {
+        case .correct:
+            shows.append(Show(kind: .right))
+            shows.append(Show(kind: .say, en: "Yes! " + now.cheer, symbols: ["star.fill"], ids: [who]))
+            let thanks = Wish(world: pack.id, who: who, kind: .food, word: food).thanks
+            let said = teacher.say(thanks.en, thanks.told(by: element.chinese), word: thanks.key, again: false, waits: false)
+            shows.append(Show(kind: .add, en: said.en, zh: said.zh))
+            after(4.2) { [weak self] in self?.close() }
+        case .other:
+            // 喂给谁都吃得高兴，只说出它拿到的是什么；过一会儿再说一遍要什么
+            let said = teacher.say(Self.mine(food), "\(element.chinese)吃到了\(zh)！", word: food, again: false, waits: false)
+            shows.append(Show(kind: .say, en: said.en, zh: said.zh, symbols: ["heart.fill"], ids: [who]))
+            after(4) { [weak self] in
+                guard let self, let now = self.quest?.current else { return }
+                self.isAsking = true
+                self.lastTouch = self.time
+                self.shows.append(Show(kind: .say, en: now.prompt, zh: now.chinese, symbols: now.askSymbols, ids: give.stage == .what ? give.who : [], isAsk: true))
+                self.nudge(now)
+                self.startHelp()
+            }
+        case .finished: close()
+        }
+    }
+
+    private static func mine(_ food: String) -> String { "\(Voice.article(food).capitalizedFirst) for me! Yummy!" }
+
+    // MARK: 点了空地
+
+    /// 叫最近的小动物过来。台上有别的事、没有谁过得去就返回 false。
+    func call(to finger: SIMD2<Float>) -> Bool {
+        guard quest == nil, !isPassing, !isDoorMoment, !life.isInCeremony, !life.wishes.isActive else { return false }
+        return life.call(to: finger) { [weak self] who in
+            guard let self, self.quest == nil, !self.life.wishes.isActive, let zh = self.pack.element(who)?.chinese, let here = TalkContent.bundled?.here.filled(["zh": zh]) else { return }
+            let said = self.teacher.say(here.en, here.told ?? here.zh, word: here.en, again: false, waits: false)
+            self.shows.append(Show(kind: .add, en: said.en, zh: said.zh))
+        }
+    }
+
     func close() {
         guard quest != nil else { return }
+        picked = nil
         if quest?.kind == .challenge { life.door?.close() }
         quest = nil
         life.acting.end()
@@ -535,6 +648,26 @@ final class Play {
             slow.insert(doing)
             zh.insert("谁在\(c.during)？")
             for one in able { if let noun = one.word { en.insert("Yes! The \(noun) is \(doing)!") } }
+        }
+        if !animals.isEmpty, let here = TalkContent.bundled?.here {
+            en.insert(here.en)
+            for one in animals { zh.insert(here.filled(["zh": one.chinese]).told ?? here.zh) }
+        }
+        if pack.lesson.rungs.contains(.give) {
+            for food in Food.all {
+                let thing = Voice.article(food.word), thanks = Wish(world: pack.id, who: "", kind: .food, word: food.word).thanks
+                en.formUnion(["I want \(thing), please!", "Yes! \(thing.capitalizedFirst)!", mine(food.word), thanks.en])
+                slow.insert(food.word)
+                zh.insert("我想吃\(food.zh)！")
+                for one in animals {
+                    zh.insert("\(one.chinese)吃到了\(food.zh)！")
+                    zh.insert(thanks.told(by: one.chinese))
+                    guard let noun = one.word else { continue }
+                    en.formUnion(["Give the \(noun) \(thing).", "Yes! \(thing.capitalizedFirst) for the \(noun)!"])
+                    slow.formUnion(["the \(noun)", "\(thing) for the \(noun)"])
+                    zh.insert("把\(food.zh)给\(Ladder.chinese(noun, in: pack))。")
+                }
+            }
         }
         for one in pack.elements {
             for rung in [Ladder.Rung.word, .size, .number] {

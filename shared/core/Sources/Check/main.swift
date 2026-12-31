@@ -283,3 +283,72 @@ MainActor.assumeIsolated { doors() }
     try? FileManager.default.removeItem(at: folder)
 }
 MainActor.assumeIsolated { wishing() }
+
+// 喂食、点空地、家长页
+@MainActor func feeding() {
+    var stages = Set<String>(), came = 0
+    let lines = Set(Teacher(content: Bundle.main.root, book: nil).everyLine())
+    for pack in packs where !pack.isDraft {
+        let animals = pack.elements.filter { $0.kind == .actor }.map(\.id)
+        let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
+        let life = Life(pack, .init(bodies: bodies, rests: [:], awake: animals, isGentle: false))
+        life.resize(width: 850, height: 390)
+        let teacher = Teacher(content: Bundle.main.root, book: nil), play = Play(pack, teacher: teacher, life: life)
+        play.hidesDoor = true
+        var shows: [Play.Show] = []
+        func pass(_ seconds: Double) {
+            for _ in 0..<Int(seconds * 30) {
+                _ = life.step(dt: 1.0 / 30)
+                play.step(1.0 / 30)
+                while let one = play.next() {
+                    shows.append(one)
+                    if one.kind == .say || one.kind == .add, let en = one.en { need1(lines.contains("en-US|normal|" + en), "单子里没有：\(en)") }
+                    if let zh = one.zh { need1(lines.contains("zh-CN|normal|" + zh), "单子里没有：\(zh)") }
+                    if one.kind == .slowly, let en = one.en { need1(lines.contains("en-US|slow|" + en), "单子里没有慢的：\(en)") }
+                }
+            }
+        }
+        // 点空地：四处点一点，有谁走得过去
+        var isAnyone = false
+        for x in stride(from: 100, through: 750, by: 130) {
+            if play.call(to: [Float(x), 230]) { isAnyone = true }
+            pass(2)
+        }
+        came += isAnyone ? 1 : 0
+        pass(15)
+        for _ in 0..<40 where play.quest == nil {
+            play.tryFeed()
+            if play.quest == nil { pass(1) }
+        }
+        guard let q = play.quest, let give = q.current?.give else {
+            print("     \(pack.name) 没有喂食的题，点空地\(isAnyone ? "有" : "没有")谁过来")
+            continue
+        }
+        stages.insert(give.stage.rawValue)
+        pass(20)
+        need1(shows.contains { $0.kind == .tray && $0.ids == give.tray }, "\(pack.name) 没摆盘子")
+        // 先给错一样：照样高兴，再说一遍要什么
+        if let wrong = give.tray.first(where: { $0 != give.food }) {
+            shows = []
+            play.drop(wrong, on: give.who[0])
+            pass(5)
+            need1(shows.contains { $0.en?.hasSuffix("for me! Yummy!") == true } && shows.contains { $0.isAsk && $0.zh != nil }, "\(pack.name) 给了别的以后不对")
+        }
+        shows = []
+        play.pick(give.food)
+        pass(0.2)
+        if give.stage != .what { _ = play.tapped(give.who[0]) }
+        pass(6)
+        need(shows.contains { $0.kind == .right } && shows.last?.kind == .over && play.quest == nil, "\(pack.name)：\(give.stage) \(give.food) → \(give.who[0])，点空地\(isAnyone ? "有" : "没有")谁过来")
+    }
+    need(!stages.isEmpty && came >= 6, "喂食问过 \(stages.sorted())，\(came) 个世界点空地有谁过来")
+
+    let teacher = Teacher(content: Bundle.main.root, book: nil), page = teacher.report(awake: 3)
+    need(page.parts[0].rows[0].value == "3 个" && page.pages.count == 3 && !page.pages[2].groups.isEmpty, "家长页：\(page.parts[0].rows.map { $0.title + " " + $0.value }.joined(separator: "，"))")
+    teacher.unlockAll()
+    need(teacher.progress.progress.unlocked.count == teacher.all().count, "解锁所有世界")
+    _ = teacher.name("rabbit", in: "forest", color: nil, waking: false, again: false)
+    teacher.forget()
+    need(teacher.progress.progress.unlocked.count == 1 && teacher.book.words.isEmpty, "从头再来，留着第一个世界")
+}
+MainActor.assumeIsolated { feeding() }

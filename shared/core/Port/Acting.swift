@@ -34,6 +34,18 @@ final class Acting {
     /// 手上没事、能来演的：元素 id → 怎么走动。
     var free: [String: String] { actors.filter { $0.value.canPlay() }.mapValues { $0.element.behavior ?? "walk" } }
 
+    /// 喂食时大家都站好等着，不会拖到一半走开。who 是说想吃的那只，请不来就返回 false。
+    func gather(_ who: String?) -> Bool {
+        let free = self.free.keys.sorted()
+        guard !free.isEmpty, who.map(free.contains) ?? true else { return false }
+        for id in free {
+            let role = enter(actors[id]!, haste: 1)
+            role.then(.face(nil), .until(always: true) { _ in false })
+            roles.append(role)
+        }
+        return true
+    }
+
     /// who 一直做 command，别的站好。有谁在地上忙着、请不来，它可能也在蹦，就先不演，返回 false。
     func begin(_ command: Command, by who: String, awake: Set<String>) -> Bool {
         let free = Set(self.free.keys)
@@ -67,6 +79,51 @@ final class Acting {
     }
     /// 角色不抓着动物，动物抓着角色；这里留一份好问它演完没有。
     private var shown: Role?
+
+    // MARK: 点了空地，叫一只过来
+
+    private var called: Role?
+
+    /// 离 point 最近的、涂好又闲着的走过去，到了看着她跳一下。刚叫过来的那只还没走到，就让它改去新的地方。
+    /// 谁都过不去（隔着河）：离那里最近的朝那边走到头，再叫 short，让它开口说一句。没有谁能走才是 false。
+    func call(to point: SIMD2<Float>, short: @escaping @MainActor (String) -> Void) -> Bool {
+        func send(_ role: Role, to spot: SIMD2<Float>, isShort: Bool) {
+            role.then(.go(spot), .face(nil))
+            if isShort { role.then(.run { short($0.actor.element.id) }, .hop()) } else { role.then(.hop()) }
+        }
+        func turn(_ role: Role, to spot: SIMD2<Float>, isShort: Bool = false) {
+            role.restart()
+            role.actor.stop()
+            send(role, to: spot, isShort: isShort)
+        }
+        let now = called.flatMap { $0.isGone ? nil : $0 }
+        if let now, let spot = now.actor.footing(near: point, within: 0.8) {
+            turn(now, to: spot)
+            return true
+        }
+        let free = actors.sorted { $0.key < $1.key }.compactMap { _, actor -> (actor: Actor, spot: SIMD2<Float>, far: Float)? in
+            guard actor.canPlay(), let spot = actor.footing(near: point, within: 0.8) else { return nil }
+            return (actor, spot, Geo.distance(actor.spot, spot))
+        }
+        guard let one = free.min(by: { $0.far < $1.far }) ?? nearest(to: point, or: now?.actor) else { return false }
+        let isShort = Geo.distance(one.spot, point) > 0.8
+        if let now, one.actor === now.actor {
+            turn(now, to: one.spot, isShort: isShort)
+            return true
+        }
+        let role = enter(one.actor, haste: 1.8)
+        send(role, to: one.spot, isShort: isShort)
+        called = role
+        return true
+    }
+
+    /// 谁都到不了 point 时派谁去：现在离得最近的，走到它够得着的最近一处。
+    private func nearest(to point: SIMD2<Float>, or busy: Actor?) -> (actor: Actor, spot: SIMD2<Float>, far: Float)? {
+        actors.sorted { $0.key < $1.key }.compactMap { _, actor -> (actor: Actor, spot: SIMD2<Float>, far: Float)? in
+            guard actor.canPlay() || actor === busy, let spot = actor.footing(near: point, within: .infinity) else { return nil }
+            return (actor, spot, Geo.distance(actor.spot, point))
+        }.min { $0.far < $1.far }
+    }
 
     private func enter(_ actor: Actor, haste: Float) -> Role {
         let role = Role(actor: actor, stories: stories, haste: haste)

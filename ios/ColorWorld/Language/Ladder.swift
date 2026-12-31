@@ -414,7 +414,7 @@ enum Ladder {
         }
     }
 
-    private static func chinese(_ noun: String, in world: WorldPack) -> String {
+    static func chinese(_ noun: String, in world: WorldPack) -> String {
         world.elements.first { $0.word == noun }?.chinese ?? ""
     }
 

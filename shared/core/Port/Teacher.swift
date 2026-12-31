@@ -17,8 +17,9 @@ final class Teacher {
     let wishes: WishBook
     private let root: URL
     private var packs: [String: WorldPack] = [:]
-    /// 安卓还没有家长页，先按 iPad 的默认：新词和卡住时才说中文。
-    let help = ChineseHelp.needed
+    /// 家长定的：什么时候说中文；朗读关没关（关了就不记「听过」）。
+    var help = ChineseHelp.needed
+    var isSilent: Bool { get { book.isMuted } set { book.isMuted = newValue } }
 
     /// content 是内容文件夹，book 是学习记录存在哪；不写就不存。
     init(content: URL, book: URL?) {

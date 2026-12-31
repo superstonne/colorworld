@@ -164,6 +164,12 @@ final class Life {
     /// 只弹一下，不打断它正做着的动作。
     func praise(_ id: String) { if !UIAccessibility.isReduceMotionEnabled, pops[id] == nil { pops[id] = time } }
 
+    /// 点了空地：手指点的那一处（地面），叫一只过来。
+    func call(to finger: SIMD2<Float>, short: @escaping @MainActor (String) -> Void) -> Bool {
+        guard let at = driver.rules.point(under: finger, height: 0.05, from: driver.pose) else { return false }
+        return acting.call(to: SIMD2(at.x, at.z), short: short)
+    }
+
     /// 它现在站在哪，检查用。
     func place(of id: String) -> SIMD3<Float>? { actors[id]?.entity.position }
 

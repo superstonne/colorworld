@@ -140,3 +140,23 @@ CORE(jfloatArray, puff)(JNIEnv *env, jobject self, jfloatArray mask, jfloat size
     free(all);
     return back;
 }
+
+CORE(void, playFeed)(JNIEnv *env, jobject self, jbyteArray food, jbyteArray who) {
+    char *f = take(env, food), *w = take(env, who);
+    cw_play_feed(f, w);
+    free(f);
+    free(w);
+}
+
+CORE(jboolean, playCall)(JNIEnv *env, jobject self, jfloat x, jfloat y) { return cw_play_call(x, y) != 0; }
+
+CORE(jbyteArray, report)(JNIEnv *env, jobject self, jint awake) { return give(env, cw_report(awake)); }
+
+CORE(void, choose)(JNIEnv *env, jobject self, jbyteArray chinese, jboolean silent) {
+    char *c = take(env, chinese);
+    cw_choose(c, silent);
+    free(c);
+}
+
+CORE(void, unlockAll)(JNIEnv *env, jobject self) { cw_unlock_all(); }
+CORE(void, forget)(JNIEnv *env, jobject self) { cw_forget(); }

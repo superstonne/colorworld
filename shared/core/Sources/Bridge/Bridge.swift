@@ -10,7 +10,7 @@ import Android
 /// 安卓打开一个世界要知道的：从哪看、有哪些东西、小动物站哪。都由共用的规则读出来，Kotlin 不自己解析内容包。
 struct WorldLook: Encodable {
     struct Thing: Encodable {
-        let id: String, isActor: Bool, isHero: Bool, isBackdrop: Bool, isSky: Bool, sheet: String, keepsLook: Bool, swims: Bool
+        let id: String, isActor: Bool, isHero: Bool, isBackdrop: Bool, isSky: Bool, sheet: String, keepsLook: Bool, swims: Bool, isGround: Bool
         let entity: String?, scale: Float?
     }
     let name: String, en: String
@@ -27,7 +27,7 @@ struct WorldLook: Encodable {
         things = pack.elements.map {
             Thing(id: $0.id, isActor: $0.kind == .actor, isHero: pack.isHero($0.id), isBackdrop: $0.isBackdrop, isSky: $0.place == .sky,
                   sheet: $0.sheet, keepsLook: $0.blank == "model",
-                  swims: $0.kind == .actor && ($0.behavior == "swim" || $0.behavior == "float"),
+                  swims: $0.kind == .actor && ($0.behavior == "swim" || $0.behavior == "float"), isGround: $0.isBackdrop && $0.place == .ground,
                   entity: $0.entity, scale: $0.scale)
         }
     }
@@ -163,7 +163,7 @@ public func playActs(_ id: UnsafePointer<CChar>) -> Int32 {
     return onMain { play?.acts(id) == true ? 1 : 0 }
 }
 
-/// what：0 忙完了，1 正忙着，2 再听一遍，3 马上出一题、4 马上出一道看动作的（自动试玩）、5 点了门、6 门别自己冒出来（自动试玩）、7 点了许愿的泡泡、8 没画完就回来了、9 去涂别的，愿望先放下、10 马上许一个愿（自动试玩）。
+/// what：0 忙完了，1 正忙着，2 再听一遍，3 马上出一题、4 马上出一道看动作的（自动试玩）、5 点了门、6 门别自己冒出来（自动试玩）、7 点了许愿的泡泡、8 没画完就回来了、9 去涂别的，愿望先放下、10 马上许一个愿、11 马上喂一次（自动试玩）、12 正拖着吃的。
 @_cdecl("cw_play_tell")
 public func playTell(_ what: Int32) {
     onMain {
@@ -177,7 +177,9 @@ public func playTell(_ what: Int32) {
         case 7: play?.acceptWish()
         case 8: play?.keepWish()
         case 9: play?.dropWish()
-        default: play?.tryWish()
+        case 10: play?.tryWish()
+        case 11: play?.tryFeed()
+        default: play?.holdsFood()
         }
     }
 }
@@ -212,3 +214,35 @@ public func playPaint(_ id: UnsafePointer<CChar>, _ color: UnsafePointer<CChar>,
     let id = String(cString: id), color = String(cString: color), used = String(cString: used)
     onMain { play?.paint(id, main: color.isEmpty ? nil : color, used: used.split(separator: ",").map(String.init)) }
 }
+
+/// 喂食：把 food 拖到 who 身上；who 空着是在盘子里点了它。
+@_cdecl("cw_play_feed")
+public func playFeed(_ food: UnsafePointer<CChar>, _ who: UnsafePointer<CChar>) {
+    let food = String(cString: food), who = String(cString: who)
+    onMain { who.isEmpty ? play?.pick(food) : play?.drop(food, on: who) }
+}
+
+/// 点了空地（dp）：返回 1 就是有小动物过去了。
+@_cdecl("cw_play_call")
+public func playCall(_ x: Float, _ y: Float) -> Int32 { onMain { play?.call(to: SIMD2(x, y)) == true ? 1 : 0 } }
+
+// MARK: 家长中心（Port/Parent.swift）
+
+@_cdecl("cw_report")
+public func report(_ awake: Int32) -> UnsafeMutablePointer<CChar>? { json(onMain { teacher?.report(awake: Int(awake)) }) }
+
+/// 什么时候说中文（off、needed、always），朗读关没关。
+@_cdecl("cw_choose")
+public func choose(_ chinese: UnsafePointer<CChar>, _ silent: Int32) {
+    let chinese = ChineseHelp(rawValue: String(cString: chinese)) ?? .needed
+    onMain {
+        teacher?.help = chinese
+        teacher?.isSilent = silent != 0
+    }
+}
+
+@_cdecl("cw_unlock_all")
+public func unlockAll() { onMain { teacher?.unlockAll() } }
+
+@_cdecl("cw_forget")
+public func forget() { onMain { teacher?.forget() } }

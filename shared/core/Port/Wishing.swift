@@ -227,6 +227,9 @@ final class WishBook {
 
     init(works: URL?) { self.works = works }
 
+    /// 家长清空了：记着的都忘掉。
+    func forget() { known = [:] }
+
     private func folder(_ world: String) -> URL? { works?.appendingPathComponent("_wishes/\(world)", isDirectory: true) }
 
     func all(in world: String) -> [Wish] {
