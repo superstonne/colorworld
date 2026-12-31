@@ -67,10 +67,13 @@ def tap_rabbit(until, count=1):
     sys.exit(f"点不着兔子，没等到：{until}\n{log()[-3000:]}")
 
 
+LUSH = os.environ.get("LUSH", "middle")  # low 是小内存机器的画法
+
+
 def start(*words):
     sh("shell", "am", "force-stop", APP)
     sh("logcat", "-c")
-    sh("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity", "--ez", "vulkan", VULKAN, "--ez", "tell", "true", *words)
+    sh("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity", "--ez", "vulkan", VULKAN, "--ez", "tell", "true", "--es", "lush", LUSH, *words)
 
 
 def ready(count=1):
