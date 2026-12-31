@@ -420,6 +420,9 @@ class Lush(private val context: Context, private val world: String, private val 
         animals[i * 8 + 5] = if (swims) 1f else 0f
     }
 
+    /** 从第几个起没有人踩着。 */
+    fun bare(from: Int) { for (i in from until 8) { animals[i * 8 + 1] = -99f; animals[i * 8 + 3] = 0.06f } }
+
     init { for (i in 0 until 8) { animals[i * 8 + 1] = -99f; animals[i * 8 + 3] = 0.06f } }
 
     // MARK: 白天黑夜

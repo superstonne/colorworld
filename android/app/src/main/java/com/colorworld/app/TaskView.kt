@@ -104,7 +104,8 @@ class BubbleView(context: Context, onAgain: () -> Unit) : View(context) {
             "heart.fill" to (R.drawable.ic_heart to Color.parseColor("#ff6fae")), "gift.fill" to (R.drawable.ic_gift to Color.parseColor("#ff6fae")),
             "paintbrush.pointed.fill" to (R.drawable.ic_pen to VIOLET),
             "moon.fill" to (R.drawable.ic_moon to Color.parseColor("#7a6cf0")), "moon.stars.fill" to (R.drawable.ic_moon to Color.parseColor("#7a6cf0")),
-            "star.fill" to (R.drawable.ic_star to Color.parseColor("#ffc83d")),
+            "star.fill" to (R.drawable.ic_star to Color.parseColor("#ffc83d")), "sparkles" to (R.drawable.ic_magic to Color.parseColor("#ffc83d")),
+            "leaf.fill" to (R.drawable.ic_leaf to Color.parseColor("#34c759")), "hand.wave.fill" to (R.drawable.ic_paw to ORANGE),
         )
     }
 }
@@ -193,7 +194,14 @@ class HintView(context: Context, private val world: WorldView) : View(context) {
             light.shader = RadialGradient(x, y, big, intArrayOf(0x00ffe27a, Color.argb((190 * fade).toInt(), 255, 214, 80), 0x00ffe27a), floatArrayOf(0.35f, 0.72f, 1f), Shader.TileMode.CLAMP)
             g.drawCircle(x, y, big, light)
         }
-        finger?.let(where)?.let { (x, y) ->
+        finger?.let(where)?.let { (x, y, r) ->
+            if (finger!!.startsWith("gift:")) { // 门口的惊喜外面亮一圈
+                line.strokeWidth = 5 * resources.displayMetrics.density
+                line.color = Color.parseColor("#ffe27a")
+                line.alpha = (255 * (0.7f + 0.3f * sin(SystemClock.uptimeMillis() / 333f))).toInt()
+                g.drawCircle(x, y, max(r, 34 * resources.displayMetrics.density) * 1.2f, line)
+                line.color = Color.WHITE
+            }
             val size = 64 * resources.displayMetrics.density
             val dip = (1 + sin(SystemClock.uptimeMillis() / 160f)) * size * 0.1f
             g.save()
@@ -270,8 +278,8 @@ class HintView(context: Context, private val world: WorldView) : View(context) {
     }
 
     /** 吃的落地、咬一口时溅起来的小点，用她画的颜色。 */
-    fun burst(colors: List<Int>) {
-        val at = world.toySpot() ?: return
+    fun burst(colors: List<Int>, id: String? = null) {
+        val at = (if (id == null) world.toySpot() else world.spot(id)) ?: return
         pops += Pop(at, colors.ifEmpty { listOf(Color.parseColor("#ffd34d")) }, SystemClock.uptimeMillis())
         invalidate()
     }
@@ -357,4 +365,114 @@ class StarsView(context: Context) : View(context) {
         ink.textSize = h * 0.42f
         g.drawText("$done/$total", h * 1.05f, h / 2 - (ink.ascent() + ink.descent()) / 2, ink)
     }
+}
+
+/** 小动物想起来的：头上冒出一个泡泡，里面是她真的画过的那张。没有字，跟着它走。 */
+@SuppressLint("ViewConstructor")
+class ThoughtView(context: Context, private val world: WorldView, private val picture: Bitmap, private val who: String) : View(context) {
+    private val began = SystemClock.uptimeMillis()
+    private val brush = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val pink = Color.parseColor("#ffb3c7")
+
+    override fun onDraw(g: Canvas) {
+        postInvalidateOnAnimation()
+        val at = world.spot(who) ?: return
+        val dp = resources.displayMetrics.density
+        val time = (SystemClock.uptimeMillis() - began) / 1000f
+        val w = max(190 * dp, height * 0.3f)
+        val h = w * 0.78f
+        val x = (at[0] + w * 0.28f).coerceIn(w / 2 + 16 * dp, max(w / 2 + 16 * dp, width - w / 2 - 16 * dp))
+        val y = (at[1] - at[2] * 0.8f - h / 2 - 30 * dp).coerceIn(h / 2 + 16 * dp, max(h, height - h)) + sin(time * 2) * 4 * dp
+        val k = min(1f, time / 0.4f) - 1
+        val grown = max(0.2f, 1 + 2.7f * k * k * k + 1.7f * k * k)
+        g.save()
+        g.scale(grown, grown, x - w * 0.3f, y + h * 0.68f)
+        // 从头上冒上去的两个小圆
+        dot(g, x - w * 0.24f, y + h * 0.55f, 13 * dp, 3 * dp)
+        dot(g, x - w * 0.3f, y + h * 0.68f, 7.5f * dp, 3 * dp)
+        val box = RectF(x - w / 2, y - h / 2, x + w / 2, y + h / 2)
+        brush.style = Paint.Style.FILL
+        brush.color = Color.WHITE
+        brush.setShadowLayer(10 * dp, 0f, 4 * dp, Color.argb(38, 0, 0, 0))
+        g.drawOval(box, brush)
+        brush.clearShadowLayer()
+        g.save()
+        g.clipPath(Path().apply { addOval(box, Path.Direction.CW) })
+        fit(g, picture, x, y, w * 0.74f, h * 0.76f, brush)
+        g.restore()
+        brush.style = Paint.Style.STROKE
+        brush.strokeWidth = 5 * dp
+        brush.color = pink
+        g.drawOval(box, brush)
+        g.restore()
+    }
+
+    private fun dot(g: Canvas, x: Float, y: Float, r: Float, edge: Float) {
+        brush.style = Paint.Style.FILL
+        brush.color = Color.WHITE
+        g.drawCircle(x, y, r, brush)
+        brush.style = Paint.Style.STROKE
+        brush.strokeWidth = edge
+        brush.color = pink
+        g.drawCircle(x, y, r, brush)
+    }
+}
+
+/** 打开的信：里面是她以前的画，左下角是写信的小动物。没有字，点哪里都收起来。 */
+@SuppressLint("ViewConstructor")
+class CardView(context: Context, private val picture: Bitmap, private val face: Bitmap?, onTap: () -> Unit) : View(context) {
+    private val began = SystemClock.uptimeMillis()
+    private val brush = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+    init {
+        contentDescription = "信里是你以前的画，点一下收起来"
+        setOnClickListener { onTap() }
+    }
+
+    override fun onDraw(g: Canvas) {
+        postInvalidateOnAnimation()
+        val time = (SystemClock.uptimeMillis() - began) / 1000f
+        val h = min(height * 0.62f, width * 0.45f)
+        val w = h * 1.3f
+        val u = h / 400
+        val k = 1 - min(1f, time / 0.45f)
+        g.drawColor(Color.argb((72 * (1 - k)).toInt(), 0, 0, 0))
+        g.save()
+        g.translate(width / 2f, height / 2f + height * 0.7f * k * k * k)
+        g.rotate(-2f)
+        val box = RectF(-w / 2, -h / 2, w / 2, h / 2)
+        brush.color = Color.parseColor("#fffaf0")
+        brush.setShadowLayer(24 * u, 0f, 10 * u, Color.argb(64, 0, 0, 0))
+        g.drawRoundRect(box, 30 * u, 30 * u, brush)
+        brush.clearShadowLayer()
+        fit(g, picture, 0f, 0f, w - 52 * u, h - 52 * u, brush)
+        brush.style = Paint.Style.STROKE
+        brush.strokeWidth = 6 * u
+        brush.color = Color.parseColor("#ffb3c7")
+        g.drawRoundRect(box, 30 * u, 30 * u, brush)
+        brush.style = Paint.Style.FILL
+        g.save()
+        g.translate(w / 2 - 8 * u, -h / 2 + 8 * u)
+        Key.icon(context, g, R.drawable.ic_heart, 54 * u * (1 + 0.12f * sin(time * 7)), Color.parseColor("#ff6fae"))
+        g.restore()
+        face?.let {
+            val x = -w / 2 + 20 * u
+            val y = h / 2 - 26 * u
+            brush.color = Color.WHITE
+            brush.setShadowLayer(8 * u, 0f, 3 * u, Color.argb(51, 0, 0, 0))
+            g.drawCircle(x, y, 63 * u, brush)
+            brush.clearShadowLayer()
+            g.save()
+            g.clipPath(Path().apply { addCircle(x, y, 58 * u, Path.Direction.CW) })
+            fit(g, it, x, y, 160 * u, 120 * u, brush)
+            g.restore()
+        }
+        g.restore()
+    }
+}
+
+/** 整张画放进 wide×high 里，正中间在 (x, y)。 */
+private fun fit(g: Canvas, one: Bitmap, x: Float, y: Float, wide: Float, high: Float, brush: Paint) {
+    val s = min(wide / one.width, high / one.height)
+    g.drawBitmap(one, null, RectF(x - one.width * s / 2, y - one.height * s / 2, x + one.width * s / 2, y + one.height * s / 2), brush)
 }

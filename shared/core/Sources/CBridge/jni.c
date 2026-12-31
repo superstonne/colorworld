@@ -157,6 +157,13 @@ CORE(void, playFeed)(JNIEnv *env, jobject self, jbyteArray food, jbyteArray who)
 }
 
 CORE(jboolean, playCall)(JNIEnv *env, jobject self, jfloat x, jfloat y) { return cw_play_call(x, y) != 0; }
+CORE(jboolean, giftTap)(JNIEnv *env, jobject self, jint slot) { return cw_gift_tap(slot) != 0; }
+CORE(void, giftMade)(JNIEnv *env, jobject self, jint slot) { cw_gift_made(slot); }
+CORE(void, giftPainted)(JNIEnv *env, jobject self, jbyteArray id) {
+    char *c = take(env, id);
+    cw_gift_painted(c);
+    free(c);
+}
 
 CORE(jbyteArray, report)(JNIEnv *env, jobject self, jint awake) { return give(env, cw_report(awake)); }
 

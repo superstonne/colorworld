@@ -47,12 +47,17 @@ class MainActivity : Activity() {
         var tray: TrayView? = null
         /** 许愿的泡泡，和正在许的愿。 */
         var wish: WishView? = null
+        /** 小动物想起来的那张画、打开的信。 */
+        var thought: ThoughtView? = null
+        var card: CardView? = null
+        /** 每件惊喜在第几格。 */
+        val gifts = mutableMapOf<String, Int>()
         /** 她给吃的用的颜色，咬的时候溅出来。 */
         var crumbs = emptyList<Int>()
         /** 每样涂了哪些颜色，出题时问「蓝色的鸟」用。 */
         val used = mutableMapOf<String, Set<String>>()
         /** 世界上面盖着的几样，走的时候一起拿掉。 */
-        val extras get() = listOfNotNull(hints, home, stars, lock, bubble, wish, tray)
+        val extras get() = listOfNotNull(hints, home, stars, lock, bubble, wish, tray, thought, card)
         /** 画好过的。 */
         val awake = mutableSetOf<String>()
         /** 每样用得最多的颜色，点到时念。 */
@@ -128,6 +133,11 @@ class MainActivity : Activity() {
         now.home = Key.round(this, "回到宇宙", R.drawable.ic_home, VIOLET).act { leaveWorld() }
         now.home.visibility = View.INVISIBLE
         now.view.onDoor = { knock(now) }
+        now.view.onGift = { slot ->
+            val isOurs = place === now && now.isReady && board == null && !isOpening && now.view.play?.taps(slot) == true
+            if (isOurs) { hidePen(); sound.tone(880.0, 0.1, 0.1f); Log.i(WorldView.TAG, "点到惊喜 $slot") }
+            isOurs
+        }
         now.hints = HintView(this, now.view)
         frame.addView(now.hints, 1)
         frame.addView(now.home, 2, FrameLayout.LayoutParams(dp(68), dp(68)).apply { setMargins(max(dp(16), hole() + dp(8)), dp(14), 0, 0) })
@@ -156,6 +166,10 @@ class MainActivity : Activity() {
         // 测试用：全涂好的那种，门先不冒出来；--ez door true 才要
         if (intent.getBooleanExtra("painted", false) && !intent.getBooleanExtra("door", false)) now.view.play?.tell(Core.Life.Tell.NO_DOOR)
         tellStories(now)
+        // 自动试玩、截图时惊喜不来；--ez gift true 才来，马上来一个
+        val wantsGift = intent.getBooleanExtra("gift", false)
+        if (!wantsGift && (intent.getBooleanExtra("painted", false) || now.view.isTold)) now.view.play?.tell(Core.Life.Tell.NO_GIFTS)
+        if (wantsGift) main.postDelayed({ if (place === now) now.view.play?.tell(Core.Life.Tell.TRY_GIFT) }, intent.getIntExtra("giftAfter", 4) * 1000L)
         // --ez story true 小故事一个接一个，每个演一遍
         if (intent.getBooleanExtra("story", false)) main.postDelayed(object : Runnable {
             override fun run() {
@@ -333,9 +347,24 @@ class MainActivity : Activity() {
                 sound.hush()
                 now.bubble.hide()
                 val thing = now.look.things.firstOrNull { it.id == served }
-                if (ticket.kind != "color") paintWish(now, ticket) else if (thing != null) open(now, thing, ticket)
+                if (ticket.kind in GIFTS) paintGift(now, ticket) else if (ticket.kind != "color") paintWish(now, ticket) else if (thing != null) open(now, thing, ticket)
             }
             "story" -> Log.i(WorldView.TAG, if (one.ids.isEmpty()) "小故事散场" else "小故事 ${one.ids.first()}")
+            "speak" -> sound.say(Core.Said(one.en, one.zh))
+            "toy" -> one.ticket?.let { setGift(now, one.ids[0].toInt(), one.ids[1].toFloat(), it) }
+            "untoy" -> now.view.clear(one.ids.first().toInt())
+            "chime" -> when (one.ids.first()) {
+                "arrive" -> sound.tone(784.0, 0.4, 0.14f, 1046.0)
+                "crack" -> sound.tone(420.0, 0.12, 0.12f)
+                "grow" -> sound.tone(660.0, 0.3, 0.12f)
+                "letter" -> sound.tone(660.0, 0.3, 0.12f, 990.0)
+                "fanfare" -> fanfare()
+            }
+            "sparkle" -> now.hints.burst(now.crumbs, one.ids.first())
+            "think" -> one.ticket?.let { think(now, one.ids.first(), it) }
+            "unthink" -> { now.thought?.let(frame::removeView); now.thought = null }
+            "card" -> one.ticket?.let { letter(now, one.ids.first(), it) }
+            "uncard" -> now.card?.let { card -> now.card = null; card.animate().alpha(0f).setDuration(200).withEndAction { frame.removeView(card) }.start() }
             "greet" -> one.ids.firstOrNull()?.let { sound.play(it, 0.22f) }
             "call" -> one.ids.firstOrNull()?.let { sound.play(it, 0.6f) }
             "tray" -> serveTray(one, now)
@@ -452,6 +481,101 @@ class MainActivity : Activity() {
         }
     }
 
+    // MARK: 每天的惊喜（规则在 Port/Gifts.swift）
+
+    /** 这份惊喜现在的样子：没打开的是她画的那张纸，孵出来的小家伙穿着她画的蛋。只在 store.line 上叫。 */
+    private fun giftPage(one: Core.Life.Ticket): android.graphics.Bitmap {
+        val saved = store.read(GIFT_SHELF, one.id)
+        val egg = Sheet(FoodPaper.gift(this, one.word!!)).page(saved?.first?.fills.orEmpty(), saved?.second, hasLines = one.color == null)
+        return if (one.color == null) egg else FoodPaper.hatched(this, one.color, egg, saved?.first?.mainColor)
+    }
+
+    /** 在后台做好立体的，摆进第 slot 格。 */
+    private fun setGift(now: Place, slot: Int, size: Float, one: Core.Life.Ticket) {
+        now.gifts[one.id] = slot
+        store.line.execute {
+            val form = one.color ?: one.word!!
+            val toy = Glb.toy(FoodPaper.gift(this, form), null, size) ?: return@execute
+            val page = giftPage(one)
+            main.post { if (place === now) now.view.put(slot, form, toy, page, size) }
+        }
+    }
+
+    private fun paintGift(now: Place, one: Core.Life.Ticket) {
+        if (board != null || isOpening) return
+        isOpening = true
+        store.line.execute {
+            val saved = store.read(GIFT_SHELF, one.id)
+            val engine = PaintEngine(Sheet(FoodPaper.gift(this, one.word!!)), saved?.first, saved?.second, undoFolder)
+            engine.sheet.outside
+            engine.sheet.lines
+            main.post { if (!isDestroyed) present(now, GIFT_SHELF, one.id, null, one, engine, false) }
+        }
+    }
+
+    /** 从惊喜的画板回来：先换上她画的样子；画好了就打开它。 */
+    private fun unwrap(now: Place, board: Board, isDone: Boolean) {
+        val engine = board.engine
+        store.line.execute {
+            if (isDone) store.note(board.world, board.id, engine.mainColor())
+            val page = engine.page()
+            val used = engine.art(true).used.map(Color::parseColor)
+            engine.close()
+            main.post {
+                val slot = now.gifts[board.id]
+                if (isDestroyed || place !== now || slot == null) return@post
+                now.crumbs = used
+                now.view.repaint(slot, page) { if (isDone) { now.view.play?.opens(board.id); Log.i(WorldView.TAG, "打开惊喜 ${board.ticket?.kind}") } }
+            }
+        }
+    }
+
+    /** 她以前画的那一张：许愿画的（food、surprise）或者涂过的（paint）；one.color 是哪个世界。只在 store.line 上叫。 */
+    private fun oldPicture(one: Core.Life.Ticket): android.graphics.Bitmap? {
+        val world = one.color ?: return null
+        if (one.kind == "paint") return portrait(world, one.id)
+        val saved = store.read("_wishes/$world", one.id)
+        return Sheet(FoodPaper.of(this, one.word)).page(saved?.first?.fills.orEmpty(), saved?.second)
+    }
+
+    /** 她涂的那样东西的整张纸，带着原来的线。只在 store.line 上叫。 */
+    private fun portrait(world: String, id: String): android.graphics.Bitmap? {
+        val thing = Core.open(world).things.firstOrNull { it.id == id } ?: return null
+        val saved = store.read(world, id)
+        return Sheet(assets, "content/worlds/$world/${thing.sheet}", null).page(saved?.first?.fills.orEmpty(), saved?.second)
+    }
+
+    private fun think(now: Place, who: String, one: Core.Life.Ticket) = store.line.execute {
+        val image = oldPicture(one) ?: return@execute
+        main.post {
+            if (place !== now || board != null) return@post
+            now.thought?.let(frame::removeView)
+            val view = ThoughtView(this, now.view, image, who)
+            now.thought = view
+            frame.addView(view, frame.indexOfChild(now.hints) + 1)
+            Log.i(WorldView.TAG, "想起来 $who ${one.kind}")
+        }
+    }
+
+    private fun letter(now: Place, who: String, one: Core.Life.Ticket) = store.line.execute {
+        val image = oldPicture(one) ?: return@execute
+        val face = portrait(now.id, who)
+        main.post {
+            if (place !== now || board != null) return@post
+            now.card?.let(frame::removeView)
+            val view = CardView(this, image, face) { now.view.play?.tell(Core.Life.Tell.CLOSE_CARD) }
+            now.card = view
+            frame.addView(view)
+            Log.i(WorldView.TAG, "打开信 $who ${one.kind}")
+        }
+    }
+
+    /** 家长先看一遍：不等明天，马上来一个。要先进一个世界。 */
+    private fun rehearseGift() {
+        closeParent()
+        place?.view?.play?.tell(Core.Life.Tell.TRY_GIFT)
+    }
+
     /** 头上冒出泡泡，画着它想要的。 */
     private fun wish(who: String, ticket: Core.Life.Ticket, now: Place) = store.line.execute {
         val image = if (ticket.kind == "food") FoodPaper.of(this, ticket.word).lines.let { android.graphics.Bitmap.createScaledBitmap(it, 400, 300, true) } else null
@@ -533,7 +657,7 @@ class MainActivity : Activity() {
         board.view.animate().alpha(0f).setDuration(220).withEndAction { frame.removeView(board.view) }.start()
         val engine = board.engine
         if (thing == null) {
-            if (isDone) serve(now, board) else store.line.execute(engine::close)
+            if (board.ticket?.kind in GIFTS) unwrap(now, board, isDone) else if (isDone) serve(now, board) else store.line.execute(engine::close)
             return
         }
         store.line.execute {
@@ -597,7 +721,7 @@ class MainActivity : Activity() {
             val awake = Core.all.sumOf { one -> Core.things(one.id).count { store.isAwake(one.id, it) } }
             main.post {
                 if (isDestroyed || parent != null) return@post
-                val page = ParentView(this, awake, settings, max(dp(16), hole() + dp(8)), ParentView.Events(::obey, Core::unlockAll, ::startOver, ::closeParent))
+                val page = ParentView(this, awake, settings, max(dp(16), hole() + dp(8)), ParentView.Events(::obey, Core::unlockAll, ::startOver, ::closeParent, if (place != null) ::rehearseGift else null))
                 parent = page
                 frame.addView(page)
                 page.alpha = 0f
@@ -734,6 +858,9 @@ class MainActivity : Activity() {
     private fun hole() = frame.rootWindowInsets?.displayCutout?.let { max(it.safeInsetLeft, it.safeInsetRight) } ?: 0
 
     private companion object {
+        /** 惊喜画在 worlds/_days/gifts/<编号> 里，和 iPad 一样。 */
+        const val GIFT_SHELF = "_days/gifts"
+        val GIFTS = setOf("egg", "flower", "guest", "letter")
         val VIOLET = android.graphics.Color.parseColor("#7b5cf0")
         val DEMO = listOf("#ff3b30", "#ff9f0a", "#ffd60a", "#8fd14f", "#34c759", "#5ac8fa", "#0a84ff", "#a259e6", "#ff8fa3", "#a2845e")
     }

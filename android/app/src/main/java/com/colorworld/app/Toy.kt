@@ -102,6 +102,43 @@ class FoodPaper(private val parts: List<Path>) : Sheet.Source {
             return FoodPaper(one.getJSONArray("parts").let { p -> List(p.length()) { path(p.getString(it)) } })
         }
 
+        /** 每天的惊喜的画纸；id 是 daily.json 里的一张线稿。 */
+        fun gift(context: Context, id: String) = FoodPaper(gift(shape(context, id)))
+        private fun gift(one: JSONObject) = one.getJSONArray("parts").let { p -> List(p.length()) { path(p.getString(it)) } }
+
+        private fun shape(context: Context, id: String): JSONObject {
+            val all = JSONObject(context.assets.open("content/daily.json").use { it.reader().readText() })
+            val lists = listOf("hatchlings", "flowers", "friends").flatMap { name -> all.getJSONArray(name).let { a -> (0 until a.length()).map(a::getJSONObject) } }
+            return (lists + all.getJSONObject("egg") + all.getJSONObject("letter")).first { it.getString("id") == id }
+        }
+
+        /**
+         * 蛋里出来的小家伙：身子就是那颗蛋，egg 上她画的每一笔都在它身上；耳朵和脚用她用得最多的颜色 main。
+         * 只有眼睛、嘴是固定的颜色。egg 是她画的那张纸，不带线。
+         */
+        fun hatched(context: Context, id: String, egg: Bitmap, main: String?): Bitmap {
+            val one = shape(context, id)
+            val parts = gift(one)
+            val own = one.optJSONObject("own")
+            val body = one.getInt("body")
+            val page = Bitmap.createBitmap(Sheet.PIXELS_WIDE / 2, Sheet.PIXELS_HIGH / 2, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+            val g = Canvas(page)
+            g.scale(0.5f, 0.5f)
+            val smooth = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            parts.forEachIndexed { k, part ->
+                val fixed = own?.optString("$k").orEmpty().ifEmpty { main.takeIf { k < body } ?: "#ffffff".takeIf { k < body } }
+                if (fixed != null) g.drawPath(part, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(fixed) })
+                else {
+                    g.save()
+                    g.clipPath(part)
+                    g.drawBitmap(egg, null, android.graphics.Rect(0, 0, Sheet.PIXELS_WIDE, Sheet.PIXELS_HIGH), smooth)
+                    g.restore()
+                }
+            }
+            g.drawBitmap(FoodPaper(parts).lines, 0f, 0f, smooth)
+            return page
+        }
+
         /** M 起点、L 直线、C 三次曲线、Q 二次曲线、Z 收口，E cx cy rx ry 是椭圆，都是 1600×1200 里的绝对坐标。 */
         private fun path(text: String) = Path().apply {
             for (m in Regex("([A-Z])([^A-Z]*)").findAll(text)) {
@@ -147,7 +184,7 @@ class Glb {
     }
 
     /** 有 uvs 的贴她的画（先占个白色的位置，画由 WorldView 贴上去）；没有就是一种颜色。isFlat：不管光，永远这个颜色。 */
-    fun add(points: FloatArray, normals: FloatArray, faces: IntArray, color: Int = Color.WHITE, uvs: FloatArray? = null, isFlat: Boolean = false) {
+    fun add(points: FloatArray, normals: FloatArray, faces: IntArray, color: Int = Color.WHITE, uvs: FloatArray? = null, isFlat: Boolean = false, isClear: Boolean = false) {
         val look = JSONObject().put("metallicFactor", 0).put("roughnessFactor", 1)
         if (uvs != null) {
             val white = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
@@ -158,6 +195,7 @@ class Glb {
         } else look.put("baseColorFactor", JSONArray(listOf(Color.red(color), Color.green(color), Color.blue(color)).map { (it / 255.0).pow(2.2) } + 1.0))
         val material = JSONObject().put("name", if (uvs != null) PAINT else "plain").put("pbrMetallicRoughness", look)
         if (isFlat) material.put("extensions", JSONObject().put("KHR_materials_unlit", JSONObject()))
+        if (isClear) material.put("alphaMode", "BLEND")
         materials.put(material)
         val parts = JSONObject().put("POSITION", floats(points, 3)).put("NORMAL", floats(normals, 3))
         uvs?.let { parts.put("TEXCOORD_0", floats(it, 2)) }
@@ -198,6 +236,30 @@ class Glb {
             val faces = IntArray(all[1].toInt()) { all[3 + n * 8 + it].toInt() }
             return Glb().apply { add(points, normals, faces, uvs = uvs); outline(points, normals, faces, size * 0.02f) }.bytes()
         }
+
+        /** 平放在地上的一团光，边上慢慢淡掉；多亮由外面每帧说。 */
+        fun halo(wide: Float): ByteArray {
+            val r = wide / 2
+            return Glb().apply {
+                add(floatArrayOf(-r, 0f, -r, r, 0f, -r, r, 0f, r, -r, 0f, r), FloatArray(12) { if (it % 3 == 1) 1f else 0f }, intArrayOf(0, 2, 1, 0, 3, 2),
+                    uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f), isFlat = true, isClear = true)
+            }.bytes()
+        }
+
+        /** 那团光的样子，浓淡和 iPad 的 Mood.light 一样。颜色不预先乘透明，材质自己会乘。 */
+        fun light(color: Int): Bitmap = Bitmap.createBitmap(LIGHT, LIGHT, Bitmap.Config.ARGB_8888).also {
+            it.isPremultiplied = false
+            it.setPixels(IntArray(LIGHT * LIGHT) { i ->
+                val r = kotlin.math.hypot(i % LIGHT + 0.5f - LIGHT / 2, i / LIGHT + 0.5f - LIGHT / 2) / (LIGHT / 2)
+                val a = when {
+                    r < 0.45f -> 1 - 0.25f * r / 0.45f
+                    r < 0.7f -> 0.75f - 0.45f * (r - 0.45f) / 0.25f
+                    else -> 0.3f * maxOf(0f, 1 - (r - 0.7f) / 0.3f)
+                }
+                Color.argb((255 * a).toInt(), Color.red(color), Color.green(color), Color.blue(color))
+            }, 0, LIGHT, 0, 0, LIGHT, LIGHT)
+        }
+        private const val LIGHT = 128
 
         /** 一朵胖乌云，有脸，不吓人。数字照着 iPad 的 WishScene.makeCloud。 */
         fun cloud(): ByteArray {

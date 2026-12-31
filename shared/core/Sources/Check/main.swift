@@ -73,7 +73,7 @@ try MainActor.assumeIsolated { try speech() }
                 _ = life.touch(.up, finger: 1, at: [640, 200], time: 0.35)
             }
             let all = life.step(dt: 1.0 / 30)
-            need1(all.count == 6 + life.names.count * Life.width + StoryBits.width + Hours.width + Door.width + WishStage.width && all.allSatisfy(\.isFinite), "\(pack.id) 第 \(frame) 帧的数不对")
+            need1(all.count == 6 + life.names.count * Life.width + StoryBits.width + Hours.width + GiftStage.width + Door.width + WishStage.width && all.allSatisfy(\.isFinite), "\(pack.id) 第 \(frame) 帧的数不对")
             for i in animals.indices {
                 let k = 6 + i * Life.width, home = animals[i].home?.vec3 ?? .zero, at = SIMD3(all[k], all[k + 1], all[k + 2])
                 far[i] = max(far[i], simd_distance(at, home))
@@ -179,7 +179,7 @@ MainActor.assumeIsolated { acting() }
         var kinds: [Play.Show.Kind] = [], said: [String] = [], passed: [String] = []
         func pass(_ seconds: Double) {
             for _ in 0..<Int(seconds * 30) {
-                need1(life.step(dt: 1.0 / 30).count == 6 + life.names.count * Life.width + StoryBits.width + Hours.width + Door.width + WishStage.width, "\(pack.name) 每帧的数不对")
+                need1(life.step(dt: 1.0 / 30).count == 6 + life.names.count * Life.width + StoryBits.width + Hours.width + GiftStage.width + Door.width + WishStage.width, "\(pack.name) 每帧的数不对")
                 play.step(1.0 / 30)
                 while let one = play.next() {
                     kinds.append(one.kind)
@@ -456,3 +456,84 @@ MainActor.assumeIsolated { storytelling() }
     }
 }
 MainActor.assumeIsolated { nightfall() }
+
+/// 每天的惊喜：小动物想起昨天、门口来蛋、画好孵出来；再来小花、客人、信；第二天花长大。
+@MainActor func surprises() {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("gifts-\(UUID().uuidString)"), works = home.appendingPathComponent("worlds")
+    let yesterday = Date().addingTimeInterval(-86400)
+    func write(_ text: String, _ path: String) {
+        let url = works.appendingPathComponent(path)
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data(text.utf8).write(to: url)
+    }
+    write("{\"isAwake\":true,\"mainColor\":\"#ff3b30\",\"updated\":\(yesterday.timeIntervalSinceReferenceDate)}", "forest/rabbit/art.json")
+    var teacher = Teacher(content: Bundle.main.root, book: home.appendingPathComponent("language.json"))
+    let pack = teacher.pack("forest")!
+    let animals = pack.elements.filter { $0.kind == .actor }.map(\.id)
+    let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
+    var life: Life!, play: Play!, said: [String] = [], kinds: [Play.Show.Kind] = [], paint: Play.Ticket?
+    func open() {
+        life = Life(pack, .init(bodies: bodies, rests: [:], awake: pack.elements.map(\.id), isGentle: false))
+        life.resize(width: 850, height: 390)
+        play = Play(pack, teacher: teacher, life: life)
+        play.hidesDoor = true
+        play.tellsStories(true)
+        (said, kinds) = ([], [])
+    }
+    func pass(_ seconds: Int, until text: String? = nil) {
+        for _ in 0..<(seconds * 30) {
+            _ = life.step(dt: 1.0 / 30)
+            play.step(1.0 / 30)
+            while let one = play.next() {
+                kinds.append(one.kind)
+                if let en = one.en { said.append(en) }
+                if one.kind == .toy, let slot = one.ids.first.flatMap({ Int($0) }) { play.gifts?.isMade(slot) }
+                if one.kind == .paint { paint = one.ticket }
+            }
+            if let text, said.contains(where: { $0.hasPrefix(text) }) { return }
+        }
+        if let text { need(false, "惊喜：\(seconds) 秒没等到 \(text)，说了 \(said.suffix(6))") }
+    }
+    open()
+    pass(60, until: "Red")
+    need(kinds.contains(.think), "惊喜：小动物想起昨天把它涂成红的")
+    for (k, kind) in [DayGift.Kind.egg, .flower, .guest, .letter].enumerated() {
+        pass(12)
+        if k > 0 { play.rehearseGift() }
+        (said, kinds) = ([], [])
+        pass(90, until: "Look! What's this?")
+        need(teacher.gifts.waiting?.kind == kind, "惊喜：第 \(k + 1) 个来的是 \(kind)")
+        let slot = play.gifts!.stage.waiting.flatMap { play.gifts!.stage.slot(of: $0) }!
+        need(play.tappedGift(slot), "惊喜：点得开")
+        pass(1)
+        need(paint?.kind == kind.rawValue && kinds.contains(.paint), "惊喜：拿出画纸")
+        play.gifts?.painted(paint!.id)
+        pass(3)
+        if kind == .letter { need(kinds.contains(.card), "惊喜：信打开了") }
+        pass(12)
+        need(!play.gifts!.isBusy && teacher.gifts.waiting == nil, "惊喜：\(kind) 演完了，说了 \(said.suffix(3))")
+        if kind != .letter { need(teacher.gifts.gifts.last?.at != nil, "惊喜：记住了住在 \(teacher.gifts.gifts.last!.at!)") }
+    }
+    need(play.gifts!.stage.things.count == 3, "惊喜：住下来 \(play.gifts!.stage.things.count) 件")
+    // 她正看着，忽然去涂别的：东西照样住下
+    var flower = teacher.gifts.gifts.first { $0.kind == .flower }!
+    flower.opened = yesterday
+    teacher.gifts.keep(flower)
+    teacher = Teacher(content: Bundle.main.root, book: home.appendingPathComponent("language.json"))
+    open()
+    pass(60, until: "Look! Your flower is growing!")
+    need(teacher.gifts.gifts.first { $0.kind == .flower }?.seen == 1, "惊喜：第二天花长大了，没有丢")
+    pass(10)
+    play.rehearseGift()
+    pass(60, until: "Look! What's this?")
+    let slot = play.gifts!.stage.waiting.flatMap { play.gifts!.stage.slot(of: $0) }!
+    _ = play.tappedGift(slot)
+    pass(1)
+    play.gifts?.painted(paint!.id)
+    pass(2)
+    play.dropWish()
+    let last = teacher.gifts.gifts.last!
+    need(last.opened != nil && last.at != nil && !play.gifts!.isBusy, "惊喜：演到一半去做别的，\(last.kind) 也住下了")
+    try? FileManager.default.removeItem(at: home)
+}
+MainActor.assumeIsolated { surprises() }

@@ -15,6 +15,8 @@ final class Teacher {
     /// 哪些世界开了、哪些门走完了。
     let progress: ProgressStore
     let wishes: WishBook
+    /// 每天的惊喜。
+    let gifts: GiftBook
     private let root: URL
     private var packs: [String: WorldPack] = [:]
     /// 家长定的：什么时候说中文；朗读关没关（关了就不记「听过」）。
@@ -29,7 +31,9 @@ final class Teacher {
         let isOld = book.map { FileManager.default.fileExists(atPath: $0.path) } ?? false && !(file.map { FileManager.default.fileExists(atPath: $0.path) } ?? true)
         self.book = LanguageBook(file: book)
         progress = ProgressStore(file: file, first: nil)
-        wishes = WishBook(works: book?.deletingLastPathComponent().appendingPathComponent("worlds", isDirectory: true))
+        let works = book?.deletingLastPathComponent().appendingPathComponent("worlds", isDirectory: true)
+        wishes = WishBook(works: works)
+        gifts = GiftBook(works: works)
         let order = all().map(\.id)
         for id in isOld ? order : Array(order.prefix(1)) { progress.unlock(id) }
     }

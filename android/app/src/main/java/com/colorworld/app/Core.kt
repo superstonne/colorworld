@@ -32,6 +32,9 @@ object Core {
     private external fun setHours(hour: Double, isDay: Boolean, bed: Double, preview: Int)
     private external fun moonAt(world: ByteArray): ByteArray?
     private external fun playFeed(food: ByteArray, who: ByteArray)
+    private external fun giftTap(slot: Int): Boolean
+    private external fun giftMade(slot: Int)
+    private external fun giftPainted(id: ByteArray)
     private external fun playCall(x: Float, y: Float): Boolean
     private external fun report(awake: Int): ByteArray
     private external fun choose(chinese: ByteArray, silent: Boolean)
@@ -121,12 +124,13 @@ object Core {
             val seen = JSONObject().put("bodies", json(bodies)).put("rests", json(rests)).put("awake", JSONArray(awake.toList())).put("isGentle", isGentle)
             val back = JSONArray(String(lifeOpen(world.toByteArray(), seen.toString().toByteArray())))
             names = List(back.length(), back::getString)
-            numbers = FloatArray(CAMERA + names.size * WIDTH + BITS + HOUR + DOOR + WISH)
+            numbers = FloatArray(CAMERA + names.size * WIDTH + BITS + HOUR + GIFT + DOOR + WISH)
         }
 
         /** 前 CAMERA 个是镜头站在哪、看着哪；后面每样东西 WIDTH 个：位置、旋转、大小、动作第几秒、上一段第几秒、换到新的几成。
          *  再后面 BITS 个是小故事的水花爱心，每个六个（哪一种、位置、多大、多实）。
          *  再 HOUR 个是夜里几成、晚霞几成。
+         *  再 GIFT 个是每天的惊喜：GIFTS 件，每件八个（位置、朝哪边、多大、跳多高、歪多少、压扁多少），最后四个是门口那圈光（位置、多亮）。
          *  最后 DOOR 个是门：多大、打开几成、几颗星星，每颗五个（位置、多大、0 没亮 1 亮了 2 正飞着）。 */
         fun step(dt: Float): FloatArray? = numbers.takeIf { lifeStep(dt, it) == it.size }
         fun tapped(id: String) = lifePoke(id.toByteArray(), false)
@@ -149,13 +153,17 @@ object Core {
         fun feed(food: String, who: String = "") = playFeed(food.toByteArray(), who.toByteArray())
         /** 点了空地（dp）：有小动物过去了就返回 true。 */
         fun call(x: Float, y: Float) = playCall(x, y)
+        /** 点到了惊喜里第 slot 格的那件，办了就返回 true；模型做好了；画好也存好了，打开它。 */
+        fun taps(slot: Int) = giftTap(slot)
+        fun made(slot: Int) = giftMade(slot)
+        fun opens(gift: String) = giftPainted(gift.toByteArray())
         fun tell(what: Tell) = playTell(what.ordinal)
         /** 她涂的颜色：main 是用得最多的，还没活过来就是 null。 */
         fun paint(id: String, main: String?, used: Set<String>) = playPaint(id.toByteArray(), main.orEmpty().toByteArray(), used.joinToString(",").toByteArray())
 
-        enum class Tell { FREE, BUSY, AGAIN, TRY, TRY_ACT, DOOR, NO_DOOR, ACCEPT, KEEP, DROP, TRY_WISH, TRY_FEED, HOLD, STORIES, NO_STORIES, TRY_STORY }
+        enum class Tell { FREE, BUSY, AGAIN, TRY, TRY_ACT, DOOR, NO_DOOR, ACCEPT, KEEP, DROP, TRY_WISH, TRY_FEED, HOLD, STORIES, NO_STORIES, TRY_STORY, GIFTS, NO_GIFTS, TRY_GIFT, CLOSE_CARD }
 
-        /** 一个愿：kind 是 food、color、surprise；color 是想要的颜色。 */
+        /** 一个愿：kind 是 food、color、surprise；color 是想要的颜色。惊喜和回忆里另有用法，见 Port/Gifts.swift 的 ticket。 */
         class Ticket(val id: String, val kind: String, val word: String?, val color: String?)
 
         class Show(json: JSONObject) {
@@ -172,6 +180,8 @@ object Core {
         companion object { const val CAMERA = 6; const val WIDTH = 11
             const val BITS = 222
             const val HOUR = 2
+            const val GIFTS = 20
+            const val GIFT = GIFTS * 8 + 4
             const val DOOR = 103
             /** 乌云的位置、大小，吃的位置、大小，朝哪边。 */
             const val WISH = 13

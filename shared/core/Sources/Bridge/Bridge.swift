@@ -166,7 +166,7 @@ public func playActs(_ id: UnsafePointer<CChar>) -> Int32 {
     return onMain { play?.acts(id) == true ? 1 : 0 }
 }
 
-/// what：0 忙完了，1 正忙着，2 再听一遍，3 马上出一题、4 马上出一道看动作的（自动试玩）、5 点了门、6 门别自己冒出来（自动试玩）、7 点了许愿的泡泡、8 没画完就回来了、9 去涂别的，愿望先放下、10 马上许一个愿、11 马上喂一次（自动试玩）、12 正拖着吃的、13 小动物会自己演小故事、14 不演、15 演下一个小故事（自动试玩）。
+/// what：0 忙完了，1 正忙着，2 再听一遍，3 马上出一题、4 马上出一道看动作的（自动试玩）、5 点了门、6 门别自己冒出来（自动试玩）、7 点了许愿的泡泡、8 没画完就回来了、9 去涂别的，愿望先放下、10 马上许一个愿、11 马上喂一次（自动试玩）、12 正拖着吃的、13 小动物会自己演小故事、14 不演、15 演下一个小故事（自动试玩）、16 每天的惊喜会来、17 不来、18 马上来一个惊喜、19 把信收起来。
 @_cdecl("cw_play_tell")
 public func playTell(_ what: Int32) {
     onMain {
@@ -184,6 +184,9 @@ public func playTell(_ what: Int32) {
         case 11: play?.tryFeed()
         case 13, 14: play?.tellsStories(what == 13)
         case 15: play?.tryStory()
+        case 16, 17: play?.gifts?.isOn = what == 16
+        case 18: play?.rehearseGift()
+        case 19: play?.gifts?.closeCard()
         default: play?.holdsFood()
         }
     }
@@ -242,6 +245,21 @@ public func playFeed(_ food: UnsafePointer<CChar>, _ who: UnsafePointer<CChar>) 
 /// 点了空地（dp）：返回 1 就是有小动物过去了。
 @_cdecl("cw_play_call")
 public func playCall(_ x: Float, _ y: Float) -> Int32 { onMain { play?.call(to: SIMD2(x, y)) == true ? 1 : 0 } }
+
+/// 点到了惊喜里第 slot 格的那件：返回 1 就是办了，不用再管。
+@_cdecl("cw_gift_tap")
+public func giftTap(_ slot: Int32) -> Int32 { onMain { play?.tappedGift(Int(slot)) == true ? 1 : 0 } }
+
+/// 第 slot 格的模型做好了，可以动了。
+@_cdecl("cw_gift_made")
+public func giftMade(_ slot: Int32) { onMain { play?.gifts?.isMade(Int(slot)) } }
+
+/// 惊喜画好了，也存好了、贴上了：打开它。
+@_cdecl("cw_gift_painted")
+public func giftPainted(_ id: UnsafePointer<CChar>) {
+    let id = String(cString: id)
+    onMain { play?.gifts?.painted(id) }
+}
 
 // MARK: 家长中心（Port/Parent.swift）
 

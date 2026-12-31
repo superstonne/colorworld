@@ -81,5 +81,6 @@ extension Teacher {
         book.reset()
         progress.reset(first: all().first?.id)
         wishes.forget()
+        gifts.forget()
     }
 }

@@ -69,6 +69,8 @@ class WorldView(context: Context, private val world: String, private val look: W
     private var gate: FilamentAsset? = null
     private var hasDoor = false
     var onDoor: () -> Unit = {}
+    /** 点到了惊喜里的第几格；返回 true 就是办了。 */
+    var onGift: (Int) -> Boolean = { false }
     /** 这一帧门的那些数，见 Core.Life.step。 */
     private val doorNow = FloatArray(Core.Life.DOOR)
     /** 和 life.names 一样的次序，每帧不用再查名字。 */
@@ -178,7 +180,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         for (one in stuff) {
             val id = one.look.name.takeIf { it.startsWith("paint_") }?.removePrefix("paint_")
             if (id != null && Lush.glowsOwn(id)) continue
-            val isPlain = if (id != null) id !in awake else one.color.min() > 0.8f // 白纸，和没活过来的白云海
+            val isPlain = if (id != null) id !in awake else one.look.name != Glb.PAINT && one.color.min() > 0.8f // 白纸，和没活过来的白云海
             val now = Triple(night, glow, isPlain)
             if (now == one.now) continue
             one.now = now
@@ -361,6 +363,7 @@ class WorldView(context: Context, private val world: String, private val look: W
     }
 
     private fun tap(x: Int, y: Int, isLong: Boolean) {
+        if (!isLong && gift(x.toFloat(), y.toFloat())?.let(onGift) == true) return
         view.pick(x, height - y, main) { hit ->
             if (isClosed) return@pick
             val shapes = engine.renderableManager
@@ -448,6 +451,115 @@ class WorldView(context: Context, private val world: String, private val look: W
         val k = all.size - Core.Life.WISH
         hang(cloud, all, k)
         hang(toy, all, k + 6)
+        stage(all, sky + Core.Life.HOUR, feet)
+    }
+
+    // MARK: 每天的惊喜
+
+    /** 每一格里的模型：form 是哪张线稿，换了样子就重做，只换了颜色就重贴。 */
+    private class Gift(val form: String, val made: Made) { var spot = FloatArray(4); var size = 0f; var grown = 0f }
+    private val gifts = arrayOfNulls<Gift>(Core.Life.GIFTS)
+    private var halo: Made? = null
+    private var haloLook: MaterialInstance? = null
+
+    /** 第 slot 格摆上她画的那件，最长一边 size 米。模型在外面做好了交进来。 */
+    fun put(slot: Int, form: String, bytes: ByteArray, page: Bitmap, size: Float) {
+        todo.addLast {
+            val old = gifts[slot]?.takeIf { it.form == form }
+            if (old == null) clear(slot)
+            val one = old ?: make(bytes)?.let { Gift(form, it) } ?: return@addLast
+            one.size = size
+            gifts[slot] = one
+            val map = texture(page)
+            one.made.asset.instance.materialInstances.filter { it.name == Glb.PAINT }.forEach { it.setParameter("baseColorMap", map, SMOOTH) }
+            pages.put("gift:$slot", map)?.let(engine::destroyTexture)
+            life?.made(slot)
+            Log.i(TAG, "摆好惊喜 $slot $form")
+        }
+    }
+
+    /** 第 slot 格只换她画的颜色，换好了叫 done。 */
+    fun repaint(slot: Int, page: Bitmap, done: () -> Unit = {}) {
+        todo.addLast {
+            gifts[slot]?.let { one ->
+                val map = texture(page)
+                one.made.asset.instance.materialInstances.filter { it.name == Glb.PAINT }.forEach { it.setParameter("baseColorMap", map, SMOOTH) }
+                pages.put("gift:$slot", map)?.let(engine::destroyTexture)
+            }
+            done()
+        }
+    }
+
+    /** 第 slot 格空了。 */
+    fun clear(slot: Int) {
+        val old = gifts[slot] ?: return
+        gifts[slot] = null
+        scene.removeEntities(old.made.asset.entities)
+        stuff.removeAll { it.asset === old.made.asset }
+        loader.destroyAsset(old.made.asset)
+        pages.remove("gift:$slot")?.let(engine::destroyTexture)
+    }
+
+    private fun stage(all: FloatArray, from: Int, feet: Int) {
+        var foot = feet
+        for ((slot, one) in gifts.withIndex()) {
+            one ?: continue
+            val k = from + slot * 8
+            val grown = all[k + 4]
+            one.grown = grown
+            val isOn = grown > 0.001f
+            if (isOn != one.made.isIn) {
+                one.made.isIn = isOn
+                if (isOn) scene.addEntities(one.made.asset.entities) else scene.removeEntities(one.made.asset.entities)
+            }
+            if (!isOn) continue
+            // 站的地方、朝着她、多大；再跳起来、歪一点、压扁一点
+            val m = FloatArray(16)
+            Matrix.setIdentityM(m, 0)
+            Matrix.translateM(m, 0, all[k], all[k + 1], all[k + 2])
+            Matrix.rotateM(m, 0, Math.toDegrees(all[k + 3].toDouble()).toFloat(), 0f, 1f, 0f)
+            Matrix.scaleM(m, 0, grown, grown, grown)
+            Matrix.translateM(m, 0, 0f, all[k + 5], 0f)
+            Matrix.rotateM(m, 0, Math.toDegrees(all[k + 6].toDouble()).toFloat(), 0f, 0f, 1f)
+            Matrix.scaleM(m, 0, 1 + all[k + 7] * 0.6f, 1 - all[k + 7], 1 + all[k + 7] * 0.6f)
+            engine.transformManager.run { setTransform(getInstance(one.made.asset.root), m) }
+            one.spot = floatArrayOf(all[k], all[k + 1] + one.size * grown / 2, all[k + 2], 1f)
+            lush.foot(foot++, all[k], all[k + 1], all[k + 2], one.size * grown * 0.8f, one.size * grown, false)
+        }
+        lush.bare(foot)
+        glow(all, from + Core.Life.GIFTS * 8)
+    }
+
+    /** 门口的惊喜脚下亮一圈。 */
+    private fun glow(all: FloatArray, k: Int) {
+        val bright = all[k + 3]
+        if (bright > 0 && halo == null) {
+            halo = make(Glb.halo(1.5f))
+            stuff.removeAll { it.asset === halo?.asset } // 光不跟着天色变暗
+            haloLook = halo?.asset?.instance?.materialInstances?.firstOrNull()?.also { look ->
+                look.setParameter("baseColorMap", texture(Glb.light(android.graphics.Color.parseColor("#ffe9a0"))).also { pages["halo"] = it }, SMOOTH)
+            }
+        }
+        val one = halo ?: return
+        val isOn = bright > 0
+        if (isOn != one.isIn) {
+            one.isIn = isOn
+            if (isOn) scene.addEntities(one.asset.entities) else scene.removeEntities(one.asset.entities)
+        }
+        if (!isOn) return
+        haloLook?.setParameter("baseColorFactor", 1f, 1f, 1f, bright)
+        val m = FloatArray(16)
+        Matrix.setIdentityM(m, 0)
+        Matrix.translateM(m, 0, all[k], all[k + 1] + 0.02f, all[k + 2])
+        engine.transformManager.run { setTransform(getInstance(one.asset.root), m) }
+    }
+
+    /** 手指点的是哪一件；旁边有只小动物离手指更近，就算它的。 */
+    private fun gift(x: Float, y: Float): Int? {
+        val best = gifts.indices.mapNotNull { i -> spot("gift:$i")?.let { Triple(i, kotlin.math.hypot(x - it[0], y - it[1]), it[2]) } }
+            .filter { it.second < maxOf(it.third * 1.1f, 40 * density) }.minByOrNull { it.second } ?: return null
+        val animal = near(x, y)?.let(::spot)?.let { kotlin.math.hypot(x - it[0], y - it[1]) } ?: Float.MAX_VALUE
+        return best.first.takeIf { best.second <= animal }
     }
 
     // MARK: 小故事的水花、泡泡、爱心
@@ -566,6 +678,7 @@ class WorldView(context: Context, private val world: String, private val look: W
 
     /** 一样东西在屏幕上哪里、大概多大：x、y、半径。看不见就是 null。 */
     fun spot(id: String): FloatArray? {
+        if (id.startsWith("gift:")) return gifts.getOrNull(id.drop(5).toInt())?.takeIf { it.grown > 0.05f }?.let { project(it.spot.copyOf(), it.size * it.grown / 2) }
         val one = if (id == Core.Life.DOOR_ID) door.takeIf { hasDoor } else cast.firstOrNull { it is Performer && it.id == id || it is Prop && it.id == id }
         val moves = engine.transformManager
         val at = FloatArray(4)
@@ -634,7 +747,7 @@ class WorldView(context: Context, private val world: String, private val look: W
     private fun tell(now: Long) {
         if (now - told < 500_000_000) return
         told = now
-        for (id in look.things.map { it.id } + Core.Life.DOOR_ID) spot(id)?.let { Log.i(TAG, "在 $id ${it[0].toInt()} ${it[1].toInt()}") }
+        for (id in look.things.map { it.id } + Core.Life.DOOR_ID + gifts.indices.map { "gift:$it" }) spot(id)?.let { Log.i(TAG, "在 $id ${it[0].toInt()} ${it[1].toInt()}") }
     }
 
     /** 还没装完时镜头先放好，那时宇宙那一页还盖着。 */
@@ -691,7 +804,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         screen.detach()
         lush.close()
         assets.forEach(loader::destroyAsset)
-        listOfNotNull(cloud, toy).forEach { loader.destroyAsset(it.asset) }
+        (listOfNotNull(cloud, toy, halo) + gifts.mapNotNull { it?.made }).forEach { loader.destroyAsset(it.asset) }
         materials.destroyMaterials()
         materials.destroy()
         loader.destroy()

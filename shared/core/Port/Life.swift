@@ -27,7 +27,7 @@ final class Life {
 
     let names: [String]
     private let pack: WorldPack
-    private var actors: [String: Actor] = [:]
+    private(set) var actors: [String: Actor] = [:]
     private var models: [String: Entity] = [:]
     private var order: [Actor] = []
     let acting: Acting
@@ -36,6 +36,10 @@ final class Life {
     /// 守护者的门；内容包里没写在哪的世界没有。
     let door: Door?
     private(set) lazy var wishes = WishStage(self)
+    /// 每天的惊喜摆在哪（Gifts.swift）。
+    private(set) lazy var gifts = DayContent.bundled.map { GiftStage(self, pack, $0) }
+    /// 惊喜把镜头带过去以后，她自己动过镜头没有。
+    var handsOn = false
     private var props: [Prop] = []
     private(set) var awake: Set<String>
     var isInCeremony: Bool { ceremony != nil }
@@ -91,7 +95,7 @@ final class Life {
 
     // MARK: 每帧
 
-    /// 镜头 6 个数（站在哪、看着哪），后面每样东西 width 个，次序和 names 一样，再后面是小故事的水花爱心（StoryBits.width 个）、天色（Hours.width 个）、门（Door.width 个），最后是许愿的乌云和吃的（WishStage.width 个）。
+    /// 镜头 6 个数（站在哪、看着哪），后面每样东西 width 个，次序和 names 一样，再后面是小故事的水花爱心（StoryBits.width 个）、天色（Hours.width 个）、每天的惊喜（GiftStage.width 个）、门（Door.width 个），最后是许愿的乌云和吃的（WishStage.width 个）。
     func step(dt: Float) -> [Float] {
         let dt = min(max(dt, 0), 0.1)
         time += dt
@@ -99,10 +103,11 @@ final class Life {
         updateHint()
         acting.look(from: driver.pose.eye, at: driver.pose.target)
         if ceremony != nil { for actor in order { actor.giveWay() } }
+        let gifted = gifts?.presences ?? []
         for actor in order {
             let mates = order.filter { $0 !== actor }
             actor.eye = driver.pose.eye
-            actor.update(dt: dt, among: mates.map(\.presence) + mates.compactMap(\.landing))
+            actor.update(dt: dt, among: mates.map(\.presence) + mates.compactMap(\.landing) + gifted)
             models[actor.element.id]?.stepAnimation(dt)
         }
         stories.update(dt: dt)
@@ -110,7 +115,7 @@ final class Life {
         for (id, start) in pops where time - start > 0.9 { pops[id] = nil }
 
         var out: [Float] = []
-        out.reserveCapacity(6 + names.count * Self.width + StoryBits.width + Hours.width + Door.width + WishStage.width)
+        out.reserveCapacity(6 + names.count * Self.width + StoryBits.width + Hours.width + GiftStage.width + Door.width + WishStage.width)
         let eye = driver.pose.eye, target = driver.pose.target
         out += [eye.x, eye.y, eye.z, target.x, target.y, target.z]
         for actor in order {
@@ -125,7 +130,7 @@ final class Life {
             out += [at.x, at.y, at.z, q.x, q.y, q.z, q.w, size, now, old?.player.moment ?? now, share]
         }
         for i in props.indices { out += pose(of: i, dt: dt) }
-        return out + stories.bits.numbers + hours.step(dt) + (door?.step(dt) ?? Array(repeating: 0, count: Door.width)) + wishes.numbers
+        return out + stories.bits.numbers + hours.step(dt) + (gifts?.numbers ?? Array(repeating: 0, count: GiftStage.width)) + (door?.step(dt) ?? Array(repeating: 0, count: Door.width)) + wishes.numbers
     }
 
     /// 布景：挪开原来的位置多少、绕自己转多少、放大几倍。数字和 World3D.update 一样。
@@ -175,6 +180,15 @@ final class Life {
     func call(to finger: SIMD2<Float>, short: @escaping @MainActor (String) -> Void) -> Bool {
         guard let at = driver.rules.point(under: finger, height: 0.05, from: driver.pose) else { return false }
         return acting.call(to: SIMD2(at.x, at.z), short: short)
+    }
+
+    /// 凑近看 p 那里的东西，挑一个没有动物挡着的角度（World3D.frame）。
+    func watch(_ p: SIMD3<Float>) {
+        let rules = driver.rules, far = min(3.2, rules.home.distance), pitch = rules.rig.pitch(at: far) - 0.12
+        let free = (0..<13).lazy.map { k in
+            CameraPose(target: p, distance: far, pitch: pitch, yaw: rules.home.yaw + Float((k + 1) / 2) * 0.35 * (k % 2 == 1 ? 1 : -1))
+        }.first { pose in self.order.allSatisfy { !self.covers($0, from: pose.eye, to: p) } }
+        driver.fly(to: free ?? CameraPose(target: p, distance: far, pitch: pitch, yaw: rules.home.yaw), duration: 1.1, slack: 0.8, around: surroundings)
     }
 
     /// 它现在站在哪，检查用。
@@ -391,6 +405,7 @@ final class Life {
             switch action {
             case .grab:
                 if ceremony != nil { steered = true }
+                handsOn = true
                 driver.grab(around: surroundings)
             case .drag(let dx, let dy, let dt): driver.drag(dx: dx, dy: dy, dt: dt)
             case .pinch(let factor, let from, let to):

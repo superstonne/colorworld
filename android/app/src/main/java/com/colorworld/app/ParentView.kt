@@ -111,8 +111,8 @@ class LockKey(context: Context, name: String, private val onHeld: () -> Unit) : 
  */
 @SuppressLint("ViewConstructor")
 class ParentView(context: Context, private val awake: Int, private val settings: Settings, edge: Int, private val on: Events) : FrameLayout(context) {
-    /** changed：设置改了，马上用上。 */
-    class Events(val changed: () -> Unit, val unlock: () -> Unit, val reset: () -> Unit, val done: () -> Unit)
+    /** changed：设置改了，马上用上。gift：马上来一个惊喜，没进世界时没有。 */
+    class Events(val changed: () -> Unit, val unlock: () -> Unit, val reset: () -> Unit, val done: () -> Unit, val gift: (() -> Unit)? = null)
 
     private val dp = resources.displayMetrics.density
     private var report = Core.numbers(awake)
@@ -160,6 +160,9 @@ class ParentView(context: Context, private val awake: Int, private val settings:
             choice("白天黑夜", listOf(false to "跟着真实时间", true to "一直是白天"), settings.isDay) { settings.isDay = it; on.changed() }
             choice("小动物几点困", listOf(0f to "不睡", 19.5f to "19:30", 20f to "20:00", 20.5f to "20:30", 21f to "21:00"), settings.bed) { settings.bed = it; on.changed() }
             choice("先看看", listOf(0 to "现在", 1 to "傍晚", 2 to "晚上"), settings.preview) { settings.preview = it; on.changed(); if (it != 0) on.done() }
+        }
+        card("每天的惊喜", "每天最多一个：门口来一颗蛋、一朵小花、一位客人或者一封信。几天没来也不攒着，不提这件事。" + if (on.gift == null) "想先看一遍，要先进一个世界。" else "") {
+            on.gift?.let { gift -> row("现在就来一个小惊喜", "›") { gift() } }
         }
         card("世界和重置", "作品和学习记录只存在这台设备里，不上传。") {
             row("解锁所有世界", "") { on.unlock(); replace() }
