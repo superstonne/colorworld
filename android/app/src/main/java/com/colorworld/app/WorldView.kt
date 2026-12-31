@@ -577,6 +577,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         screen.detach()
         assets.forEach(loader::destroyAsset)
         listOfNotNull(cloud, toy).forEach { loader.destroyAsset(it.asset) }
+        lush.close()
         materials.destroyMaterials()
         materials.destroy()
         loader.destroy()

@@ -39,7 +39,7 @@ class Lush(private val context: Context, private val world: String, private val 
     class Sprig(val kind: Int, val paper: String, val follow: String?, val points: ByteBuffer, val corners: ByteBuffer, val low: FloatArray, val high: FloatArray)
     class Kit(val sprigs: List<Sprig>, val ground: ByteBuffer, val groundSide: Int, val light: ByteBuffer, val lightWide: Int, val lightHigh: Int)
 
-    private class Bed(val sprig: Sprig, val entity: Int, val look: MaterialInstance) {
+    private class Bed(val sprig: Sprig, val entity: Int, val look: MaterialInstance, val points: VertexBuffer, val corners: IndexBuffer) {
         var isIn = false
         var back: FloatArray? = null
     }
@@ -204,7 +204,7 @@ class Lush(private val context: Context, private val world: String, private val 
         RenderableManager.Builder(1).geometry(0, RenderableManager.PrimitiveType.TRIANGLES, points, corners).material(0, look)
             .boundingBox(box).castShadows(false).receiveShadows(false).build(engine, entity)
         engine.transformManager.create(entity)
-        beds += Bed(one, entity, look).also { bed -> paper?.let { dye(bed, it) } }
+        beds += Bed(one, entity, look, points, corners).also { bed -> paper?.let { dye(bed, it) } }
     }
 
     private fun dye(bed: Bed, paper: Texture) = bed.look.setParameter("paper", paper,
@@ -271,6 +271,24 @@ class Lush(private val context: Context, private val world: String, private val 
         settle = 10f
         keep = if (keep > 0.6f) 0.5f else if (keep > 0.3f) 0.25f else 0f
         Log.i(WorldView.TAG, "有点卡，草留 $keep")
+    }
+
+    /** 离开世界：先收草，再收材质，不然关引擎时会闪退。 */
+    fun close() {
+        for (bed in beds) {
+            scene.removeEntity(bed.entity)
+            engine.destroyEntity(bed.entity)
+            EntityManager.get().destroy(bed.entity)
+            engine.destroyMaterialInstance(bed.look)
+            engine.destroyVertexBuffer(bed.points)
+            engine.destroyIndexBuffer(bed.corners)
+        }
+        beds.clear()
+        material?.let(engine::destroyMaterial)
+        listOfNotNull(ground, light).forEach(engine::destroyTexture)
+        material = null
+        ground = null
+        light = null
     }
 
     companion object {
