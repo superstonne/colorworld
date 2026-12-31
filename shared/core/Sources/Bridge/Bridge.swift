@@ -117,12 +117,18 @@ public func lifeOpen(_ world: UnsafePointer<CChar>, _ seen: UnsafePointer<CChar>
         play = Play(pack, teacher: teacher, life: new)
         life = new
         teacher.progress.entered(world)
+        stage = Stage()
         return new.names
     })
 }
 
 @_cdecl("cw_life_close")
-public func lifeClose() { onMain { (play, life) = (nil, nil) } }
+public func lifeClose() {
+    onMain {
+        play?.games.leave()
+        (play, life) = (nil, nil)
+    }
+}
 
 /// 走一帧，数写进 out，还回写了几个；装不下就不写。
 @_cdecl("cw_life_step")
@@ -199,6 +205,7 @@ public func playTell(_ what: Int32) {
             play?.talking.isVoiceBusy = what == 25
             play?.wearing.isVoiceBusy = what == 25
             play?.farm?.isVoiceBusy = what == 25
+            play?.games.speaking(what == 25)
         case 27, 28: play?.talking.canListen = what == 27
         case 29: play?.talking.isOn = false
         case 30: play?.wishesCome = false
@@ -316,7 +323,7 @@ public func talkChoose(_ word: UnsafePointer<CChar>) {
 @_cdecl("cw_talk_hear")
 public func talkHear(_ lines: UnsafePointer<CChar>, _ loud: Float, _ seconds: Double) {
     let lines = String(cString: lines).split(separator: "\n").map(String.init)
-    onMain { play?.talking.hear(lines, loud: loud, seconds: seconds) }
+    onMain { if play?.games.talk.hear(lines) != true { play?.talking.hear(lines, loud: loud, seconds: seconds) } }
 }
 
 /// 自动试玩用：马上演 what（jump、call、choose、guess、teach）。
@@ -361,6 +368,71 @@ public func wearTap(_ garment: UnsafePointer<CChar>, _ print: UnsafePointer<CCha
 public func wearChoose(_ print: UnsafePointer<CChar>) {
     let print = String(cString: print)
     onMain { play?.wearing.choose(print) }
+}
+
+// MARK: 小玩法（Port/Games.swift、Port/Stage.swift）
+
+@MainActor private var stage = Stage()
+
+/// 台上看得见的东西，每件 Stage.width 个数，写进 out；还回一共几个数，装不下是负的（要这么大）。每帧在 cw_life_step 后面叫。
+@_cdecl("cw_stage")
+public func stageStep(_ out: UnsafeMutablePointer<Float>, _ room: Int32) -> Int32 {
+    onMain {
+        guard let root = life?.acting.world.root, !root.children.isEmpty else { return 0 }
+        let all = stage.frame(root)
+        guard all.count <= Int(room) else { return -Int32(all.count) }
+        out.update(from: all, count: all.count)
+        return Int32(all.count)
+    }
+}
+
+/// 第一次见到的形状是什么样。
+@_cdecl("cw_stage_shape")
+public func stageShape(_ id: Int32) -> UnsafeMutablePointer<CChar>? { json(onMain { stage.shape(Int(id)) }) }
+
+/// 各个世界里涂好的（JSON："世界/元素" 到颜色）。
+@_cdecl("cw_painted")
+public func setPainted(_ all: UnsafePointer<CChar>) {
+    let all = (try? JSONDecoder().decode([String: String].self, from: Data(String(cString: all).utf8))) ?? [:]
+    onMain { teacher?.painted = all }
+}
+
+/// 一张画（Stage.swift 的 key）竖着占最长一边的几成。
+@_cdecl("cw_tall")
+public func setTall(_ key: UnsafePointer<CChar>, _ share: Float) {
+    let key = String(cString: key)
+    onMain { Toy.tall[key] = share }
+}
+
+/// 点在画面上哪一处（dp），底下是哪样东西（没有就空着）。返回 1 就是台上的，办了。
+@_cdecl("cw_game_touch")
+public func gameTouch(_ x: Float, _ y: Float, _ id: UnsafePointer<CChar>) -> Int32 {
+    let id = String(cString: id)
+    return onMain { play?.games.touched(at: CGPoint(x: CGFloat(x), y: CGFloat(y)), over: id.isEmpty ? nil : id) == true ? 1 : 0 }
+}
+
+/// 下面那一排点了 id。
+@_cdecl("cw_game_pick")
+public func gamePick(_ id: UnsafePointer<CChar>) {
+    let id = String(cString: id)
+    onMain { play?.games.pick(id) }
+}
+
+/// 第 piece 块拼图松手在 x y（板子边长算 1）。返回 1 是放对了。
+@_cdecl("cw_game_drop")
+public func gameDrop(_ piece: Int32, _ x: Double, _ y: Double) -> Int32 {
+    onMain { play?.games.drop(Int(piece), at: SIMD2(x, y)) == true ? 1 : 0 }
+}
+
+/// 自动试玩用：what 空着是替她做一步（wrong 不是 0 就故意做错），不空是开始玩这一样；返回 1 是正玩着。
+@_cdecl("cw_game_demo")
+public func gameDemo(_ what: UnsafePointer<CChar>, _ wrong: Int32) -> Int32 {
+    let what = String(cString: what)
+    return onMain {
+        guard let games = play?.games else { return 0 }
+        if what.isEmpty { games.demoStep(wrong: wrong != 0) } else { _ = games.demoStart(what) }
+        return games.isPlaying ? 1 : 0
+    }
 }
 
 // MARK: 家长中心（Port/Parent.swift）

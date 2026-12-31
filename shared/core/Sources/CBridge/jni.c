@@ -238,6 +238,42 @@ CORE(void, farmPainted)(JNIEnv *env, jobject self, jbyteArray id, jbyteArray col
 }
 CORE(jint, farmDemo)(JNIEnv *env, jobject self, jboolean wrong) { return cw_farm_demo(wrong); }
 
+CORE(jint, stage)(JNIEnv *env, jobject self, jfloatArray out) {
+    jfloat *o = (*env)->GetFloatArrayElements(env, out, NULL);
+    int n = cw_stage(o, (*env)->GetArrayLength(env, out));
+    (*env)->ReleaseFloatArrayElements(env, out, o, 0);
+    return n;
+}
+CORE(jbyteArray, stageShape)(JNIEnv *env, jobject self, jint id) { return give(env, cw_stage_shape(id)); }
+CORE(void, setPainted)(JNIEnv *env, jobject self, jbyteArray all) {
+    char *a = take(env, all);
+    cw_painted(a);
+    free(a);
+}
+CORE(void, setTall)(JNIEnv *env, jobject self, jbyteArray key, jfloat share) {
+    char *k = take(env, key);
+    cw_tall(k, share);
+    free(k);
+}
+CORE(jboolean, gameTouch)(JNIEnv *env, jobject self, jfloat x, jfloat y, jbyteArray id) {
+    char *i = take(env, id);
+    int done = cw_game_touch(x, y, i);
+    free(i);
+    return done != 0;
+}
+CORE(void, gamePick)(JNIEnv *env, jobject self, jbyteArray id) {
+    char *i = take(env, id);
+    cw_game_pick(i);
+    free(i);
+}
+CORE(jboolean, gameDrop)(JNIEnv *env, jobject self, jint piece, jdouble x, jdouble y) { return cw_game_drop(piece, x, y) != 0; }
+CORE(jboolean, gameDemo)(JNIEnv *env, jobject self, jbyteArray what, jboolean wrong) {
+    char *w = take(env, what);
+    int isOn = cw_game_demo(w, wrong);
+    free(w);
+    return isOn != 0;
+}
+
 CORE(jbyteArray, works)(JNIEnv *env, jobject self, jbyteArray world) {
     char *w = take(env, world), *text = cw_works(w);
     free(w);

@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: 规则改了没有
         id: key
-        run: echo "key=$(find shared/core ios/ColorWorld \( -name '*.swift' -o -name '*.c' -o -name '*.h' -o -name '*.py' -o -name world.json \) -type f | sort | xargs sha256sum | sha256sum | cut -c1-20)-2" >> "$GITHUB_OUTPUT"
+        run: echo "key=$(find shared/core ios/ColorWorld android/tools \( -name '*.swift' -o -name '*.c' -o -name '*.h' -o -name '*.py' -o -name world.json -o -name voices.py \) -type f | sort | xargs sha256sum | sha256sum | cut -c1-20)-2" >> "$GITHUB_OUTPUT"
       - name: 规则没改就用上次编好的
         id: built
         uses: actions/cache@v4
@@ -34,7 +34,7 @@ jobs:
         run: python3 shared/core/gather.py
       - name: 在 Linux 上编译、跑一遍
         if: steps.built.outputs.cache-hit != 'true'
-        run: cd shared/core && mkdir -p out && swift build --product Check && (swift run Check ../../ios/ColorWorld/Resources out/voices.txt || touch wrong) # 查出错也先编完，好在本机接着试；最后一步再报
+        run: cd shared/core && mkdir -p out && swift build --product Check && (swift run Check ../../ios/ColorWorld/Resources out/voices.txt || touch wrong) && python3 ../../android/tools/voices.py out/voices.txt out/heard.txt # 查出错也先编完，好在本机接着试；最后一步再报
       - name: 装安卓的 Swift SDK 和 NDK
         if: steps.built.outputs.cache-hit != 'true'
         run: |

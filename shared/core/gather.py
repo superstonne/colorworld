@@ -15,7 +15,27 @@ SHARED = {"Foundation", "simd"}
 # 这几个管小动物怎么过日子，用到一点 RealityKit；安卓那边有替身（Sources/RealityKit），所以也能原样抄
 STAGE = {"World/Actor.swift", "World/Aisle.swift", "World/Role.swift", "World/Stories.swift", "Island/IslandWalker.swift", "Days/DayBedtime.swift", "Talk/TalkMoves.swift"}
 
+# 小玩法：玩的规则和画面都原样抄，要的 App、世界、喷漆这些在 Port/Games.swift、Port/Stage.swift 里有替身
+GAMES = {"World/StageShow.swift", "World/Thing.swift"} | {f"{d}/{n}.swift" for d, names in {
+    "Doing": "DoingPlay DoingScene Outing", "Feast": "FeastPlay FeastScene", "Movie": "MoviePlay MovieScene", "Parade": "ParadePlay ParadeScene",
+    "Patrol": "PatrolPlay PatrolScene", "Spring": "SpringPlay SpringScene", "Tale": "PlotShow SkillShow TalePlay TaleScene", "Tent": "Hiding TentPlay",
+    "Tidy": "TidyPlay TidyScene", "Toys": "ToysPlay ToysScene", "Welcome": "WelcomePlay WelcomeScene"}.items() for n in names.split()}
+STAGE |= GAMES
+
+
+def ported(body):
+    """小玩法那几个文件：界面留在苹果那边；等几秒、现在几点都问世界自己的钟（Port/Stage.swift 的 Beat）。"""
+    body = re.sub(r"^(?:private )?struct \w+: View \{\n.*?^\}\n", "", body, flags=re.S | re.M)
+    body = body.replace("import SwiftUI\n", "import Foundation\n").replace("import UIKit\n", "import Foundation\n")
+    if "import Foundation\n" not in body:
+        body = "import Foundation\n" + body
+    return body.replace("Task.sleep(", "Beat.sleep(").replace("Date()", "Beat.now()")
+
+
 text = {f: f.read_text(encoding="utf-8") for f in IOS.rglob("*.swift")}
+for f in text:
+    if f.relative_to(IOS).as_posix() in GAMES:
+        text[f] = ported(text[f])
 
 
 def imports(body):
@@ -40,9 +60,9 @@ used = {f: set(re.findall(r"(?<![.\w])[A-Z]\w*", strip(t))) for f, t in text.ite
 keep = {f for f, t in text.items() if imports(t) <= SHARED or f.relative_to(IOS).as_posix() in STAGE}
 total = len(keep)
 dropped = {}
-ported = set().union(*(set(re.findall(DECL, strip(f.read_text(encoding="utf-8")))) for f in PORT.glob("*.swift")))
+own = set().union(*(set(re.findall(DECL, strip(f.read_text(encoding="utf-8")))) for f in PORT.glob("*.swift")))
 while True:
-    have = set().union(*(top[f] for f in keep)) | ported
+    have = set().union(*(top[f] for f in keep)) | own
     away = set().union(*(top[f] for f in text if f not in keep)) - have
     # 3D 世界的替身（Port/Acting.swift）只有动作和小故事要问的几样，别的文件用到它还是不能共用
     bad = {f: sorted(used[f] & (away if f.relative_to(IOS).as_posix() in STAGE else away | {"World3D"}) - inner[f]) for f in keep}
@@ -66,3 +86,5 @@ for f in PORT.glob("*.swift"):
 print(f"不碰界面的 {total} 个，能独立共用的 {len(keep)} 个，共 {sum(text[f].count(chr(10)) for f in keep)} 行")
 for f, need in sorted(dropped.items()):
     print(f"  还不能共用：{f.relative_to(IOS).as_posix()}，要用到 {'、'.join(need)}")
+lost = {f.relative_to(IOS).as_posix() for f in dropped} & STAGE
+assert not lost, f"这几个一定要能共用：{lost}"

@@ -964,5 +964,76 @@ MainActor.assumeIsolated { farming() }
 }
 MainActor.assumeIsolated { island() }
 
+// 小玩法：每个世界里能玩的每一样，从头玩到散场，先故意错一次；念到的句子记下来，给 android/tools/voices.py 对
+@MainActor func gaming() {
+    var heard = Set<String>()
+    for pack in packs where !pack.isDraft {
+        let animals = pack.elements.filter { $0.kind == .actor }, things = pack.elements.filter { $0.kind != .actor && !$0.isBackdrop }
+        let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0.id, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
+        var rests: [String: [Float]] = [:], boxes: [String: [Float]] = [:]
+        for (i, one) in things.enumerated() {
+            let turn = Float(i) / Float(things.count) * 2 * .pi, x = 1.6 * sin(turn), z = 1.2 * cos(turn)
+            rests[one.id] = [x, 0, z]
+            boxes[one.id] = [x - 0.25, 0, z - 0.2, x + 0.25, 0.6, z + 0.2]
+        }
+        let doors = Play(pack, teacher: Teacher(content: Bundle.main.root, book: nil), life: Life(pack, .init(bodies: bodies, rests: rests, awake: [], isGentle: false))).games.doors
+        for door in doors {
+            let teacher = Teacher(content: Bundle.main.root, book: nil)
+            for other in packs { for one in other.elements { teacher.painted[other.id + "/" + one.id] = "#ff3b30" } }
+            let life = Life(pack, .init(bodies: bodies, rests: rests, awake: pack.elements.map(\.id), isGentle: false, boxes: boxes))
+            life.resize(width: 850, height: 390)
+            let play = Play(pack, teacher: teacher, life: life), stage = Stage()
+            play.gifts?.isOn = false
+            play.talking.isOn = false
+            play.wishesCome = false
+            play.hidesDoor = true
+            for one in pack.elements { play.paint(one.id, main: "#ff3b30", used: ["#ff3b30"]) }
+            var said: [String] = [], trays = Set<String>(), pieces = 0, isSolid = true, isClean = true
+            func pass(_ seconds: Double) {
+                for _ in 0..<Int(seconds * 30) {
+                    let all = life.step(dt: 1.0 / 30)
+                    if all.contains(where: { !$0.isFinite }) { isSolid = false }
+                    play.step(1.0 / 30)
+                    let now = stage.frame(life.acting.world.root)
+                    if now.contains(where: { !$0.isFinite }) { isSolid = false }
+                    pieces = max(pieces, now.count / Stage.width)
+                    for i in stride(from: 1, to: now.count, by: Stage.width) where stage.shape(Int(now[i])) == nil { isSolid = false }
+                    while let one = play.next() {
+                        if let tray = one.tray { trays.insert(tray.kind) }
+                        guard one.kind == .say || one.kind == .add else { continue }
+                        if let en = one.en { said.append(en); heard.insert("en-US|normal|" + en) }
+                        if let zh = one.zh { heard.insert("zh-CN|normal|" + zh) }
+                    }
+                }
+            }
+            pass(3)
+            let isOpen = play.games.demoStart(door.what)
+            var seconds = 0.0
+            while play.games.isPlaying, seconds < 400 {
+                pass(4)
+                seconds += 4
+                play.games.demoStep(wrong: seconds == 12)
+            }
+            pass(3)
+            isClean = stage.frame(life.acting.world.root).isEmpty
+            let isOver = !play.games.isPlaying || ["spring", "doing", "movie"].contains(door.what)     // 这几样她不走就一直开着
+            need(isOpen && isOver && isSolid, "\(pack.name) \(door.what)：\(isOpen ? "玩了 \(Int(seconds)) 秒" : "没开始")\(isOver ? "" : "，没散场")\(isSolid ? "" : "，台上有不对的数")\(isClean ? "" : "，台上还有东西")，最多 \(pieces) 件，下面摆过 \(trays.sorted())，说了 \(said.count) 句：\(said.prefix(5).joined(separator: " "))")
+            // 中途走开：马上收得干净
+            if play.games.demoStart(door.what) {
+                pass(6)
+                play.games.stop()
+                pass(6)
+                need1(!play.games.isPlaying, "\(pack.name) \(door.what)：叫停了还在玩")
+            }
+            play.games.leave()
+        }
+    }
+    if CommandLine.arguments.count > 2 {
+        let out = URL(fileURLWithPath: CommandLine.arguments[2]).deletingLastPathComponent().appendingPathComponent("heard.txt")
+        try? (heard.sorted().joined(separator: "\n") + "\n").write(to: out, atomically: true, encoding: .utf8)
+    }
+}
+MainActor.assumeIsolated { gaming() }
+
 print(wrong == 0 ? "都对" : "错了 \(wrong) 处")
 if wrong > 0 { exit(1) }

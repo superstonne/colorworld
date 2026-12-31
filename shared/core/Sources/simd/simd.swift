@@ -74,6 +74,19 @@ public struct simd_quatf: Equatable, Sendable {
         vector = SIMD4(axis.x * s, axis.y * s, axis.z * s, c)
     }
 
+    /// 从 a 转到 b 的最短一转，两个都是长 1 的。
+    public init(from a: SIMD3<Float>, to b: SIMD3<Float>) {
+        let c = simd_dot(a, b)
+        guard c > -0.9999 else {
+            // 正好反过来：绕着随便一根垂直的轴转半圈
+            let side = abs(a.x) < 0.9 ? simd_cross(a, SIMD3<Float>(1, 0, 0)) : simd_cross(a, SIMD3<Float>(0, 1, 0)), axis = simd_normalize(side)
+            vector = SIMD4(axis.x, axis.y, axis.z, 0)
+            return
+        }
+        let axis = simd_cross(a, b), all = SIMD4<Float>(axis.x, axis.y, axis.z, 1 + c)
+        vector = all / simd_length(all)
+    }
+
     public static func * (a: Self, b: Self) -> Self {
         let p = SIMD3(a.vector.x, a.vector.y, a.vector.z), q = SIMD3(b.vector.x, b.vector.y, b.vector.z)
         let v = q * a.vector.w + p * b.vector.w + simd_cross(p, q)

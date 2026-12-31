@@ -23,6 +23,8 @@ final class Teacher {
     let talk: TalkStore
     /// 衣柜存在哪（worlds/_wardrobe）。
     let closets: URL?
+    /// 各个世界里她涂好的："世界/元素" 和用得最多的颜色（没有就是空的）。Kotlin 打开世界时告诉它，放电影要用。
+    var painted: [String: String] = [:]
     private let root: URL
     private var packs: [String: WorldPack] = [:]
     /// 家长定的：什么时候说中文；朗读关没关（关了就不记「听过」）。

@@ -14,6 +14,8 @@ final class Life {
         let rests: [String: [Float]]
         let awake: [String]
         let isGentle: Bool
+        /// 每样布景在世界里从哪到哪，也是六个数。检查时可以不给。
+        var boxes: [String: [Float]]?
     }
 
     /// 每样东西每帧交回去几个数：位置 3、旋转 4、大小 1、动作放到第几秒、上一段放到第几秒、换到新的几成。
@@ -22,6 +24,8 @@ final class Life {
     private struct Prop {
         let element: WorldPack.Element
         let rest: SIMD3<Float>
+        /// 小玩法搬它、藏它，动的是这个（TidyScene、FeastScene）。
+        let entity: Entity
         var spin: Float = 0
     }
 
@@ -82,10 +86,16 @@ final class Life {
                 models[element.id] = model
                 order.append(actor)
             } else if let rest = seen.rests[element.id], rest.count == 3 {
-                props.append(Prop(element: element, rest: rest.vec3))
+                let entity = Entity()
+                entity.name = element.id
+                entity.position = rest.vec3
+                if let box = seen.boxes?[element.id], box.count == 6 {
+                    entity.ownBounds = BoundingBox(min: SIMD3(box[0], box[1], box[2]) - rest.vec3, max: SIMD3(box[3], box[4], box[5]) - rest.vec3)
+                }
+                props.append(Prop(element: element, rest: rest.vec3, entity: entity))
             }
         }
-        acting = Acting(pack, actors)
+        acting = Acting(pack, actors, Dictionary(uniqueKeysWithValues: props.map { ($0.element.id, $0.entity) }))
         door = pack.door.flatMap { $0.count == 3 ? Door(at: $0.vec3) : nil }
         names = order.map(\.element.id) + props.map(\.element.id)
         for actor in order { actor.wake(awake.contains(actor.element.id)) }
@@ -101,11 +111,13 @@ final class Life {
     func step(dt: Float) -> [Float] {
         let dt = min(max(dt, 0), 0.1)
         time += dt
+        Beat.step(dt)
         _ = driver.step(dt: dt, still: ceremony != nil, around: surroundings)
         updateHint()
         acting.look(from: driver.pose.eye, at: driver.pose.target)
         if ceremony != nil { for actor in order { actor.giveWay() } }
-        let gifted = (gifts?.presences ?? []) + (farm?.presences ?? [])
+        let world = acting.world
+        let gifted: [Presence] = (gifts?.presences ?? []) + (farm?.presences ?? []) + (world.parade.map { [$0.presence] } ?? [])
         acting.world.aisle.update(dt: dt)
         for actor in order {
             let mates = order.filter { $0 !== actor }
@@ -114,6 +126,7 @@ final class Life {
             models[actor.element.id]?.stepAnimation(dt)
         }
         stories.update(dt: dt)
+        world.updateScenes(dt: dt)
         let grown = stepCeremony(dt)
         for (id, start) in pops where time - start > 0.9 { pops[id] = nil }
 
@@ -130,6 +143,8 @@ final class Life {
             }
             let now = model?.player?.moment ?? 0, old = model?.fading
             let share = old.map { 1 - $0.left / $0.whole } ?? 1
+            // 小鱼潜下去了、钻进帐篷里变小了
+            size *= e.isEnabled ? e.scale.x : 0.0001
             out += [at.x, at.y, at.z, q.x, q.y, q.z, q.w, size, now, old?.player.moment ?? now, share]
         }
         for i in props.indices { out += pose(of: i, dt: dt) }
@@ -160,6 +175,10 @@ final class Life {
             turn = simd_quatf(angle: props[i].spin, axis: axis(of: element))
         default: break
         }
+        let entity = props[i].entity
+        move += entity.position - rest
+        if let cruise = acting.world.cruise, cruise.entity === entity { move += cruise.offset }
+        if !entity.isEnabled { size = 0.0001 }
         let q = turn.vector
         return [move.x, move.y, move.z, q.x, q.y, q.z, q.w, size, 0, 0, 1]
     }
@@ -423,7 +442,11 @@ final class Life {
 
     // MARK: 手指和镜头
 
-    private var surroundings: Surroundings {
+    /// 手指正按着、转着世界。
+    private(set) var isHeld = false
+    func fly(to pose: CameraPose, duration: Float, slack: Float) { driver.fly(to: pose, duration: duration, slack: slack, around: surroundings) }
+
+    var surroundings: Surroundings {
         Surroundings(field: nil, bodies: order.map { a in
             let p = a.entity.position, r = a.wide / 2
             return Surroundings.Body(x: p.x, z: p.z, low: p.y + min(r, a.height / 2), high: p.y + max(a.height - r, a.height / 2), radius: r)
@@ -456,6 +479,7 @@ final class Life {
             case .grab:
                 if ceremony != nil { steered = true }
                 handsOn = true
+                isHeld = true
                 driver.grab(around: surroundings)
             case .drag(let dx, let dy, let dt): driver.drag(dx: dx, dy: dy, dt: dt)
             case .pinch(let factor, let from, let to):
@@ -465,6 +489,7 @@ final class Life {
             case .twist, .press, .slide, .drop, .cancel: break      // 只有小岛上才有
             case .release(let still):
                 pinchHeight = nil
+                isHeld = false
                 driver.release(still: still)
             case .tap: result = 1
             case .longPress: result = 2

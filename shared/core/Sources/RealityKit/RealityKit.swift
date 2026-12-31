@@ -21,7 +21,52 @@ open class Entity {
     public private(set) var player: AnimationPlaybackController?
     public private(set) var fading: (player: AnimationPlaybackController, left: Float, whole: Float)?
 
-    public init() {}
+    /// 藏起来了没有；藏起来的连里面的一起不画。
+    public var isEnabled = true
+
+    public required init() {}
+
+    public var transform: Transform {
+        get { Transform(scale: scale, rotation: orientation, translation: position) }
+        set { (scale, orientation, position) = (newValue.scale, newValue.rotation, newValue.translation) }
+    }
+
+    public func removeFromParent() {
+        parent?.children.removeAll { $0 === self }
+        parent = nil
+    }
+
+    public func clone(recursive: Bool) -> Self {
+        let new = Self()
+        new.copy(from: self)
+        if recursive { for child in children { new.addChild(child.clone(recursive: true)) } }
+        return new
+    }
+
+    open func copy(from old: Entity) {
+        name = old.name
+        transform = old.transform
+        isEnabled = old.isEnabled
+        components = old.components
+        ownBounds = old.ownBounds
+    }
+
+    public func position(relativeTo other: Entity?) -> SIMD3<Float> {
+        let at = transformMatrix(relativeTo: other).columns.3
+        return SIMD3(at.x, at.y, at.z)
+    }
+
+    public func setPosition(_ p: SIMD3<Float>, relativeTo other: Entity?) {
+        guard let parent, parent !== other else { return position = p }
+        let whole = other.map { $0.convert(position: p, to: nil) } ?? p, q = parent.transformMatrix(relativeTo: nil).inverse * SIMD4(whole, 1)
+        position = SIMD3(q.x, q.y, q.z)
+    }
+
+    /// other（空着是整个世界）里的一个方向，在自己身上是朝哪。
+    public func convert(direction way: SIMD3<Float>, from other: Entity?) -> SIMD3<Float> {
+        let whole = other.map { $0.transformMatrix(relativeTo: nil) * SIMD4(way, 0) } ?? SIMD4(way, 0), q = transformMatrix(relativeTo: nil).inverse * whole
+        return SIMD3(q.x, q.y, q.z)
+    }
 
     public func addChild(_ child: Entity) {
         child.parent?.children.removeAll { $0 === child }
@@ -72,16 +117,37 @@ open class Entity {
     }
 }
 
+public struct Transform {
+    public var scale: SIMD3<Float>, rotation: simd_quatf, translation: SIMD3<Float>
+    public init(scale: SIMD3<Float> = SIMD3(repeating: 1), rotation: simd_quatf = simd_quatf(angle: 0, axis: [0, 1, 0]), translation: SIMD3<Float> = .zero) {
+        (self.scale, self.rotation, self.translation) = (scale, rotation, translation)
+    }
+}
+
+/// 淡一点。
+public struct OpacityComponent {
+    public var opacity: Float
+    public init(opacity: Float) { self.opacity = opacity }
+}
+
 public struct ComponentSet {
     var hasModel = false
+    public private(set) var opacity: Float = 1
     public init() {}
     public func has(_ kind: ModelComponent.Type) -> Bool { hasModel }
     public subscript(_ kind: ModelComponent.Type) -> ModelComponent? { hasModel ? ModelComponent() : nil }
     public mutating func set(_ model: ModelComponent) { hasModel = true }
+    public mutating func set(_ pale: OpacityComponent) { opacity = pale.opacity }
 }
 
 /// 材质和贴图在 Kotlin 那边，这里只要有个名字。
-public protocol Material {}
+public protocol Material { var look: Look { get } }
+extension Material { public var look: Look { Look() } }
+/// 画的时候要的几个数：什么颜色、多实、管不管光。
+public struct Look: Equatable {
+    public var color = SIMD3<Float>(repeating: 1), alpha: Float = 1, isFlat = false
+    public init(color: SIMD3<Float> = SIMD3(repeating: 1), alpha: Float = 1, isFlat: Bool = false) { (self.color, self.alpha, self.isFlat) = (color, alpha, isFlat) }
+}
 public final class TextureResource: Sendable {}
 
 public struct ModelComponent {

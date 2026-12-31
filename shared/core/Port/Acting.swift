@@ -10,7 +10,7 @@ final class World3D {
     /// 镜头朝哪；小东西挂在哪。
     let camera = Entity(), root = Entity()
     let relay = Sounds()
-    var lush: AnyObject? { nil }
+    var lush: Lush? { nil }
     /// 正演着，别的动物安静一点。
     var isHushed = false { didSet { if isHushed != oldValue { actors.values.forEach { $0.hush(isHushed) } } } }
     /// 她点了空地，正走过去的那只。
@@ -35,13 +35,125 @@ final class World3D {
         var play: ((String, Float, Double) -> Void)?
         var isBusy: Bool { false }
         var isQuiet: Bool { true }
+        fileprivate weak var world: World3D?
+        /// 台上把镜头带过去以后，她自己动过镜头没有。
+        var hands: Bool {
+            get { world?.life?.handsOn ?? false }
+            set { world?.life?.handsOn = newValue }
+        }
+        func pause() {}
     }
 
-    init(_ pack: WorldPack, _ actors: [String: Actor]) {
+    /// 小玩法的画面（Port/Stage.swift 说它们怎么交给 Kotlin）；这个世界没有的是空的。
+    var spring: SpringScene?, parade: ParadeScene?, doing: DoingScene?, welcome: WelcomeScene?, patrol: PatrolScene?
+    var feast: FeastScene?, tidy: TidyScene?, toys: ToysScene?, tale: TaleScene?, movie: MovieScene?
+    /// 潜水艇正巡游：哪样东西挪开原来的地方多少。
+    var cruise: (entity: Entity, offset: SIMD3<Float>)?
+    /// 撒一把亮点：哪样东西，或者 "at:x,y,z,多大"。
+    var onSparkle: (String) -> Void = { _ in }
+    private var nextGlitter = Date.distantPast
+    private var boxes: [String: (offset: SIMD3<Float>, extents: SIMD3<Float>)] = [:]
+
+    init(_ pack: WorldPack, _ actors: [String: Actor], _ props: [String: Entity] = [:]) {
         (self.pack, self.actors) = (pack, actors)
-        entities = actors.mapValues(\.entity)
+        entities = props.merging(actors.mapValues(\.entity)) { $1 }
+        relay.world = self
     }
-    func box(_ id: String) -> BoundingBox { entities[id]?.ownBounds ?? .empty }
+
+    /// 一样东西现在的外框（世界里的米）。大小只量一次，位置跟着它走。
+    func box(_ id: String) -> (center: SIMD3<Float>, extents: SIMD3<Float>) {
+        guard let entity = entities[id] else { return (.zero, .zero) }
+        let at = entity.position
+        if let known = boxes[id] { return (at + known.offset, known.extents) }
+        let bounds = entity.visualBounds(relativeTo: nil)
+        let offset = bounds.isEmpty ? SIMD3<Float>.zero : bounds.center - at, extents = bounds.isEmpty ? SIMD3<Float>.zero : bounds.extents
+        boxes[id] = (offset, extents)
+        return (at + offset, extents)
+    }
+
+    func updateScenes(dt: Float) {
+        spring?.update(dt: dt)
+        parade?.update(dt: dt)
+        doing?.update(dt: dt)
+        welcome?.update(dt: dt)
+        patrol?.update(dt: dt)
+        feast?.update(dt: dt)
+        tidy?.update(dt: dt)
+        toys?.update(dt: dt)
+        tale?.update(dt: dt)
+        movie?.update(dt: dt)
+    }
+
+    // MARK: 小玩法要问的（iPad 在 World3D.swift）
+
+    var isHeld: Bool { life?.isHeld ?? false }
+    var viewSize: CGSize { life.map { CGSize(width: CGFloat($0.driver.rules.width), height: CGFloat($0.driver.rules.height)) } ?? .zero }
+    func element(for hit: Entity) -> WorldPack.Element? { entities.first { $0.value === hit }.flatMap { pack.element($0.key) } }
+
+    /// 照着一样东西复制一个小的：最长的一边 size 米，底边正中在原点。
+    func copy(of id: String, size: Float) -> Entity? {
+        guard entities[id] != nil else { return nil }
+        let long = box(id).extents, k = size / max(long.max(), 0.01)
+        return Toy.body(.copy(id, size), high: long.y * k, wide: max(long.x, long.z) * k)
+    }
+
+    func screenPoint(_ p: SIMD3<Float>, in size: CGSize) -> CGPoint? {
+        guard let pose = life?.driver.pose, size.height > 0 else { return nil }
+        let from = pose.eye, ahead = simd_normalize(pose.target - from), side = SIMD3<Float>(cos(pose.yaw), 0, -sin(pose.yaw)), up = simd_cross(side, ahead)
+        let way = p - from, far = simd_dot(way, ahead)
+        guard far > 0.01 else { return nil }
+        let spread: Float = tan(life!.driver.rules.halfView) * far, wide = spread * Float(size.width / size.height)
+        let x = simd_dot(way, side) / wide, y = simd_dot(way, up) / spread
+        return CGPoint(x: CGFloat((x + 1) / 2) * size.width, y: CGFloat((1 - y) / 2) * size.height)
+    }
+
+    func look(over places: [SIMD3<Float>]) { if !isHeld { life?.look(over: places) } }
+    func goBack(to pose: CameraPose) { life?.fly(to: pose, duration: 1.2, slack: 100) }
+
+    func thing(_ id: String, at spot: SIMD2<Float>? = nil, least: Float, isLoose: Bool = false) -> Framing.Thing? {
+        if let actor = actors[id] {
+            let now = actor.entity.position, at = spot.map { SIMD3<Float>($0.x, actor.home.y, $0.y) } ?? now
+            return Framing.Thing(id: id, center: at + (actor.center - now), wide: actor.wide, tall: actor.height, least: least, isLoose: isLoose)
+        }
+        guard entities[id] != nil else { return nil }
+        let b = box(id)
+        return Framing.Thing(id: id, center: b.center, wide: max(b.extents.x, b.extents.z), tall: b.extents.y, least: least, slack: b.extents.max() / 2 + 0.1, isLoose: isLoose)
+    }
+
+    func framing(going: [String: SIMD2<Float>] = [:], besides: [Framing.Thing] = [], isFront: Bool = false) -> Framing {
+        var bodies: [Framing.Thing] = besides
+        for (id, actor) in actors where actor.medium != .land || actor.script != nil || going[id] != nil {
+            if let one = thing(id, at: going[id], least: 0) { bodies.append(one) }
+        }
+        let rules = life!.driver.rules
+        return Framing(rules: rules, around: life!.surroundings, bodies: bodies, front: isFront ? rules.home.yaw : nil)
+    }
+
+    @discardableResult
+    func frame(_ things: [Framing.Thing], with hero: Framing.Thing? = nil, in framing: Framing) -> CameraPose {
+        let now = destination
+        guard !isHeld, !things.isEmpty else { return now }
+        let pose = framing.pose(for: things, with: hero, from: now)
+        guard pose != now else { return now }
+        life?.fly(to: pose, duration: 1, slack: 100)
+        return destination
+    }
+
+    func sparkle(at p: SIMD3<Float>, size: Float, colors: [SIMD3<Float>]) { onSparkle("at:\(p.x),\(p.y),\(p.z),\(size)") }
+    /// 点了涂好的花草、树、房子：散开几点。动物会自己开心，不用这个。
+    func glitter(_ id: String) {
+        guard actors[id] == nil, awakeIDs.contains(id), entities[id] != nil, Beat.now() > nextGlitter else { return }
+        nextGlitter = Beat.now().addingTimeInterval(0.4)
+        onSparkle(id)
+    }
+    /// 等她久了，指给她看是哪一个：小动物蹦一下，别的闪一下。
+    func beckon(_ id: String) {
+        if let actor = actors[id] { actor.hopForJoy() } else {
+            life?.praise(id)
+            glitter(id)
+        }
+    }
+    func greet(_ id: String) { actors[id]?.cheer(lookingAt: eye) }
 }
 
 /// 小动物上台：看谁在做动作时一只一直做、别的站好；平时点到了做一下给她看。照着 iPad 的 World/PlayScene.swift。
@@ -52,9 +164,9 @@ final class Acting {
     private var stories: Stories { world.stories }
     private var roles: [Role] = []
 
-    init(_ pack: WorldPack, _ actors: [String: Actor]) {
+    init(_ pack: WorldPack, _ actors: [String: Actor], _ props: [String: Entity]) {
         self.actors = actors
-        world = World3D(pack, actors)
+        world = World3D(pack, actors, props)
     }
 
     /// 每帧告诉它孩子从哪边看。
