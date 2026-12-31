@@ -161,3 +161,59 @@ MainActor.assumeIsolated { asking() }
     need(asked >= 6, "\(asked) 个世界问得出「谁在做动作」")
 }
 MainActor.assumeIsolated { acting() }
+
+// 守护者的门：主角都活了就长出来；一个个找回来；走完下一个世界就开了；开过的不收回
+@MainActor func doors() {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cw-\(UUID().uuidString)", isDirectory: true)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let book = folder.appendingPathComponent("language.json")
+    var teacher = Teacher(content: Bundle.main.root, book: book)
+    let order = teacher.all()
+    need(teacher.progress.progress.unlocked == [order[0].id], "新装的只开第一个世界：\(order[0].name)")
+    for (k, pack) in order.enumerated() {
+        need1(teacher.progress.isUnlocked(pack.id), "走到 \(pack.name) 时它还没开")
+        let animals = pack.elements.filter { $0.kind == .actor }.map(\.id)
+        let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
+        let life = Life(pack, .init(bodies: bodies, rests: [:], awake: pack.heroes.map(\.id), isGentle: false))
+        let play = Play(pack, teacher: teacher, life: life)
+        var kinds: [Play.Show.Kind] = [], said: [String] = [], passed: [String] = []
+        func pass(_ seconds: Double) {
+            for _ in 0..<Int(seconds * 30) {
+                need1(life.step(dt: 1.0 / 30).count == 6 + life.names.count * Life.width + Door.width, "\(pack.name) 每帧的数不对")
+                play.step(1.0 / 30)
+                while let one = play.next() {
+                    kinds.append(one.kind)
+                    if let en = one.en { said.append(en) }
+                    if one.kind == .pass { passed = one.ids }
+                }
+            }
+        }
+        pass(12)
+        need1(life.door?.isShown == true && kinds.contains(.door), "\(pack.name) 的门没长出来")
+        play.enterDoor()
+        pass(7)
+        var count = 0
+        while let q = play.quest?.current, count < 20 {
+            if count == 1, let wrong = pack.elements.first(where: { !q.targets.contains($0.id) && $0.word != nil }) {
+                _ = play.tapped(wrong.id)
+                pass(2)
+            }
+            need1(play.tapped(q.targets.sorted()[0]), "找对了没算")
+            count += 1
+            pass(3)
+        }
+        need1(life.door!.lit == count, "\(pack.name) 亮了 \(life.door!.lit) 颗，该有 \(count) 颗")
+        pass(12)
+        let next = k + 1 < order.count ? order[k + 1] : nil
+        need(passed == [next?.id].compactMap { $0 }, "\(pack.name) 找回 \(count) 个，门开了，去 \(next?.name ?? "（最后一个，留在这里）")")
+        need1(teacher.progress.progress.isDone(pack.id), "\(pack.name) 的门没记下来")
+    }
+    teacher = Teacher(content: Bundle.main.root, book: book)
+    need(teacher.progress.progress.unlocked.count == order.count, "关掉重开，九个世界都还开着")
+    try? FileManager.default.removeItem(at: folder.appendingPathComponent("progress.json"))
+    try? Data("{}".utf8).write(to: book)
+    teacher = Teacher(content: Bundle.main.root, book: book)
+    need(teacher.progress.progress.unlocked.count == order.count, "早先九个全开着的，更新以后一个也不收回")
+    try? FileManager.default.removeItem(at: folder)
+}
+MainActor.assumeIsolated { doors() }

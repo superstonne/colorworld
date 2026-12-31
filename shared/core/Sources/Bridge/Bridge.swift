@@ -60,6 +60,10 @@ public func world(_ world: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>?
     return json(onMain { teacher?.pack(world).map(WorldLook.init) })
 }
 
+/// 已经打开的世界。
+@_cdecl("cw_unlocked")
+public func unlocked() -> UnsafeMutablePointer<CChar>? { json(onMain { teacher?.progress.progress.unlocked }) }
+
 /// 点到（waking 0）或刚涂好（waking 1）时念什么；color 空着是没涂过。
 @_cdecl("cw_name")
 public func name(_ world: UnsafePointer<CChar>, _ id: UnsafePointer<CChar>, _ color: UnsafePointer<CChar>, _ waking: Int32, _ again: Int32) -> UnsafeMutablePointer<CChar>? {
@@ -101,6 +105,7 @@ public func lifeOpen(_ world: UnsafePointer<CChar>, _ seen: UnsafePointer<CChar>
         let new = Life(pack, seen)
         play = Play(pack, teacher: teacher, life: new)
         life = new
+        teacher.progress.entered(world)
         return new.names
     })
 }
@@ -154,7 +159,7 @@ public func playActs(_ id: UnsafePointer<CChar>) -> Int32 {
     return onMain { play?.acts(id) == true ? 1 : 0 }
 }
 
-/// what：0 忙完了，1 正忙着，2 再听一遍，3 马上出一题、4 马上出一道看动作的（自动试玩）。
+/// what：0 忙完了，1 正忙着，2 再听一遍，3 马上出一题、4 马上出一道看动作的（自动试玩）、5 点了门、6 门别自己冒出来（自动试玩）。
 @_cdecl("cw_play_tell")
 public func playTell(_ what: Int32) {
     onMain {
@@ -162,7 +167,9 @@ public func playTell(_ what: Int32) {
         case 0, 1: play?.busy(what == 1)
         case 2: play?.again()
         case 3: play?.tryNow()
-        default: play?.tryAct()
+        case 4: play?.tryAct()
+        case 5: play?.enterDoor()
+        default: play?.hidesDoor = true
         }
     }
 }

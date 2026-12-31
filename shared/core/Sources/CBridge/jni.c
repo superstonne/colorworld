@@ -120,3 +120,5 @@ CORE(jboolean, playActs)(JNIEnv *env, jobject self, jbyteArray id) {
     free(i);
     return is != 0;
 }
+
+CORE(jbyteArray, unlocked)(JNIEnv *env, jobject self) { return give(env, cw_unlocked()); }

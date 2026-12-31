@@ -61,6 +61,8 @@ def main(name):
     for e in pack["elements"]:
         if e["kind"] == "actor":
             jobs.append({"in": (world / e["file"]).as_posix(), "out": (out / (e["id"] + ".glb")).as_posix(), "keep": []})
+    if (world / "door.usdz").exists():
+        jobs.append({"in": (world / "door.usdz").as_posix(), "out": (out / "door.glb").as_posix(), "keep": []})
     with tempfile.TemporaryDirectory() as box:
         todo = Path(box) / "jobs.json"
         todo.write_text(json.dumps({"jobs": jobs}), encoding="utf-8")

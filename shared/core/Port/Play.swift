@@ -17,6 +17,8 @@ final class Play {
             case picture, glow, finger
             /// 答对的那一声；收起来。
             case right, over
+            /// 门长出来、一颗星星亮了、门打开了；穿过门去 ids 那个世界。
+            case door, lit, open, pass
         }
         let kind: Kind
         var en: String?
@@ -51,6 +53,7 @@ final class Play {
 
     init(_ pack: WorldPack, teacher: Teacher, life: Life) {
         (self.pack, self.teacher, self.life) = (pack, teacher, life)
+        life.door?.onLit = { [weak self] in self?.shows.append(Show(kind: .lit)) }
     }
 
     func next() -> Show? { shows.isEmpty ? nil : shows.removeFirst() }
@@ -69,7 +72,9 @@ final class Play {
         later.removeAll { $0.at <= time }
         for one in due where one.mark == mark { one.work() }
         if quest != nil {
-            if Turns.isIgnored(isPlay: quest?.current?.play != nil, quiet: time - lastTouch) { close() } // 没人理就悄悄收起
+            // 没人理就悄悄收起；帮大家回家的多等一会儿，门还在，再点就重新来
+            if quest?.kind == .challenge ? time - lastTouch > 90 : Turns.isIgnored(isPlay: quest?.current?.play != nil, quiet: time - lastTouch) { close() }
+        } else if isDoorMoment || checkDoor() {
         } else if time >= offerAt, !isBusy, !life.isInCeremony {
             offerAt = time + .random(in: 60...90)
             guard pace.allows(Date()) else { return }
@@ -211,25 +216,31 @@ final class Play {
 
     /// 点到一样东西。正问着的时候返回 true：这一下算回答，不进画板。
     func tapped(_ id: String) -> Bool {
-        guard let q = quest else { return false }
+        guard let q = quest else { return isPassing }
         lastTouch = time
         guard let element = pack.element(id) else { return true }
         life.tapped(id)
         guard isAsking, let asked = q.current else { return true }
         let colors = painted[id].flatMap { life.awake.contains(id) ? $0 : nil }
+        let index = q.index
         switch q.answer(element: id, word: Ladder.tapped(element, for: asked, painted: colors)) {
         case .correct:
             shows.append(Show(kind: .right))
             shows.append(Show(kind: .say, en: "Yes! " + asked.cheer, symbols: ["star.fill"], ids: [id]))
             isAsking = false
             mark += 1
-            after(2.6) { [weak self] in self?.close() }
+            guard q.kind == .challenge else {
+                after(2.6) { [weak self] in self?.close() }
+                return true
+            }
+            life.bringHome(id, index: index, of: q.questions.count)
+            if q.isOver { finish(q) } else { askNext(after: 2.2) }
         case .other(let word):
             // 不说错：只说她点的是什么，再念一遍题，让对的东西发光
             shows.append(Show(kind: .say, en: word.map(Count.thats) ?? "Hmm!", ids: [id]))
             after(1.5) { [weak self] in
                 guard let self, let now = self.quest?.current else { return }
-                self.shows.append(Show(kind: .say, en: now.prompt, zh: now.chinese, symbols: now.askSymbols, isAsk: true))
+                self.shows.append(Show(kind: .say, en: now.prompt, zh: self.quest?.kind == .task ? now.chinese : nil, symbols: now.askSymbols, isAsk: true))
                 self.nudge(now)
             }
         case .finished: close()
@@ -239,6 +250,7 @@ final class Play {
 
     func close() {
         guard quest != nil else { return }
+        if quest?.kind == .challenge { life.door?.close() }
         quest = nil
         life.acting.end()
         isAsking = false
@@ -246,6 +258,98 @@ final class Play {
         later = []
         offerAt = time + .random(in: 60...90)
         shows.append(Show(kind: .over))
+    }
+
+    // MARK: 守护者的门
+
+    /// 门正长出来、正请她点门。
+    private var isDoorMoment = false
+    /// 都找回来了，门正打开。
+    private var isPassing = false
+    private var nextDoorLook: Double = 3
+    /// 自动试玩、截图时不要门自己冒出来。
+    var hidesDoor = false
+
+    /// 该有门了就让它出现；这一刻正长出来就返回 true。规则在 Ladder.isDoorDue。
+    private func checkDoor() -> Bool {
+        guard let door = life.door, !door.isShown, !hidesDoor, time >= nextDoorLook else { return false }
+        nextDoorLook = time + 0.5
+        let now = teacher.progress.progress
+        if now.guarded.contains(pack.id) || now.isDone(pack.id) || now.attempts[pack.id, default: 0] > 0 {
+            door.show(growing: false) // 进过门的，门一直留着
+            return false
+        }
+        guard Ladder.isDoorDue(in: pack, awake: life.awake, book: book), !isBusy, !life.isInCeremony else { return false }
+        isDoorMoment = true
+        door.show(growing: true)
+        life.watchDoor()
+        shows.append(Show(kind: .door))
+        shows.append(Show(kind: .say, en: "Look! A magic door!", zh: "看！魔法门出现了！", symbols: ["door.left.hand.open", "star.fill"]))
+        mark += 1
+        after(5) { [weak self] in
+            self?.life.overview()
+            self?.shows.append(Show(kind: .say, en: "Tap the door!", zh: "点一点这扇门", symbols: ["hand.tap.fill", "door.left.hand.open"]))
+            self?.shows.append(Show(kind: .finger, ids: [Door.id]))
+        }
+        after(16) { [weak self] in
+            self?.isDoorMoment = false
+            self?.shows.append(Show(kind: .over))
+        }
+        return true
+    }
+
+    /// 点了门：帮迷路的大家回家。
+    func enterDoor() {
+        guard quest == nil, !isPassing, life.door?.isShown == true else { return }
+        let q = Quest.challenge(world: pack, book: book)
+        guard !q.isOver else { return }
+        isDoorMoment = false
+        teacher.progress.attempted(pack.id)
+        life.door?.prepare(q.questions.count)
+        quest = q
+        isAsking = false
+        later = []
+        mark += 1
+        lastTouch = time
+        life.overview()
+        shows.append(Show(kind: .over))
+        shows.append(Show(kind: .say, en: "Oh no, they are lost! Help them come home!", zh: "大家迷路了，帮它们回家吧！", symbols: ["pawprint.fill", "arrow.right", "door.left.hand.open"]))
+        askNext(after: 6.5)
+    }
+
+    private func askNext(after seconds: Double) {
+        after(seconds) { [weak self] in
+            self?.ask()
+            self?.startHelp()
+        }
+    }
+
+    /// 走完就开门。马上记下来：这时退出去，新世界也已经是她的了。
+    private func finish(_ q: Quest) {
+        let next = teacher.next(after: pack.id), isNew = next.map { !teacher.progress.isUnlocked($0.id) } ?? false
+        teacher.progress.finished(pack.id, passed: q.passed, opening: next?.id)
+        quest = nil
+        isPassing = true
+        after(2.4) { [weak self] in // 等最后一颗星星飞到门上
+            guard let self else { return }
+            self.life.watchDoor()
+            self.life.door?.open()
+            self.life.cheerAll()
+            self.shows.append(Show(kind: .open))
+            self.shows.append(Show(kind: .say, en: "You did it! The door is open!", zh: "你做到了！门打开了！", symbols: ["star.fill", "door.left.hand.open"]))
+        }
+        guard let next else {
+            return after(8) { [weak self] in
+                guard let self else { return }
+                self.isPassing = false
+                self.life.door?.close()
+                self.life.overview()
+                self.shows.append(Show(kind: .over))
+            }
+        }
+        after(6.6) { [weak self] in self?.life.enterDoor() }
+        // symbols 里有 new：这个世界是刚打开的，宇宙里当着她的面开锁
+        after(7.3) { [weak self] in self?.shows.append(Show(kind: .pass, symbols: isNew ? ["new"] : [], ids: [next.id])) }
     }
 
     /// 小任务里会念到的每一句，打包时带上这些录音。
@@ -265,12 +369,18 @@ final class Play {
                 }
             }
         }
-        var en: Set<String> = ["Hmm!"]
+        var en: Set<String> = ["Hmm!", "Look! A magic door!", "Tap the door!", "Oh no, they are lost! Help them come home!", "You did it! The door is open!"]
+        for k in 0..<max(1, pack.lesson.prompts.count) {
+            for word in pack.coreWords {
+                let said = pack.asking(word, variant: k)
+                all.append(Quest.Question(word: word, prompt: said.prompt, targets: [], phrase: said.phrase))
+            }
+        }
         for q in all {
             en.insert(q.prompt)
             en.insert("Yes! " + q.cheer)
         }
-        var slow = Set(all.map(\.phrase)), zh = Set(all.compactMap(\.chinese))
+        var slow = Set(all.map(\.phrase)), zh = Set(all.compactMap(\.chinese)).union(["看！魔法门出现了！", "点一点这扇门", "大家迷路了，帮它们回家吧！", "你做到了！门打开了！"])
         let animals = pack.elements.filter { $0.kind == .actor }
         for c in Command.all {
             guard let doing = c.doing else { continue }

@@ -31,6 +31,8 @@ final class Life {
     private var models: [String: Entity] = [:]
     private var order: [Actor] = []
     let acting: Acting
+    /// 守护者的门；内容包里没写在哪的世界没有。
+    let door: Door?
     private var props: [Prop] = []
     private(set) var awake: Set<String>
     var isInCeremony: Bool { ceremony != nil }
@@ -75,13 +77,14 @@ final class Life {
             }
         }
         acting = Acting(actors)
+        door = pack.door.flatMap { $0.count == 3 ? Door(at: $0.vec3) : nil }
         names = order.map(\.element.id) + props.map(\.element.id)
         for actor in order { actor.wake(awake.contains(actor.element.id)) }
     }
 
     // MARK: 每帧
 
-    /// 镜头 6 个数（站在哪、看着哪），后面每样东西 width 个，次序和 names 一样。
+    /// 镜头 6 个数（站在哪、看着哪），后面每样东西 width 个，次序和 names 一样，最后是门（Door.width 个）。
     func step(dt: Float) -> [Float] {
         let dt = min(max(dt, 0), 0.1)
         time += dt
@@ -99,7 +102,7 @@ final class Life {
         for (id, start) in pops where time - start > 0.9 { pops[id] = nil }
 
         var out: [Float] = []
-        out.reserveCapacity(6 + names.count * Self.width)
+        out.reserveCapacity(6 + names.count * Self.width + Door.width)
         let eye = driver.pose.eye, target = driver.pose.target
         out += [eye.x, eye.y, eye.z, target.x, target.y, target.z]
         for actor in order {
@@ -114,7 +117,7 @@ final class Life {
             out += [at.x, at.y, at.z, q.x, q.y, q.z, q.w, size, now, old?.player.moment ?? now, share]
         }
         for i in props.indices { out += pose(of: i, dt: dt) }
-        return out
+        return out + (door?.step(dt) ?? Array(repeating: 0, count: Door.width))
     }
 
     /// 布景：挪开原来的位置多少、绕自己转多少、放大几倍。数字和 World3D.update 一样。
@@ -162,6 +165,28 @@ final class Life {
 
     /// 它现在站在哪，检查用。
     func place(of id: String) -> SIMD3<Float>? { actors[id]?.entity.position }
+
+    /// 镜头飞到门的正前方。
+    func watchDoor() {
+        guard let door else { return }
+        driver.fly(to: CameraPose(target: door.place + [0, 1.25, 0], distance: 6.8, pitch: -0.2, yaw: driver.rules.home.yaw), duration: 1.3, slack: 1.6, around: surroundings)
+    }
+
+    /// 朝门里冲过去，最后一段由铺满画面的光接上。
+    func enterDoor() {
+        guard let door else { return }
+        driver.fly(to: CameraPose(target: door.place + [0, 1.1, 0], distance: 1.7, pitch: -0.15, yaw: driver.pose.yaw), duration: 1.3, slack: 1.6, around: surroundings)
+    }
+
+    /// 找对了一个：星星飞到门上，会走的自己走回门边。
+    func bringHome(_ id: String, index: Int, of count: Int) {
+        guard let door else { return }
+        let prop = props.first { $0.element.id == id }
+        door.collect(index, from: actors[id]?.center ?? prop.map { $0.rest + [0, 0.4, 0] } ?? door.place)
+        actors[id]?.walk(to: door.waiting(index, of: count))
+    }
+
+    func cheerAll() { for actor in order where awake.contains(actor.element.id) { tapped(actor.element.id) } }
 
     private func pop(_ id: String) -> Float { pops[id].map { tapBounce(time - $0) } ?? 1 }
 

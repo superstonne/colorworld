@@ -12,6 +12,8 @@ final class Teacher {
     }
 
     let book: LanguageBook
+    /// 哪些世界开了、哪些门走完了。
+    let progress: ProgressStore
     private let root: URL
     private var packs: [String: WorldPack] = [:]
     /// 安卓还没有家长页，先按 iPad 的默认：新词和卡住时才说中文。
@@ -20,7 +22,13 @@ final class Teacher {
     /// content 是内容文件夹，book 是学习记录存在哪；不写就不存。
     init(content: URL, book: URL?) {
         root = content
+        // 早先的安卓版九个世界全开着。已经玩过的，开过的一个也不收回
+        let file = book?.deletingLastPathComponent().appendingPathComponent("progress.json")
+        let isOld = book.map { FileManager.default.fileExists(atPath: $0.path) } ?? false && !(file.map { FileManager.default.fileExists(atPath: $0.path) } ?? true)
         self.book = LanguageBook(file: book)
+        progress = ProgressStore(file: file, first: nil)
+        let order = all().map(\.id)
+        for id in isOld ? order : Array(order.prefix(1)) { progress.unlock(id) }
     }
 
     /// 模型在安装包里、不在这个文件夹，所以只读说明，不查文件齐不齐。
@@ -37,6 +45,9 @@ final class Teacher {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("worlds").path)) ?? []
         return names.compactMap(pack).filter { !$0.isDraft }.sorted { $0.level < $1.level }
     }
+
+    /// 走完这个世界的门以后去哪；没有就留在这里。
+    func next(after world: String) -> WorldPack? { WorldOrder.next(after: world, in: all().map(\.id), progress: progress.progress).flatMap(pack) }
 
     /// 念出一个东西的名字。waking：刚涂好，带上她涂的颜色 color。
     func name(_ id: String, in world: String, color: String?, waking: Bool, again: Bool) -> Said? {
@@ -86,6 +97,8 @@ final class Teacher {
         var en = Set(colors.compactMap(\.en)), zh = Set(colors.map(\.spokenName))
         for pack in all() {
             en.insert(pack.en + "!")
+            en.insert("A new world! \(pack.en)!")
+            zh.insert("新的世界，\(pack.name)！")
             zh.insert(pack.name)
             for one in pack.elements {
                 guard let word = one.spoken else { continue }
