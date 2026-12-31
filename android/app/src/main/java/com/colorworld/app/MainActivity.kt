@@ -386,13 +386,14 @@ class MainActivity : Activity() {
             val color = engine.mainColor()
             val used = engine.art(true).used.map(Color::parseColor)
             store.note(board.world, board.id, color)
-            val toy = Glb.toy(FoodPaper.of(this, board.ticket?.word), engine.brushCopy(), engine.page(), size)
+            val toy = Glb.toy(FoodPaper.of(this, board.ticket?.word), engine.brushCopy(), size)
+            val page = engine.page()
             engine.close()
             main.post {
                 if (isDestroyed || place !== now) return@post
                 now.crumbs = used
                 if (toy == null) now.view.play?.tell(Core.Life.Tell.KEEP)
-                else now.view.bring(toy) { now.view.play?.serve(color); Log.i(WorldView.TAG, "送吃的 ${board.ticket?.word.orEmpty()}") }
+                else now.view.bring(toy, page) { now.view.play?.serve(color); Log.i(WorldView.TAG, "送吃的 ${board.ticket?.word.orEmpty()}") }
             }
         }
     }

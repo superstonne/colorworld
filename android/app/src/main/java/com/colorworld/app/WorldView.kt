@@ -228,15 +228,20 @@ class WorldView(context: Context, private val world: String, private val look: W
 
     private fun paste(page: Bitmap, id: String) {
         // 每次换一张新的：正在画的那张上改内容，有的显卡不认
+        val texture = texture(page)
+        val spots = papers[id].orEmpty()
+        spots.forEach { it.setParameter("baseColorMap", texture, SMOOTH) }
+        pages.put(id, texture)?.let(engine::destroyTexture)
+        if (id in awake) Log.i(TAG, "涂好 $id，贴在 ${spots.size} 处，第 $frames 帧")
+    }
+
+    /** 画纸传到显卡上。 */
+    private fun texture(page: Bitmap): Texture {
         val texture = Texture.Builder().width(page.width).height(page.height).levels(10).sampler(Texture.Sampler.SAMPLER_2D)
             .format(Texture.InternalFormat.SRGB8_A8).usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE).build(engine)
         TextureHelper.setBitmap(engine, texture, 0, page)
         texture.generateMipmaps(engine)
-        val smooth = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
-        val spots = papers[id].orEmpty()
-        spots.forEach { it.setParameter("baseColorMap", texture, smooth) }
-        pages.put(id, texture)?.let(engine::destroyTexture)
-        if (id in awake) Log.i(TAG, "涂好 $id，贴在 ${spots.size} 处，第 $frames 帧")
+        return texture
     }
 
     private val density = context.resources.displayMetrics.density
@@ -357,12 +362,15 @@ class WorldView(context: Context, private val world: String, private val look: W
         return Made(asset)
     }
 
-    /** 她画的吃的装进画面，装好了叫 done，再让乌云送来。 */
-    fun bring(bytes: ByteArray, done: () -> Unit) {
+    /** 她画的吃的装进画面，page 是她的画；装好了叫 done，再让乌云送来。 */
+    fun bring(bytes: ByteArray, page: Bitmap, done: () -> Unit) {
         todo.addLast {
             if (cloud == null) cloud = make(Glb.cloud())
             toy?.let { scene.removeEntities(it.asset.entities); loader.destroyAsset(it.asset) }
             toy = make(bytes)
+            val map = texture(page)
+            toy?.asset?.instance?.materialInstances?.filter { it.name == Glb.PAINT }?.forEach { it.setParameter("baseColorMap", map, SMOOTH) }
+            pages.put(Glb.PAINT, map)?.let(engine::destroyTexture)
             done()
         }
     }
@@ -555,6 +563,7 @@ class WorldView(context: Context, private val world: String, private val look: W
     }
 
     companion object {
+        private val SMOOTH by lazy { TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE) } // 画图的库装好了才能建
         const val TAG = "ColorWorld"
         /** 模型的时间轴从第 1 帧开始，第 1 帧在 1/24 秒。 */
         private const val FRAME = 1 / 24f

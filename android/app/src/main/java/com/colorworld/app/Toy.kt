@@ -146,16 +146,17 @@ class Glb {
         return accessors.length() - 1
     }
 
-    /** picture 是贴图；没有就是一种颜色。isFlat：不管光，永远这个颜色。 */
-    fun add(points: FloatArray, normals: FloatArray, faces: IntArray, color: Int = Color.WHITE, uvs: FloatArray? = null, picture: Bitmap? = null, isFlat: Boolean = false) {
+    /** 有 uvs 的贴她的画（先占个白色的位置，画由 WorldView 贴上去）；没有就是一种颜色。isFlat：不管光，永远这个颜色。 */
+    fun add(points: FloatArray, normals: FloatArray, faces: IntArray, color: Int = Color.WHITE, uvs: FloatArray? = null, isFlat: Boolean = false) {
         val look = JSONObject().put("metallicFactor", 0).put("roughnessFactor", 1)
-        if (picture != null) {
-            val png = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        if (uvs != null) {
+            val white = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+            val png = ByteArrayOutputStream().also { white.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
             images.put(JSONObject().put("bufferView", view(png)).put("mimeType", "image/png"))
             textures.put(JSONObject().put("source", images.length() - 1))
             look.put("baseColorTexture", JSONObject().put("index", textures.length() - 1))
         } else look.put("baseColorFactor", JSONArray(listOf(Color.red(color), Color.green(color), Color.blue(color)).map { (it / 255.0).pow(2.2) } + 1.0))
-        val material = JSONObject().put("pbrMetallicRoughness", look)
+        val material = JSONObject().put("name", if (uvs != null) PAINT else "plain").put("pbrMetallicRoughness", look)
         if (isFlat) material.put("extensions", JSONObject().put("KHR_materials_unlit", JSONObject()))
         materials.put(material)
         val parts = JSONObject().put("POSITION", floats(points, 3)).put("NORMAL", floats(normals, 3))
@@ -184,17 +185,18 @@ class Glb {
     }
 
     companion object {
+        const val PAINT = "toy"
         private val INK = Color.parseColor("#2a2333")
 
         /** 她画好的东西鼓成立体的，正面就是她的画。最长的一边 size 米；什么都没画是 null。 */
-        fun toy(paper: FoodPaper, brush: Bitmap?, page: Bitmap, size: Float): ByteArray? {
+        fun toy(paper: FoodPaper, brush: Bitmap?, size: Float): ByteArray? {
             val all = Core.puff(paper.mask(brush), size, paper.skip) ?: return null
             val n = all[0].toInt()
             val points = all.copyOfRange(3, 3 + n * 3)
             val normals = all.copyOfRange(3 + n * 3, 3 + n * 6)
             val uvs = all.copyOfRange(3 + n * 6, 3 + n * 8).also { for (i in 1 until it.size step 2) it[i] = 1 - it[i] } // glTF 的 v 从上往下
             val faces = IntArray(all[1].toInt()) { all[3 + n * 8 + it].toInt() }
-            return Glb().apply { add(points, normals, faces, uvs = uvs, picture = page); outline(points, normals, faces, size * 0.02f) }.bytes()
+            return Glb().apply { add(points, normals, faces, uvs = uvs); outline(points, normals, faces, size * 0.02f) }.bytes()
         }
 
         /** 一朵胖乌云，有脸，不吓人。数字照着 iPad 的 WishScene.makeCloud。 */
