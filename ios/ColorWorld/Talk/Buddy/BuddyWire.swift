@@ -108,6 +108,8 @@ enum BuddyWire {
         var wait: Double?
         /// 这次聊完了，说完就收场。
         var over = false
+        /// 今天聊够了，说完这句今天就不聊了。为什么见 BuddyRest。
+        var rest: String?
     }
 
     /// 世界里有什么：涂好的排前面，同一个词只说一次，最多 14 样，说多了它抓不住重点。
@@ -176,7 +178,7 @@ extension BuddyWire.Memory {
 }
 
 extension BuddyWire.Answer {
-    enum CodingKeys: String, CodingKey { case say, action, audio, gentle, care, memory, record, ready, reveal, show, wait, over }
+    enum CodingKeys: String, CodingKey { case say, action, audio, gentle, care, memory, record, ready, reveal, show, wait, over, rest }
 
     /// 只有说的话和记忆是必须的。
     init(from decoder: Decoder) throws {
@@ -192,6 +194,7 @@ extension BuddyWire.Answer {
                   reveal: try? all.decode(String.self, forKey: .reveal),
                   show: try? all.decode(String.self, forKey: .show),
                   wait: try? all.decode(Double.self, forKey: .wait),
-                  over: (try? all.decode(Bool.self, forKey: .over)) ?? false)
+                  over: (try? all.decode(Bool.self, forKey: .over)) ?? false,
+                  rest: try? all.decode(String.self, forKey: .rest))
     }
 }

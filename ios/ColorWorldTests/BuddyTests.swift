@@ -166,7 +166,7 @@ final class BuddyTests: XCTestCase {
 
     /// 包里带着配对码：没网不算用掉；中转说不对就只试这一次；换了新码再试，配上就不再试。
     func testPackedCodePairsByItself() async throws {
-        let keys = ["buddyOn", "buddyUsedCode"], kept = keys.map { UserDefaults.standard.object(forKey: $0) }
+        let keys = ["buddyOn", "buddyUsedCode", BuddyNotice.key, BuddyRest.key], kept = keys.map { UserDefaults.standard.object(forKey: $0) }
         defer { for (key, old) in zip(keys, kept) { UserDefaults.standard.set(old, forKey: key) } }
         UserDefaults.standard.removeObject(forKey: "buddyUsedCode")
         let place = try XCTUnwrap(URL(string: "https://relay.example.com"))
@@ -178,6 +178,14 @@ final class BuddyTests: XCTestCase {
             return Buddy(model: AppModel(), store: BuddyStore(file: nil), link: BuddyLink(keychain: false, session: URLSession(configuration: config)))
         }
         PretendRelay.asked = 0
+
+        UserDefaults.standard.set(0, forKey: BuddyNotice.key)
+        let early = make()
+        await early.join(first)
+        XCTAssertEqual(PretendRelay.asked, 0, "家长还没同意说明，不许自己连")
+        early.setOn(true)
+        XCTAssertTrue(early.isAsking, "先请家长看说明")
+        UserDefaults.standard.set(try XCTUnwrap(BuddyNotice.bundled).version, forKey: BuddyNotice.key)
 
         let off = make(isOn: false)
         await off.join(first)
@@ -207,6 +215,51 @@ final class BuddyTests: XCTestCase {
         XCTAssertNil(buddy.trouble)
         await buddy.join(second)
         XCTAssertEqual(PretendRelay.asked, 3, "配上了就不再试")
+
+        // 这一家被停用：凭证扔掉，不再当成配过对
+        PretendRelay.status = 401
+        PretendRelay.body = #"{"error":"stopped"}"#
+        defer { PretendRelay.body = #"{"token":"t"}"# }
+        let said = await buddy.check()
+        XCTAssertEqual(said, Buddy.explain(.stopped))
+        XCTAssertFalse(buddy.isPaired)
+    }
+
+    /// 说明读得出来、每一段都有字；版本变了要重新同意。
+    func testNoticeNeedsAgreeing() throws {
+        let notice = try XCTUnwrap(BuddyNotice.bundled), name = UUID().uuidString, box = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { box.removePersistentDomain(forName: name) }
+        XCTAssertFalse(notice.parts.isEmpty)
+        for part in notice.parts {
+            XCTAssertFalse(part.title.isEmpty || part.text.isEmpty)
+            XCTAssertNotNil(UIImage(systemName: part.symbol), part.symbol)
+        }
+        XCTAssertFalse(BuddyNotice.isAgreed(notice, in: box))
+        box.set(notice.version, forKey: BuddyNotice.key)
+        XCTAssertTrue(BuddyNotice.isAgreed(notice, in: box))
+        box.set(notice.version - 1, forKey: BuddyNotice.key)
+        XCTAssertFalse(BuddyNotice.isAgreed(notice, in: box))
+        XCTAssertFalse(BuddyNotice.isAgreed(nil, in: box), "说明没带进包里，就不能聊")
+    }
+
+    /// 聊够了只管当天，存得下、清得掉；回答里没有就是没到。
+    func testRestLastsADay() throws {
+        let name = UUID().uuidString, box = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { box.removePersistentDomain(forName: name) }
+        let rest = BuddyRest(day: "2026-12-31", why: "day")
+        XCTAssertFalse(rest.isOver(on: "2026-12-31"))
+        XCTAssertTrue(rest.isOver(on: "2027-01-01"))
+        BuddyRest.write(rest, box)
+        XCTAssertEqual(BuddyRest.read(box), rest)
+        BuddyRest.write(nil, box)
+        XCTAssertNil(BuddyRest.read(box))
+        let done = try JSONDecoder().decode(BuddyWire.Answer.self, from: Data(#"{"say":[{"zh":"困啦"}],"memory":{},"over":true,"rest":"day"}"#.utf8))
+        XCTAssertEqual(done.rest, "day")
+        XCTAssertNil(try JSONDecoder().decode(BuddyWire.Answer.self, from: Data(#"{"say":[],"memory":{}}"#.utf8)).rest)
+        XCTAssertEqual(BuddyLink.trouble(401, why: "stopped"), .stopped)
+        XCTAssertEqual(BuddyLink.trouble(401, why: "device"), .revoked)
+        XCTAssertEqual(BuddyLink.trouble(403, why: "agree"), .agree)
+        XCTAssertEqual(BuddyLink.trouble(403), .code)
     }
 
     /// 叫醒中转：只发一次 hello，不成也不出声；没配对就不发。
@@ -657,6 +710,7 @@ private final class PretendRelay: URLProtocol {
     static var status: Int?
     static var asked = 0
     static var path: String?
+    static var body = #"{"token":"t"}"#
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -670,7 +724,7 @@ private final class PretendRelay: URLProtocol {
             return
         }
         client?.urlProtocol(self, didReceive: reply, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(#"{"token":"t"}"#.utf8))
+        client?.urlProtocol(self, didLoad: Data(Self.body.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 }
