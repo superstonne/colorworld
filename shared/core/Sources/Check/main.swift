@@ -139,9 +139,9 @@ MainActor.assumeIsolated { asking() }
             pass(5)      // 都转过来站好
             let others = animals.filter { $0 != who && life.acting.free[$0] == nil && pack.element($0)?.behavior != "fly" }
             let before = others.compactMap { life.place(of: $0) }
-            var high: Float = 0
-            let low = life.place(of: who)!.y
-            for _ in 0..<120 { _ = life.step(dt: 1.0 / 30); high = max(high, life.place(of: who)!.y - low) }
+            var ys: [Float] = []
+            for _ in 0..<120 { _ = life.step(dt: 1.0 / 30); ys.append(life.place(of: who)!.y) }
+            let high = ys.max()! - ys.min()!
             let moved = zip(before, others.compactMap { life.place(of: $0) }).map { simd_distance($0, $1) }.max() ?? 0
             need(moved < 0.05 && (command != "jump" || high > 0.2), "\(pack.name)：\(play.quest!.current!.prompt) \(who)，别的最多动了 \(moved)，它跳起 \(high)")
             need1(play.tapped(who) && play.quest?.current == nil, "点了在做动作的那只，该算对")
