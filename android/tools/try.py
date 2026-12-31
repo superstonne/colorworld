@@ -710,10 +710,15 @@ def chatting():
     """和小动物聊天：不联网、不开麦克风，对着演好的几句走一遍，看按钮、动作和收场。"""
     start("--es", "world", "forest", "--ez", "painted", "true", "--ez", "chat", "true")
     ready()
-    wait("开始聊天")
-    began, seen = time.time(), []
+    time.sleep(6)
+    tap_rabbit("开始聊天")
+    began, seen, said = time.time(), [], 0
     while "聊天收场" not in log() and time.time() - began < 150:
         stage = (re.findall(r"聊天 (\w+)", log()) or [""])[-1]
+        if stage == "ready" and "ready" in seen and said < 4:
+            x, y = spots()["按住说话"][:2]
+            sh("shell", "input", "swipe", str(x), str(y), str(x), str(y), "1500")
+            said += 1
         if stage and stage not in seen:
             seen.append(stage)
             time.sleep(0.7)

@@ -48,8 +48,8 @@ android {
         applicationId = "com.colorworld.app"
         minSdk = 28 // 安卓 9
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2 // 每发一包给别人家就加一；签名要一直用同一把
+        versionName = "0.2"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") } // x86_64 只给模拟器用，上架时去掉
     }
     compileOptions {
