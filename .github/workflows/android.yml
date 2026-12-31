@@ -149,7 +149,7 @@ jobs:
           "$adb" logcat -G 64M # 云端系统自己的话很多，默认的装不下，我们的会被冲掉
           "$adb" logcat -c
           pip install -q pillow --break-system-packages
-          python3 android/tools/try.py "$adb" shots ${{ matrix.id }}; good=$?
+          LUSH=low python3 android/tools/try.py "$adb" shots ${{ matrix.id }}; good=$?
           "$adb" logcat -d > shots/${{ matrix.id }}.log
           grep -E " ColorWorld|FATAL|F DEBUG  *: (Abort|reason|in )| Filament" shots/${{ matrix.id }}.log | tail -60
           grep -E "ANR in" shots/${{ matrix.id }}.log
