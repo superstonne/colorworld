@@ -34,6 +34,8 @@ struct PaperLeap {
     static let crouches: Float = 0.9
     static let takesOff: Float = 1.15
     static let lands: Float = 2.05
+    /// 跳到一半，镜头才跟过去：先看见它越跳越远，跳进岛里。
+    static let follows: Float = 1.6
 
     /// 纸离镜头多远（米）。
     static let away: Float = 1.2
@@ -42,8 +44,9 @@ struct PaperLeap {
 
     /// 整张纸的高度在世界里是几米（涂色镜头的 orthoHeight）。
     let span: Float
-    /// 它往纸背后伸出去多少（米）。鼓起来时纸往后让这么多，不从它身上穿过去。
+    /// 它往纸背后、纸前面各伸出去多少（米）。鼓起来时纸往后让这么多，不从它身上穿过去。
     let back: Float
+    let front: Float
 
     // MARK: 它在哪
 
@@ -54,7 +57,7 @@ struct PaperLeap {
         guard v > 0 else {
             let swell = Self.part(t, Self.swells, Self.crouches), low = Self.crouch(t)
             let puff = 1 + 0.07 * sin(.pi * swell)
-            let shape = SIMD3<Float>(puff * (1 + 0.1 * low), puff * (1 - 0.18 * low), Self.flat + (1 - Self.flat) * Self.spring(swell))
+            let shape = SIMD3<Float>(puff * (1 + 0.1 * low), puff * (1 - 0.18 * low), Self.thickness(t))
             // 蹲下去时脚不动，身子往下
             let sink = view.turn.act([0, -0.4 * span * small * 0.18 * low, 0])
             return Stand(at: start + sink, turn: view.turn, size: shape * small)
@@ -79,12 +82,20 @@ struct PaperLeap {
     func sheet(at t: Float, view: View) -> Stand? {
         let swell = Self.part(t, Self.swells, Self.crouches), fall = Self.part(t, Self.takesOff, Self.takesOff + 0.5)
         guard fall < 1 else { return nil }
-        let small = shrink(view), depth = Self.away + (back * small + 0.02) * Self.spring(swell) + 0.004
+        let small = shrink(view), depth = Self.away + (back * Self.thickness(t) + 0.004) * small + 0.02 * Self.spring(swell)
         let tall = view.paperHeight * Self.metres(view, away: depth)
         let whole = 2 * depth * tan(view.halfView)
         let kick = sin(.pi * min(fall / 0.3, 1)) * 0.05, drop = fall * fall * (whole + tall) * 1.05
         let turn = view.turn * simd_quatf(angle: 0.35 * fall, axis: [0, 0, 1])
         return Stand(at: spot(view, away: depth) + view.turn.act([0, -drop, -kick]), turn: turn, size: SIMD3(repeating: tall))
+    }
+
+    /// 孩子画的那张，盖在最前面，和纸一样大：立体的从底下透出来，它就淡掉。share 是还剩几成，淡完了是 nil。
+    func drawing(at t: Float, view: View) -> (spot: Stand, share: Float)? {
+        let gone = Self.part(t, 0.15, 0.55)
+        guard gone < 1 else { return nil }
+        let depth = Self.away - (front * Self.thickness(t) + 0.004) * shrink(view)
+        return (Stand(at: spot(view, away: depth), turn: view.turn, size: SIMD3(repeating: view.paperHeight * Self.metres(view, away: depth))), 1 - gone)
     }
 
     // MARK: 落地
@@ -111,6 +122,9 @@ struct PaperLeap {
     }
 
     private static func part(_ t: Float, _ a: Float, _ b: Float) -> Float { min(max((t - a) / (b - a), 0), 1) }
+
+    /// 鼓到几成厚。
+    private static func thickness(_ t: Float) -> Float { flat + (1 - flat) * spring(part(t, swells, crouches)) }
 
     private static func crouch(_ t: Float) -> Float { sin(.pi * 0.5 * min(part(t, crouches, takesOff) / 0.6, 1)) }
 

@@ -542,14 +542,12 @@ final class World3D {
             paint(id, with: image)
             actor.inCeremony = true
             let yaw = leapView(actor)
-            if let standing = standing[id], let show = LeapShow(element: element, standing: standing, real: entity, actor: actor, page: page, in: root) {
-                show.onTakeOff = { [weak self] in
-                    // 镜头跟着它凑过去
-                    self?.leapView(actor, from: yaw, isNear: true)
-                    self?.onTakeOff?()
-                }
+            if let standing = standing[id], let show = LeapShow(element: element, standing: standing, real: entity, actor: actor, page: page, waits: isResting, in: root) {
+                show.onTakeOff = { [weak self] in self?.onTakeOff?() }
+                show.onFollow = { [weak self] in self?.leapView(actor, from: yaw, isNear: true) }
                 leap = show
                 stepLeap(0)
+                rest(false)      // 都摆好了镜头才转回来，画板底下已经是同一张纸
                 let latest = Date().addingTimeInterval(8)      // 世界半路停了也不会一直等
                 while !show.hasLanded, Date() < latest { guard await wait(0.01) else { return } }
                 show.end()
@@ -592,6 +590,11 @@ final class World3D {
         settleAwakening()
     }
 
+    /// 纸和它都画出来了，画板可以淡掉了。
+    var isLeapReady: Bool { leap?.isReady ?? !isAwakening }
+    /// 画板开始淡：它可以动了。
+    func startLeap() { leap?.isWaiting = false }
+
     private func stepLeap(_ dt: Float) {
         leap?.update(dt: dt, eye: driver.pose.eye, target: driver.pose.target, halfView: halfView, size: viewSize)
         guard var now = landed, let entity = entities[now.id], let rest = ceremony?.rest else { return }
@@ -608,7 +611,7 @@ final class World3D {
         let far = min(max(size * 5.5, 3.5), 11), near = max(size * 2.8, 1.3)
         if isNear {
             fly(to: CameraPose(target: center + SIMD3<Float>(0, size * 0.15, 0), distance: near, pitch: driver.pose.pitch * 0.7, yaw: chosen ?? yaw),
-                duration: 1.15, slack: size * 0.6)
+                duration: 1, slack: size * 0.6)
             return chosen ?? yaw
         }
         let face = actor.upright.act([1, 0, 0]), side = simd_quatf(angle: 0.55, axis: [0, 1, 0]).act(face)

@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class PaperLeapTests: XCTestCase {
     private let home = PaperLeap.Stand(at: [-1.9, 0.77, 2.2], turn: simd_quatf(angle: 0.9, axis: [0, 1, 0]), size: .one)
-    private let rule = PaperLeap(span: 1.7, back: 0.4)
+    private let rule = PaperLeap(span: 1.7, back: 0.4, front: 0.4)
     private var view: PaperLeap.View {
         let eye = home.at + SIMD3<Float>(0, 2.9, 7.9)
         return PaperLeap.View(eye: eye, turn: PaperLeap.turn(from: eye, to: home.at, up: [0, 1, 0]), halfView: 20 * .pi / 180,
@@ -79,12 +79,12 @@ final class PaperLeapTests: XCTestCase {
             Demo.paint(engine, scribble: false)
             let image = try XCTUnwrap(engine.textureImage()), entity = try XCTUnwrap(world.entities[element.id])
             let before = world.root.children.count
-            let page = LeapShow.Page(frame: CGRect(x: 150, y: 100, width: 740, height: 555), image: engine.emptyPage())
+            let page = LeapShow.Page(frame: CGRect(x: 150, y: 100, width: 740, height: 555), drawing: image, image: engine.emptyPage())
             let ritual = Task { await world.awaken(element.id, image: image, old: nil, from: nil, page: page) }
             while !world.isAwakening { await Task.yield() }
             world.update(dt: 1.0 / 60)
             XCTAssertFalse(entity.isEnabled, "\(element.id) 跳的时候原地不该还有一只")
-            XCTAssertEqual(world.root.children.count, before + 2, "\(element.id) 没从纸里跳")
+            XCTAssertEqual(world.root.children.count, before + 3, "\(element.id) 没从纸里跳")
             if k % 2 == 0 {
                 for _ in 0..<150 { world.update(dt: 1.0 / 60) }
                 try await Task.sleep(nanoseconds: 100_000_000)

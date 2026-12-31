@@ -1434,7 +1434,7 @@ final class AppModel: ObservableObject {
         wardrobe.painted(element, image: image, color: engine.mainColor(), isNew: hasEdited)
         var page: LeapShow.Page?
         if element.kind == .actor, !UIAccessibility.isReduceMotionEnabled, let frame = paperFrame {
-            page = LeapShow.Page(frame: frame, image: engine.emptyPage())
+            page = LeapShow.Page(frame: frame, drawing: image, image: engine.emptyPage())
         }
         if page == nil {
             // 0–0.4 秒：画板化成光点
@@ -1442,6 +1442,7 @@ final class AppModel: ObservableObject {
             withAnimation(Ease.page) { self.board = nil }
         } else {
             boardLeaps = true
+            worldRest?.cancel()
         }
         if !sound.has("awaken") { sound.fanfare() }      // 有录好的声音时，由接力在活过来那一刻放
         awakening = true
@@ -1463,8 +1464,15 @@ final class AppModel: ObservableObject {
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 30_000_000)      // 先让画板知道这次是淡掉
                 guard let self else { return }
+                let ritual = Task { await world.awaken(element.id, image: image, old: old, from: first, page: page) }
+                // 等底下的纸和它都画出来了，画板才淡掉，中间不露空白
+                for _ in 0..<100 {
+                    try? await Task.sleep(nanoseconds: 10_000_000)
+                    if world.isLeapReady { break }
+                }
                 withAnimation(.easeOut(duration: 0.3)) { self.board = nil }
-                await world.awaken(element.id, image: image, old: old, from: first, page: page)
+                world.startLeap()
+                await ritual.value
                 self.boardLeaps = false
                 guard self.awakenings == turn else { return }
                 self.nameAwake()
