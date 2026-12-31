@@ -149,6 +149,10 @@ struct BoardView: View {
         }
         .frame(width: width, height: width * 3 / 4)
         .demoFrame("paper")
+        // 画好了它从这张纸里跳出去，要知道纸在屏幕上的哪里
+        .background(GeometryReader { spot in
+            Color.clear.onChange(of: spot.frame(in: .global), initial: true) { _, rect in model.paperFrame = rect }
+        })
         .background(shape.fill(Color.white))
         .shadow(color: .black.opacity(0.1), radius: 20 * u, y: 8 * u)
         .overlay { if board.isKid { KidPicker(kids: model.kids, engine: engine) } }

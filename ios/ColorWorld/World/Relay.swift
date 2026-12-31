@@ -138,7 +138,8 @@ final class Relay {
     // MARK: 涂好了
 
     /// 唤醒仪式开始。isFirst：第一次涂好，不是重新涂。
-    func wakeUp(_ id: String, image: CGImage, isFirst: Bool) {
+    /// waits：正从画纸里跳出来，落地时世界自己叫 celebrate。
+    func wakeUp(_ id: String, image: CGImage, isFirst: Bool, waits: Bool = false) {
         pause()
         hands = false
         last = id
@@ -148,11 +149,11 @@ final class Relay {
             world.invite(nil)
             count += 1
         }
-        later(0.6) { [weak self] in self?.celebrate() }
+        if !waits { later(0.6) { [weak self] in self?.celebrate() } }
     }
 
     /// 颜色散开，波到哪，哪里的小东西弹一下。
-    private func celebrate() {
+    func celebrate() {
         guard let now = fresh, !now.celebrated else { return }
         fresh?.celebrated = true
         play?("awaken", 0.7, 0)
