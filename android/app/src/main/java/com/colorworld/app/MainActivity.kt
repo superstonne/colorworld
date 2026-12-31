@@ -85,6 +85,7 @@ class MainActivity : Activity() {
         place = now
         memory.edit().putString("world", world.id).apply()
         now.view = WorldView(this, now.id, now.look, ::tapped, { ready(now) }, intent.getBooleanExtra("vulkan", false))
+        now.view.isTold = intent.getBooleanExtra("tell", false)
         frame.addView(now.view, 0)
         now.home = Key.round(this, "回到宇宙", R.drawable.ic_home, VIOLET).act(::leaveWorld)
         now.home.visibility = View.INVISIBLE

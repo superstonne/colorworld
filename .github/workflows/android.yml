@@ -103,8 +103,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: 手机, id: phone, device: pixel_6, rabbit: 992 628 }
-          - { name: 平板, id: tablet, device: pixel_tablet, rabbit: 977 913 }
+          - { name: 手机, id: phone, device: pixel_6 }
+          - { name: 平板, id: tablet, device: pixel_tablet }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -142,7 +142,7 @@ jobs:
           "$adb" shell settings put global hide_error_dialogs 1 # 云端没有真显卡，系统自己会弹没有响应；我们的看下面的记录
           "$adb" logcat -c
           pip install -q pillow --break-system-packages
-          python3 android/tools/try.py "$adb" shots ${{ matrix.id }} ${{ matrix.rabbit }}; good=$?
+          python3 android/tools/try.py "$adb" shots ${{ matrix.id }}; good=$?
           "$adb" logcat -d > shots/${{ matrix.id }}.log
           grep -E " ColorWorld|FATAL|F DEBUG  *: (Abort|reason|in )| Filament" shots/${{ matrix.id }}.log | tail -60
           grep -E "ANR in" shots/${{ matrix.id }}.log

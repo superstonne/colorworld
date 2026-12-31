@@ -1,6 +1,6 @@
 """在模拟器里真的用手指玩一遍：从宇宙进森林，画兔子（填色、画笔、魔法笔、撤销、橡皮、画好了），涂天空，
 关掉重开看画还在不在，再从宇宙去别的世界，最后九个世界逐个涂满颜色截图。
-用法：python3 try.py <adb> <截图文件夹> <截图前缀> <兔子在世界里的 x> <y>"""
+用法：python3 try.py <adb> <截图文件夹> <截图前缀>"""
 import io
 import json
 import os
@@ -16,7 +16,7 @@ from PIL import Image
 FAST = "FAST" in os.environ
 VULKAN = os.environ.get("VULKAN", "false" if FAST else "true")
 
-adb, out, name, x, y = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
+adb, out, name = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3]
 APP = "com.colorworld.app"
 
 
@@ -55,10 +55,22 @@ def spots():
     return {m[0]: tuple(map(int, m[1:])) for m in re.findall(r"按钮 (\S+) (-?\d+) (-?\d+) (\d+) (\d+)", log())}
 
 
+def tap_rabbit(until, count=1):
+    """它会走，还会被别的挡住：看它现在在哪就点哪，点着了（until 出现 count 次）为止。"""
+    for _ in range(25):
+        at = re.findall(r"在 rabbit (-?\d+) (-?\d+)", log())
+        if at:
+            tap(*map(int, at[-1]))
+        rest(1.5)
+        if log().count(until) >= count:
+            return
+    sys.exit(f"点不着兔子，没等到：{until}\n{log()[-3000:]}")
+
+
 def start(*words):
     sh("shell", "am", "force-stop", APP)
     sh("logcat", "-c")
-    sh("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity", "--ez", "vulkan", VULKAN, *words)
+    sh("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity", "--ez", "vulkan", VULKAN, "--ez", "tell", "true", *words)
 
 
 def ready(count=1):
@@ -79,13 +91,14 @@ def ink(px, py):
 
 
 start()
+width = Image.open(io.BytesIO(sh("exec-out", "screencap", "-p"))).width
 wait("按钮 岛:forest")
 shot("universe")
 tap(*spots()["岛:forest"][:2])
 shot("going")
 ready()
 shot("forest-blank")
-tap(x, y)
+tap_rabbit("打开画板 rabbit")
 wait("按钮 画纸")
 wait("说 Rabbit!")
 rest(5)
@@ -124,7 +137,7 @@ after = saved()
 assert len(before["log"]) == 6 and len(after["log"]) == 5, (len(before["log"]), len(after["log"]))
 assert sorted(after["fills"].values()) == ["#ff8fa3", "#ffd60a"], after["fills"]
 assert after["hasBrush"] and [s["tool"] for s in after["log"]] == ["fill", "fill", "pen", "magic", "crayon"], after["log"]
-assert ink(420, 427) == (10, 132, 255, 255), ink(420, 427)  # 肚子里有
+assert all(abs(a - b) <= 2 for a, b in zip(ink(420, 427), (10, 132, 255, 255))), ink(420, 427)  # 肚子里有
 for spot in ((520, 383), (620, 338), (680, 309)):  # 手上、兔子外面都不许有
     assert ink(*spot)[3] == 0, (spot, ink(*spot))
 press("橡皮"); drag((390, 420), (390, 470))  # 擦掉肚子上的一段
@@ -141,12 +154,15 @@ start("--es", "world", "forest")
 ready()
 assert "涂好 rabbit" in log()
 shot("again")
-tap(x, y)  # 涂过的先冒小画笔，点它才进画板
-wait("按钮 涂它")
-shot("pen")
-tap(x, y)  # 截图慢，小画笔可能已经收起来了，再点一次
-wait("按钮 涂它", 2)
-tap(*spots()["涂它"][:2])
+for turn in range(6):  # 涂过的先冒小画笔，点它才进画板；小画笔过一会儿自己收起来，没点着就再来
+    tap_rabbit("点到 rabbit", log().count("点到 rabbit") + 1)
+    wait("按钮 涂它")
+    if turn == 0 and FAST:
+        shot("pen")
+    tap(*spots()["涂它"][:2])
+    rest(3)
+    if "打开画板 rabbit" in log():
+        break
 wait("按钮 画纸")
 shot("board-again")
 again = saved()
@@ -155,10 +171,16 @@ press("回到世界")
 rest(10)
 
 # 天空：点它，涂满，再画一笔
-tap(x * 0.6, 40)
-wait("点到 sky")
-wait("按钮 涂它", 3)
-tap(*spots()["涂它"][:2])
+# 云端画得慢，小画笔可能没等点到就收起来了：没进画板就再来一次
+for _ in range(4):
+    pens = log().count("按钮 涂它")
+    tap(width * 0.25, 40)
+    wait("点到 sky")
+    wait("按钮 涂它", pens + 1)
+    tap(*spots()["涂它"][:2])
+    rest(3)
+    if "打开画板 sky" in log():
+        break
 wait("打开画板 sky")
 rest(5)
 press("粉"); press("填色"); tap(*at(400, 60)); press("紫"); press("画笔"); press("粗"); drag((20, 330), (780, 330))

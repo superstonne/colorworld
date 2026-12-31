@@ -271,7 +271,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         todo.removeFirstOrNull()?.invoke()
         val dt = if (last == 0L) 0f else (now - last) / 1e9f
         last = now
-        life?.step(dt)?.let(::pose) ?: home()
+        life?.step(dt)?.let { pose(it); if (isTold) tell(it, now) } ?: home()
         val swap = swap ?: return
         if (screen.isReadyToRender && renderer.beginFrame(swap, now)) {
             renderer.render(view)
@@ -322,6 +322,28 @@ class WorldView(context: Context, private val world: String, private val look: W
         spot[0] = (1 - 2 * (y * y + z * z)) * size; spot[1] = 2 * (x * y + z * w) * size; spot[2] = 2 * (x * z - y * w) * size
         spot[4] = 2 * (x * y - z * w) * size; spot[5] = (1 - 2 * (x * x + z * z)) * size; spot[6] = 2 * (y * z + x * w) * size
         spot[8] = 2 * (x * z + y * w) * size; spot[9] = 2 * (y * z - x * w) * size; spot[10] = (1 - 2 * (x * x + y * y)) * size
+    }
+
+    /** 自动试玩用：每半秒在日志里说一次每只动物在屏幕的哪里，它们会走，写死的位置点不着。 */
+    var isTold = false
+    private var told = 0L
+
+    private fun tell(all: FloatArray, now: Long) {
+        if (now - told < 500_000_000) return
+        told = now
+        val see = camera.getViewMatrix(FloatArray(16))
+        val flat = camera.getProjectionMatrix(DoubleArray(16)).map(Double::toFloat).toFloatArray()
+        val names = life?.names ?: return
+        cast.forEachIndexed { i, one ->
+            if (one !is Performer) return@forEachIndexed
+            val k = Core.Life.CAMERA + i * Core.Life.WIDTH
+            val body = bodies.getValue(names[i])
+            val p = floatArrayOf(all[k], all[k + 1] + (body[1] + body[4]) / 2 * scales.getValue(i), all[k + 2], 1f)
+            val q = FloatArray(4)
+            Matrix.multiplyMV(q, 0, see, 0, p, 0)
+            Matrix.multiplyMV(p, 0, flat, 0, q, 0)
+            Log.i(TAG, "在 ${names[i]} ${((p[0] / p[3] + 1) / 2 * width).toInt()} ${((1 - p[1] / p[3]) / 2 * height).toInt()}")
+        }
     }
 
     /** 还没装完时镜头先放好，那时宇宙那一页还盖着。 */
