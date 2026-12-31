@@ -13,7 +13,7 @@ material {
 vertex {
     void materialVertex(inout MaterialVertexInputs material) {
         // uv0.x 是外壳往外扩了多少米
-        float width = getUV0().x;
+        float width = material.uv0.x;
         float4x4 model = getWorldFromModelMatrix();
         float scale = max(length(model[0].xyz), 1e-4);
         float far = max(-mulMat4x4Float3(getViewFromWorldMatrix(), material.worldPosition.xyz).z, 0.0);
