@@ -836,7 +836,7 @@ MainActor.assumeIsolated { farming() }
     let folder = home.appendingPathComponent("worlds/_island"), teacher = Teacher(content: Bundle.main.root, book: nil)
     let tree = teacher.pack("forest")!.elements.first { $0.word == "tree" && $0.kind == .scenery && !$0.isMany }?.id ?? "tree"
     let painted = ["forest/" + tree: "#34c759", "forest/rabbit": "#ff9500"]
-    var isle: Isle!, shows: [Isle.Show] = [], alive: [Int: String] = [:], state: Isle.State?, now = 100.0, blank = 0
+    var isle: Isle!, shows: [Isle.Show] = [], alive: [Int: String] = [:], state: Isle.State?, now = 100.0, blank = 0, empty = Set<Int>()
     func open() {
         isle = Isle(teacher: teacher, folder: folder, painted: painted, taught: 3)
         for guest in isle.opening.guests {
@@ -856,12 +856,14 @@ MainActor.assumeIsolated { farming() }
                 switch one.kind {
                 case .put:
                     alive[one.id!] = one.look
-                    if !one.look!.hasPrefix("thing:"), isle.scene.shape(one.id!) == nil { blank += 1 }
+                    if !one.look!.hasPrefix("thing:"), isle.scene.shape(one.id!) == nil { empty.insert(one.id!) }
                 case .drop: if alive.removeValue(forKey: one.id!) == nil { blank += 1 }
                 case .state: state = one.state
                 default: shows.append(one)
                 }
             }
+            blank += empty.filter { alive[$0] != nil }.count // 刚添上、同一帧又拿走的没有网格，不算错
+            empty = []
         }
     }
     func screen(_ c: IslandCell, up: Float = 0) -> SIMD2<Float> { isle.scene.screen(isle.grid.floor(c) + SIMD3<Float>(0, up, 0))! }

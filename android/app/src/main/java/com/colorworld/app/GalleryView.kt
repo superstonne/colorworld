@@ -166,8 +166,8 @@ class GalleryView(context: Context, private val shelves: List<Shelf>, private va
             scaleX = 0.6f
             scaleY = 0.6f
             animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(order * 45L).setDuration(320).setInterpolator(OvershootInterpolator(1.6f)).start()
-            val at = IntArray(2).also(scroll::getLocationInWindow)
-            Log.i(WorldView.TAG, "按钮 作品:${work.kind}:${work.id} ${(left + right) / 2 + at[0]} ${(top + bottom) / 2 - scroll.scrollY + at[1]} $width $height")
+            val at = scroll.left to scroll.top // 整页正从小变大，量屏幕上的位置会偏
+            Log.i(WorldView.TAG, "按钮 作品:${work.kind}:${work.id} ${(left + right) / 2 + at.first} ${(top + bottom) / 2 - scroll.scrollY + at.second} $width $height")
         }
 
         @SuppressLint("ClickableViewAccessibility")

@@ -1178,7 +1178,7 @@ class MainActivity : Activity() {
                 Log.i(WorldView.TAG, "小岛说 $en")
             }
             "tone" -> sound.tone(one.getDouble("low"), one.getDouble("seconds"), one.getDouble("volume").toFloat(), if (one.has("high")) one.getDouble("high") else null)
-            "play" -> sound.play(one.getString("name"), one.getDouble("volume").toFloat())
+            "play" -> { sound.play(one.getString("name"), one.getDouble("volume").toFloat()); Log.i(WorldView.TAG, "小岛声 ${one.getString("name")}") }
             "right" -> {
                 sound.tone(784.0, 0.16, 0.14f)
                 main.postDelayed({ sound.tone(1175.0, 0.28, 0.14f) }, 130)

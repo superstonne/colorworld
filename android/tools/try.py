@@ -1,6 +1,6 @@
 """在模拟器里真的用手指玩一遍：没开的岛点不进去；进森林画兔子（填色、画笔、魔法笔、撤销、橡皮、画好了），涂天空，
 关掉重开看画还在不在，答两个小任务，走一遍守护者的门打开下一个世界，实现小动物的三个愿望，喂小动物、点空地叫它过来、进家长中心、休息一下，看四个小故事，看傍晚和晚上、小动物睡觉，画四件每天的惊喜，最后九个世界逐个涂满颜色截图。
-用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样，ONLY=story 只看小故事，ONLY=night 只看晚上，ONLY=gift 只玩每天的惊喜，ONLY=talk 只玩开口说和教小熊，ONLY=wear 只玩穿衣服，ONLY=farm 只种菜"""
+用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样，ONLY=story 只看小故事，ONLY=night 只看晚上，ONLY=gift 只玩每天的惊喜，ONLY=talk 只玩开口说和教小熊，ONLY=wear 只玩穿衣服，ONLY=farm 只种菜，ONLY=island 只玩我的小岛"""
 import io
 import json
 import os
@@ -541,6 +541,100 @@ def dressing():
     print("衣服都换了一遍")
 
 
+def building():
+    """我的小岛：从主页点进去，点一下放一块、拖出一排、从托盘拖一扇门上去，敲掉、撤销，看整座岛，画一张花纹拿在手里，小动物来要东西；关掉重开，搭的还在。"""
+    def put(px, py, sound="小岛声 island-put"):
+        old = log().count(sound)
+        tap(px, py)
+        for _ in range(8):
+            if log().count(sound) > old:
+                return True
+            time.sleep(0.3)
+        return False
+
+    def drag(a, b, ms=700):
+        sh("shell", "input", "swipe", *(str(int(v)) for v in (*a, *b)), str(ms))
+        time.sleep(0.8)
+
+    start("--ez", "painted", "true")
+    wait("按钮 我的小岛")
+    time.sleep(3)
+    shot("isle-home")
+    tap(*spots()["我的小岛"][:2])
+    time.sleep(0.5)
+    shot("isle-going")
+    wait("小岛开了")
+    time.sleep(4)
+    shot("isle-open")
+    w, h = Image.open(io.BytesIO(sh("exec-out", "screencap", "-p"))).size
+    done = sum(put(w * x, h * y) for x, y in ((0.4, 0.5), (0.5, 0.5), (0.6, 0.55)))
+    print("点了三下，放下", done, "块")
+    assert done >= 2, "点空地放不下积木"
+    drag((w * 0.35, h * 0.62), (w * 0.62, h * 0.64))
+    shot("isle-row")
+    key = spots()
+    drag(key["岛:door"][:2], (w * 0.45, h * 0.42), 900)
+    shot("isle-door")
+    tap(*spots()["岛:roof"][:2])
+    put(w * 0.5, h * 0.45)
+    shot("isle-roof")
+    key = spots()
+    tap(*key["岛:拿走"][:2])
+    shot("isle-hammer")
+    print("敲掉", put(w * 0.5, h * 0.62, "小岛声 island-break"))
+    tap(*key["岛:撤销"][:2])
+    tap(*spots()["岛:拿走"][:2])
+    tap(*spots()["岛:看整座岛"][:2])
+    time.sleep(1.5)
+    shot("isle-wide")
+    tap(*spots()["岛:看整座岛"][:2])
+    tap(*spots()["岛:转到另一边看"][:2])
+    time.sleep(1.5)
+    shot("isle-around")
+    tap(*spots()["岛:看看屋里"][:2])
+    shot("isle-peek")
+    tap(*spots()["岛:看看屋里"][:2])
+    # 花纹：点积木那一格，再点「画一张新的」
+    tap(*spots()["岛:block"][:2])
+    time.sleep(1)
+    if "按钮 岛选:" not in log():
+        tap(*spots()["岛:block"][:2])
+    wait("按钮 岛选:")
+    shot("isle-skins")
+    last = max((k for k in spots() if k.startswith("岛选:")), key=lambda k: int(k[3:]))
+    tap(*spots()[last][:2])
+    wait("打开画板 block")
+    wait("按钮 画纸")
+    rest(3)
+    key = spots()
+    x, y, pw, ph = key["画纸"]
+    tap(*key["红"][:2])
+    tap(x, y)
+    tap(*key["黄"][:2])
+    tap(*key["画笔"][:2])
+    sh("shell", "input", "swipe", *(str(int(v)) for v in (x - 0.12 * pw, y + 0.1 * ph, x + 0.12 * pw, y - 0.06 * ph)), "500")
+    shot("isle-board")
+    tap(*key["画好了"][:2])
+    wait("小岛说 A ")
+    time.sleep(1)
+    shot("isle-painted")
+    print("用新花纹放", put(w * 0.55, h * 0.7))
+    shot("isle-new")
+    tap(*spots()["岛:thing"][:2])
+    time.sleep(1)
+    put(w * 0.3, h * 0.55)
+    shot("isle-thing")
+    start("--es", "world", "mine", "--ez", "painted", "true", "--ez", "wish", "true")
+    wait("小岛开了")
+    wait("小岛要")
+    time.sleep(1.5)
+    shot("isle-wish")
+    print("小岛玩了一遍")
+
+
+if os.environ.get("ONLY") == "island":
+    building()
+    sys.exit()
 if os.environ.get("ONLY") == "wear":
     dressing()
     sys.exit()
