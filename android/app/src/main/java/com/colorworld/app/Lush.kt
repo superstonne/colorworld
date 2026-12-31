@@ -349,6 +349,9 @@ class Lush(private val context: Context, private val world: String, private val 
     /** 点到草，就是点到它长在上面的那样东西。 */
     fun owner(entity: Int) = beds.firstOrNull { it.entity == entity }?.sprig?.paper
 
+    /** 是不是地上的草和花（树叶不算）：点到它们，多半是想点后面的小动物。 */
+    fun isLow(entity: Int) = beds.any { it.entity == entity && it.sprig.kind != LEAF }
+
     // MARK: 每一帧
 
     /** 第 i 只小动物在哪、多宽、多高。 */

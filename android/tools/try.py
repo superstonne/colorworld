@@ -306,14 +306,14 @@ for _ in range(20):
 wait("点到门")
 k = 0
 while "门打开了" not in log():
-    if log().count("出题 ") <= k:  # 下一题还没出
+    if "出题 " not in log().split("答对了")[-1]:  # 下一题还没出
         rest(1)
         continue
     k += 1
     for _ in range(90):  # 等小手指出来，指着谁点谁
         if log().count("答对了") >= k:
             break
-        found = re.findall(r"小手 (\S+)", log().split("出题 ")[-1])
+        found = re.findall(r"小手 (\S+)", log().split("答对了")[-1])  # 点错了会再念一遍题，小手还指着
         if found:
             tap(*map(int, re.findall(rf"在 {found[-1]} (-?\d+) (-?\d+)", log())[-1]))
         rest(1)

@@ -110,14 +110,16 @@ class WorldView(context: Context, private val world: String, private val look: W
         }
         surface()
         // 草和叶子在后台种，种好一块放一块，不耽误进世界
-        kotlin.concurrent.thread(name = "lush") {
-            val kit = lush.grow() ?: return@thread
-            main.post {
-                if (isClosed) return@post
-                todo.addLast { lush.open(kit) }
-                todo.addLast { scenery?.let { lush.dress(it, kit.plan) { id -> pages[id] } } }
-                for (one in kit.sprigs) todo.addLast { lush.plant(one, pages[one.paper]) }
-                todo.addLast { Log.i(TAG, "草种好了，${kit.sprigs.size} 块") }
+        main.post { // 等这个世界建好了再开始，不然线程抢跑会闪退
+            kotlin.concurrent.thread(name = "lush") {
+                val kit = lush.grow() ?: return@thread
+                main.post {
+                    if (isClosed) return@post
+                    todo.addLast { lush.open(kit) }
+                    todo.addLast { scenery?.let { lush.dress(it, kit.plan) { id -> pages[id] } } }
+                    for (one in kit.sprigs) todo.addLast { lush.plant(one, pages[one.paper]) }
+                    todo.addLast { Log.i(TAG, "草种好了，${kit.sprigs.size} 块") }
+                }
             }
         }
     }
@@ -309,7 +311,8 @@ class WorldView(context: Context, private val world: String, private val look: W
                 return@pick onDoor()
             }
             val leaf = lush.owner(hit.renderable)
-            val names = if (leaf != null) listOf("paint_$leaf") else (0 until shapes.getPrimitiveCount(one)).map { shapes.getMaterialInstanceAt(one, it).name }
+            val behind = if (lush.isLow(hit.renderable)) near(x.toFloat(), y.toFloat()) else null
+            val names = if (leaf != null) listOf("paint_${behind ?: leaf}") else (0 until shapes.getPrimitiveCount(one)).map { shapes.getMaterialInstanceAt(one, it).name }
             val id = names.firstOrNull { it.startsWith("paint_") }?.removePrefix("paint_") ?: return@pick
             Log.i(TAG, "点到 $id")
             look.things.firstOrNull { it.id == id }?.let { onTap(it, x.toFloat(), y.toFloat(), isLong) }
@@ -502,6 +505,11 @@ class WorldView(context: Context, private val world: String, private val look: W
         }
         return project(at, size)
     }
+
+    /** 屏幕这里是哪只小动物：草尖挡在它脚前面，点它的脚也算点它。 */
+    private fun near(x: Float, y: Float): String? = look.things.filter { it.isActor }.mapNotNull { one ->
+        spot(one.id)?.let { one.id to kotlin.math.hypot(x - it[0], y - it[1]) / maxOf(it[2], 1f) }
+    }.filter { it.second < 0.8f }.minByOrNull { it.second }?.first
 
     private fun project(at: FloatArray, size: Float): FloatArray? {
         camera.getViewMatrix(see)
