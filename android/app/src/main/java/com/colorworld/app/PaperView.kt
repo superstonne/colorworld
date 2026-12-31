@@ -115,7 +115,7 @@ class PaperView(context: Context, private val engine: PaintEngine, private val c
     private var isPen = false
 
     @SuppressLint("ClickableViewAccessibility")
-    override fun onFillEvent(e: MotionEvent): Boolean {
+    override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> down(e, e.actionIndex)
             MotionEvent.ACTION_MOVE -> move(e)
