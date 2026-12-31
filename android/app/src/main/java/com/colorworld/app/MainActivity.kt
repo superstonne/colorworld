@@ -60,6 +60,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        Lush.tested = intent.getStringExtra("lush").orEmpty()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 30) { // 刘海那边也画满
             window.setDecorFitsSystemWindows(false)

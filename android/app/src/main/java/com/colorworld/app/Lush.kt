@@ -32,7 +32,7 @@ class Lush(private val context: Context, private val world: String, private val 
 
     private val plenty: Plenty = run {
         val memory = ActivityManager.MemoryInfo().also { (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) }.totalMem / 1e9
-        if (memory < 3.5) Plenty(0.32f, 0.15f, 2.6f, isFolded = false, isRich = false) else Plenty(0.75f, 0.8f, 1.9f, isFolded = true, isRich = true)
+        if (if (tested.isEmpty()) memory < 3.5 else tested == "low") Plenty(0.32f, 0.15f, 2.6f, isFolded = false, isRich = false) else Plenty(0.75f, 0.8f, 1.9f, isFolded = true, isRich = true)
     }
 
     /** 种好的一块，还没交给显卡。 */
@@ -274,6 +274,8 @@ class Lush(private val context: Context, private val world: String, private val 
     }
 
     companion object {
+        /** 测试用：--es lush low 或 middle，不看机器。 */
+        var tested = ""
         private const val PI = 3.1415927f
         private const val RECORD = 16
         private const val STRIDE = 36
