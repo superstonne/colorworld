@@ -1,6 +1,6 @@
 """在模拟器里真的用手指玩一遍：没开的岛点不进去；进森林画兔子（填色、画笔、魔法笔、撤销、橡皮、画好了），涂天空，
 关掉重开看画还在不在，答两个小任务，走一遍守护者的门打开下一个世界，实现小动物的三个愿望，喂小动物、点空地叫它过来、进家长中心、休息一下，看四个小故事，看傍晚和晚上、小动物睡觉，画四件每天的惊喜，最后九个世界逐个涂满颜色截图。
-用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样，ONLY=story 只看小故事，ONLY=night 只看晚上，ONLY=gift 只玩每天的惊喜，ONLY=talk 只玩开口说和教小熊"""
+用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样，ONLY=story 只看小故事，ONLY=night 只看晚上，ONLY=gift 只玩每天的惊喜，ONLY=talk 只玩开口说和教小熊，ONLY=wear 只玩穿衣服"""
 import io
 import json
 import os
@@ -410,6 +410,72 @@ def talking():
     print("开口说、教小熊都玩了一遍")
 
 
+def dressing():
+    """海边小镇：点挂着的衣服兔子就穿上、衣柜打开，脱下来、换回来，再改一件画好，衣柜里多一版；关掉重开还穿着。"""
+    def touch(thing, seconds=None):
+        at = re.findall(rf"在 {thing} (-?\d+) (-?\d+)", log())[-1]
+        sh("shell", "input", "swipe", *at, *at, str(int(seconds * 1000))) if seconds else tap(*map(int, at))
+    def pick(thing, until):
+        for _ in range(8):
+            touch(thing)
+            rest(2)
+            if until in log():
+                return
+        sys.exit(f"点不着 {thing}\n{log()[-3000:]}")
+    start("--es", "world", "seaside", "--ez", "painted", "true")
+    ready()
+    shot("wear-before")
+    pick("tshirt", "衣柜 tshirt 1 版")
+    wait("rabbit 穿着 tshirt")
+    wait("说 I'm wearing", 1)
+    shot("wear-tshirt")
+    pick("skirt", "衣柜 skirt 1 版")
+    wait("rabbit 穿着 tshirt skirt" if "rabbit 穿着 tshirt skirt" in log() else "skirt")
+    wait("说 I'm wearing", 2)
+    shot("wear-skirt")
+    pick("skirt", "按钮 脱下来")
+    old = log().count("rabbit 穿着")
+    tap(*spots()["脱下来"][:2])
+    wait("rabbit 穿着", old + 1)
+    shot("wear-off")
+    tap(*spots()["版:0"][:2])
+    wait("rabbit 穿着", old + 2)
+    wait("说 I'm wearing", 3)
+    # 改一件：长按打开画板，涂一块，画好了
+    rest(9)
+    for _ in range(6):
+        touch("tshirt", 1.4)
+        rest(3)
+        if "打开画板 tshirt" in log():
+            break
+    wait("打开画板 tshirt")
+    wait("按钮 画纸")
+    rest(3)
+    key = spots()
+    x, y, w, h = key["画纸"]
+    tap(*key["蓝"][:2])
+    tap(x, y)
+    tap(*key["红"][:2])
+    tap(*key["画笔"][:2])
+    sh("shell", "input", "swipe", *(str(int(v)) for v in (x - 0.12 * w, y + 0.1 * h, x + 0.12 * w, y - 0.06 * h)), "500")
+    rest(1)
+    old = log().count("rabbit 穿着")
+    tap(*key["画好了"][:2])
+    wait("rabbit 穿着", old + 1)
+    wait("说 I'm wearing", 4)
+    shot("wear-new")
+    pick("tshirt", "衣柜 tshirt 2 版")
+    shot("wear-rack")
+    start("--es", "world", "seaside", "--ez", "painted", "true")
+    ready()
+    wait("rabbit 穿着 ")
+    shot("wear-again")
+    print("衣服都换了一遍")
+
+
+if os.environ.get("ONLY") == "wear":
+    dressing()
+    sys.exit()
 if os.environ.get("ONLY") == "talk":
     talking()
     sys.exit()

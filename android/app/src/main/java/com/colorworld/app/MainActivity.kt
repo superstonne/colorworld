@@ -433,7 +433,7 @@ class MainActivity : Activity() {
             "wear" -> {
                 val who = one.ids.first()
                 now.view.wear(who, one.ids.drop(1), one.symbols.sumOf { 1 shl SLOTS.indexOf(it) })
-                one.ids.drop(1).forEach { tailor(now, who, it) }
+                one.ids.drop(1).filter { !now.view.hasSuit(who, it) }.forEach { tailor(now, who, it) }
             }
             "rack" -> rack(one.ids, now)
             "talk" -> talk(one.scene, now)

@@ -615,24 +615,24 @@ class WorldView(context: Context, private val world: String, private val look: W
         val map = texture(page)
         asset.instance.materialInstances.filter { it.name == "paint_" + key.substringBefore(':') }.forEach { it.setParameter("baseColorMap", map, SMOOTH) }
         suits += Suit(who, key, asset, animator, map)
-        change(who)
+        change(who, clears = false) // 先读好、还没轮到穿的留着
     }
 
     /** 身上就穿这几件，没读好的读好了再穿上；worn 是占着哪几类。 */
     fun wear(who: String, keys: List<String>, worn: Int) = todo.addLast {
         outfits[who] = keys
         lush.tuck(who, worn)
-        change(who)
+        change(who, clears = true)
     }
 
-    private fun change(who: String) {
+    private fun change(who: String, clears: Boolean) {
         val keys = outfits[who] ?: return
         for (one in suits.filter { it.who == who }) {
             if (one.key in keys) {
                 if (!one.isOn) scene.addEntities(one.asset.entities)
                 one.isOn = true
-            } else if (one.isOn) {
-                scene.removeEntities(one.asset.entities)
+            } else if (clears) {
+                if (one.isOn) scene.removeEntities(one.asset.entities)
                 lush.forget(one.asset)
                 stuff.removeAll { it.asset === one.asset }
                 loader.destroyAsset(one.asset)
