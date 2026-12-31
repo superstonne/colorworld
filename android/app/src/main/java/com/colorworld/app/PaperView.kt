@@ -119,7 +119,8 @@ class PaperView(context: Context, private val engine: PaintEngine, private val c
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> down(e, e.actionIndex)
             MotionEvent.ACTION_MOVE -> move(e)
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> up()
+            MotionEvent.ACTION_UP -> { move(e); up() } // 机器卡的时候，走到哪只有抬手这一下说得出来
+            MotionEvent.ACTION_CANCEL -> up()
             MotionEvent.ACTION_POINTER_UP -> if (e.getPointerId(e.actionIndex) == finger) up()
         }
         return true

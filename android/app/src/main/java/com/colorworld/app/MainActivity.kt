@@ -99,6 +99,7 @@ class MainActivity : Activity() {
         if (place !== now) return
         now.isReady = true
         now.home.visibility = View.VISIBLE
+        now.home.layoutParams = (now.home.layoutParams as FrameLayout.LayoutParams).apply { leftMargin = max(dp(16), hole() + dp(8)) } // 刚打开时还不知道刘海多宽
         now.home.post { IntArray(2).also(now.home::getLocationInWindow).let { Log.i(WorldView.TAG, "按钮 回到宇宙 ${it[0] + now.home.width / 2} ${it[1] + now.home.height / 2} 1 1") } }
         sound.startMusic(now.id + "-music")
         val page = universe ?: return

@@ -7,7 +7,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.os.Handler
-import android.os.Looper
+import android.os.HandlerThread
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
@@ -19,10 +19,12 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 
-/** 说话、提示音、背景音乐。照着 iPad 的 Sound.swift 和 RecordedSpeech.swift；录音都在安装包里，不用联网。 */
+/** 说话、提示音、背景音乐。照着 iPad 的 Sound.swift 和 RecordedSpeech.swift；录音都在安装包里，不用联网。
+ * 全在自己的线程上做：打开录音、问系统有哪些声音都要等，等的时候她画的线不能断。 */
 class Sound(context: Context) {
     private val assets = context.assets
-    private val main = Handler(Looper.getMainLooper())
+    private val room = HandlerThread("sound").apply { start() }
+    private val desk = Handler(room.looper)
     private val how = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
 
     /** 打开安装包里的一段录音；没有就是 null。 */
@@ -49,7 +51,7 @@ class Sound(context: Context) {
     private var reading = 0
     private var count = 0
     private var hasReader = false
-    private val reader: TextToSpeech = TextToSpeech(context.applicationContext) { state -> main.post { hasReader = state == TextToSpeech.SUCCESS } }
+    private val reader: TextToSpeech = TextToSpeech(context.applicationContext) { state -> desk.post { hasReader = state == TextToSpeech.SUCCESS } }
 
     init {
         reader.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -57,7 +59,7 @@ class Sound(context: Context) {
             override fun onDone(id: String) = over(id)
             @Deprecated("旧的") override fun onError(id: String) = over(id)
             override fun onError(id: String, code: Int) = over(id)
-            private fun over(id: String) { main.post { if (reading.toString() == id) { reading = 0; next() } } }
+            private fun over(id: String) { desk.post { if (reading.toString() == id) { reading = 0; next() } } }
         })
     }
 
@@ -77,15 +79,21 @@ class Sound(context: Context) {
     /** 说一句，打断正在说的。先英文，中文跟在后面。 */
     fun say(said: Core.Said?) {
         said ?: return
-        hush()
-        said.en?.let { waiting += "en-US|normal|$it" }
-        said.zh?.let { zh -> "zh-CN|normal|$zh".let { if (said.isLater) main.postDelayed({ waiting += it; next() }, LATER, 4000) else waiting += it } }
-        next()
+        desk.post { talk(said) }
     }
 
     /** 不说了，也不说等着的那句。 */
-    fun hush() {
-        main.removeCallbacksAndMessages(LATER)
+    fun hush() { desk.post(::quiet) }
+
+    private fun talk(said: Core.Said) {
+        quiet()
+        said.en?.let { waiting += "en-US|normal|$it" }
+        said.zh?.let { zh -> "zh-CN|normal|$zh".let { if (said.isLater) desk.postDelayed({ waiting += it; next() }, LATER, 4000) else waiting += it } }
+        next()
+    }
+
+    private fun quiet() {
+        desk.removeCallbacksAndMessages(LATER)
         waiting.clear()
         if (reading != 0) reader.stop()
         reading = 0
@@ -118,7 +126,9 @@ class Sound(context: Context) {
     private var volume = 0f
 
     /** 放一个录好的声音，没有这个文件就不响。 */
-    fun play(name: String, volume: Float) {
+    fun play(name: String, volume: Float) { desk.post { ring(name, volume) } }
+
+    private fun ring(name: String, volume: Float) {
         if (isResting) return
         player("sounds/$name.m4a")?.run {
             setVolume(volume, volume)
@@ -128,7 +138,9 @@ class Sound(context: Context) {
     }
 
     /** 世界的背景音乐，很轻，一直循环，慢慢响起来。没有就安静。 */
-    fun startMusic(name: String) {
+    fun startMusic(name: String) { desk.post { sing(name) } }
+
+    private fun sing(name: String) {
         if (tune == name) return
         tune = name
         music?.release()
@@ -148,7 +160,9 @@ class Sound(context: Context) {
     // MARK: 提示音
 
     /** 代码合成的一声。slide 是滑到的频率。 */
-    fun tone(frequency: Double, seconds: Double = 0.12, volume: Float = 0.16f, slide: Double? = null) {
+    fun tone(frequency: Double, seconds: Double = 0.12, volume: Float = 0.16f, slide: Double? = null) { desk.post { beep(frequency, seconds, volume, slide) } }
+
+    private fun beep(frequency: Double, seconds: Double, volume: Float, slide: Double?) {
         if (isResting) return
         val count = (seconds * RATE).toInt()
         val samples = ShortArray(count)
@@ -164,27 +178,34 @@ class Sound(context: Context) {
                 .build()
         } catch (_: UnsupportedOperationException) { return }
         if (track.write(samples, 0, count) == count) track.play()
-        main.postDelayed(track::release, (seconds * 1000).toLong() + 200)
+        desk.postDelayed(track::release, (seconds * 1000).toLong() + 200)
     }
 
     // MARK: 进出
 
     fun rest() {
-        isResting = true
-        hush()
-        music?.pause()
+        desk.post {
+            isResting = true
+            quiet()
+            music?.pause()
+        }
     }
 
     fun resume() {
-        isResting = false
-        music?.start()
+        desk.post {
+            isResting = false
+            music?.start()
+        }
     }
 
     fun close() {
-        hush()
-        music?.release()
-        music = null
-        reader.shutdown()
+        desk.post {
+            quiet()
+            music?.release()
+            music = null
+            reader.shutdown()
+        }
+        room.quitSafely()
     }
 
     private companion object {
