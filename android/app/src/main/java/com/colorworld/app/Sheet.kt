@@ -13,7 +13,8 @@ import java.util.zip.Inflater
 
 /** 一张涂色纸：线稿，加上每个点属于哪一块。和 iPad 用同一份文件。纸面坐标是 800×600，位图是它的两倍。 */
 class Sheet(private val source: Source) {
-    constructor(assets: AssetManager, folder: String) : this(Printed(assets, folder))
+    /** body：长毛的身上只印鼻子和嘴，这是那张线稿在哪。画板上的涂色纸不变。 */
+    constructor(assets: AssetManager, folder: String, body: String? = null) : this(Printed(assets, folder, body))
 
     /** 透明底的线。 */
     val lines: Bitmap get() = source.lines
@@ -78,7 +79,7 @@ class Sheet(private val source: Source) {
         val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
         Canvas(page).run {
             brush?.let { drawBitmap(it, null, all, smooth) }
-            drawBitmap(lines, null, all, smooth)
+            drawBitmap(source.body ?: lines, null, all, smooth)
         }
         return page
     }
@@ -88,10 +89,12 @@ class Sheet(private val source: Source) {
         val lines: Bitmap
         val inside: Set<Int>
         val base: Bitmap?
+        val body: Bitmap? get() = null
         fun labels(): ShortArray
     }
 
-    private class Printed(private val assets: AssetManager, private val folder: String) : Source {
+    private class Printed(private val assets: AssetManager, private val folder: String, private val furry: String?) : Source {
+        override val body: Bitmap? by lazy { furry?.let { one -> assets.open(one).use { BitmapFactory.decodeStream(it) } } }
         override val lines: Bitmap by lazy { assets.open("$folder/lines.png").use { BitmapFactory.decodeStream(it) } }
         override val inside: Set<Int> by lazy {
             val list = JSONObject(assets.open("$folder/sheet.json").use { it.reader().readText() }).getJSONArray("inside")

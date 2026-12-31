@@ -13,3 +13,13 @@ LUSH_MATH
         float2 b = textureLod(materialParams_light, (float2(mod(high, tiles.x), floor(high / tiles.x)) * res.xz + cell) / (tiles * res.xz), 0.0).rg;
         return mix(a, b, y - low);
     }
+
+    /// 打光，同 ToonShared.h 的 toonShade。
+    float3 toonLight(float3 seen, float3 at, float3 n, float3 v) {
+        float2 light = stored(at + n * 0.14);
+        float lit = smoothstep(0.08, 0.92, light.x), high = n.y * 0.5 + 0.5;
+        float sun = smoothstep(-0.15, 0.75, dot(n, normalize(float3(-0.62, 0.8, 0.42)))) * lit;
+        float3 shade = mix(mix(float3(0.74, 0.70, 0.78), float3(0.83, 0.835, 0.92), high), float3(1.045, 1.02, 0.98), sun);
+        shade += 0.12 * high * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
+        return seen * shade * mix(float3(0.62, 0.56, 0.68), float3(1.0), smoothstep(0.05, 0.72, light.y));
+    }

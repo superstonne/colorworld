@@ -61,6 +61,11 @@ def main(name):
     for e in pack["elements"]:
         if e["kind"] == "actor":
             jobs.append({"in": (world / e["file"]).as_posix(), "out": (out / (e["id"] + ".glb")).as_posix(), "keep": []})
+    # 长毛的那一份（ios/tools/fur.py 做的）；内存小的机器还用光滑的，两份都带
+    for e in pack["elements"]:
+        if e["kind"] == "actor" and (world / "fur" / e["file"]).exists():
+            (out / "fur").mkdir(exist_ok=True)
+            jobs.append({"in": (world / "fur" / e["file"]).as_posix(), "out": (out / "fur" / (e["id"] + ".glb")).as_posix(), "keep": []})
     if (world / "door.usdz").exists():
         jobs.append({"in": (world / "door.usdz").as_posix(), "out": (out / "door.glb").as_posix(), "keep": []})
     with tempfile.TemporaryDirectory() as box:

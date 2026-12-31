@@ -169,7 +169,7 @@ class MainActivity : Activity() {
         universe?.post { frame.removeView(now.view); now.view.close() }
     }
 
-    private fun sheet(world: String, one: WorldLook.Thing) = Sheet(assets, "content/worlds/$world/${one.sheet}")
+    private fun sheet(world: String, one: WorldLook.Thing) = Sheet(assets, "content/worlds/$world/${one.sheet}", if (Lush.isFurry(this, world, one.id)) "content/worlds/$world/fur/${one.id}.png" else null)
 
     /** 每样东西贴上她上次画的；没画过的是白纸，天空没画过就留着原来的样子。 */
     private fun dress(now: Place, isDemo: Boolean) {

@@ -100,7 +100,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         view.colorGrading = ColorGrading.Builder().toneMapper(ToneMapper.Linear()).build(engine) // 颜色是孩子挑的，不替她调
         lights()
         todo += { load("scene")?.let { note(it); calmSky(it); find(it); scenery = it; lush.trace(it, null) } }
-        for (one in look.things) if (one.isActor) todo += { load(one.id)?.let { place(it, one) } }
+        for (one in look.things) if (one.isActor) todo += { load(if (Lush.isFurry(context, world, one.id)) "fur/${one.id}" else one.id)?.let { place(it, one) } }
         todo += {
             look.door?.let { at -> load("door")?.let { asset ->
                 scene.removeEntities(asset.entities)
@@ -176,6 +176,7 @@ class WorldView(context: Context, private val world: String, private val look: W
     private fun place(asset: FilamentAsset, one: WorldLook.Thing) {
         note(asset)
         lush.trace(asset, one.id)
+        lush.groom(asset, one.id)
         bodies[one.id] = measure(asset)
         performers[one.id] = Performer(one.id, asset.instance.animator, asset.root)
     }

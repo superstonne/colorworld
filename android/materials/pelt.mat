@@ -1,0 +1,33 @@
+// 毛底下的皮肤：颜色和毛根一样。同 lushPeltSurface。
+material {
+    name : pelt,
+    shadingModel : unlit,
+    flipUV : false,
+    requires : [ uv0, tangents ],
+    variables : [ facing, tip ],
+    parameters : [
+        { type : sampler2d, name : paper },
+        { type : sampler2d, name : light },
+        { type : float4, name : eye }
+    ]
+}
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        material.facing = float4(material.worldNormal, 0.0);
+        material.tip = float4(0.5, 0.35, 16.0, 0.0);
+    }
+}
+fragment {
+TOON
+COAT_MATH
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float4 tip = variable_tip;
+        float3 at = getUserWorldPosition();
+        coatNormal = normalize(variable_facing.xyz);
+        coatView = normalize(materialParams.eye.xyz - at);
+        float3 own = furSeen(lushCoded(texture(materialParams_paper, getUV0()).rgb), tip, -0.1);
+        float3 seen = furLit(toonLight(own, at, coatNormal, coatView), own, tip);
+        material.baseColor = float4(lushLinear(clamp(seen, 0.0, 1.0)), 1.0);
+    }
+}

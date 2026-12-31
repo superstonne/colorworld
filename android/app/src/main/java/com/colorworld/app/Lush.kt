@@ -32,8 +32,7 @@ class Lush(private val context: Context, private val world: String, private val 
     private class Plenty(val grass: Float, val bloom: Float, val thick: Float, val isFolded: Boolean, val isRich: Boolean)
 
     private val plenty: Plenty = run {
-        val memory = ActivityManager.MemoryInfo().also { (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) }.totalMem / 1e9
-        if (if (tested.isEmpty()) memory < 3.5 else tested == "low") Plenty(0.32f, 0.15f, 2.6f, isFolded = false, isRich = false) else Plenty(0.75f, 0.8f, 1.9f, isFolded = true, isRich = true)
+        if (isLow(context)) Plenty(0.32f, 0.15f, 2.6f, isFolded = false, isRich = false) else Plenty(0.75f, 0.8f, 1.9f, isFolded = true, isRich = true)
     }
 
     /** 种好的一块，还没交给显卡。 */
@@ -200,6 +199,7 @@ class Lush(private val context: Context, private val world: String, private val 
         clouds = texture(kit.clouds, kit.cloudsWide, kit.cloudsWide / 2)
         ground = texture(kit.ground, kit.groundSide, kit.groundSide)
         light = texture(kit.light, kit.lightWide, kit.lightHigh)
+        coats.forEach { it.look.setParameter("light", light!!, NEAR) }
     }
 
     private fun texture(bytes: ByteBuffer, wide: Int, high: Int) =
@@ -294,6 +294,32 @@ class Lush(private val context: Context, private val world: String, private val 
     }
     private var drops: ByteBuffer? = null
 
+    /** 长毛的小动物：毛、毛底下的皮、眼珠。 */
+    private val coats = mutableListOf<Skin>()
+    private val cloths = mutableMapOf<String, Material?>()
+    /** 光还没读好时先当哪里都亮。 */
+    private val bright by lazy { texture(room(16).apply { repeat(16) { put(-1) }; flip() }, 2, 2) }
+
+    /** 模型装好了，毛、皮、眼珠换上各自的画法。不长毛的什么也不做。 */
+    fun groom(asset: FilamentAsset, id: String) {
+        val shapes = engine.renderableManager
+        for (e in asset.renderableEntities) {
+            val one = shapes.getInstance(e)
+            val parts = (0 until shapes.getPrimitiveCount(one)).map { shapes.getMaterialInstanceAt(one, it) }
+            if (parts.none { it.name == "fur" }) continue
+            parts.forEachIndexed { k, old ->
+                val kind = if (old.name == "paint_$id") "pelt" else old.name
+                if (kind != "pelt" && kind != "fur" && kind != "eye") return@forEachIndexed
+                val from = cloths.getOrPut(kind) { material(kind) } ?: return@forEachIndexed
+                val look = from.createInstance("paint_$id") // 点到毛也是点到它
+                look.setParameter("light", light ?: bright, NEAR)
+                look.setParameter("paper", bright, NEAR)
+                coats += Skin(id, e, k, old, look, 0f)
+                shapes.setMaterialInstanceAt(one, k, look)
+            }
+        }
+    }
+
     /** 一处描边。id 是它描的东西，空的是岛和云这些不能涂的；soft 是没涂时退到后面几成。 */
     private class Line(val id: String?, val shape: Int, val part: Int, val old: MaterialInstance, val look: MaterialInstance, val soft: Float) { var warm = 0f }
     private val lines = mutableListOf<Line>()
@@ -374,7 +400,7 @@ class Lush(private val context: Context, private val world: String, private val 
     /** 她换了颜色。 */
     fun dye(id: String, paper: Texture) {
         beds.filter { it.sprig.paper == id }.forEach { dye(it, paper) }
-        (waters + skies).filter { it.id == id }.forEach { dye(it, paper) }
+        (waters + skies + coats).filter { it.id == id }.forEach { dye(it, paper) }
     }
 
     /** 点到草，就是点到它长在上面的那样东西。 */
@@ -398,6 +424,7 @@ class Lush(private val context: Context, private val world: String, private val 
     /** awake 是涂好了的；tree 给出一样东西在布景里的实体，叶子跟着它晃。 */
     fun step(dt: Float, awake: Set<String>, still: List<String>, eye: FloatArray, isStill: Boolean, tree: (String) -> Int?) {
         draw(dt, awake)
+        coats.forEach { it.look.setParameter("eye", eye[0], eye[1], eye[2], 0f) }
         if (clouds == null) return
         if (!isStill) clock += min(dt, 0.1f)
         val moves = engine.transformManager
@@ -474,6 +501,12 @@ class Lush(private val context: Context, private val world: String, private val 
             wear(one, false)
             engine.destroyMaterialInstance(one.look)
         }
+        for (one in coats) {
+            engine.renderableManager.run { setMaterialInstanceAt(getInstance(one.shape), one.part, one.old) }
+            engine.destroyMaterialInstance(one.look)
+        }
+        if (coats.isNotEmpty()) engine.destroyTexture(bright)
+        coats.clear()
         for (one in lines) {
             engine.renderableManager.run { setMaterialInstanceAt(getInstance(one.shape), one.part, one.old) }
             engine.destroyMaterialInstance(one.look)
@@ -494,6 +527,19 @@ class Lush(private val context: Context, private val world: String, private val 
     companion object {
         /** 测试用：--es lush low 或 middle，不看机器。 */
         var tested = ""
+        private val NEAR by lazy { TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE) }
+
+        /** 内存不到 3.5 GB 的机器：草少种一点，小动物用光滑的。和 iPad 同一条线。 */
+        fun isLow(context: Context): Boolean {
+            if (tested.isNotEmpty()) return tested == "low"
+            val all = ActivityManager.MemoryInfo().also { (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) }
+            return all.totalMem / 1e9 < 3.5
+        }
+
+        /** 这只动物用不用长毛的那一份。 */
+        fun isFurry(context: Context, world: String, id: String) =
+            !isLow(context) && furry.getOrPut(world) { context.assets.list("models/$world/fur").orEmpty().toSet() }.contains("$id.glb")
+        private val furry = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
         private const val PI = 3.1415927f
         private const val RECORD = 16
         private const val STRIDE = 36

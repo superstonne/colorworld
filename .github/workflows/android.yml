@@ -79,7 +79,7 @@ jobs:
         with: { name: core-android, path: android/app/libs }
       - name: 模型改了没有
         id: models
-        run: echo "key=$(cat ios/ColorWorld/Resources/worlds/*/world.json ios/ColorWorld/Resources/worlds/*/*.usdz android/tools/pack.py playground/tools/convert.py | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
+        run: echo "key=$(cat ios/ColorWorld/Resources/worlds/*/world.json ios/ColorWorld/Resources/worlds/*/*.usdz ios/ColorWorld/Resources/worlds/*/fur/actors/*.usdz android/tools/pack.py playground/tools/convert.py | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
       - name: 没改就用上次转好的
         id: packed
         uses: actions/cache@v4
