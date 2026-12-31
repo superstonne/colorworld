@@ -201,6 +201,7 @@ class MainActivity : Activity() {
             sound.tone(880.0, 0.1, 0.1f)
             return
         }
+        now.view.play?.tell(Core.Life.Tell.BUSY) // 她正忙着：小任务别这时候插进来，把小画笔收走
         if (isLong) return open(now, one)
         val time = SystemClock.uptimeMillis()
         val again = lastNamed.first == one.id && time - lastNamed.second < 8000

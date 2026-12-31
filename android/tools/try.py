@@ -233,7 +233,12 @@ for _ in range(4):
     pens = log().count("按钮 涂它")
     tap(width * 0.25, 40)
     wait("点到 sky")
-    wait("按钮 涂它", pens + 1)
+    for _ in range(20):
+        if log().count("按钮 涂它") > pens:
+            break
+        rest(1)
+    else:
+        continue
     tap(*spots()["涂它"][:2])
     rest(3)
     if "打开画板 sky" in log():
