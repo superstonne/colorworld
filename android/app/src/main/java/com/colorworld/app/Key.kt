@@ -5,8 +5,10 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.view.MotionEvent
 import android.view.View
 import android.view.animation.OvershootInterpolator
+import kotlin.math.hypot
 import kotlin.math.min
 
 /** 一个按钮。按下去缩一点，抬起来弹回。画的时候原点在正中间，给的数是短边多长。名字只给读屏用。 */
@@ -15,6 +17,15 @@ class Key(context: Context, name: String, private val draw: Key.(Canvas, Float) 
     init { contentDescription = name }
 
     fun act(body: () -> Unit) = apply { setOnClickListener { body() } }
+
+    /** 图画得比能点的大（小岛外面的光）时，只有正中间这么大的圆算点到，外面留给挨着的那个。1 是一直到边。 */
+    var reach = 0f
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (reach > 0 && e.actionMasked == MotionEvent.ACTION_DOWN && hypot(e.x - width / 2f, e.y - height / 2f) > min(width, height) / 2f * reach) return false
+        return super.onTouchEvent(e)
+    }
 
     override fun onDraw(g: Canvas) {
         g.translate(width / 2f, height / 2f)

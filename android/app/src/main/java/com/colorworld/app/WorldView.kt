@@ -91,7 +91,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         view.camera = camera
         view.colorGrading = ColorGrading.Builder().toneMapper(ToneMapper.Linear()).build(engine) // 颜色是孩子挑的，不替她调
         lights()
-        todo += { load("scene")?.let { note(it) } }
+        todo += { load("scene")?.let { note(it); calmSky(it) } }
         for (one in look.things) if (one.isActor) todo += { load(one.id)?.let { place(it, one) } }
         surface()
     }
@@ -121,6 +121,18 @@ class WorldView(context: Context, private val world: String, private val look: W
     private fun note(asset: FilamentAsset) {
         for (m in asset.instance.materialInstances) {
             if (m.name.startsWith("paint_")) papers.getOrPut(m.name.removePrefix("paint_")) { mutableListOf() } += m
+        }
+    }
+
+    /** 天空离得远，岛上的影子不落在上面。 */
+    private fun calmSky(asset: FilamentAsset) {
+        val skies = look.things.filter { it.isSky }.map { "paint_" + it.id }
+        val shapes = engine.renderableManager
+        for (e in asset.renderableEntities) {
+            val one = shapes.getInstance(e)
+            if ((0 until shapes.getPrimitiveCount(one)).none { shapes.getMaterialInstanceAt(one, it).name in skies }) continue
+            shapes.setReceiveShadows(one, false)
+            shapes.setCastShadows(one, false)
         }
     }
 

@@ -56,7 +56,7 @@ class MainActivity : Activity() {
         unpack(assets, folder)
         Core.begin(folder, File(filesDir, "language.json"))
         store = ArtStore(File(filesDir, "worlds"))
-        sound = Sound(assets)
+        sound = Sound(this)
         undoFolder.deleteRecursively() // 上次运行留下的撤销记录没用了
         frame = FrameLayout(this)
         setContentView(frame)

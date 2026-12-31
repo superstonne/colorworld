@@ -57,7 +57,7 @@ class UniverseView(context: Context, private val current: String, private val on
         islands = spots.map { spot ->
             val isBig = spot.world.id == now.world.id
             val image = picture(spot.art + if (isBig) "-big.png" else ".png")
-            Key(context, spot.world.en) { g, _ -> island(g, width / 1.4f, image, spot.world, isBig) }.act { leave(spot.world) }
+            Key(context, spot.world.en) { g, _ -> island(g, width / 1.4f, image, spot.world, isBig) }.act { leave(spot.world) }.apply { reach = 1 / 1.4f }
         }
         islands.forEach(::addView)
     }
@@ -157,7 +157,7 @@ class UniverseView(context: Context, private val current: String, private val on
     }
 
     private fun island(g: Canvas, wide: Float, image: Bitmap, world: Core.Planet, isBig: Boolean) {
-        paint.shader = RadialGradient(0f, 0f, wide * 0.68f, intArrayOf(Color.parseColor("#e6fff3b0"), Color.parseColor("#60ffe08a"), Color.TRANSPARENT), floatArrayOf(0.18f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        paint.shader = RadialGradient(0f, 0f, wide * 0.68f, intArrayOf(Color.parseColor("#e6fff3b0"), Color.parseColor("#60ffe08a"), Color.parseColor("#00ffe08a")), floatArrayOf(0.18f, 0.55f, 1f), Shader.TileMode.CLAMP)
         g.drawCircle(0f, -wide * 0.05f, wide * 0.68f, paint)
         paint.shader = null
         val high = wide * image.height / image.width

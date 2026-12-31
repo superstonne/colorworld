@@ -135,6 +135,8 @@ shot("again")
 tap(x, y)  # 涂过的先冒小画笔，点它才进画板
 wait("按钮 涂它")
 shot("pen")
+tap(x, y)  # 截图慢，小画笔可能已经收起来了，再点一次
+wait("按钮 涂它", 2)
 tap(*spots()["涂它"][:2])
 wait("按钮 画纸")
 shot("board-again")
@@ -146,7 +148,7 @@ time.sleep(10)
 # 天空：点它，涂满，再画一笔
 tap(x * 0.6, 40)
 wait("点到 sky")
-wait("按钮 涂它", 2)
+wait("按钮 涂它", 3)
 tap(*spots()["涂它"][:2])
 wait("打开画板 sky")
 time.sleep(5)
@@ -164,7 +166,7 @@ shot("universe-again")
 tap(*spots()["岛:ocean"][:2])
 ready(2)
 shot("ocean-blank")
-lost = set(re.findall("没有录音 .*", log()))
+lost = set(re.findall("没有录音 (.*)", log()))
 
 for world in "castle toyroom rainbow park ocean farm forest seaside stars".split():
     start("--es", "world", world, "--ez", "painted", "true")
@@ -172,6 +174,7 @@ for world in "castle toyroom rainbow park ocean farm forest seaside stars".split
     shot(f"world-{world}")
     missing = re.findall(r"涂好 (\S+)，贴在 0 处", log())
     assert not missing, (world, missing)
-    lost |= set(re.findall("没有录音 .*", log()))
+    lost |= set(re.findall("没有录音 (.*)", log()))
+lost = {l for l in lost if l.isascii()}  # 中文没录的让系统读，模拟器里不一定装了中文
 assert not lost, lost
 print("都玩了一遍")

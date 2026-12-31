@@ -1,23 +1,27 @@
 package com.colorworld.app
 
 import android.animation.ValueAnimator
-import android.content.res.AssetManager
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 
 /** 说话、提示音、背景音乐。照着 iPad 的 Sound.swift 和 RecordedSpeech.swift；录音都在安装包里，不用联网。 */
-class Sound(private val assets: AssetManager) {
+class Sound(context: Context) {
+    private val assets = context.assets
     private val main = Handler(Looper.getMainLooper())
     private val how = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
 
@@ -41,6 +45,34 @@ class Sound(private val assets: AssetManager) {
     private val waiting = ArrayDeque<String>()
     private var talking: MediaPlayer? = null
     private var isResting = false
+    /** 没录的那几句让系统读，和 iPad 一样。reading 是正在读的编号，0 是没在读。 */
+    private var reading = 0
+    private var count = 0
+    private var hasReader = false
+    private val reader: TextToSpeech = TextToSpeech(context.applicationContext) { state -> main.post { hasReader = state == TextToSpeech.SUCCESS } }
+
+    init {
+        reader.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(id: String) {}
+            override fun onDone(id: String) = over(id)
+            @Deprecated("旧的") override fun onError(id: String) = over(id)
+            override fun onError(id: String, code: Int) = over(id)
+            private fun over(id: String) { main.post { if (reading.toString() == id) { reading = 0; next() } } }
+        })
+    }
+
+    /** 只用装在机器里的声音，不联网。没有就不读。 */
+    private fun read(line: String): Boolean {
+        if (!hasReader) return false
+        val language = if (line.startsWith("en")) Locale.US else Locale.CHINA
+        val voice = runCatching { reader.voices }.getOrNull().orEmpty()
+            .filter { it.locale.language == language.language && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }
+            .maxWithOrNull(compareBy({ it.locale.country == language.country }, { it.quality })) ?: return false
+        reader.setAudioAttributes(how)
+        reader.voice = voice
+        reading = ++count
+        return (reader.speak(line.substringAfterLast('|'), TextToSpeech.QUEUE_FLUSH, null, reading.toString()) == TextToSpeech.SUCCESS).also { if (!it) reading = 0 }
+    }
 
     /** 说一句，打断正在说的。先英文，中文跟在后面。 */
     fun say(said: Core.Said?) {
@@ -55,16 +87,19 @@ class Sound(private val assets: AssetManager) {
     fun hush() {
         main.removeCallbacksAndMessages(LATER)
         waiting.clear()
+        if (reading != 0) reader.stop()
+        reading = 0
         talking?.release()
         talking = null
     }
 
     private fun next() {
-        if (talking != null || isResting) return
+        if (talking != null || reading != 0 || isResting) return
         val line = waiting.removeFirstOrNull() ?: return
         val voice = player("voices/shared/${number(line)}.m4a")
-        Log.i(WorldView.TAG, (if (voice == null) "没有录音 " else "说 ") + line.substringAfterLast('|'))
-        if (voice == null) return next()
+        val reads = voice == null && read(line)
+        Log.i(WorldView.TAG, (if (voice != null) "说 " else if (reads) "系统读 " else "没有录音 ") + line.substringAfterLast('|'))
+        if (voice == null) return if (reads) Unit else next()
         talking = voice
         voice.setOnCompletionListener {
             it.release()
@@ -149,6 +184,7 @@ class Sound(private val assets: AssetManager) {
         hush()
         music?.release()
         music = null
+        reader.shutdown()
     }
 
     private companion object {

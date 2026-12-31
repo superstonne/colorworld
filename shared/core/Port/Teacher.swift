@@ -94,7 +94,7 @@ final class Teacher {
                         en.insert(Voice.describe(word: word, color: hex, size: size))
                         zh.insert(Voice.describeChinese(name: one.chinese, color: hex, size: size))
                     }
-                    en.insert([Voice.english(hex), Count.plural(word)].compactMap { $0 }.joined(separator: " ").capitalizedFirst + "!")
+                    if one.isMany { en.insert([Voice.english(hex), Count.plural(word)].compactMap { $0 }.joined(separator: " ").capitalizedFirst + "!") }
                 }
                 if let n = one.count {
                     en.insert(Count.phrase(n, word).capitalizedFirst + "!")
