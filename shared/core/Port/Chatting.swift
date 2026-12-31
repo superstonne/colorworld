@@ -414,11 +414,16 @@ final class AVAudioPlayer {
     var isMeteringEnabled = false
     fileprivate(set) var isPlaying = false
     fileprivate var loud: Float = 0
-    init(data: Data) throws {}
+    /// 演示用的一段安静，写着几秒。
+    private let text: String?
+    init(data: Data) throws {
+        let mark = String(decoding: data.prefix(20), as: UTF8.self)
+        text = mark.hasPrefix("silence:") ? mark : nil
+    }
     func play() -> Bool {
         isPlaying = true
         ChatDesk.shared.player = self
-        ChatDesk.shared.send(ChatOrder(what: "play"))
+        ChatDesk.shared.send(ChatOrder(what: "play", text: text))
         return true
     }
     func stop() {

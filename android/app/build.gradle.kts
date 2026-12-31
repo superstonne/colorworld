@@ -20,6 +20,9 @@ abstract class ContentTask @Inject constructor(private val files: FileSystemOper
             if (!from.file(path).get().asFile.exists()) logger.lifecycle("没有录音：$line")
             path
         }
+        // 中转的地址可以带，配对码是一家一个，绝不装进安装包
+        val relay = from.file("relay.json").get().asFile
+        if (relay.exists() && "\"code\"" in relay.readText()) throw GradleException("relay.json 里有配对码，不能装进安卓包")
         files.sync {
             into(out)
             from(this@ContentTask.from) {

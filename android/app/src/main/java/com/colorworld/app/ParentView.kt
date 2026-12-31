@@ -138,7 +138,7 @@ class LockKey(context: Context, name: String, private val onHeld: () -> Unit, pr
 @SuppressLint("ViewConstructor")
 class ParentView(context: Context, private val awake: Int, private val settings: Settings, edge: Int, private val on: Events) : FrameLayout(context) {
     /** changed：设置改了，马上用上。gift：马上来一个惊喜，没进世界时没有。 */
-    class Events(val changed: () -> Unit, val unlock: () -> Unit, val reset: () -> Unit, val done: () -> Unit, val gift: (() -> Unit)? = null, val mic: ((Boolean) -> Unit) -> Unit = {})
+    class Events(val changed: () -> Unit, val unlock: () -> Unit, val reset: () -> Unit, val done: () -> Unit, val gift: (() -> Unit)? = null, val mic: ((Boolean) -> Unit) -> Unit = {}, val chat: Chat? = null)
 
     private val dp = resources.displayMetrics.density
     private var report = Core.numbers(awake)
@@ -194,6 +194,11 @@ class ParentView(context: Context, private val awake: Int, private val settings:
             } else row("麦克风", "这台设备不能在本机识别英语，所以不听")
             for ((title, value) in report.talk) row(title, value)
         }
+        on.chat?.let { chat ->
+            card("和小伙伴聊天", "默认关着。打开以后，点任何一个涂好的、会动的角色，它就先开口，带她玩小游戏、练英语。要联网。") {
+                row("和小伙伴聊天", (if (org.json.JSONObject(Core.friendPage()).getBoolean("isOn")) "开着" else "关着") + "  ›") { push(ChatPage(chat).view) }
+            }
+        }
         card("晚上", "到了困的时间，孩子再玩几分钟，小动物就一只只打哈欠睡着，画笔照样能用。「先看看」要先进一个世界，看完记得选回「现在」，关掉 App 也会自己恢复。") {
             choice("白天黑夜", listOf(false to "跟着真实时间", true to "一直是白天"), settings.isDay) { settings.isDay = it; on.changed() }
             choice("小动物几点困", listOf(0f to "不睡", 19.5f to "19:30", 20f to "20:00", 20.5f to "20:30", 21f to "21:00"), settings.bed) { settings.bed = it; on.changed() }
@@ -205,6 +210,150 @@ class ParentView(context: Context, private val awake: Int, private val settings:
         card("世界和重置", "作品和学习记录只存在这台设备里，不上传。") {
             row("解锁所有世界", "") { on.unlock(); replace() }
             row("清空全部作品和学习记录", "", RED) { push(confirm()) }
+        }
+    }
+
+    // MARK: 和小伙伴聊天
+
+    /** 开关、配对和记录，照着 iPad 的 BuddySettings。说明、记录在更里面一页。 */
+    private inner class ChatPage(private val chat: Chat) {
+        val view = FrameLayout(context)
+        private var shown = ""
+        private var address = ""
+        private var code = ""
+        private var isChecked = false
+        private val look = object : Runnable {
+            override fun run() {
+                refresh()
+                view.postDelayed(this, 400)
+            }
+        }
+
+        init {
+            view.addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) { look.run() }
+                override fun onViewDetachedFromWindow(v: View) { view.removeCallbacks(look) }
+            })
+            refresh()
+            // 刚下载好离线语音、刚换了新包：打开这一页就再看看
+            chat.check { isChecked = true; chat.tell("join"); refresh(true) }
+        }
+
+        private fun tell(what: String, vararg all: Pair<String, Any?>) {
+            chat.tell(what, *all)
+            refresh(true)
+        }
+
+        private fun refresh(always: Boolean = false) {
+            val now = Core.friendPage()
+            if (now == shown && !always) return
+            val was = shown.takeIf { it.isNotEmpty() }?.let { org.json.JSONObject(it) }
+            shown = now
+            val at = scroll(view)?.scrollY ?: 0
+            val json = org.json.JSONObject(now)
+            view.removeAllViews()
+            view.addView(draw(json))
+            scroll(view)?.let { it.post { it.scrollTo(0, at) } }
+            if (json.getBoolean("isAsking") && was?.optBoolean("isAsking") != true) push(notice(true))
+        }
+
+        private fun scroll(view: View): ScrollView? = view as? ScrollView ?: (view as? android.view.ViewGroup)?.let { all -> (0 until all.childCount).firstNotNullOfOrNull { scroll(all.getChildAt(it)) } }
+        private fun org.json.JSONObject.text(key: String) = if (isNull(key)) null else optString(key).ifEmpty { null }
+        private fun org.json.JSONObject.rows(key: String) = getJSONArray(key).items { it.getString("title") to it.getString("value") }
+
+        private fun draw(json: org.json.JSONObject) = page("和小伙伴聊天", "返回", { back() }) {
+            val isOn = json.getBoolean("isOn")
+            card(null, "它说完，圆钮变绿，就轮到她说；停下来一会儿，它就回答。圆钮随时也可以按住说，松手就算说完。麦克风只在聊天时、轮到她说的时候开着。\n聊天时请大人在旁边。孩子说的话会变成文字发出去，录音和画不会。发到哪里、存多久，看上面的「孩子的话会发到哪里」。\n聊过的话、小笔记和练习记录只存在这台设备里。") {
+                toggle("和小伙伴聊天（要联网）", isOn) { tell("on", "isOn" to it) }
+                json.text("deaf")?.let { row(it, "", ORANGE) }
+                json.text("trouble")?.let { row(it, "", ORANGE) }
+                if (isChecked && chat.ear.missing.isNotEmpty()) {
+                    if (chat.ear.canDownload) row("下载离线语音（${chat.ear.missing.joinToString("、")}）", "›", detail = "由手机系统自己下载，请连着 Wi-Fi。下载好再回到这一页。") { chat.ear.download() }
+                    else row("这台设备没有离线听写", "", detail = "要安卓 13 以上，系统里还要有中文和英语的离线语音识别。没有就不能聊天，我们不会改用联网识别；别的玩法都一样。")
+                }
+                if (isOn) json.text("rest")?.let { row(it, "") }
+                if (isOn && !json.getBoolean("hasAgreed")) row("请先看说明并同意", "›") { push(notice(true)) }
+                else if (isOn) pairing(json)
+                json.text("lately")?.let { row("上一次听到", it) }
+                row("孩子的话会发到哪里", "›") { push(notice(false)) }
+            }
+            card("记录", null) {
+                for ((title, day) in json.rows("cares")) row(title, day, ORANGE)
+                if (json.getJSONArray("cares").length() > 0) row("提醒都看过了", "") { tell("seen") }
+                row("她练过的英语（今天说了 ${json.getInt("today")} 次）", "›") { push(table("她练过的英语", json.rows("learned"))) }
+                val notes = json.getJSONArray("notes")
+                row("小伙伴记得她的事（${notes.length()}）", "›") { push(notes()) }
+                row("最近聊的话（${json.getJSONArray("rounds").length()}）", "›") { push(rounds()) }
+            }
+        }
+
+        private fun LinearLayout.pairing(json: org.json.JSONObject) {
+            if (json.getBoolean("isJoining")) return row("正在连接…", "")
+            if (json.getBoolean("isPaired")) {
+                if (json.getBoolean("hasJoined")) row("连上了", "✓")
+                toggle("它说完自动听她说", json.getBoolean("isAuto")) { tell("auto", "isOn" to it) }
+                choice("小伙伴的声音", listOf("now" to "原来的", "warm" to "活泼", "lively" to "激情", "cindy" to "美国口音"), json.getString("style")) { tell("style", "text" to it) }
+                row("试一下连不连得上", json.getString("status")) { tell("check") }
+                return row("取消配对", "", RED) { tell("unpair") }
+            }
+            if (json.getBoolean("canJoin")) row("再连一次", "") { tell("join") }
+            if (json.getBoolean("needsAddress")) field("中转地址", address, false) { address = it }
+            field("8 位配对码", code, true) { code = it }
+            row("配对", "") { tell("pair", "text" to code, *(if (json.getBoolean("needsAddress")) arrayOf<Pair<String, Any?>>("address" to address) else emptyArray())) }
+        }
+
+        private fun LinearLayout.field(hint: String, now: String, isCode: Boolean, changed: (String) -> Unit) = line(android.widget.EditText(context).apply {
+            setText(now)
+            this.hint = hint
+            textSize = 16f
+            setTextColor(INK)
+            setHintTextColor(GREY)
+            background = null
+            isSingleLine = true
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            // 配对码不让输入法记住、联想
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or (if (isCode) android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else android.text.InputType.TYPE_TEXT_VARIATION_URI)
+            minHeight = d(48)
+            setPadding(d(16), 0, d(16), 0)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: android.text.Editable) = changed(s.toString())
+            })
+        })
+
+        /** 说明。asks：第一次打开时要点同意，放在最后面，要看到底才点得到。 */
+        private fun notice(asks: Boolean): View {
+            val all = org.json.JSONObject(context.assets.open("content/chat-notice.json").use { it.reader().readText() })
+            return page(all.getString("title"), "返回", { if (asks) chat.tell("decline"); back() }) {
+                for ((title, text) in all.getJSONArray("parts").items { it.getString("title") to it.getString("text") }) card(null, null) { row(title, "", detail = text) }
+                if (asks) card(null, null) {
+                    row(all.getString("agree"), "", BLUE) { back(); tell("agree") }
+                    row(all.getString("decline"), "") { back(); tell("decline") }
+                }
+            }
+        }
+
+        private fun table(title: String, all: List<Pair<String, String>>) = page(title, "返回", { back() }) {
+            card(null, null) { if (all.isEmpty()) row("还没有", "") else for ((name, value) in all) row(name, value) }
+        }
+
+        private fun notes(): View = page("小伙伴记得她的事", "返回", { back() }) {
+            val all = org.json.JSONObject(Core.friendPage()).getJSONArray("notes")
+            card(null, "点一条就删掉它。") {
+                if (all.length() == 0) row("还没有", "")
+                for (i in 0 until all.length()) row(all.getString(i), "删掉", INK) { tell("drop-note", "index" to i); back(); push(notes()) }
+                if (all.length() > 0) row("全部清空", "", RED) { tell("clear-notes"); back() }
+            }
+        }
+
+        private fun rounds(): View = page("最近聊的话", "返回", { back() }) {
+            val all = org.json.JSONObject(Core.friendPage()).getJSONArray("rounds").items { Triple(it.getString("she"), it.getString("who"), it.getString("said")) }
+            card(null, null) {
+                if (all.isEmpty()) row("还没有", "")
+                for ((she, who, said) in all) row(if (she.isEmpty()) "$who：$said" else "她：$she", "", detail = if (she.isEmpty()) null else "$who：$said")
+                if (all.isNotEmpty()) row("全部清空", "", RED) { tell("clear-rounds"); back() }
+            }
         }
     }
 
@@ -320,6 +469,7 @@ class ParentView(context: Context, private val awake: Int, private val settings:
         val GREY = Color.parseColor("#6f6a80")
         val BLUE = Color.parseColor("#5b3fd6")
         val VIOLET = Color.parseColor("#7b5cf0")
+        val ORANGE = Color.parseColor("#b45309")
         val RED = Color.parseColor("#c62828")
     }
 }

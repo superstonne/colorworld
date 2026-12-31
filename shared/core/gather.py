@@ -31,6 +31,7 @@ def ported(body):
     body = re.sub(r"^struct DrawnInk \{\n.*?^\}\n", "", body, flags=re.S | re.M)      # 读画布的两处，Port/Drawing.swift 里另有一份
     body = re.sub(r"^    /// 每一块里都是些什么颜色的点。\n    private static func dots\(.*?^    \}\n", "", body, flags=re.S | re.M)
     body = body.replace("import SwiftUI\n", "import Foundation\n").replace("import UIKit\n", "import Foundation\n")
+    body = body.replace("import AVFoundation\n", "")
     if "import Foundation\n" not in body:
         body = "import Foundation\n" + body
     body = re.sub(r"(?<!@MainActor)\n(    )((?:private )?final class \w+)", r"\n\1@MainActor \2", body)      # 苹果那边 Entity 的规矩松一点
@@ -39,6 +40,12 @@ def ported(body):
     body = body.replace("ended = Date()", "ended = Date.now").replace("Date().timeIntervalSince(ended)", "Date.now.timeIntervalSince(ended)")
     body = body.replace("[.atomic, .completeFileProtection]", ".atomic")
     body = re.sub(r"\n        var stay = URLResourceValues\(\)\n.*?setResourceValues\(stay\)", "", body, flags=re.S).replace("guard var file, let data", "guard let file, let data")
+    for old, new in {
+        "可以到系统「设置 → 通用 → 键盘」里打开「启用听写」，加上中文和英语键盘，连着 Wi-Fi 等它下载好再试。": "要安卓 13 以上，系统里还要有中文和英语的离线语音。",
+        "「设置 → App → ColorWorld」": "「设置 → 应用 → ColorWorld」",
+    }.items():
+        assert "struct BuddyWire" in body or "func setOn(_ on: Bool)" not in body or old in body, old
+        body = body.replace(old, new)
     return body.replace("Task.sleep(", "Beat.sleep(").replace("Date()", "Beat.now()")
 
 

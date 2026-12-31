@@ -4,13 +4,15 @@
     <!-- 孩子开口说：默认关，家长打开时才问；只在本机识别，不存录音 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- 只有家长打开「和小伙伴聊天」、配过对以后才联网，发出去的只有文字 -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- 没录的几句让系统读；在本机听她说 -->
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
 
-    <application android:label="@string/app_name" android:icon="@mipmap/icon" android:allowBackup="false" android:theme="@style/Full">
+    <application android:label="@string/app_name" android:icon="@mipmap/icon" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/Full">
         <!-- 只横屏，手机和平板都一样 -->
         <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode">

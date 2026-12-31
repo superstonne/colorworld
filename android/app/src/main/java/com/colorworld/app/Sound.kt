@@ -47,10 +47,13 @@ class Sound(context: Context) {
     private val waiting = ArrayDeque<String>()
     private var talking: MediaPlayer? = null
     private var isResting = false
+    /** 正和小动物聊天：音乐、音效都停下，一说话就能听清。 */
+    @Volatile var isLow = false
+        set(new) { if (field != new) { field = new; desk.post { if (new) music?.pause() else if (hasSound && !isResting) music?.start() } } }
     /** 家长关了音效和音乐、关了朗读。 */
     @Volatile var hasVoice = true
     @Volatile var hasSound = true
-        set(new) { field = new; desk.post { if (new && !isResting) music?.start() else music?.pause() } }
+        set(new) { field = new; desk.post { if (new && !isResting && !isLow) music?.start() else music?.pause() } }
 
     /** 正说着话。别的线程也能看。 */
     @Volatile var isTalking = false
@@ -150,7 +153,7 @@ class Sound(context: Context) {
     fun play(name: String, volume: Float) { desk.post { ring(name, volume) } }
 
     private fun ring(name: String, volume: Float) {
-        if (isResting || !hasSound) return
+        if (isResting || isLow || !hasSound) return
         player("sounds/$name.m4a")?.run {
             setVolume(volume, volume)
             setOnCompletionListener { it.release() }
@@ -170,7 +173,7 @@ class Sound(context: Context) {
         now ?: return
         now.isLooping = true
         now.setVolume(0f, 0f)
-        if (!isResting && hasSound) now.start()
+        if (!isResting && !isLow && hasSound) now.start()
         ValueAnimator.ofFloat(0f, MUSIC).apply {
             duration = 3000
             addUpdateListener { if (music === now) { volume = it.animatedValue as Float; now.setVolume(volume, volume) } else it.cancel() }
@@ -184,7 +187,7 @@ class Sound(context: Context) {
     fun tone(frequency: Double, seconds: Double = 0.12, volume: Float = 0.16f, slide: Double? = null) { desk.post { beep(frequency, seconds, volume, slide) } }
 
     private fun beep(frequency: Double, seconds: Double, volume: Float, slide: Double?) {
-        if (isResting || !hasSound) return
+        if (isResting || isLow || !hasSound) return
         val count = (seconds * RATE).toInt()
         val samples = ShortArray(count)
         var phase = 0.0
@@ -215,7 +218,7 @@ class Sound(context: Context) {
     fun resume() {
         desk.post {
             isResting = false
-            if (hasSound) music?.start()
+            if (hasSound && !isLow) music?.start()
         }
     }
 

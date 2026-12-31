@@ -62,6 +62,8 @@ class MainActivity : Activity() {
         /** 世界上面盖着的几样，走的时候一起拿掉。 */
         /** 开口说、教小熊；平时右下角的两个按钮；玩的时候左上角的返回。 */
         var talk: TalkView? = null
+        /** 正和小动物聊天。 */
+        var chat: ChatView? = null
         var offers = emptyList<Key>()
         var leave: Key? = null
         /** 开着的衣柜。 */
@@ -76,7 +78,7 @@ class MainActivity : Activity() {
         var glass: Sheet? = null
         /** 这个世界里有没有镜子。 */
         var hasMirror = false
-        val extras get() = listOfNotNull(blank, shelf, seeds, hints, home, stars, lock, book, bubble, wish, tray, thought, card, talk, leave, rack) + offers
+        val extras get() = listOfNotNull(blank, shelf, seeds, hints, home, stars, lock, book, bubble, wish, tray, thought, card, talk, chat, leave, rack) + offers
         /** 画好过的。 */
         val awake = mutableSetOf<String>()
         /** 每样用得最多的颜色，点到时念。 */
@@ -108,6 +110,9 @@ class MainActivity : Activity() {
         org.json.JSONObject(assets.open("tall.json").use { it.reader().readText() }).run { keys().forEach { Core.tall("art:$it", getDouble(it).toFloat()) } } // 她的画站起来有多高
         store = ArtStore(File(filesDir, "worlds"))
         sound = Sound(this)
+        chat = Chat(this, sound, ::askMic)
+        chat.check()
+        main.post(chatLook)
         settings.preview = intent.getIntExtra("preview", 0) // 测试用：--ei preview 1 傍晚，2 晚上
         obey()
         undoFolder.deleteRecursively() // 上次运行留下的撤销记录没用了
@@ -420,9 +425,12 @@ class MainActivity : Activity() {
         val time = SystemClock.uptimeMillis()
         val again = lastNamed.first == one.id && time - lastNamed.second < 8000
         lastNamed = one.id to time
+        // 家长打开了聊天：点涂好的小动物就开始聊，不念名字
+        val acts = now.view.play?.acts(one.id) == true
+        if (acts && showChat(now)) return
         sound.say(Core.name(now.id, one.id, now.colors[one.id].takeIf { one.id in now.awake }, again = again))
         sound.tone(880.0, 0.1, 0.1f)
-        if (now.view.play?.acts(one.id) != true) now.view.cheer(one.id)
+        if (!acts) now.view.cheer(one.id)
         if (one.isWorn && one.id in now.awake) openRack(now, one)
         if (one.isHero && one.id !in now.awake) open(now, one) else showPen(now, one, x, y)
     }
@@ -793,6 +801,52 @@ class MainActivity : Activity() {
         now.rack?.worn = ids[1]
     }
 
+    // MARK: 和小动物聊天（规则在 Port/Chatting.swift，手脚在 Chat.kt）
+
+    private lateinit var chat: Chat
+
+    /** 聊着的时候看得勤一点。 */
+    private val chatLook = object : Runnable {
+        override fun run() {
+            main.removeCallbacks(this)
+            val now = place
+            val isOn = if (now != null) showChat(now) else chat.look().isActive
+            main.postDelayed(this, if (isOn || parent != null) 40 else 200)
+        }
+    }
+
+    /** 画上现在的样子；返回正聊着没有。 */
+    private fun showChat(now: Place): Boolean {
+        val look = chat.look()
+        if (look.isActive == (now.chat == null)) {
+            val rest = listOf(now.home, now.stars, now.lock, now.book) + now.offers + listOfNotNull(now.blank)
+            if (look.isActive) {
+                hidePen()
+                sound.hush()
+                now.chat = ChatView(this, ::tellChat).also { frame.addView(it, frame.indexOfChild(now.bubble)) }
+                now.leave = Key.round(this, "回到世界", R.drawable.ic_back, VIOLET).act { tellChat("leave") }.also { frame.addView(it, frame.indexOfChild(now.bubble) + 1, FrameLayout.LayoutParams(now.home.layoutParams as FrameLayout.LayoutParams)) }
+            } else {
+                now.chat?.let(frame::removeView)
+                now.chat = null
+                now.leave?.let(frame::removeView)
+                now.leave = null
+            }
+            for (one in rest) one.visibility = if (look.isActive) View.INVISIBLE else View.VISIBLE
+            sound.isLow = look.isActive
+            Log.i(WorldView.TAG, if (look.isActive) "开始聊天 ${look.who}" else "聊天收场")
+        }
+        now.chat?.let { view ->
+            if (view.look?.stage != look.stage || view.look?.isOpen != look.isOpen) Log.i(WorldView.TAG, "聊天 ${look.stage}${if (look.isOpen) " 等她开口" else ""}")
+            view.look = look
+        }
+        return look.isActive
+    }
+
+    private fun tellChat(what: String) {
+        chat.tell(what)
+        place?.let(::showChat)
+    }
+
     // MARK: 开口说、教小熊
 
     private val ears by lazy {
@@ -877,6 +931,7 @@ class MainActivity : Activity() {
     /** 离开世界的画面（家长中心、我的创作、休息、切出去）：不玩了，麦克风马上关。 */
     private fun stopTalk() {
         ears.stop()
+        tellChat("cancel")
         place?.view?.play?.tell(Core.Life.Tell.LEAVE)
     }
 
@@ -1665,7 +1720,7 @@ class MainActivity : Activity() {
             val awake = Core.all.sumOf { one -> Core.things(one.id).count { store.isAwake(one.id, it) } }
             main.post {
                 if (isDestroyed || parent != null) return@post
-                val page = ParentView(this, awake, settings, max(dp(16), hole() + dp(8)), ParentView.Events(::obey, Core::unlockAll, ::startOver, ::closeParent, if (place != null) ::rehearseGift else null, ::askMic))
+                val page = ParentView(this, awake, settings, max(dp(16), hole() + dp(8)), ParentView.Events(::obey, Core::unlockAll, ::startOver, ::closeParent, if (place != null) ::rehearseGift else null, ::askMic, chat))
                 parent = page
                 frame.addView(page)
                 page.alpha = 0f
@@ -1748,6 +1803,7 @@ class MainActivity : Activity() {
             parent != null -> if (parent?.back() != true) closeParent()
             gallery != null -> closeGallery()
             board != null -> close(false)
+            place?.chat != null -> tellChat("leave")
             place?.talk != null -> place?.view?.play?.tell(Core.Life.Tell.LEAVE)
             place != null -> leaveWorld()
             isle != null -> leaveIsland()
@@ -1802,6 +1858,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         store.line.shutdown()
+        chat.close()
         sound.close()
         place?.view?.close()
         isle?.run { core.close(); stage.close() }

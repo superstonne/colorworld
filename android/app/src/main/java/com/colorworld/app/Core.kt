@@ -65,6 +65,9 @@ object Core {
     private external fun gamePick(id: ByteArray)
     private external fun gameDrop(piece: Int, x: Double, y: Double): Boolean
     private external fun gameDemo(what: ByteArray, wrong: Boolean): Boolean
+    private external fun buddyNews(): ByteArray
+    private external fun buddyPage(): ByteArray
+    private external fun buddyTell(what: ByteArray, body: ByteArray)
     private external fun chatStart(world: ByteArray, element: ByteArray)
     private external fun chatPainted(region: Int, color: ByteArray)
     private external fun chatNext(isDrawing: Boolean, isTalking: Boolean, fills: ByteArray): ByteArray
@@ -117,6 +120,10 @@ object Core {
 
     /** 各个世界里她涂好的："世界/元素" 和用得最多的颜色。放电影要用。 */
     fun painted(all: Map<String, String>) = setPainted(JSONObject(all).toString().toByteArray())
+    /** 和小动物聊天（Port/Chatting.swift）：现在什么样、要这边做什么；这边做完了、她按了；家长中心那一栏。 */
+    fun friendNews() = JSONObject(String(buddyNews()))
+    fun friendTell(what: String, body: JSONObject) = buddyTell(what.toByteArray(), body.toString().toByteArray())
+    fun friendPage() = String(buddyPage())
     /** 涂色时陪聊：打开了哪张画；id 空着就是不陪了。 */
     fun chat(world: String, id: String) = chatStart(world.toByteArray(), id.toByteArray())
     /** 她涂完一下。region 是 null：擦了、撤销了；color 空着：魔法笔。 */
