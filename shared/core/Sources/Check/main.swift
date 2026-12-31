@@ -296,6 +296,7 @@ MainActor.assumeIsolated { wishing() }
         let life = Life(pack, .init(bodies: bodies, rests: [:], awake: animals, isGentle: false))
         life.resize(width: 850, height: 390)
         let teacher = Teacher(content: Bundle.main.root, book: nil), play = Play(pack, teacher: teacher, life: life)
+        play.gifts?.isOn = false
         play.hidesDoor = true
         var shows: [Play.Show] = []
         func pass(_ seconds: Double) {
