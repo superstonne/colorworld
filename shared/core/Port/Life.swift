@@ -462,7 +462,7 @@ final class Life {
                 let level = pinchHeight ?? 0.05
                 pinchHeight = level
                 driver.pinch(by: factor, from: from, to: to, level: level)
-            case .twist: break
+            case .twist, .press, .slide, .drop, .cancel: break      // 只有小岛上才有
             case .release(let still):
                 pinchHeight = nil
                 driver.release(still: still)
