@@ -3,31 +3,44 @@
 保留实体名 el_<id>、材质名 paint_<id>、骨骼和整条时间轴。涂色贴图不打包，网页用线稿现画。"""
 import json
 import sys
+import tempfile
+import zipfile
+from pathlib import Path
 
 import bpy
+from pxr import Usd, UsdGeom, UsdSkel, Vt
 
 
-def broken():
-    """Blender 读骨架时偶尔会读坏一根骨头，画出来就是一根通天的长条。好的骨头静止时只有转动，行列式是 1。"""
-    return [(b.name, b.length, tuple(b.head_local), tuple(b.tail_local)) for a in bpy.data.armatures for b in a.bones
-            if abs(b.matrix_local.to_3x3().determinant() - 1) > 0.01 or b.length < 1e-5]
-
-
-def load(path):
-    for turn in range(20):
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        bpy.context.scene.render.fps = 24
-        bpy.ops.wm.usd_import(filepath=path, import_materials=True, set_frame_range=True)
-        bad = broken()
-        if not bad:
-            return
-        print('骨头读坏了，再读一次', path, turn, bad, file=sys.stderr, flush=True)
-    sys.exit(f'{path} 读了二十次骨头都是坏的')
+def load(path, box):
+    """嘴巴那根骨头是 jaws.py 后加的，文件里记骨头长度的表没跟着加一格，Blender 会读到表外面的乱数，
+    画出来是一根通天的长条。解开 usdz，把表补齐再读。"""
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        z.extractall(box)
+    first = str(Path(box) / names[0])
+    stage = Usd.Stage.Open(first)
+    for prim in stage.Traverse():
+        if not prim.IsA(UsdSkel.Skeleton):
+            continue
+        joints = len(UsdSkel.Skeleton(prim).GetJointsAttr().Get())
+        for one in UsdGeom.PrimvarsAPI(prim).GetPrimvars():
+            now = one.Get()
+            if 'length' in one.GetName().lower() and now is not None and len(now) < joints:
+                one.Set(Vt.FloatArray(list(now) + [sum(now) / len(now)] * (joints - len(now))))
+    stage.GetRootLayer().Save()
+    del stage
+    bpy.ops.wm.usd_import(filepath=first, import_materials=True, set_frame_range=True)
+    for a in bpy.data.armatures:
+        for b in a.bones:
+            assert abs(b.matrix_local.to_3x3().determinant() - 1) < 0.01 and 1e-5 < b.length < 100, (path, b.name, b.length)
 
 
 for job in json.load(open(sys.argv[sys.argv.index('--') + 1], encoding='utf-8'))['jobs']:
-    load(job['in'])
+    bpy.ops.wm.read_factory_settings(use_empty=True)
     S = bpy.context.scene
+    S.render.fps = 24
+    box = tempfile.TemporaryDirectory(ignore_cleanup_errors=True) # 贴图要留到导出
+    load(job['in'], box.name)
     S.render.fps = 24
     last = 1
     for a in bpy.data.actions:
