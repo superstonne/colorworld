@@ -47,6 +47,9 @@ class Sound(context: Context) {
     private val waiting = ArrayDeque<String>()
     private var talking: MediaPlayer? = null
     private var isResting = false
+    /** 正说着话。别的线程也能看。 */
+    @Volatile var isTalking = false
+        private set
     /** 没录的那几句让系统读，和 iPad 一样。reading 是正在读的编号，0 是没在读。 */
     private var reading = 0
     private var count = 0
@@ -82,6 +85,12 @@ class Sound(context: Context) {
         desk.post { talk(said) }
     }
 
+    /** 慢慢再说一遍；没录慢的就不说。 */
+    fun saySlowly(en: String) { desk.post { waiting += "en-US|slow|$en"; next() } }
+
+    /** 跟在后面补一句中文。 */
+    fun addChinese(zh: String) { desk.post { waiting += "zh-CN|normal|$zh"; next() } }
+
     /** 不说了，也不说等着的那句。 */
     fun hush() { desk.post(::quiet) }
 
@@ -99,11 +108,14 @@ class Sound(context: Context) {
         reading = 0
         talking?.release()
         talking = null
+        isTalking = false
     }
 
     private fun next() {
         if (talking != null || reading != 0 || isResting) return
-        val line = waiting.removeFirstOrNull() ?: return
+        val line = waiting.removeFirstOrNull()
+        isTalking = line != null
+        line ?: return
         val voice = player("voices/shared/${number(line)}.m4a")
         val reads = voice == null && read(line)
         Log.i(WorldView.TAG, (if (voice != null) "说 " else if (reads) "系统读 " else "没有录音 ") + line.substringAfterLast('|'))

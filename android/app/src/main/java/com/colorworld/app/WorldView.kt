@@ -36,6 +36,7 @@ import com.google.android.filament.gltfio.UbershaderProvider
 import com.google.android.filament.utils.Utils
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -56,15 +57,18 @@ class WorldView(context: Context, private val world: String, private val look: W
     private var swap: SwapChain? = null
 
     /** 一只小动物的模型，动作由 Life 说放到哪。 */
-    private class Performer(val animator: Animator, val root: Int)
+    private class Performer(val id: String, val animator: Animator, val root: Int)
     /** 会动的布景：原来的位置，外面再乘一层。 */
-    private class Prop(val entity: Int, val rest: FloatArray)
+    private class Prop(val id: String, val entity: Int, val rest: FloatArray)
     private val performers = mutableMapOf<String, Performer>()
     private val props = mutableMapOf<String, Prop>()
     private val bodies = mutableMapOf<String, FloatArray>()
     private var life: Core.Life? = null
     /** 和 life.names 一样的次序，每帧不用再查名字。 */
     private var cast: List<Any?> = emptyList()
+    /** 小任务要给她看的一件件交出去。 */
+    var onShow: (Core.Life.Show) -> Unit = {}
+    val play get() = life
     private val awake = mutableSetOf<String>()
     private val assets = mutableListOf<FilamentAsset>()
     /** 每样东西贴画的地方，和现在贴的那张。 */
@@ -136,7 +140,7 @@ class WorldView(context: Context, private val world: String, private val look: W
     private fun place(asset: FilamentAsset, one: WorldLook.Thing) {
         note(asset)
         bodies[one.id] = measure(asset)
-        performers[one.id] = Performer(asset.instance.animator, asset.root)
+        performers[one.id] = Performer(one.id, asset.instance.animator, asset.root)
     }
 
     /** 身体多大：模型自己的坐标里最小的三个数、最大的三个数，脚下的影子不算。 */
@@ -166,7 +170,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         val moves = engine.transformManager
         for (one in look.things) {
             val e = asset.getFirstEntityByName(one.entity ?: continue)
-            if (e != 0) props[one.id] = Prop(e, moves.getTransform(moves.getInstance(e), FloatArray(16)))
+            if (e != 0) props[one.id] = Prop(one.id, e, moves.getTransform(moves.getInstance(e), FloatArray(16)))
         }
     }
 
@@ -271,7 +275,8 @@ class WorldView(context: Context, private val world: String, private val look: W
         todo.removeFirstOrNull()?.invoke()
         val dt = if (last == 0L) 0f else (now - last) / 1e9f
         last = now
-        life?.step(dt)?.let { pose(it); if (isTold) tell(it, now) } ?: home()
+        life?.step(dt)?.let { pose(it); if (isTold) tell(now) } ?: home()
+        while (true) onShow(life?.next() ?: break)
         val swap = swap ?: return
         if (screen.isReadyToRender && renderer.beginFrame(swap, now)) {
             renderer.render(view)
@@ -324,26 +329,66 @@ class WorldView(context: Context, private val world: String, private val look: W
         spot[8] = 2 * (x * z + y * w) * size; spot[9] = 2 * (y * z - x * w) * size; spot[10] = (1 - 2 * (x * x + y * y)) * size
     }
 
+    private val see = FloatArray(16)
+    private val flat = DoubleArray(16)
+
+    /** 一样东西在屏幕上哪里、大概多大：x、y、半径。看不见就是 null。 */
+    fun spot(id: String): FloatArray? {
+        val one = cast.firstOrNull { it is Performer && it.id == id || it is Prop && it.id == id }
+        val moves = engine.transformManager
+        val at = FloatArray(4)
+        val size: Float
+        when (one) {
+            is Performer -> {
+                val body = bodies.getValue(id)
+                val m = moves.getTransform(moves.getInstance(one.root), FloatArray(16))
+                Matrix.multiplyMV(at, 0, m, 0, floatArrayOf((body[0] + body[3]) / 2, (body[1] + body[4]) / 2, (body[2] + body[5]) / 2, 1f), 0)
+                size = maxOf(body[3] - body[0], body[4] - body[1], body[5] - body[2]) / 2 * kotlin.math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2])
+            }
+            is Prop -> {
+                val shapes = engine.renderableManager
+                val low = floatArrayOf(1e9f, 1e9f, 1e9f)
+                val high = floatArrayOf(-1e9f, -1e9f, -1e9f)
+                for (e in parts(one.entity)) if (shapes.hasComponent(e)) {
+                    val box = shapes.getAxisAlignedBoundingBox(shapes.getInstance(e), null)
+                    val m = moves.getWorldTransform(moves.getInstance(e), FloatArray(16))
+                    for (a in 0..2) {
+                        val c = m[a] * box.center[0] + m[4 + a] * box.center[1] + m[8 + a] * box.center[2] + m[12 + a]
+                        val h = abs(m[a]) * box.halfExtent[0] + abs(m[4 + a]) * box.halfExtent[1] + abs(m[8 + a]) * box.halfExtent[2]
+                        low[a] = minOf(low[a], c - h)
+                        high[a] = maxOf(high[a], c + h)
+                    }
+                }
+                if (low[0] > high[0]) return null
+                for (a in 0..2) at[a] = (low[a] + high[a]) / 2
+                at[3] = 1f
+                size = maxOf(high[0] - low[0], high[1] - low[1], high[2] - low[2]) / 2
+            }
+            else -> return null
+        }
+        camera.getViewMatrix(see)
+        camera.getProjectionMatrix(flat)
+        val p = FloatArray(4)
+        Matrix.multiplyMV(p, 0, see, 0, at, 0)
+        val far = -p[2]
+        if (far < 0.1f) return null
+        val high = (flat[5] / far).toFloat() * height / 2
+        return floatArrayOf(((flat[0] * p[0] / far + 1) / 2 * width).toFloat(), ((1 - flat[5] * p[1] / far) / 2 * height).toFloat(), size * high)
+    }
+
+    private fun parts(root: Int): List<Int> {
+        val moves = engine.transformManager
+        return listOf(root) + moves.getChildren(moves.getInstance(root), null).flatMap { parts(it) }
+    }
+
     /** 自动试玩用：每半秒在日志里说一次每只动物在屏幕的哪里，它们会走，写死的位置点不着。 */
     var isTold = false
     private var told = 0L
 
-    private fun tell(all: FloatArray, now: Long) {
+    private fun tell(now: Long) {
         if (now - told < 500_000_000) return
         told = now
-        val see = camera.getViewMatrix(FloatArray(16))
-        val flat = camera.getProjectionMatrix(DoubleArray(16)).map(Double::toFloat).toFloatArray()
-        val names = life?.names ?: return
-        cast.forEachIndexed { i, one ->
-            if (one !is Performer) return@forEachIndexed
-            val k = Core.Life.CAMERA + i * Core.Life.WIDTH
-            val body = bodies.getValue(names[i])
-            val p = floatArrayOf(all[k], all[k + 1] + (body[1] + body[4]) / 2 * scales.getValue(i), all[k + 2], 1f)
-            val q = FloatArray(4)
-            Matrix.multiplyMV(q, 0, see, 0, p, 0)
-            Matrix.multiplyMV(p, 0, flat, 0, q, 0)
-            Log.i(TAG, "在 ${names[i]} ${((p[0] / p[3] + 1) / 2 * width).toInt()} ${((1 - p[1] / p[3]) / 2 * height).toInt()}")
-        }
+        for (one in look.things) spot(one.id)?.let { Log.i(TAG, "在 ${one.id} ${it[0].toInt()} ${it[1].toInt()}") }
     }
 
     /** 还没装完时镜头先放好，那时宇宙那一页还盖着。 */

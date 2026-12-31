@@ -27,6 +27,9 @@ class Art(
         .put("updated", System.currentTimeMillis() / 1000.0 - 978_307_200) // 苹果从 2001 年算起
         .toString()
 
+    /** 用到的每一种颜色，橡皮不算。 */
+    val used: Set<String> get() = fills.values.toSet() + log.filter { it.optString("tool") != "eraser" }.map { it.optString("color") }.filter { it.startsWith("#") }
+
     companion object {
         /** 哪一项读不懂，就只有那一项从头来，别的都还在。 */
         fun read(text: String): Art {

@@ -24,7 +24,7 @@ abstract class ContentTask @Inject constructor(private val files: FileSystemOper
             into(out)
             from(this@ContentTask.from) {
                 into("content")
-                include("*.json", "worlds/*/world.json", "worlds/*/elements/**", "sounds/**", "ui/island-*.png", "ui/universe-bg.jpg")
+                include("*.json", "worlds/*/world.json", "worlds/*/elements/**", "sounds/**", "ui/island-*.png", "ui/guide.png", "ui/universe-bg.jpg")
                 include(voices)
             }
         }

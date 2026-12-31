@@ -140,6 +140,7 @@ jobs:
           "$adb" install -r apk/app-debug.apk
           "$adb" shell settings put secure immersive_mode_confirmations confirmed
           "$adb" shell settings put global hide_error_dialogs 1 # 云端没有真显卡，系统自己会弹没有响应；我们的看下面的记录
+          "$adb" logcat -G 64M # 云端系统自己的话很多，默认的装不下，我们的会被冲掉
           "$adb" logcat -c
           pip install -q pillow --break-system-packages
           python3 android/tools/try.py "$adb" shots ${{ matrix.id }}; good=$?

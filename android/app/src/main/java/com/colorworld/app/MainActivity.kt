@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -31,6 +32,13 @@ class MainActivity : Activity() {
     private class Place(val id: String, val look: WorldLook) {
         lateinit var view: WorldView
         lateinit var home: Key
+        lateinit var bubble: BubbleView
+        lateinit var hints: HintView
+        lateinit var stars: StarsView
+        /** 每样涂了哪些颜色，出题时问「蓝色的鸟」用。 */
+        val used = mutableMapOf<String, Set<String>>()
+        /** 世界上面盖着的几样，走的时候一起拿掉。 */
+        val extras get() = listOf(hints, home, stars, bubble)
         /** 画好过的。 */
         val awake = mutableSetOf<String>()
         /** 每样用得最多的颜色，点到时念。 */
@@ -89,7 +97,14 @@ class MainActivity : Activity() {
         frame.addView(now.view, 0)
         now.home = Key.round(this, "回到宇宙", R.drawable.ic_home, VIOLET).act(::leaveWorld)
         now.home.visibility = View.INVISIBLE
-        frame.addView(now.home, 1, FrameLayout.LayoutParams(dp(68), dp(68)).apply { setMargins(max(dp(16), hole() + dp(8)), dp(14), 0, 0) })
+        now.hints = HintView(this, now.view::spot)
+        frame.addView(now.hints, 1)
+        frame.addView(now.home, 2, FrameLayout.LayoutParams(dp(68), dp(68)).apply { setMargins(max(dp(16), hole() + dp(8)), dp(14), 0, 0) })
+        now.stars = StarsView(this).apply { visibility = View.INVISIBLE }
+        frame.addView(now.stars, 3, FrameLayout.LayoutParams(dp(132), dp(52), Gravity.END or Gravity.TOP).apply { setMargins(0, dp(20), max(dp(16), hole() + dp(8)), 0) })
+        now.bubble = BubbleView(this) { now.view.play?.tell(Core.Life.Tell.AGAIN) }
+        frame.addView(now.bubble, 4, FrameLayout.LayoutParams(dp(330), dp(96), Gravity.START or Gravity.BOTTOM).apply { setMargins(max(dp(16), hole() + dp(8)), 0, 0, dp(14)) })
+        now.view.onShow = { show(it, now) }
         dress(now, isDemo = intent.getBooleanExtra("painted", false))
         now.view.resume()
         listenBack()
@@ -100,6 +115,12 @@ class MainActivity : Activity() {
         if (place !== now) return
         now.isReady = true
         now.home.visibility = View.VISIBLE
+        count(now)
+        now.stars.visibility = View.VISIBLE
+        for (one in now.look.things) tellPaint(now, one.id)
+        watch.run()
+        // 测试用：--ez ask true 马上出一题
+        if (intent.getBooleanExtra("ask", false)) main.postDelayed({ if (place === now) now.view.play?.tell(Core.Life.Tell.TRY) }, 4000)
         now.home.layoutParams = (now.home.layoutParams as FrameLayout.LayoutParams).apply { leftMargin = max(dp(16), hole() + dp(8)) } // 刚打开时还不知道刘海多宽
         now.home.post { IntArray(2).also(now.home::getLocationInWindow).let { Log.i(WorldView.TAG, "按钮 回到宇宙 ${it[0] + now.home.width / 2} ${it[1] + now.home.height / 2} 1 1") } }
         sound.startMusic(now.id + "-music")
@@ -116,7 +137,7 @@ class MainActivity : Activity() {
         hidePen()
         place = null
         showUniverse()
-        frame.removeView(now.home)
+        now.extras.forEach(frame::removeView)
         now.view.pause()
         // 宇宙盖上来以后再拆，不闪一下
         universe?.post { frame.removeView(now.view); now.view.close() }
@@ -135,6 +156,7 @@ class MainActivity : Activity() {
             main.post {
                 if (isAwake) now.awake += one.id
                 now.colors[one.id] = saved?.first?.mainColor
+                now.used[one.id] = saved?.first?.used.orEmpty()
                 page?.let { now.view.show(one.id, it, isAwake) }
             }
         }
@@ -150,6 +172,10 @@ class MainActivity : Activity() {
         val now = place ?: return
         if (!now.isReady || board != null || isOpening) return
         hidePen()
+        if (now.view.play?.answers(one.id) == true) { // 正问着：这一下算回答，不进画板
+            sound.tone(880.0, 0.1, 0.1f)
+            return
+        }
         if (isLong) return open(now, one)
         val time = SystemClock.uptimeMillis()
         val again = lastNamed.first == one.id && time - lastNamed.second < 8000
@@ -158,6 +184,61 @@ class MainActivity : Activity() {
         sound.tone(880.0, 0.1, 0.1f)
         now.view.cheer(one.id)
         if (one.isHero && one.id !in now.awake) open(now, one) else showPen(now, one, x, y)
+    }
+
+    // MARK: 小任务
+
+    /** 她在忙的时候不出题。 */
+    private val watch = object : Runnable {
+        override fun run() {
+            main.removeCallbacks(this)
+            val now = place ?: return
+            now.view.play?.tell(if (board != null || isOpening || pen != null || sound.isTalking) Core.Life.Tell.BUSY else Core.Life.Tell.FREE)
+            main.postDelayed(this, 500)
+        }
+    }
+
+    private fun tellPaint(now: Place, id: String) { now.view.play?.paint(id, now.colors[id].takeIf { id in now.awake }, now.used[id].orEmpty()) }
+
+    private fun count(now: Place) = now.stars.show(now.look.things.filter { it.isHero }.map { it.id }, now.look.things.map { it.id }, now.awake)
+
+    private fun show(one: Core.Life.Show, now: Place) {
+        when (one.kind) {
+            "say" -> {
+                sound.say(Core.Said(one.en, one.zh))
+                now.bubble.show(one.symbols)
+                one.ids.firstOrNull()?.let { picture(it, now) }
+                if (one.isAsk) Log.i(WorldView.TAG, "出题 ${one.en}")
+            }
+            "slowly" -> one.en?.let(sound::saySlowly)
+            "chinese" -> one.zh?.let(sound::addChinese)
+            "picture" -> one.ids.firstOrNull()?.let { picture(it, now) }
+            "glow" -> now.hints.glows = one.ids
+            "finger" -> one.ids.firstOrNull()?.let { now.hints.finger = it; Log.i(WorldView.TAG, "小手 $it") }
+            "right" -> {
+                sound.tone(784.0, 0.16, 0.14f)
+                main.postDelayed({ sound.tone(1175.0, 0.28, 0.14f) }, 130)
+                now.hints.finger = null
+                Log.i(WorldView.TAG, "答对了")
+            }
+            "over" -> {
+                now.bubble.hide()
+                now.hints.finger = null
+                now.hints.glows = emptyList()
+                Log.i(WorldView.TAG, "收起小任务")
+            }
+        }
+    }
+
+    /** 气泡里的小图：她自己涂的那个；没涂过就用线稿。 */
+    private fun picture(id: String, now: Place) {
+        val thing = now.look.things.firstOrNull { it.id == id } ?: return
+        store.line.execute {
+            val saved = store.read(now.id, id)
+            val page = sheet(now.id, thing).page(saved?.first?.fills.orEmpty(), saved?.second)
+            val small = android.graphics.Bitmap.createScaledBitmap(page, 320, 320 * page.height / page.width, true)
+            main.post { if (place === now) now.bubble.put(small) }
+        }
     }
 
     private var pen: Key? = null
@@ -242,11 +323,15 @@ class MainActivity : Activity() {
         store.line.execute {
             val page = engine.page()
             val color = engine.mainColor()
+            val used = engine.art(true).used
             store.note(now.id, board.thing.id, color)
             engine.close()
             main.post {
                 if (isDestroyed || place !== now) return@post
                 now.colors[board.thing.id] = color
+                now.used[board.thing.id] = used
+                tellPaint(now, board.thing.id)
+                count(now)
                 now.view.show(board.thing.id, page, board.isAwake, soon = true, hops = isDone)
                 // 念她涂的颜色："A pink rabbit!"
                 if (isDone) main.postDelayed({ if (place === now && this.board == null) sound.say(Core.name(now.id, board.thing.id, color, waking = true)) }, 900)

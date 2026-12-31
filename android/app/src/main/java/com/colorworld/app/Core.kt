@@ -21,6 +21,10 @@ object Core {
     private external fun lifeStep(dt: Float, out: FloatArray): Int
     private external fun lifePoke(id: ByteArray, waking: Boolean)
     private external fun lifeSize(width: Float, height: Float)
+    private external fun playNext(): ByteArray?
+    private external fun playTap(id: ByteArray): Boolean
+    private external fun playTell(what: Int)
+    private external fun playPaint(id: ByteArray, color: ByteArray, used: ByteArray)
     private external fun lifeTouch(kind: Int, finger: Int, x: Float, y: Float, time: Double): Int
 
     /** 最先叫：内容文件夹，和学习记录存在哪。 */
@@ -81,6 +85,26 @@ object Core {
         fun size(width: Float, height: Float) = lifeSize(width, height)
         fun touch(kind: Touch, finger: Int, x: Float, y: Float, seconds: Double) = lifeTouch(kind.ordinal, finger, x, y, seconds)
         fun close() = lifeClose()
+
+        // 小任务，规则在 Swift 的 Play.swift
+        /** 下一件要给她看、给她听的，没有就是 null。 */
+        fun next(): Show? = playNext()?.let { Show(JSONObject(String(it))) }
+        /** 正问着的时候，点到的算回答，返回 true。 */
+        fun answers(id: String) = playTap(id.toByteArray())
+        fun tell(what: Tell) = playTell(what.ordinal)
+        /** 她涂的颜色：main 是用得最多的，还没活过来就是 null。 */
+        fun paint(id: String, main: String?, used: Set<String>) = playPaint(id.toByteArray(), main.orEmpty().toByteArray(), used.joinToString(",").toByteArray())
+
+        enum class Tell { FREE, BUSY, AGAIN, TRY }
+
+        class Show(json: JSONObject) {
+            val kind: String = json.getString("kind")
+            val en: String? = json.optString("en").ifEmpty { null }
+            val zh: String? = json.optString("zh").ifEmpty { null }
+            val symbols = json.getJSONArray("symbols").let { a -> List(a.length(), a::getString) }
+            val ids = json.getJSONArray("ids").let { a -> List(a.length(), a::getString) }
+            val isAsk = json.getBoolean("isAsk")
+        }
 
         enum class Touch { DOWN, MOVE, UP, CANCEL, HOLD, DROP }
         companion object { const val CAMERA = 6; const val WIDTH = 11; const val TAP = 1; const val LONG = 2 }

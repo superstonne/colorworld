@@ -1,5 +1,5 @@
 """在模拟器里真的用手指玩一遍：从宇宙进森林，画兔子（填色、画笔、魔法笔、撤销、橡皮、画好了），涂天空，
-关掉重开看画还在不在，再从宇宙去别的世界，最后九个世界逐个涂满颜色截图。
+关掉重开看画还在不在，答一个小任务，再从宇宙去别的世界，最后九个世界逐个涂满颜色截图。
 用法：python3 try.py <adb> <截图文件夹> <截图前缀>"""
 import io
 import json
@@ -189,6 +189,28 @@ press("画好了")
 wait("涂好 sky")
 rest(20)
 shot("sky")
+
+# 小任务：先点错一个，不说错、再念一遍题；等小手指出来，点它
+start("--es", "world", "forest", "--ez", "ask", "true")
+ready()
+wait("出题 ")
+rest(2)
+at = re.findall(r"在 mountain1 (-?\d+) (-?\d+)", log())[-1]  # 不会走，也不大会被挡
+tap(*map(int, at))
+if "答对了" not in log():  # 偶尔问的就是山
+    wait("出题 ", 2)
+    wait("小手 ")
+    shot("task")
+    target = re.findall(r"小手 (\S+)", log())[-1]
+    for _ in range(25):
+        at = re.findall(rf"在 {target} (-?\d+) (-?\d+)", log())
+        tap(*map(int, at[-1]))
+        if "答对了" in log():
+            break
+        rest(1.5)
+wait("答对了")
+shot("task-right")
+wait("收起小任务")
 
 # 回宇宙，再去一座别的岛
 tap(*spots()["回到宇宙"][:2])
