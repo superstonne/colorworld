@@ -464,7 +464,10 @@ final class AppModel {
         if movie.isBusy { movie.demoStep(wrong: wrong) }
         if mirror.isBusy {
             demoSpot += 1
+            Sheet.touched = nil
+            Sheet.parts = mirror.look.flatMap { pack.element($0.who) }.map { Looks.parts(of: $0) } ?? []
             mirror.demoTouch(demoSpot, wrong: wrong)
+            Sheet.parts = []
         }
         if !draws.choices.isEmpty {
             // 先坐一圈，再吃掉

@@ -12,7 +12,9 @@ extension MirrorPlay {
 extension Sheet {
     /// 她正点在镜子里的哪一块，Kotlin 说的。
     @MainActor static var touched: Int?
-    @MainActor func region(at p: CGPoint) -> Int? { Self.touched }
+    /// 自动试玩时没有人说点在哪一块：照部位写着的地方找。
+    @MainActor static var parts: [Looks.Part] = []
+    @MainActor func region(at p: CGPoint) -> Int? { Self.touched ?? Self.parts.first { $0.places.contains { $0.at == p } }?.regions.first }
 }
 
 /// 从她的画里读出来的：Puff 的格子里每格有多不透明，和用得最多的几种颜色。

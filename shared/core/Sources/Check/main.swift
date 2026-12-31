@@ -993,7 +993,7 @@ MainActor.assumeIsolated { island() }
                 for _ in 0..<Int(seconds * 30) {
                     let all = life.step(dt: 1.0 / 30)
                     if all.contains(where: { !$0.isFinite }) { isSolid = false }
-                    if door.what == "draw" { usleep(1500) }     // 鼓起来是真的在后台算，等等它
+                    if door.what == "draw" { Thread.sleep(forTimeInterval: 0.0015) }     // 鼓起来是真的在后台算，等等它
                     play.step(1.0 / 30)
                     let now = stage.frame(life.acting.world.root)
                     if now.contains(where: { !$0.isFinite }) { isSolid = false }
