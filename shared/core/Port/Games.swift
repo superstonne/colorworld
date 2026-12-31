@@ -185,7 +185,7 @@ final class AppModel {
     /// 她最近画的那张。
     func foodDrawing(_ food: String) -> UIImage? {
         teacher.wishes.all(in: pack.id).filter { $0.granted != nil && $0.word == food }.max { ($0.granted ?? .distantPast) < ($1.granted ?? .distantPast) }
-            .map { UIImage(cgImage: CGImage("wish:\(pack.id)/\($0.id)")) }
+            .map { UIImage(cgImage: CGImage("wish:\(pack.id)/\($0.id)/\(food)")) }
     }
 
     func say(_ text: String, symbols: [String] = [], picture: UIImage? = nil, word: String? = nil, chinese: String? = nil, told: String? = nil,
@@ -195,7 +195,7 @@ final class AppModel {
         var said = Teacher.Said(en: text)
         if let zh { said = teacher.say(text, zh, word: word ?? text, again: again, waits: waits) }
         voice.until = Beat.now().addingTimeInterval(0.8)
-        show(Play.Show(kind: .say, en: said.en, zh: said.isLater ? nil : said.zh, symbols: symbols, picture: picture?.key))
+        show(Play.Show(kind: interrupts ? .say : .add, en: said.en, zh: said.isLater ? nil : said.zh, symbols: symbols, picture: picture?.key))
     }
 
     // MARK: Kotlin 那边的事

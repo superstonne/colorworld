@@ -5,7 +5,7 @@ import RealityKit
 // 这里添进替身，每帧把看得见的一件件报给 Kotlin 去画。规则和画面的代码都是 iPad 那几份，原样编进来。
 
 /// 一张画：key 说是哪张，画在 Kotlin 那边。
-/// art:世界/元素（涂过的是她的画，没涂过是线稿）、wish:世界/哪个愿望、parts:{parts,colors} 照着形状画一张。
+/// art:世界/元素（涂过的是她的画，没涂过是线稿）、wish:世界/哪个愿望/什么吃的、parts:{parts,colors} 照着形状画一张。
 final class CGImage: Equatable {
     let key: String
     init(_ key: String) { self.key = key }
