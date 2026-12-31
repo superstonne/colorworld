@@ -247,8 +247,16 @@ class ParentView(context: Context, private val awake: Int, private val settings:
             refresh(true)
         }
 
+        private fun tidy(one: Any?): String = when (one) {
+            is org.json.JSONObject -> one.keys().asSequence().sorted().joinToString(",", "{", "}") { org.json.JSONObject.quote(it) + ":" + tidy(one.get(it)) }
+            is org.json.JSONArray -> (0 until one.length()).joinToString(",", "[", "]") { tidy(one.get(it)) }
+            is String -> org.json.JSONObject.quote(one)
+            else -> one.toString()
+        }
+
         private fun refresh(always: Boolean = false) {
-            val now = Core.friendPage()
+            // 规则那边每次给的先后不一定一样，排好了再比，不然输着配对码也会被重画掉
+            val now = tidy(org.json.JSONObject(Core.friendPage()))
             if (now == shown && !always) return
             val was = shown.takeIf { it.isNotEmpty() }?.let { org.json.JSONObject(it) }
             shown = now
