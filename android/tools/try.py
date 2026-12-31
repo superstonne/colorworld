@@ -1,6 +1,6 @@
 """在模拟器里真的用手指玩一遍：没开的岛点不进去；进森林画兔子（填色、画笔、魔法笔、撤销、橡皮、画好了），涂天空，
 关掉重开看画还在不在，答两个小任务，走一遍守护者的门打开下一个世界，实现小动物的三个愿望，喂小动物、点空地叫它过来、进家长中心、休息一下，看四个小故事，看傍晚和晚上、小动物睡觉，画四件每天的惊喜，最后九个世界逐个涂满颜色截图。
-用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样，ONLY=story 只看小故事，ONLY=night 只看晚上，ONLY=gift 只玩每天的惊喜，ONLY=talk 只玩开口说和教小熊，ONLY=wear 只玩穿衣服"""
+用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样，ONLY=story 只看小故事，ONLY=night 只看晚上，ONLY=gift 只玩每天的惊喜，ONLY=talk 只玩开口说和教小熊，ONLY=wear 只玩穿衣服，ONLY=farm 只种菜"""
 import io
 import json
 import os
@@ -410,6 +410,74 @@ def talking():
     print("开口说、教小熊都玩了一遍")
 
 
+def farming():
+    """农场岛：点小芽，挑胡萝卜，画好种下去，长出来一个个摘、数；小动物来要，先给错再给对，它吃掉；关掉重开，地里还是原样。"""
+    def want(wrong=False):
+        slots = re.findall(r"菜地该点 (gift:-?\d+) 别的 (gift:-?\d+)", log())
+        return slots[-1][wrong] if slots else "gift:-1"
+
+    def touch(slot):
+        at = re.findall(rf"在 {slot} (-?\d+) (-?\d+)", log())
+        if at:
+            tap(*map(int, at[-1]))
+        rest(1)
+
+    def plant(word, first, second):
+        for _ in range(12):
+            touch("gift:21")  # 第 0 格是篮子，第 1 格是小芽
+            rest(2)
+            if f"按钮 种子:{word}" in log():
+                break
+        wait(f"按钮 种子:{word}")
+        shot(f"farm-seeds-{word}")
+        old = log().count(f"按钮 画纸")
+        tap(*spots()[f"种子:{word}"][:2])
+        wait("按钮 画纸", old + 1)
+        rest(3)
+        key = spots()
+        x, y, w, h = key["画纸"]
+        for color, at in ((first, ((0, 0.1), (0, 0), (0.05, 0.15))), (second, ((0, -0.22), (-0.06, -0.25), (0.06, -0.25)))):
+            tap(*key[color][:2])
+            for dx, dy in at:
+                tap(x + dx * w, y + dy * h)
+        tap(*key["红"][:2])
+        tap(*key["画笔"][:2])
+        sh("shell", "input", "swipe", *(str(int(v)) for v in (x - 0.1 * w, y + 0.08 * h, x + 0.1 * w, y + 0.02 * h)), "500")
+        rest(1)
+        shot(f"farm-{word}-board")
+        tap(*key["画好了"][:2])
+        wait(f"种下 {word}")
+        wait("说 How many")
+        time.sleep(1)
+        shot(f"farm-{word}")
+
+    def pick(until):
+        for _ in range(40):
+            if until in log():
+                return
+            touch(want())
+        sys.exit(f"没等到：{until}\n{log()[-3000:]}")
+
+    start("--es", "world", "farm", "--ez", "painted", "true")
+    ready()
+    shot("farm-empty")
+    plant("carrot", "橙", "绿")
+    pick("说 There are ")
+    shot("farm-basket")
+    wait(", please!")
+    time.sleep(2)
+    shot("farm-asked")
+    pick("说 It's eating!")
+    shot("farm-eating")
+    rest(9)
+    time.sleep(4)
+    shot("farm-after")
+    start("--es", "world", "farm", "--ez", "painted", "true")
+    ready()
+    shot("farm-again")
+    print("种菜玩了一遍")
+
+
 def dressing():
     """海边小镇：点挂着的衣服兔子就穿上、衣柜打开，脱下来、换回来，再改一件画好，衣柜里多一版；关掉重开还穿着。"""
     def touch(thing, seconds=None):
@@ -483,6 +551,10 @@ if os.environ.get("ONLY") == "gift":
     width = Image.open(io.BytesIO(sh("exec-out", "screencap", "-p"))).width
     gifts()
     works()
+    sys.exit()
+if os.environ.get("ONLY") == "farm":
+    width = Image.open(io.BytesIO(sh("exec-out", "screencap", "-p"))).width
+    farming()
     sys.exit()
 if os.environ.get("ONLY") == "night":
     night()

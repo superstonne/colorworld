@@ -829,6 +829,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         if (now - told < 500_000_000) return
         told = now
         for (id in look.things.map { it.id } + Core.Life.DOOR_ID + gifts.indices.map { "gift:$it" }) spot(id)?.let { Log.i(TAG, "在 $id ${it[0].toInt()} ${it[1].toInt()}") }
+        if (look.plot != null) Log.i(TAG, "菜地该点 gift:${life?.wants(false)} 别的 gift:${life?.wants(true)}")
     }
 
     /** 还没装完时镜头先放好，那时宇宙那一页还盖着。 */

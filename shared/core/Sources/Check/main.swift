@@ -462,8 +462,12 @@ MainActor.assumeIsolated { storytelling() }
         need1(late == 0, "\(pack.name) 睡着了还来打扰 \(late) 次")
         let still = life.acting.free.count
         Hours.hour = 9
-        pass(20) { _ in }
-        need1(life.acting.free.count > still || life.stories.isPlaying, "\(pack.name) 天亮了没起来")
+        var isUp = false        // 起来以后马上又去忙别的，数那一刻闲着的不一定更多，一秒看一次
+        for _ in 0..<40 where !isUp {
+            pass(1) { _ in }
+            isUp = life.acting.free.count > still || life.stories.isPlaying
+        }
+        need1(isUp, "\(pack.name) 天亮了没起来")
         print("     \(pack.name)：说困 \(count) 次，睡着时还闲着 \(still) 只，天亮后 \(life.acting.free.count) 只")
     }
 }
