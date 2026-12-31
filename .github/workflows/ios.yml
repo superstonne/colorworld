@@ -275,7 +275,7 @@ jobs:
             COUNT=26; [ "$demo" = everyworld ] && COUNT=78
             ( for i in $(seq 1 $COUNT); do sleep 5; P=$(pgrep -x ColorWorld | head -1); [ -n "$P" ] && sample "$P" 1 -file "shots/sample-$one-$i-$(date +%s).txt" >/dev/null 2>&1; [ -n "$P" ] && echo "$((i * 6)) 秒 $(footprint -p "$P" 2>/dev/null | grep -m1 -i "footprint:")" >> "shots/mem-$one.txt"; done ) &
             # tour：开场 + 两个世界的完整流程；alive：两个世界涂满后各绕一圈；child：孩子试玩
-            case "$demo" in alive) sleep 170 ;; leap) sleep 150 ;; plot-farm|plot-forest|plot-stars) sleep 280 ;; spring|mirror|parade|tale|seek|skills|plot-*) sleep 140 ;; doing|tent|welcome|patrol|feast|tidy|movie|forget|saystars|draw|toy*) sleep 200 ;; child) sleep 660 ;; everyworld) sleep 640 ;; visit-*|chats|island) sleep 300 ;; *) sleep 260 ;; esac
+            case "$demo" in alive) sleep 170 ;; leap) sleep 150 ;; plot-farm|plot-forest|plot-stars) sleep 280 ;; spring|mirror|parade|tale|seek|skills|plot-*) sleep 140 ;; doing|tent|welcome|patrol|feast|tidy|movie|forget|saystars|draw|toy*) sleep 200 ;; child) sleep 660 ;; everyworld) sleep 640 ;; visit-*|chats) sleep 300 ;; island) sleep 350 ;; *) sleep 260 ;; esac
             kill -INT $REC || true
             # 收尾超过三分钟就是卡住了（慢的机器要一分多钟），放弃这一段
             for i in $(seq 1 180); do kill -0 $REC 2>/dev/null || break; sleep 1; done
