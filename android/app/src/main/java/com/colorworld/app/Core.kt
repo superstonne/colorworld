@@ -29,6 +29,13 @@ object Core {
     private external fun playTap(id: ByteArray): Boolean
     private external fun playActs(id: ByteArray): Boolean
     private external fun playTell(what: Int)
+    private external fun playFeed(food: ByteArray, who: ByteArray)
+    private external fun playCall(x: Float, y: Float): Boolean
+    private external fun report(awake: Int): ByteArray
+    private external fun choose(chinese: ByteArray, silent: Boolean)
+    /** 家长中心：解锁所有世界；清空学习记录和进度（留第一个世界）。 */
+    external fun unlockAll()
+    external fun forget()
     private external fun playPaint(id: ByteArray, color: ByteArray, used: ByteArray)
     private external fun lifeTouch(kind: Int, finger: Int, x: Float, y: Float, time: Double): Int
 
@@ -61,6 +68,31 @@ object Core {
 
     /** 先说英文，中文跟在后面；isLater 是等几秒、她没有别的动作再说。 */
     class Said(val en: String?, val zh: String?, val isLater: Boolean = false)
+
+    /** 一个世界里有哪些东西，只要名字。 */
+    fun things(world: String) = open(world).things.map { it.id }
+
+    /** 家长定的：什么时候说中文，朗读关没关。 */
+    fun choose(chinese: String, isSilent: Boolean) = choose(chinese.toByteArray(), isSilent)
+
+    /** 家长中心要的数，见 Port/Parent.swift。awake 是涂好了几样。 */
+    fun numbers(awake: Int) = Report(JSONObject(String(report(awake))))
+
+    class Report(json: JSONObject) {
+        class Part(val title: String, val rows: List<Pair<String, String>>, val note: String?)
+        class Item(val en: String, val zh: String, val right: String, val detail: String?)
+        class Group(val title: String, val items: List<Item>)
+        class Page(val title: String, val value: String, val note: String, val groups: List<Group>)
+
+        val parts = json.getJSONArray("parts").items { part ->
+            Part(part.getString("title"), part.getJSONArray("rows").items { it.getString("title") to it.getString("value") }, part.optString("note").ifEmpty { null })
+        }
+        val pages = json.getJSONArray("pages").items { page ->
+            Page(page.getString("title"), page.getString("value"), page.getString("note"), page.getJSONArray("groups").items { group ->
+                Group(group.getString("title"), group.getJSONArray("items").items { Item(it.getString("en"), it.getString("zh"), it.getString("right"), it.optString("detail").ifEmpty { null }) })
+            })
+        }
+    }
 
     /** 画板上的几盒颜色：名字和 #rrggbb。 */
     val boxes: List<Box> by lazy {
@@ -104,11 +136,15 @@ object Core {
         fun answers(id: String) = playTap(id.toByteArray())
         /** 点到涂好的小动物，轮到它做个动作了就返回 true。 */
         fun acts(id: String) = playActs(id.toByteArray())
+        /** 喂食：把 food 拖到 who 身上；who 空着是在盘子里点了它。 */
+        fun feed(food: String, who: String = "") = playFeed(food.toByteArray(), who.toByteArray())
+        /** 点了空地（dp）：有小动物过去了就返回 true。 */
+        fun call(x: Float, y: Float) = playCall(x, y)
         fun tell(what: Tell) = playTell(what.ordinal)
         /** 她涂的颜色：main 是用得最多的，还没活过来就是 null。 */
         fun paint(id: String, main: String?, used: Set<String>) = playPaint(id.toByteArray(), main.orEmpty().toByteArray(), used.joinToString(",").toByteArray())
 
-        enum class Tell { FREE, BUSY, AGAIN, TRY, TRY_ACT, DOOR, NO_DOOR, ACCEPT, KEEP, DROP, TRY_WISH }
+        enum class Tell { FREE, BUSY, AGAIN, TRY, TRY_ACT, DOOR, NO_DOOR, ACCEPT, KEEP, DROP, TRY_WISH, TRY_FEED, HOLD }
 
         /** 一个愿：kind 是 food、color、surprise；color 是想要的颜色。 */
         class Ticket(val id: String, val kind: String, val word: String?, val color: String?)
@@ -154,6 +190,8 @@ class WorldLook(json: JSONObject) {
         val isSky = json.getBoolean("isSky")
         /** 游在水里：身边有一圈圈水波。 */
         val swims = json.optBoolean("swims")
+        /** 地面：点了是叫小动物过来。 */
+        val isGround = json.optBoolean("isGround")
         val sheet: String = json.getString("sheet")
         /** 没涂色时留着模型自带的样子（天空）。 */
         val keepsLook = json.getBoolean("keepsLook")

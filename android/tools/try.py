@@ -1,6 +1,6 @@
 """在模拟器里真的用手指玩一遍：没开的岛点不进去；进森林画兔子（填色、画笔、魔法笔、撤销、橡皮、画好了），涂天空，
-关掉重开看画还在不在，答两个小任务，走一遍守护者的门打开下一个世界，实现小动物的三个愿望，最后九个世界逐个涂满颜色截图。
-用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿"""
+关掉重开看画还在不在，答两个小任务，走一遍守护者的门打开下一个世界，实现小动物的三个愿望，喂小动物、点空地叫它过来、进家长中心、休息一下，最后九个世界逐个涂满颜色截图。
+用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样"""
 import io
 import json
 import os
@@ -136,8 +136,83 @@ def wishing():
     print("三个愿望都实现了")
 
 
+def more():
+    """喂食、点空地、家长中心、休息。"""
+    start("--es", "world", "forest", "--ez", "painted", "true", "--ez", "feed", "true")
+    ready()
+    wait("按钮 吃的:")
+    wait("出题 ")
+    rest(6)
+    shot("feed")
+    asked = re.findall(r"出题 (.*)", log())[-1]
+    plates = {k[3:]: v for k, v in spots().items() if k.startswith("吃的:")}
+    right = next(f for f in plates if re.search(rf"\b{f}\b", asked))
+    wrong = next((f for f in plates if f != right), None)
+    assert asked.startswith("I want"), asked  # 第一次总是它自己说想吃什么
+    x, y = map(int, re.findall(r"在 rabbit (-?\d+) (-?\d+)", log())[-1])
+    # 拖一样别的给兔子：照样高兴，再说一遍要什么
+    sh("shell", "input", "swipe", *(str(v) for v in (*plates[wrong][:2], x, y)), "900")
+    wait("喂给 ")
+    wait("for me! Yummy!")
+    wait("出题 " + asked, 2)
+    rest(3)
+    tap(*plates[right][:2])
+    wait("答对了")
+    shot("feed-right")
+    wait("收起小任务")
+    start("--es", "world", "forest", "--ez", "painted", "true")  # 重新进来：过一会儿有谁许愿，点空地就不算了
+    ready()
+    high = Image.open(io.BytesIO(sh("exec-out", "screencap", "-p"))).height
+    for k in range(20):  # 哪里是草地：从下面中间往两边找
+        px, py = width * (0.5 + 0.06 * (k % 7 - 3)), high * (0.62 + 0.04 * (k % 5))
+        pen = spots().get("涂它")  # 点到石头这些会冒小画笔，别接着点到它
+        if pen and max(abs(px - pen[0]), abs(py - pen[1])) < pen[2]:
+            continue
+        tap(px, py)
+        rest(1)
+        if "叫过来" in log():
+            break
+        if "打开画板" in log():
+            sys.exit("点空地开了画板")
+    wait("叫过来")
+    if FAST:
+        time.sleep(0.3)
+    shot("call")
+    hold = lambda what: sh("shell", "input", "swipe", *(str(v) for v in spots()[what][:2] * 2), "2600")
+    tap(*spots()["家长"][:2])  # 点一下不该进去
+    rest(2)
+    assert "家长中心" not in log(), "点一下就进了家长中心"
+    hold("家长")
+    wait("家长中心 ")
+    rest(3)
+    shot("parent")
+    for k in range(6):
+        sh("shell", "input", "swipe", str(width // 2), str(int(high * 0.85)), str(width // 2), str(int(high * 0.2)), "300")
+        rest(1)
+    shot("parent-end")
+    sh("shell", "input", "keyevent", "BACK")
+    rest(3)
+    shot("parent-closed")
+    start("--es", "world", "forest", "--ez", "rest", "true")
+    ready()
+    wait("休息")
+    wait("按钮 接着玩")
+    rest(3)
+    if FAST:
+        time.sleep(4)
+    shot("rest")
+    hold("接着玩")
+    wait("接着玩", 2)
+    rest(4)
+    print("喂食、点空地、家长中心、休息都走了一遍")
+
+
 if os.environ.get("ONLY") == "wish":
     wishing()
+    sys.exit()
+if os.environ.get("ONLY") == "more":
+    width = Image.open(io.BytesIO(sh("exec-out", "screencap", "-p"))).width
+    more()
     sys.exit()
 
 start()
@@ -337,6 +412,7 @@ shot("toyroom-blank")
 lost |= set(re.findall("没有录音 (.*)", log()))
 
 wishing()
+more()
 
 # 云端那台平板太慢，九个世界只在手机上截
 for world in "castle toyroom rainbow park ocean farm forest seaside stars".split() if FAST or name == "phone" else []:

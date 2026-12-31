@@ -100,6 +100,7 @@ class BubbleView(context: Context, onAgain: () -> Unit) : View(context) {
             "magnifyingglass" to (R.drawable.ic_find to VIOLET), "questionmark" to (R.drawable.ic_ask to VIOLET),
             "pawprint.fill" to (R.drawable.ic_paw to ORANGE), "arrow.right" to (R.drawable.ic_right to VIOLET),
             "door.left.hand.open" to (R.drawable.ic_door to VIOLET), "hand.tap.fill" to (R.drawable.ic_finger to ORANGE),
+            "fork.knife" to (R.drawable.ic_fork to ORANGE),
             "heart.fill" to (R.drawable.ic_heart to Color.parseColor("#ff6fae")), "gift.fill" to (R.drawable.ic_gift to Color.parseColor("#ff6fae")),
             "paintbrush.pointed.fill" to (R.drawable.ic_pen to VIOLET),
             "star.fill" to (R.drawable.ic_star to Color.parseColor("#ffc83d")),
@@ -202,7 +203,25 @@ class HintView(context: Context, private val world: WorldView) : View(context) {
         }
         val isBusy = gate(g)
         val isBursting = crumbs(g)
-        if (isBusy || isBursting || finger != null || time < GLOW && glows.isNotEmpty()) postInvalidateOnAnimation()
+        val isRinging = rings(g)
+        if (isBusy || isBursting || isRinging || finger != null || time < GLOW && glows.isNotEmpty()) postInvalidateOnAnimation()
+    }
+
+    /** 点了空地：那里漾开一圈，小动物朝这儿来。 */
+    fun ring(x: Float, y: Float) { ring = Triple(x, y, SystemClock.uptimeMillis()); invalidate() }
+    private var ring: Triple<Float, Float, Long>? = null
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.WHITE }
+
+    private fun rings(g: Canvas): Boolean {
+        val (x, y, from) = ring ?: return false
+        val dp = resources.displayMetrics.density
+        val t = (SystemClock.uptimeMillis() - from) / 700f
+        if (t >= 1) { ring = null; return false }
+        val r = (10 + 40 * (1 - (1 - t) * (1 - t))) * dp
+        line.strokeWidth = 5 * dp * (1 - t * 0.6f)
+        line.alpha = (230 * (1 - t)).toInt()
+        g.drawOval(x - r, y - r * 0.6f, x + r, y + r * 0.6f, line)
+        return true
     }
 
     /** 吃的落地、咬一口时溅起来的小点，用她画的颜色。 */

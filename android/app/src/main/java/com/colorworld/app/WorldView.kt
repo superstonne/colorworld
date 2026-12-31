@@ -514,6 +514,11 @@ class WorldView(context: Context, private val world: String, private val look: W
     }
 
     /** 屏幕这里是哪只小动物：草尖挡在它脚前面，点它的脚也算点它。 */
+    /** 画面上这一点落在哪只涂好的小动物身上，旁边一点也算。 */
+    fun actorNear(x: Float, y: Float, awake: Set<String>, least: Float): String? = look.things.filter { it.isActor && it.id in awake }.mapNotNull { one ->
+        spot(one.id)?.let { Triple(one.id, kotlin.math.hypot(x - it[0], y - it[1]), maxOf(it[2] * 1.3f, least)) }
+    }.filter { it.second < it.third }.minByOrNull { it.second }?.first
+
     private fun near(x: Float, y: Float): String? = look.things.filter { it.isActor }.mapNotNull { one ->
         spot(one.id)?.let { one.id to kotlin.math.hypot(x - it[0], y - it[1]) / maxOf(it[2], 1f) }
     }.filter { it.second < 0.8f }.minByOrNull { it.second }?.first

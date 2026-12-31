@@ -28,7 +28,13 @@ class MainActivity : Activity() {
     private val undoFolder by lazy { File(filesDir, "undo") }
     private val memory by lazy { getSharedPreferences("progress", MODE_PRIVATE) }
 
+    private val settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE)) }
+
     private var universe: UniverseView? = null
+    /** 宇宙右上角的小锁，家长长按两秒进家长中心。世界里的那把在 Place 里。 */
+    private var lock: LockKey? = null
+    private var parent: ParentView? = null
+    private var resting: RestView? = null
 
     private class Place(val id: String, val look: WorldLook) {
         lateinit var view: WorldView
@@ -36,6 +42,9 @@ class MainActivity : Activity() {
         lateinit var bubble: BubbleView
         lateinit var hints: HintView
         lateinit var stars: StarsView
+        lateinit var lock: LockKey
+        /** 喂食的盘子。 */
+        var tray: TrayView? = null
         /** 许愿的泡泡，和正在许的愿。 */
         var wish: WishView? = null
         /** 她给吃的用的颜色，咬的时候溅出来。 */
@@ -43,7 +52,7 @@ class MainActivity : Activity() {
         /** 每样涂了哪些颜色，出题时问「蓝色的鸟」用。 */
         val used = mutableMapOf<String, Set<String>>()
         /** 世界上面盖着的几样，走的时候一起拿掉。 */
-        val extras get() = listOfNotNull(hints, home, stars, bubble, wish)
+        val extras get() = listOfNotNull(hints, home, stars, lock, bubble, wish, tray)
         /** 画好过的。 */
         val awake = mutableSetOf<String>()
         /** 每样用得最多的颜色，点到时念。 */
@@ -74,6 +83,7 @@ class MainActivity : Activity() {
         Core.begin(folder, File(filesDir, "language.json"))
         store = ArtStore(File(filesDir, "worlds"))
         sound = Sound(this)
+        obey()
         undoFolder.deleteRecursively() // 上次运行留下的撤销记录没用了
         frame = FrameLayout(this)
         setContentView(frame)
@@ -94,10 +104,14 @@ class MainActivity : Activity() {
         }) { world ->
             sound.tone(660.0, 0.14, 0.1f, 990.0)
             sound.say(Core.Said(world.en + "!", world.name))
+            lock?.let(frame::removeView)
+            lock = null
             main.postDelayed({ enter(world) }, 400) // 先让她看到岛动起来，再去忙着装
         }
         universe = view
         frame.addView(view)
+        lock?.let(frame::removeView)
+        lock = lockKey().also { frame.addView(it, lockPlace()) }
         listenBack()
     }
 
@@ -117,9 +131,11 @@ class MainActivity : Activity() {
         frame.addView(now.hints, 1)
         frame.addView(now.home, 2, FrameLayout.LayoutParams(dp(68), dp(68)).apply { setMargins(max(dp(16), hole() + dp(8)), dp(14), 0, 0) })
         now.stars = StarsView(this).apply { visibility = View.INVISIBLE }
-        frame.addView(now.stars, 3, FrameLayout.LayoutParams(dp(132), dp(52), Gravity.END or Gravity.TOP).apply { setMargins(0, dp(20), max(dp(16), hole() + dp(8)), 0) })
+        frame.addView(now.stars, 3, FrameLayout.LayoutParams(dp(132), dp(52), Gravity.END or Gravity.TOP).apply { setMargins(0, dp(20), max(dp(16), hole() + dp(8)) + dp(62), 0) })
+        now.lock = lockKey().apply { visibility = View.INVISIBLE }
+        frame.addView(now.lock, 4, lockPlace())
         now.bubble = BubbleView(this) { now.view.play?.tell(Core.Life.Tell.AGAIN) }
-        frame.addView(now.bubble, 4, FrameLayout.LayoutParams(dp(330), dp(96), Gravity.START or Gravity.BOTTOM).apply { setMargins(max(dp(16), hole() + dp(8)), 0, 0, dp(14)) })
+        frame.addView(now.bubble, 5, FrameLayout.LayoutParams(dp(400), dp(96), Gravity.START or Gravity.BOTTOM).apply { setMargins(max(dp(16), hole() + dp(8)), 0, 0, dp(14)) })
         now.view.onShow = { show(it, now) }
         dress(now, isDemo = intent.getBooleanExtra("painted", false))
         now.view.resume()
@@ -133,6 +149,7 @@ class MainActivity : Activity() {
         now.home.visibility = View.VISIBLE
         count(now)
         now.stars.visibility = View.VISIBLE
+        now.lock.visibility = View.VISIBLE
         for (one in now.look.things) tellPaint(now, one.id)
         watch.run()
         // 测试用：全涂好的那种，门先不冒出来；--ez door true 才要
@@ -141,6 +158,16 @@ class MainActivity : Activity() {
         if (intent.getBooleanExtra("ask", false)) main.postDelayed({ if (place === now) now.view.play?.tell(Core.Life.Tell.TRY) }, 4000)
         // --ez wish true 马上许一个愿
         if (intent.getBooleanExtra("wish", false)) now.view.play?.tell(Core.Life.Tell.TRY_WISH)
+        // --ez feed true 马上喂一次，请不来就过两秒再请
+        if (intent.getBooleanExtra("feed", false)) main.postDelayed(object : Runnable {
+            override fun run() {
+                if (place !== now || now.tray != null) return
+                now.view.play?.tell(Core.Life.Tell.TRY_FEED)
+                main.postDelayed(this, 2000)
+            }
+        }, 4000)
+        // --ez rest true 马上该休息了
+        if (intent.getBooleanExtra("rest", false)) main.postDelayed({ if (place === now && resting == null) rest() }, 4000)
         // --ez act true 出一道看动作的：请不来就过两秒再请
         if (intent.getBooleanExtra("act", false)) main.postDelayed(object : Runnable {
             override fun run() {
@@ -203,6 +230,16 @@ class MainActivity : Activity() {
         if (now.view.play?.answers(one.id) == true) { // 正问着：这一下算回答，不进画板
             sound.tone(880.0, 0.1, 0.1f)
             return
+        }
+        if (one.isGround && !isLong) {
+            // 点了空地：最近的小动物走过来。涂好的地面就只做这一样，想换颜色长按
+            val dp = resources.displayMetrics.density
+            if (now.view.play?.call(x / dp, y / dp) == true) {
+                now.hints.ring(x, y)
+                sound.tone(660.0, 0.1, 0.1f)
+                Log.i(WorldView.TAG, "叫过来")
+                if (one.id in now.awake) return
+            }
         }
         now.view.play?.tell(Core.Life.Tell.BUSY) // 她正忙着：小任务别这时候插进来，把小画笔收走
         if (isLong) return open(now, one)
@@ -274,6 +311,7 @@ class MainActivity : Activity() {
                 sound.tone(784.0, 0.16, 0.14f)
                 main.postDelayed({ sound.tone(1175.0, 0.28, 0.14f) }, 130)
                 now.hints.finger = null
+                clearTray(now)
                 Log.i(WorldView.TAG, "答对了")
             }
             "wish" -> one.ticket?.let { wish(one.ids.first(), it, now) }
@@ -287,6 +325,9 @@ class MainActivity : Activity() {
                 if (ticket.kind != "color") paintWish(now, ticket) else if (thing != null) open(now, thing, ticket)
             }
             "call" -> one.ids.firstOrNull()?.let { sound.play(it, 0.6f) }
+            "tray" -> serveTray(one, now)
+            "pick", "light" -> one.ids.firstOrNull()?.let { now.tray?.light(it); sound.tone(880.0, 0.1, 0.1f) }
+            "chew" -> { sound.tone(210.0, 0.07, 0.22f, 120.0); Log.i(WorldView.TAG, "喂给 ${one.ids.first()}") }
             "bounce" -> { sound.tone(520.0, 0.12, 0.12f); now.hints.burst(now.crumbs) }
             "bite" -> { sound.tone(210.0, 0.07, 0.22f, 120.0); now.hints.burst(now.crumbs); Log.i(WorldView.TAG, "咬一口") }
             "door" -> { sound.play("awaken", 0.7f); fanfare() }
@@ -297,9 +338,38 @@ class MainActivity : Activity() {
                 now.bubble.hide()
                 now.hints.finger = null
                 now.hints.glows = emptyList()
+                clearTray(now)
                 Log.i(WorldView.TAG, "收起小任务")
             }
         }
+    }
+
+    /** 摆出盘子：吃的是她画过的那张，没画过就是线稿。摆着时右上角的先让开。 */
+    private fun serveTray(one: Core.Life.Show, now: Place) = store.line.execute {
+        val foods = one.ids.mapIndexed { i, food ->
+            val saved = one.symbols.getOrNull(i)?.ifEmpty { null }?.let { store.read("_wishes/${now.id}", it) }
+            val page = Sheet(FoodPaper.of(this, food)).page(saved?.first?.fills.orEmpty(), saved?.second)
+            food to android.graphics.Bitmap.createScaledBitmap(page, 400, 400 * page.height / page.width, true)
+        }
+        main.post {
+            if (place !== now) return@post
+            now.tray?.let(frame::removeView)
+            val life = now.view.play
+            val tray = TrayView(this, foods, max(dp(16), hole() + dp(8)), { x, y -> now.view.actorNear(x, y, now.awake, dp(80).toFloat()) },
+                { life?.tell(Core.Life.Tell.HOLD) }, { life?.feed(it) }, { food, who -> life?.feed(food, who) })
+            now.tray = tray
+            frame.addView(tray, frame.indexOfChild(now.bubble) + 1)
+            now.stars.visibility = View.INVISIBLE
+            now.lock.visibility = View.INVISIBLE
+        }
+    }
+
+    private fun clearTray(now: Place) {
+        val tray = now.tray ?: return
+        now.tray = null
+        tray.leave { frame.removeView(tray) }
+        now.stars.visibility = View.VISIBLE
+        now.lock.visibility = View.VISIBLE
     }
 
     /** 气泡里的小图：她自己涂的那个；没涂过就用线稿。 */
@@ -307,7 +377,8 @@ class MainActivity : Activity() {
         val thing = now.look.things.firstOrNull { it.id == id } ?: return
         store.line.execute {
             val saved = store.read(now.id, id)
-            val page = sheet(now.id, thing).page(saved?.first?.fills.orEmpty(), saved?.second)
+            // 长毛的那种纸只描鼻子嘴，小图要看得出是谁，用原来的线稿
+            val page = Sheet(assets, "content/worlds/${now.id}/${thing.sheet}", null).page(saved?.first?.fills.orEmpty(), saved?.second)
             val small = android.graphics.Bitmap.createScaledBitmap(page, 320, 320 * page.height / page.width, true)
             main.post { if (place === now) now.bubble.put(small) }
         }
@@ -472,6 +543,97 @@ class MainActivity : Activity() {
         }
     }
 
+    // MARK: 家长中心、休息
+
+    private fun lockKey() = LockKey(this, "家长中心，长按两秒", ::openParent).apply {
+        post { IntArray(2).also(::getLocationInWindow).let { Log.i(WorldView.TAG, "按钮 家长 ${it[0] + width / 2} ${it[1] + height / 2} 1 1") } }
+    }
+    private fun lockPlace() = FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END or Gravity.TOP).apply { setMargins(0, dp(18), max(dp(16), hole() + dp(8)), 0) }
+
+    /** 家长定的几样用上。 */
+    private fun obey() {
+        sound.hasSound = settings.hasSound
+        sound.hasVoice = settings.hasVoice
+        Core.choose(settings.chinese, !settings.hasVoice)
+        played = 0
+    }
+
+    private fun openParent() {
+        if (parent != null || resting != null || board != null || isOpening) return
+        sound.hush()
+        hidePen()
+        place?.view?.pause()
+        store.line.execute {
+            val awake = Core.all.sumOf { one -> Core.things(one.id).count { store.isAwake(one.id, it) } }
+            main.post {
+                if (isDestroyed || parent != null) return@post
+                val page = ParentView(this, awake, settings, max(dp(16), hole() + dp(8)), ParentView.Events(::obey, Core::unlockAll, ::startOver, ::closeParent))
+                parent = page
+                frame.addView(page)
+                page.alpha = 0f
+                page.animate().alpha(1f).setDuration(200).start()
+                listenBack()
+                Log.i(WorldView.TAG, "家长中心 $awake")
+            }
+        }
+    }
+
+    private fun closeParent() {
+        val page = parent ?: return
+        parent = null
+        page.animate().alpha(0f).setDuration(200).withEndAction { frame.removeView(page) }.start()
+        listenBack()
+        place?.view?.resume()
+        // 世界可能刚解锁：宇宙换一张新的
+        universe?.let { old -> showUniverse(); page.bringToFront(); old.post { frame.removeView(old) } }
+    }
+
+    /** 清空：画、记录、进度都没了，从头打开。 */
+    private fun startOver() {
+        store.clear()
+        store.flush()
+        Core.forget()
+        memory.edit().remove("world").apply()
+        intent.removeExtra("world")
+        recreate()
+    }
+
+    /** 在前台玩了几秒。 */
+    private var played = 0
+    private val clock = object : Runnable {
+        override fun run() {
+            main.removeCallbacks(this)
+            main.postDelayed(this, 1000)
+            if (parent != null || resting != null || settings.rest == 0) return
+            if (++played >= settings.rest * 60) rest()
+        }
+    }
+
+    /** 天黑下来，让眼睛休息。题目、画到一半的都留着。 */
+    private fun rest() {
+        val night = RestView(this, ::wake)
+        resting = night
+        hidePen()
+        board?.view?.finish()
+        keep()
+        sound.hush()
+        sound.say(Core.Said(null, "让眼睛休息一下吧"))
+        frame.addView(night)
+        night.alpha = 0f
+        night.animate().alpha(1f).setDuration(1500).withEndAction { place?.view?.pause() }.start()
+        Log.i(WorldView.TAG, "休息")
+    }
+
+    private fun wake() {
+        val night = resting ?: return
+        resting = null
+        played = 0
+        if (board == null) place?.view?.resume()
+        night.animate().alpha(0f).setDuration(1200).withEndAction { frame.removeView(night) }.start()
+        place?.view?.play?.tell(Core.Life.Tell.AGAIN) // 没答完的题再念一遍
+        Log.i(WorldView.TAG, "接着玩")
+    }
+
     // MARK: 返回
 
     private val back: Any? = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { goBack() } else null
@@ -479,6 +641,8 @@ class MainActivity : Activity() {
 
     private fun goBack(): Boolean {
         when {
+            resting != null -> {}
+            parent != null -> if (parent?.back() != true) closeParent()
             board != null -> close(false)
             place != null -> leaveWorld()
             else -> return false
@@ -489,7 +653,7 @@ class MainActivity : Activity() {
     /** 画板退回世界，世界退回宇宙；在宇宙里就交给系统，退出 App。 */
     private fun listenBack() {
         if (Build.VERSION.SDK_INT < 33) return
-        val wants = place != null
+        val wants = place != null || parent != null
         if (wants == isListening) return
         isListening = wants
         if (wants) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back as OnBackInvokedCallback)
@@ -514,11 +678,13 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         sound.resume()
-        if (board == null) place?.view?.resume()
+        if (board == null && parent == null && resting == null) place?.view?.resume()
+        main.postDelayed(clock, 1000)
     }
 
     override fun onPause() {
         sound.rest()
+        main.removeCallbacks(clock)
         place?.view?.pause()
         board?.view?.finish()
         keep()

@@ -71,6 +71,13 @@ class ArtStore(private val root: File) {
         write(AtomicFile(File(dir, "art.json"))) { it.write(art.json(brush != null).toByteArray()) }
     }
 
+    /** 涂好、活过来了没有。只看说明，不解笔迹。只在 line 上调用。 */
+    fun isAwake(world: String, id: String) =
+        runCatching { JSONObject(AtomicFile(File(folder(world, id), "art.json")).openRead().use { it.reader().readText() }).optBoolean("isAwake") }.getOrDefault(false)
+
+    /** 家长清空：画全删掉。 */
+    fun clear() = line.execute { root.deleteRecursively() }
+
     /** 补上最多的那种颜色。只在 line 上调用。 */
     fun note(world: String, id: String, mainColor: String?) {
         val file = AtomicFile(File(folder(world, id), "art.json"))
