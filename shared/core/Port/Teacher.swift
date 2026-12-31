@@ -15,7 +15,7 @@ final class Teacher {
     private let root: URL
     private var packs: [String: WorldPack] = [:]
     /// 安卓还没有家长页，先按 iPad 的默认：新词和卡住时才说中文。
-    private let help = ChineseHelp.needed
+    let help = ChineseHelp.needed
 
     /// content 是内容文件夹，book 是学习记录存在哪；不写就不存。
     init(content: URL, book: URL?) {
@@ -106,6 +106,13 @@ final class Teacher {
                 }
             }
         }
-        return en.sorted().map { "en-US|normal|" + $0 } + zh.sorted().map { "zh-CN|normal|" + $0 }
+        var slow = Set<String>()
+        for pack in all() {
+            let more = Play.everyLine(pack)
+            en.formUnion(more.en)
+            slow.formUnion(more.slow)
+            zh.formUnion(more.zh)
+        }
+        return en.sorted().map { "en-US|normal|" + $0 } + slow.sorted().map { "en-US|slow|" + $0 } + zh.sorted().map { "zh-CN|normal|" + $0 }
     }
 }

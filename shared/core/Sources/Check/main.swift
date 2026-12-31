@@ -87,3 +87,36 @@ try MainActor.assumeIsolated { try speech() }
 }
 func need1(_ ok: Bool, _ what: @autoclosure () -> String) { if !ok { need(false, what()) } }
 MainActor.assumeIsolated { living() }
+
+// 小任务：每个世界都出得了题；点错了说出她点的、再念一遍题；点对了收起来；没人理自己收起来
+@MainActor func asking() {
+    for pack in packs where !pack.isDraft {
+        let rests = Dictionary(uniqueKeysWithValues: pack.elements.filter { $0.kind == .scenery }.map { ($0.id, [Float](arrayLiteral: 1, 0, 1)) })
+        let bodies = Dictionary(uniqueKeysWithValues: pack.elements.filter { $0.kind == .actor }.map { ($0.id, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
+        let life = Life(pack, .init(bodies: bodies, rests: rests, awake: [], isGentle: false))
+        let play = Play(pack, book: LanguageBook(file: nil), help: .needed, life: life)
+        func run(_ seconds: Int) -> [Play.Show] {
+            for _ in 0..<(seconds * 30) { play.step(1.0 / 30) }
+            var all: [Play.Show] = []
+            while let one = play.next() { all.append(one) }
+            return all
+        }
+        need1(!play.tapped(pack.elements[0].id), "没在问的时候不该算回答")
+        play.tryNow()
+        guard let q = play.quest?.current else { need(false, "\(pack.name) 出不了题"); continue }
+        let first = run(1)
+        need1(first.contains { $0.kind == .say && $0.en == q.prompt && $0.isAsk }, "\(pack.name) 没念题")
+        if let wrong = pack.elements.first(where: { !q.targets.contains($0.id) && $0.word != nil }) {
+            need1(play.tapped(wrong.id), "正问着，点到的该算回答")
+            let said = run(2)
+            need1(said.first?.en?.hasPrefix("Th") == true && said.contains { $0.en == q.prompt } && said.contains { $0.kind == .glow }, "\(pack.name) 点错以后不对：\(said)")
+        }
+        need1(play.tapped(q.targets.first!), "点对的也算回答")
+        let end = run(4)
+        need(end.first?.kind == .right && end.last?.kind == .over && play.quest == nil, "\(pack.name)：\(q.prompt) → \(end.compactMap(\.en).joined(separator: " "))")
+        play.tryNow()
+        let left = run(40).map(\.kind)
+        need1(left.last == .over && left.contains(.finger), "\(pack.name) 没人理时不对：\(left)")
+    }
+}
+MainActor.assumeIsolated { asking() }

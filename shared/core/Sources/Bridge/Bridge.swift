@@ -89,20 +89,23 @@ public func colors() -> UnsafeMutablePointer<CChar>? {
 // MARK: 世界里会动的（Port/Life.swift），一次只有一个世界
 
 @MainActor private var life: Life?
+@MainActor private var play: Play?
 
 /// 模型都装好了。seen 是量出来的大小和位置；还回一份名单，cw_life_step 每帧照这个次序给数。
 @_cdecl("cw_life_open")
 public func lifeOpen(_ world: UnsafePointer<CChar>, _ seen: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
     let world = String(cString: world), seen = Data(String(cString: seen).utf8)
     return json(onMain { () -> [String]? in
-        guard let pack = teacher?.pack(world), let seen = try? JSONDecoder().decode(Life.Measured.self, from: seen) else { return nil }
-        life = Life(pack, seen)
-        return life?.names
+        guard let teacher, let pack = teacher.pack(world), let seen = try? JSONDecoder().decode(Life.Measured.self, from: seen) else { return nil }
+        let new = Life(pack, seen)
+        play = Play(pack, book: teacher.book, help: teacher.help, life: new)
+        life = new
+        return new.names
     })
 }
 
 @_cdecl("cw_life_close")
-public func lifeClose() { onMain { life = nil } }
+public func lifeClose() { onMain { (play, life) = (nil, nil) } }
 
 /// 走一帧，数写进 out，还回写了几个；装不下就不写。
 @_cdecl("cw_life_step")
@@ -110,6 +113,7 @@ public func lifeStep(_ dt: Float, _ out: UnsafeMutablePointer<Float>, _ room: In
     onMain {
         guard let all = life?.step(dt: dt), all.count <= Int(room) else { return 0 }
         out.update(from: all, count: all.count)
+        play?.step(dt)
         return Int32(all.count)
     }
 }
@@ -127,4 +131,36 @@ public func lifeSize(_ width: Float, _ height: Float) { onMain { life?.resize(wi
 @_cdecl("cw_life_touch")
 public func lifeTouch(_ kind: Int32, _ finger: Int32, _ x: Float, _ y: Float, _ time: Double) -> Int32 {
     onMain { Life.Touch(rawValue: kind).flatMap { life?.touch($0, finger: finger, at: SIMD2(x, y), time: time) } ?? 0 }
+}
+
+// MARK: 小任务（Port/Play.swift）
+
+/// 下一件要给她看、给她听的；没有就是 null。
+@_cdecl("cw_play_next")
+public func playNext() -> UnsafeMutablePointer<CChar>? { onMain { play?.next() }.flatMap { json($0) } }
+
+/// 点到一样东西；返回 1 就是正问着，算回答。
+@_cdecl("cw_play_tap")
+public func playTap(_ id: UnsafePointer<CChar>) -> Int32 {
+    let id = String(cString: id)
+    return onMain { play?.tapped(id) == true ? 1 : 0 }
+}
+
+/// what：0 忙完了，1 正忙着，2 再听一遍，3 马上出一题（自动试玩）。
+@_cdecl("cw_play_tell")
+public func playTell(_ what: Int32) {
+    onMain {
+        switch what {
+        case 0, 1: play?.busy(what == 1)
+        case 2: play?.again()
+        default: play?.tryNow()
+        }
+    }
+}
+
+/// 她给一样东西涂的颜色：用得最多的（还没活过来就空着），和用到的每一种，逗号隔开。
+@_cdecl("cw_play_paint")
+public func playPaint(_ id: UnsafePointer<CChar>, _ color: UnsafePointer<CChar>, _ used: UnsafePointer<CChar>) {
+    let id = String(cString: id), color = String(cString: color), used = String(cString: used)
+    onMain { play?.paint(id, main: color.isEmpty ? nil : color, used: used.split(separator: ",").map(String.init)) }
 }

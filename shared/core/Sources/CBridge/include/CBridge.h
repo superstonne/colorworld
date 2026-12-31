@@ -13,3 +13,7 @@ int cw_life_step(float dt, float *out, int room);
 void cw_life_poke(const char *id, int waking);
 void cw_life_size(float width, float height);
 int cw_life_touch(int kind, int finger, float x, float y, double time);
+char *cw_play_next(void);
+int cw_play_tap(const char *id);
+void cw_play_tell(int what);
+void cw_play_paint(const char *id, const char *color, const char *used);

@@ -91,3 +91,25 @@ CORE(jint, lifeTouch)(JNIEnv *env, jobject self, jint kind, jint finger, jfloat 
     return cw_life_touch(kind, finger, x, y, time);
 }
 #endif
+
+CORE(jbyteArray, playNext)(JNIEnv *env, jobject self) {
+    char *text = cw_play_next();
+    return text ? give(env, text) : NULL;
+}
+
+CORE(jboolean, playTap)(JNIEnv *env, jobject self, jbyteArray id) {
+    char *i = take(env, id);
+    int is = cw_play_tap(i);
+    free(i);
+    return is != 0;
+}
+
+CORE(void, playTell)(JNIEnv *env, jobject self, jint what) { cw_play_tell(what); }
+
+CORE(void, playPaint)(JNIEnv *env, jobject self, jbyteArray id, jbyteArray color, jbyteArray used) {
+    char *i = take(env, id), *c = take(env, color), *u = take(env, used);
+    cw_play_paint(i, c, u);
+    free(i);
+    free(c);
+    free(u);
+}

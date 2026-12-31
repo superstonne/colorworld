@@ -31,7 +31,10 @@ final class Life {
     private var models: [String: Entity] = [:]
     private var order: [Actor] = []
     private var props: [Prop] = []
-    private var awake: Set<String>
+    private(set) var awake: Set<String>
+    var isInCeremony: Bool { ceremony != nil }
+    /// 镜头退回去看整座岛。
+    func overview() { driver.fly(to: driver.rules.home, duration: 1, slack: 100, around: surroundings) }
     private var time: Float = 0
     private var pops: [String: Float] = [:]
     private var hint: (id: String, start: Float)?
