@@ -196,6 +196,11 @@ final class Life {
     /// 它现在站在哪，检查用。
     func place(of id: String) -> SIMD3<Float>? { actors[id]?.entity.position }
 
+    /// 布景在哪（小熊来问它的颜色时，镜头去看它）。
+    func place(_ id: String) -> SIMD3<Float>? { props.first { $0.element.id == id }?.rest }
+    /// 涂好的小动物，次序固定。
+    var awakeActors: [Actor] { actors.values.filter { awake.contains($0.element.id) }.sorted { $0.element.id < $1.element.id } }
+
     /// 镜头飞到门的正前方。
     func watchDoor() {
         guard let door else { return }

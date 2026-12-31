@@ -170,6 +170,21 @@ CORE(jbyteArray, works)(JNIEnv *env, jobject self, jbyteArray world) {
     free(w);
     return give(env, text);
 }
+CORE(void, talkChoose)(JNIEnv *env, jobject self, jbyteArray word) {
+    char *w = take(env, word);
+    cw_talk_choose(w);
+    free(w);
+}
+CORE(void, talkHear)(JNIEnv *env, jobject self, jbyteArray lines, jfloat loud, jdouble seconds) {
+    char *w = take(env, lines);
+    cw_talk_hear(w, loud, seconds);
+    free(w);
+}
+CORE(void, talkTry)(JNIEnv *env, jobject self, jbyteArray what) {
+    char *w = take(env, what);
+    cw_talk_try(w);
+    free(w);
+}
 CORE(jbyteArray, report)(JNIEnv *env, jobject self, jint awake) { return give(env, cw_report(awake)); }
 
 CORE(void, choose)(JNIEnv *env, jobject self, jbyteArray chinese, jboolean silent) {

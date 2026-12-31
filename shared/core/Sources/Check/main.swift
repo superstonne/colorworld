@@ -539,3 +539,94 @@ MainActor.assumeIsolated { nightfall() }
     try? FileManager.default.removeItem(at: home)
 }
 MainActor.assumeIsolated { surprises() }
+
+/// 开口说和教小熊：没开麦克风点一下就做、等着它自己做；开着麦克风说哪个做哪个；二选一、猜包裹、教颜色都能走完；中间去做别的马上收场。
+@MainActor func speaking() {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("talk-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    let teacher = Teacher(content: Bundle.main.root, book: home.appendingPathComponent("language.json")), pack = teacher.pack("forest")!
+    let animals = pack.elements.filter { $0.kind == .actor }.map(\.id)
+    let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
+    let life = Life(pack, .init(bodies: bodies, rests: [:], awake: pack.elements.map(\.id), isGentle: false))
+    life.resize(width: 850, height: 390)
+    let play = Play(pack, teacher: teacher, life: life)
+    for e in pack.elements { play.paint(e.id, main: "#ff3b30", used: ["#ff3b30"]) }
+    play.hidesDoor = true
+    play.gifts?.isOn = false
+    play.tellsStories(false)
+    var said: [String] = [], scenes: [Talking.Scene?] = [], kinds: [Play.Show.Kind] = []
+    /// 走到 stop 为止，最多几秒。
+    func pass(_ seconds: Float, until stop: () -> Bool = { false }) {
+        var t: Float = 0
+        while t < seconds {
+            t += 1 / 30
+            _ = life.step(dt: 1 / 30)
+            play.step(1 / 30)
+            while let one = play.next() {
+                kinds.append(one.kind)
+                if let en = one.en { said.append(en) }
+                if one.kind == .talk { scenes.append(one.scene) }
+            }
+            if stop() { return }
+        }
+    }
+    func start(_ what: String) {
+        (said, scenes, kinds) = ([], [], [])
+        for _ in 0..<30 where !play.talking.isActive { // 都在忙就等一会儿
+            play.tryTalk(what)
+            pass(1)
+        }
+        need(play.talking.isActive, "开口：\(what) 开始了")
+    }
+    pass(2)
+    start("jump")
+    pass(20) { play.talking.scene?.phase == .waiting }
+    need(play.talking.scene?.phase == .waiting && said.first?.hasPrefix("Say: Jump") == true, "开口：请她说了 \(said)")
+    play.talking.skip()
+    pass(20) { !play.talking.isActive }
+    need(!play.talking.isActive && said.last == "Jump! Jump!" && scenes.last! == nil && teacher.talk.record.turns["jump"] == 1, "开口：点一下它就跳，说了 \(said)")
+    // 开着麦克风：请她说跳，她说了跳舞，就跳舞
+    play.talking.canListen = true
+    for id in ["hello", "jump", "sleep", "dance", "run", "fly", "swim"] { teacher.talk.change { $0.turns[id] = 2 } }
+    start("jump")
+    pass(20) { play.talking.scene?.phase == .listening }
+    need(kinds.contains(.listen), "开口：开了麦克风")
+    play.talking.hear([], loud: 0.2, seconds: 0.5)
+    play.talking.hear(["dance"], loud: 0.2, seconds: 0.1)
+    pass(20) { !play.talking.isActive }
+    need(said.last == "Dance! Dance!" && kinds.contains(.unlisten) && teacher.talk.record.said?["say:dance"] != nil, "开口：说了跳舞就跳舞，说了 \(said.suffix(1))")
+    play.talking.canListen = false
+    start("call")
+    pass(40) { !play.talking.isActive }
+    need(said.last == "Here I am!" && !play.talking.isActive, "开口：没人说，叫名字也演完了 \(said)")
+    start("choose")
+    pass(20) { play.talking.scene?.isOpen == true }
+    let word = play.talking.scene!.options[1].word
+    play.talking.choose(word)
+    pass(20) { !play.talking.isActive }
+    need(said.last == word.capitalizedFirst + "! Yummy!", "开口：二选一选了 \(word)，说了 \(said)")
+    start("guess")
+    pass(40) { !play.talking.isActive }
+    need(said.first == "Look! What is it?" && said.last?.hasSuffix("Thank you!") == true, "开口：猜包裹 \(said)")
+    start("teach")
+    pass(30) { play.talking.scene?.isOpen == true }
+    let options = play.talking.scene!.options
+    play.talking.choose(options.first { $0.word != "red" }!.word)
+    pass(20) { play.talking.scene?.hint == "red" }
+    need(play.talking.scene?.hint == "red" && said.last?.contains("look again") == true, "教小熊：点了别的，它再看一看 \(said.suffix(1))")
+    play.talking.choose("red")
+    pass(30) { !play.talking.isActive }
+    need(said.last == "Thank you, teacher!" && teacher.talk.record.lessons["red"] == 1, "教小熊：教会了 \(said)")
+    start("teach")
+    pass(3)
+    play.dropWish()
+    need(!play.talking.isActive && kinds.count > 0, "教小熊：去涂别的就收场")
+    // 都空下来：右下角有两个按钮
+    kinds = []
+    pass(5)
+    need(kinds.contains(.offer), "开口：按钮又摆出来了")
+    let lines = Talking.everyLine(pack)
+    need(lines.en.contains("Say: Jump, rabbit!") && lines.en.contains("Is it a blue rabbit?"), "开口：录音单子有 \(lines.en.count) 句英文")
+    try? FileManager.default.removeItem(at: home)
+}
+MainActor.assumeIsolated { speaking() }

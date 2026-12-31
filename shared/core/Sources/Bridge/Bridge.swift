@@ -166,7 +166,7 @@ public func playActs(_ id: UnsafePointer<CChar>) -> Int32 {
     return onMain { play?.acts(id) == true ? 1 : 0 }
 }
 
-/// what：0 忙完了，1 正忙着，2 再听一遍，3 马上出一题、4 马上出一道看动作的（自动试玩）、5 点了门、6 门别自己冒出来（自动试玩）、7 点了许愿的泡泡、8 没画完就回来了、9 去涂别的，愿望先放下、10 马上许一个愿、11 马上喂一次（自动试玩）、12 正拖着吃的、13 小动物会自己演小故事、14 不演、15 演下一个小故事（自动试玩）、16 每天的惊喜会来、17 不来、18 马上来一个惊喜、19 把信收起来。
+/// what：0 忙完了，1 正忙着，2 再听一遍，3 马上出一题、4 马上出一道看动作的（自动试玩）、5 点了门、6 门别自己冒出来（自动试玩）、7 点了许愿的泡泡、8 没画完就回来了、9 去涂别的，愿望先放下、10 马上许一个愿、11 马上喂一次（自动试玩）、12 正拖着吃的、13 小动物会自己演小故事、14 不演、15 演下一个小故事（自动试玩）、16 每天的惊喜会来、17 不来、18 马上来一个惊喜、19 把信收起来、20 她点了「对它说话」、21 点了「教小熊」、22 不想说，它自己做、23 再听一遍、24 不玩了、25 正在出声、26 说完了、27 麦克风能用、28 不能用、29 不邀请她开口（自动试玩）。
 @_cdecl("cw_play_tell")
 public func playTell(_ what: Int32) {
     onMain {
@@ -187,6 +187,13 @@ public func playTell(_ what: Int32) {
         case 16, 17: play?.gifts?.isOn = what == 16
         case 18: play?.rehearseGift()
         case 19: play?.gifts?.closeCard()
+        case 20, 21: play?.startTalk(teaching: what == 21)
+        case 22: play?.talking.skip()
+        case 23: play?.talking.again()
+        case 24: play?.talking.leave()
+        case 25, 26: play?.talking.isVoiceBusy = what == 25
+        case 27, 28: play?.talking.canListen = what == 27
+        case 29: play?.talking.isOn = false
         default: play?.holdsFood()
         }
     }
@@ -259,6 +266,29 @@ public func giftMade(_ slot: Int32) { onMain { play?.gifts?.isMade(Int(slot)) } 
 public func giftPainted(_ id: UnsafePointer<CChar>) {
     let id = String(cString: id)
     onMain { play?.gifts?.painted(id) }
+}
+
+// MARK: 开口说、教小熊（Port/Talking.swift）
+
+/// 点了二选一里的一样、包裹、一滴颜料。
+@_cdecl("cw_talk_choose")
+public func talkChoose(_ word: UnsafePointer<CChar>) {
+    let word = String(cString: word)
+    onMain { play?.talking.choose(word) }
+}
+
+/// 麦克风听到的：几种听写结果，一行一种，没有就是空的；这一小段多大声（0–1）、几秒。
+@_cdecl("cw_talk_hear")
+public func talkHear(_ lines: UnsafePointer<CChar>, _ loud: Float, _ seconds: Double) {
+    let lines = String(cString: lines).split(separator: "\n").map(String.init)
+    onMain { play?.talking.hear(lines, loud: loud, seconds: seconds) }
+}
+
+/// 自动试玩用：马上演 what（jump、call、choose、guess、teach）。
+@_cdecl("cw_talk_try")
+public func talkTry(_ what: UnsafePointer<CChar>) {
+    let what = String(cString: what)
+    onMain { play?.tryTalk(what) }
 }
 
 // MARK: 家长中心（Port/Parent.swift）
