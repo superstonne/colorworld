@@ -1,6 +1,7 @@
 package com.colorworld.app
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -63,7 +64,9 @@ class MainActivity : Activity() {
         var talk: TalkView? = null
         var offers = emptyList<Key>()
         var leave: Key? = null
-        val extras get() = listOfNotNull(hints, home, stars, lock, book, bubble, wish, tray, thought, card, talk, leave) + offers
+        /** 开着的衣柜。 */
+        var rack: RackView? = null
+        val extras get() = listOfNotNull(hints, home, stars, lock, book, bubble, wish, tray, thought, card, talk, leave, rack) + offers
         /** 画好过的。 */
         val awake = mutableSetOf<String>()
         /** 每样用得最多的颜色，点到时念。 */
@@ -176,7 +179,9 @@ class MainActivity : Activity() {
         now.book.visibility = View.VISIBLE
         for (one in now.look.things) tellPaint(now, one.id)
         watch.run()
+        mouth.run()
         tellMic()
+        now.view.play?.dress(assets.list("models/${now.id}/wear").orEmpty().flatMap { who -> assets.list("models/${now.id}/wear/$who").orEmpty().map { "$who/" + it.removeSuffix(".glb") } })
         // 自动试玩、截图时不来邀请，也没有按钮；--ez offers true 才有；--es talk jump（call、choose、guess、teach）马上演
         if ((intent.getBooleanExtra("painted", false) || now.view.isTold) && !intent.getBooleanExtra("offers", false)) now.view.play?.tell(Core.Life.Tell.NO_TALK)
         intent.getStringExtra("talk")?.let { what ->
@@ -299,6 +304,7 @@ class MainActivity : Activity() {
         sound.say(Core.name(now.id, one.id, now.colors[one.id].takeIf { one.id in now.awake }, again = again))
         sound.tone(880.0, 0.1, 0.1f)
         if (now.view.play?.acts(one.id) != true) now.view.cheer(one.id)
+        if (one.isWorn && one.id in now.awake) openRack(now, one)
         if (one.isHero && one.id !in now.awake) open(now, one) else showPen(now, one, x, y)
     }
 
@@ -385,12 +391,20 @@ class MainActivity : Activity() {
                 "grow" -> sound.tone(660.0, 0.3, 0.12f)
                 "letter" -> sound.tone(660.0, 0.3, 0.12f, 990.0)
                 "fanfare" -> fanfare()
+                "wear" -> sound.play("awaken", 0.5f)
             }
             "sparkle" -> now.hints.burst(now.crumbs, one.ids.first())
             "think" -> one.ticket?.let { think(now, one.ids.first(), it) }
             "unthink" -> { now.thought?.let(frame::removeView); now.thought = null }
             "card" -> one.ticket?.let { letter(now, one.ids.first(), it) }
             "uncard" -> now.card?.let { card -> now.card = null; card.animate().alpha(0f).setDuration(200).withEndAction { frame.removeView(card) }.start() }
+            "load" -> tailor(now, one.ids[0], one.ids[1])
+            "wear" -> {
+                val who = one.ids.first()
+                now.view.wear(who, one.ids.drop(1), one.symbols.sumOf { 1 shl SLOTS.indexOf(it) })
+                one.ids.drop(1).forEach { tailor(now, who, it) }
+            }
+            "rack" -> rack(one.ids, now)
             "talk" -> talk(one.scene, now)
             "offer" -> offer(one.ids, now)
             "listen" -> { ears.start(one.ids); Log.i(WorldView.TAG, "开麦克风") }
@@ -447,6 +461,67 @@ class MainActivity : Activity() {
         now.book.visibility = View.VISIBLE
     }
 
+    // MARK: 穿衣服
+
+    private fun closet(now: Place, garment: String, print: String) = "_wardrobe/${now.id}/$garment/$print"
+
+    /** 她现在画成的样子；测试时全涂好的那种没存过，照着现涂。 */
+    private fun pageOf(now: Place, one: WorldLook.Thing): Bitmap {
+        val saved = store.read(now.id, one.id)
+        val sheet = sheet(now.id, one)
+        return sheet.page(saved?.first?.fills ?: if (intent.getBooleanExtra("painted", false)) demo(sheet, one.id) else emptyMap(), saved?.second)
+    }
+
+    /** 读好一件穿着的：模型和她画的那一版。key 是 "衣服:哪一版"。 */
+    private fun tailor(now: Place, who: String, key: String) = store.line.execute {
+        if (place !== now) return@execute
+        val (garment, print) = key.split(":", limit = 2)
+        val thing = now.look.things.firstOrNull { it.id == garment } ?: return@execute
+        val bytes = try { assets.open("models/${now.id}/wear/$who/$garment.glb").use { it.readBytes() } } catch (_: java.io.IOException) { return@execute }
+        val page = print.ifEmpty { null }?.let { store.picture(closet(now, garment, it)) } ?: pageOf(now, thing)
+        // 身上的衣服比涂色纸小得多，不用原来那么大
+        val small = if (page.width > 1024) Bitmap.createScaledBitmap(page, 1024, 1024 * page.height / page.width, true) else page
+        main.post { if (place === now) now.view.tailor(who, key, bytes, small) }
+    }
+
+    /** 点了挂着的一件：衣柜打开。以前就涂好、衣柜里还没有的，现在收进去。 */
+    private fun openRack(now: Place, one: WorldLook.Thing) {
+        val print = java.util.UUID.randomUUID().toString()
+        if (now.view.play?.opensRack(one.id, print) == true) store.line.execute { store.keep(closet(now, one.id, print), pageOf(now, one)) }
+    }
+
+    private fun rack(ids: List<String>, now: Place) {
+        val old = now.rack
+        if (ids.isEmpty()) {
+            now.rack = null
+            now.offers.forEach { it.visibility = View.VISIBLE }
+            old?.animate()?.alpha(0f)?.setDuration(200)?.withEndAction { frame.removeView(old) }?.start()
+            return
+        }
+        val garment = ids[0]
+        val prints = ids.drop(2)
+        if (old == null || old.garment != garment || old.prints != prints) {
+            old?.let(frame::removeView)
+            val edge = max(dp(16), hole() + dp(8))
+            lateinit var new: RackView
+            new = RackView(this, garment, prints, { print ->
+                store.line.execute {
+                    val page = store.picture(closet(now, garment, print)) ?: return@execute
+                    val small = Bitmap.createScaledBitmap(page, 320, 320 * page.height / page.width, true)
+                    main.post { new.put(print, small) }
+                }
+            }) { print ->
+                sound.tone(if (print.isEmpty()) 660.0 else 880.0, 0.1, 0.1f)
+                now.view.play?.puts(print)
+            }
+            now.rack = new
+            now.offers.forEach { it.visibility = View.INVISIBLE }
+            frame.addView(new, frame.indexOfChild(now.bubble), FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, edge, dp(12)) })
+            Log.i(WorldView.TAG, "衣柜 $garment ${prints.size} 版")
+        }
+        now.rack?.worn = ids[1]
+    }
+
     // MARK: 开口说、教小熊
 
     private val ears by lazy {
@@ -460,12 +535,11 @@ class MainActivity : Activity() {
 
     private fun tellMic() { place?.view?.play?.tell(if (settings.hasMic && Listener.isSupported(this) && Listener.isAllowed(this)) Core.Life.Tell.MIC else Core.Life.Tell.NO_MIC) }
 
-    /** 正说着话没有，玩开口说的时候要告诉得勤一点：话一停就轮到她。 */
+    /** 正说着话没有，要告诉得勤一点：开口说、穿衣服时话一停就轮到下一句。 */
     private val mouth = object : Runnable {
         override fun run() {
             main.removeCallbacks(this)
             val now = place ?: return
-            now.talk ?: return
             now.view.play?.tell(if (sound.isTalking) Core.Life.Tell.SPEAKING else Core.Life.Tell.SILENT)
             main.postDelayed(this, 120)
         }
@@ -477,7 +551,6 @@ class MainActivity : Activity() {
             now.talk = null
             now.leave?.let(frame::removeView)
             now.leave = null
-            now.view.play?.tell(Core.Life.Tell.SILENT)
             for (one in listOf(now.home, now.stars, now.lock, now.book)) one.visibility = View.VISIBLE
             Log.i(WorldView.TAG, "开口说收场")
             return
@@ -492,7 +565,6 @@ class MainActivity : Activity() {
             for (one in listOf(now.home, now.stars, now.lock, now.book)) one.visibility = View.INVISIBLE
             now.leave = Key.round(this, "不玩了", R.drawable.ic_back, VIOLET).act { now.view.play?.tell(Core.Life.Tell.LEAVE) }.also { frame.addView(it, frame.indexOfChild(now.bubble) + 1, FrameLayout.LayoutParams(now.home.layoutParams as FrameLayout.LayoutParams)) }
             Log.i(WorldView.TAG, "开口说 ${scene.kind} ${scene.who}")
-            mouth.run()
             if (scene.kind != "teach") store.line.execute { for (one in scene.options) optionPicture(scene.kind, one, now, new) }
         }
         if (view.scene?.phase != scene.phase || view.scene?.isOpen != scene.isOpen || view.scene?.got != scene.got) Log.i(WorldView.TAG, "台上 ${scene.kind} ${scene.phase} ${if (scene.isOpen) "可以点" else "等着"} ${scene.got ?: "-"}")
@@ -756,6 +828,7 @@ class MainActivity : Activity() {
         board = Board(world, id, one, ticket, engine, view, isAwake)
         engine.onEdit = {
             view.refresh()
+            if (one?.isWorn == true) now.view.play?.edits(one.id)
             main.removeCallbacks(save)
             main.postDelayed(save, 600)
         }
@@ -780,6 +853,7 @@ class MainActivity : Activity() {
         val now = place ?: return
         board.view.finish()
         val thing = board.thing
+        val isNew = !board.isAwake
         if (isDone) {
             board.isAwake = true
             sound.play("awaken", 0.7f)
@@ -814,6 +888,10 @@ class MainActivity : Activity() {
                 // 念她涂的颜色："A pink rabbit!"
                 if (isDone) main.postDelayed({ if (place === now && this.board == null) sound.say(Core.name(now.id, thing.id, color, waking = true)) }, 900)
                 if (isDone && board.ticket != null) now.view.play?.serve(color) // 换好颜色了，它要道谢
+                if (isDone && thing.isWorn) { // 画好一件衣服：收进衣柜，小动物来穿上
+                    val print = java.util.UUID.randomUUID().toString()
+                    if (now.view.play?.sews(thing.id, print, color, isNew) == true) store.line.execute { store.keep(closet(now, thing.id, print), page) }
+                }
             }
         }
     }
@@ -1099,6 +1177,8 @@ class MainActivity : Activity() {
     private companion object {
         /** 惊喜画在 worlds/_days/gifts/<编号> 里，和 iPad 一样。 */
         const val GIFT_SHELF = "_days/gifts"
+        /** 衣服穿在哪，次序同 Wear.Slot。 */
+        val SLOTS = listOf("top", "bottom", "whole", "head", "socks", "shoes")
         val GIFTS = setOf("egg", "flower", "guest", "letter")
         val VIOLET = android.graphics.Color.parseColor("#7b5cf0")
         val DEMO = listOf("#ff3b30", "#ff9f0a", "#ffd60a", "#8fd14f", "#34c759", "#5ac8fa", "#0a84ff", "#a259e6", "#ff8fa3", "#a2845e")

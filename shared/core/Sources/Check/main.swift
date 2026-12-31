@@ -509,8 +509,11 @@ MainActor.assumeIsolated { nightfall() }
     pass(60, until: "Red")
     need(kinds.contains(.think), "惊喜：小动物想起昨天把它涂成红的")
     for (k, kind) in [DayGift.Kind.egg, .flower, .guest, .letter].enumerated() {
-        pass(12)
-        if k > 0 { play.rehearseGift() }
+        // 第一个是说完「我记得」自己来的，十秒不到就到了；后面的要叫一声，她没理的愿望先收起
+        if k > 0 {
+            pass(12)
+            play.rehearseGift()
+        }
         (said, kinds) = ([], [])
         pass(90, until: "Look! What's this?")
         need(teacher.gifts.waiting?.kind == kind, "惊喜：第 \(k + 1) 个来的是 \(kind)")

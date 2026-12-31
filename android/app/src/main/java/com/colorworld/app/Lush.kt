@@ -342,6 +342,19 @@ class Lush(private val context: Context, private val world: String, private val 
         }
     }
 
+    /** 模型要拿走了：它的描边不用再管。 */
+    fun forget(asset: FilamentAsset) {
+        val gone = lines.filter { it.shape in asset.entities }
+        lines -= gone.toSet()
+        for (one in gone) {
+            engine.renderableManager.run { setMaterialInstanceAt(getInstance(one.shape), one.part, one.old) }
+            engine.destroyMaterialInstance(one.look)
+        }
+    }
+
+    /** 穿上了哪几类衣服（每类一位，次序同 Wear.Slot）：压在底下的毛收起来。 */
+    fun tuck(id: String, worn: Int) = coats.filter { it.id == id && it.look.material.hasParameter("worn") }.forEach { it.look.setParameter("worn", worn.toFloat()) }
+
     private fun draw(dt: Float, awake: Set<String>) {
         for (one in lines) {
             one.warm = if (one.id == null) life else (one.warm + if (one.id in awake) dt / 1.8f else -dt / 0.9f).coerceIn(0f, 1f)

@@ -35,6 +35,11 @@ object Core {
     private external fun giftTap(slot: Int): Boolean
     private external fun giftMade(slot: Int)
     private external fun giftPainted(id: ByteArray)
+    private external fun wearEnter(have: ByteArray)
+    private external fun wearEdit(garment: ByteArray)
+    private external fun wearPainted(garment: ByteArray, print: ByteArray, color: ByteArray, isNew: Boolean): Boolean
+    private external fun wearTap(garment: ByteArray, print: ByteArray): Boolean
+    private external fun wearChoose(print: ByteArray)
     private external fun talkChoose(word: ByteArray)
     private external fun talkHear(lines: ByteArray, loud: Float, seconds: Double)
     private external fun talkTry(what: ByteArray)
@@ -170,6 +175,12 @@ object Core {
         fun opens(gift: String) = giftPainted(gift.toByteArray())
         fun tell(what: Tell) = playTell(what.ordinal)
         /** 开口说、教小熊：点了哪样；麦克风听到的几种写法、多大声、多长；自动试玩马上演 what。 */
+        /** 穿衣服：有哪些模型；正在改一件；画好了一件、点了挂着的一件，返回 true 就把画存成 print 这一版；衣柜里挑了一版，空的是脱下来。 */
+        fun dress(have: List<String>) = wearEnter(have.joinToString(",").toByteArray())
+        fun edits(garment: String) = wearEdit(garment.toByteArray())
+        fun sews(garment: String, print: String, color: String?, isNew: Boolean) = wearPainted(garment.toByteArray(), print.toByteArray(), color.orEmpty().toByteArray(), isNew)
+        fun opensRack(garment: String, print: String) = wearTap(garment.toByteArray(), print.toByteArray())
+        fun puts(print: String) = wearChoose(print.toByteArray())
         fun choose(word: String) = talkChoose(word.toByteArray())
         fun hear(lines: List<String>, loud: Float, seconds: Double) = talkHear(lines.joinToString("\n").toByteArray(), loud, seconds)
         fun tryTalk(what: String) = talkTry(what.toByteArray())
@@ -254,6 +265,8 @@ class WorldLook(json: JSONObject) {
         val swims = json.optBoolean("swims")
         /** 地面：点了是叫小动物过来。 */
         val isGround = json.optBoolean("isGround")
+        /** 晾着、挂着的衣服：画好了小动物会穿上。 */
+        val isWorn = json.optBoolean("isWorn")
         val sheet: String = json.getString("sheet")
         /** 没涂色时留着模型自带的样子（天空）。 */
         val keepsLook = json.getBoolean("keepsLook")

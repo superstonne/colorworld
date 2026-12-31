@@ -75,6 +75,14 @@ class ArtStore(private val root: File) {
     fun isAwake(world: String, id: String) =
         runCatching { JSONObject(AtomicFile(File(folder(world, id), "art.json")).openRead().use { it.reader().readText() }).optBoolean("isAwake") }.getOrDefault(false)
 
+
+    /** 一整张画：衣柜里的每一版（_wardrobe/<世界>/<衣服>/<编号>.png）。在 line 上叫。 */
+    fun picture(path: String): Bitmap? = android.graphics.BitmapFactory.decodeFile(File(root, "$path.png").path)
+    fun keep(path: String, page: Bitmap) {
+        val file = File(root, "$path.png").apply { parentFile?.mkdirs() }
+        write(AtomicFile(file)) { page.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     /** 家长清空：画全删掉。 */
     fun clear() = line.execute { root.deleteRecursively() }
 

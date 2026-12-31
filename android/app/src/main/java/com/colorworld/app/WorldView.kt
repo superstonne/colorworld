@@ -373,6 +373,11 @@ class WorldView(context: Context, private val world: String, private val look: W
                 Log.i(TAG, "点到门")
                 return@pick onDoor()
             }
+            suits.firstOrNull { hit.renderable in it.asset.entities }?.let { suit -> // 点到身上的衣服，就是点到它
+                Log.i(TAG, "点到 ${suit.who}")
+                look.things.firstOrNull { it.id == suit.who }?.let { onTap(it, x.toFloat(), y.toFloat(), isLong) }
+                return@pick
+            }
             val leaf = lush.owner(hit.renderable)
             val behind = if (lush.isLow(hit.renderable)) near(x.toFloat(), y.toFloat()) else null
             val names = if (leaf != null) listOf("paint_${behind ?: leaf}") else (0 until shapes.getPrimitiveCount(one)).map { shapes.getMaterialInstanceAt(one, it).name }
@@ -423,6 +428,13 @@ class WorldView(context: Context, private val world: String, private val look: W
                         one.animator.applyAnimation(0, all[k + 8] + FRAME)
                         if (all[k + 10] < 1) one.animator.applyCrossFade(0, all[k + 9] + FRAME, all[k + 10])
                         one.animator.updateBoneMatrices()
+                    }
+                    // 衣服和动物同一副骨头、同一条时间轴：摆在一处，播同一段
+                    for (suit in suits) if (suit.isOn && suit.who == one.id) {
+                        moves.setTransform(moves.getInstance(suit.asset.root), spot)
+                        suit.animator.applyAnimation(0, all[k + 8] + FRAME)
+                        if (all[k + 10] < 1) suit.animator.applyCrossFade(0, all[k + 9] + FRAME, all[k + 10])
+                        suit.animator.updateBoneMatrices()
                     }
                 }
                 is Prop -> {
@@ -578,6 +590,57 @@ class WorldView(context: Context, private val world: String, private val look: W
             val p = project(floatArrayOf(bits[k + 1], bits[k + 2], bits[k + 3], 1f), bits[k + 4]) ?: continue
             body(bits[k].toInt(), p[0], p[1], p[2], bits[k + 5])
         }
+    }
+
+    // MARK: 穿着的衣服
+
+    /** 一件穿着的：key 是 "衣服:哪一版"。读好了先不放进画面，轮到穿才放。 */
+    private class Suit(val who: String, val key: String, val asset: FilamentAsset, val animator: Animator, val map: Texture) { var isOn = false }
+    private val suits = mutableListOf<Suit>()
+    /** 每只该穿哪几件。 */
+    private val outfits = mutableMapOf<String, List<String>>()
+
+    fun hasSuit(who: String, key: String) = suits.any { it.who == who && it.key == key }
+
+    /** 读好一件，page 是她画的那一版。 */
+    fun tailor(who: String, key: String, bytes: ByteArray, page: Bitmap) = todo.addLast {
+        if (hasSuit(who, key)) return@addLast
+        val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).apply { flip() }
+        val asset = loader.createAsset(buffer) ?: return@addLast
+        dyes(bytes, asset)
+        fetcher.loadResources(asset)
+        val animator = asset.instance.animator
+        asset.releaseSourceData()
+        lush.trace(asset, who)
+        val map = texture(page)
+        asset.instance.materialInstances.filter { it.name == "paint_" + key.substringBefore(':') }.forEach { it.setParameter("baseColorMap", map, SMOOTH) }
+        suits += Suit(who, key, asset, animator, map)
+        change(who)
+    }
+
+    /** 身上就穿这几件，没读好的读好了再穿上；worn 是占着哪几类。 */
+    fun wear(who: String, keys: List<String>, worn: Int) = todo.addLast {
+        outfits[who] = keys
+        lush.tuck(who, worn)
+        change(who)
+    }
+
+    private fun change(who: String) {
+        val keys = outfits[who] ?: return
+        for (one in suits.filter { it.who == who }) {
+            if (one.key in keys) {
+                if (!one.isOn) scene.addEntities(one.asset.entities)
+                one.isOn = true
+            } else if (one.isOn) {
+                scene.removeEntities(one.asset.entities)
+                lush.forget(one.asset)
+                stuff.removeAll { it.asset === one.asset }
+                loader.destroyAsset(one.asset)
+                engine.destroyTexture(one.map)
+                suits -= one
+            }
+        }
+        Log.i(TAG, "$who 穿着 ${suits.filter { it.who == who && it.isOn }.joinToString(" ") { it.key.substringBefore(':') }}")
     }
 
     // MARK: 许愿送来的
@@ -804,6 +867,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         screen.detach()
         lush.close()
         assets.forEach(loader::destroyAsset)
+        suits.forEach { loader.destroyAsset(it.asset) }
         (listOfNotNull(cloud, toy, halo) + gifts.mapNotNull { it?.made }).forEach { loader.destroyAsset(it.asset) }
         materials.destroyMaterials()
         materials.destroy()
