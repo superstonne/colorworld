@@ -302,8 +302,8 @@ class MainActivity : Activity() {
             val page = if (one.keepsLook && fills.isEmpty() && saved?.second == null) null else sheet(now.id, one).page(fills, saved?.second)
             main.post {
                 if (isAwake) now.awake += one.id
-                now.colors[one.id] = saved?.first?.mainColor
-                now.used[one.id] = saved?.first?.used.orEmpty()
+                now.colors[one.id] = if (isDemo) fills.values.firstOrNull() else saved?.first?.mainColor
+                now.used[one.id] = if (isDemo) fills.values.toSet() else saved?.first?.used.orEmpty()
                 page?.let { now.view.show(one.id, it, isAwake) }
             }
         }
@@ -1069,7 +1069,7 @@ class MainActivity : Activity() {
             main.post { if (isle === now) now.core.tell(if (saved == null) Core.Isle.Tell.BLANK else Core.Isle.Tell.PAINTED, color.orEmpty()) }
         } }
         for (one in now.core.guests) store.line.execute {
-            val bytes = assets.open("models/${one.world}/${one.id}.glb").use { it.readBytes() }
+            val bytes = assets.open("models/${one.world}/${if (Lush.isFurry(this, one.world, one.id)) "fur/" else ""}${one.id}.glb").use { it.readBytes() }
             val page = picture(one.world, one.id)?.first ?: return@execute
             main.post { if (isle === now) now.stage.invite(one, bytes, page) }
         }
@@ -1108,7 +1108,7 @@ class MainActivity : Activity() {
     /** 她涂的一样东西：整张纸，和它原来的画纸。只在 store.line 上叫。 */
     private fun picture(world: String, id: String): Pair<Bitmap, Sheet>? {
         val thing = Core.open(world).things.firstOrNull { it.id == id } ?: return null
-        val sheet = Sheet(assets, "content/worlds/$world/${thing.sheet}", null)
+        val sheet = sheet(world, thing)
         if (intent.getBooleanExtra("painted", false)) return sheet.page(demo(sheet, id), null) to sheet
         val saved = store.read(world, id)
         return sheet.page(saved?.first?.fills.orEmpty(), saved?.second) to sheet

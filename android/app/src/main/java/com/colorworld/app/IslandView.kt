@@ -136,7 +136,7 @@ class IslandView(context: Context, private val isle: Core.Isle, private val edge
         wish.visibility = if (asks) VISIBLE else GONE
         if (asks) {
             val low = if (isPhone) big / 2 + 144 * u else big * 2
-            wish.x = clamp(all[Core.Isle.WISH] * dp, big, w - big) - wish.width / 2f
+            wish.x = clamp(all[Core.Isle.WISH] * dp, big, w - side - max(84 * u, 68 * dp) * 1.2f - big / 2) - wish.width / 2f
             wish.y = clamp(all[Core.Isle.WISH + 1] * dp - big * 0.6f, big + 80 * u, h - low) - wish.height / 2f
         }
         glow.at(if (all[Core.Isle.HAND + 2] > 0) all[Core.Isle.HAND] * dp to all[Core.Isle.HAND + 1] * dp else null)

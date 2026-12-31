@@ -334,9 +334,9 @@ def works():
     shown = {k: v for k, v in spots().items() if k.startswith("作品:")}
     gift = next((k for k in shown if k.startswith("作品:gift:")), None)
     assert gift, f"惊喜没有挂出来：{list(shown)}"
-    said = log().count("说 ")
+    said = log().count("!")  # 有录音是「说 …!」，没有是「系统读 …!」
     tap(*shown[gift][:2])
-    wait("说 ", said + 1)
+    wait("!", said + 1)
     tap(*shown["作品:art:rabbit"][:2])
     wait("去看 forest rabbit")
     rest(2)
@@ -570,7 +570,7 @@ def building():
     done = sum(put(w * x, h * y) for x, y in ((0.4, 0.5), (0.5, 0.5), (0.6, 0.55)))
     print("点了三下，放下", done, "块")
     assert done >= 2, "点空地放不下积木"
-    drag((w * 0.35, h * 0.62), (w * 0.62, h * 0.64))
+    drag((w * 0.35, h * 0.36), (w * 0.66, h * 0.36), 1100)
     shot("isle-row")
     key = spots()
     drag(key["岛:door"][:2], (w * 0.45, h * 0.42), 900)
@@ -581,7 +581,7 @@ def building():
     key = spots()
     tap(*key["岛:拿走"][:2])
     shot("isle-hammer")
-    print("敲掉", put(w * 0.5, h * 0.62, "小岛声 island-break"))
+    print("敲掉", put(w * 0.5, h * 0.45, "小岛声 island-break"))
     tap(*key["岛:撤销"][:2])
     tap(*spots()["岛:拿走"][:2])
     tap(*spots()["岛:看整座岛"][:2])
@@ -643,7 +643,8 @@ if os.environ.get("ONLY") == "talk":
     sys.exit()
 if os.environ.get("ONLY") == "gift":
     width = Image.open(io.BytesIO(sh("exec-out", "screencap", "-p"))).width
-    gifts()
+    if "WORKS" not in os.environ:
+        gifts()
     works()
     sys.exit()
 if os.environ.get("ONLY") == "farm":

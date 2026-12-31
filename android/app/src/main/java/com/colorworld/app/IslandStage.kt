@@ -72,6 +72,9 @@ class IslandStage(context: Context, private val isle: Core.Isle, usesVulkan: Boo
     private val molds = mutableMapOf<String, Pair<ByteArray, ByteArray>>()
     private class Guest(val asset: FilamentAsset, val animator: Animator)
     private val guests = mutableListOf<Guest>()
+    /** 小动物的毛和会变细的描边，和世界里同一套画法。 */
+    private val lush by lazy { Lush(context, "", engine, scene, null) }
+    private val awake = mutableSetOf<String>()
     private var sky: FilamentAsset? = null
 
     init {
@@ -201,6 +204,10 @@ class IslandStage(context: Context, private val isle: Core.Isle, usesVulkan: Boo
         val map = texture(page)
         pages["guest:${one.world}/${one.id}"] = map
         asset.instance.materialInstances.filter { it.name == "paint_${one.id}" }.forEach { it.setParameter("baseColorMap", map, SMOOTH) }
+        lush.trace(asset, one.id)
+        lush.groom(asset, one.id)
+        lush.dye(one.id, map)
+        awake += one.id
         guests += Guest(asset, animator)
         Log.i(WorldView.TAG, "小岛来了 ${one.id}")
     }
@@ -233,7 +240,12 @@ class IslandStage(context: Context, private val isle: Core.Isle, usesVulkan: Boo
         val isOn = isle.step(dt)
         // 新的网格先做好，再照这一帧的数摆，换一块的时候不会闪
         while (true) show(isle.next() ?: break)
-        if (isOn) { pose(isle.numbers); onFrame(isle.numbers) }
+        if (isOn) {
+            pose(isle.numbers)
+            lush.hour(0f, 0f, 1f)
+            lush.step(dt, awake, emptyList(), isle.numbers.copyOf(3), isStill = true) { null }
+            onFrame(isle.numbers)
+        }
         val swap = swap ?: return
         if (screen.isReadyToRender && renderer.beginFrame(swap, now)) {
             renderer.render(view)
@@ -373,6 +385,7 @@ class IslandStage(context: Context, private val isle: Core.Isle, usesVulkan: Boo
         pieces.clear()
         guests.forEach { loader.destroyAsset(it.asset) }
         sky?.let(loader::destroyAsset)
+        lush.close()
         materials.destroyMaterials()
         materials.destroy()
         loader.destroy()
