@@ -42,6 +42,19 @@ class PaintEngine(val sheet: Sheet, saved: Art?, savedBrush: Bitmap?, private va
     private val log = saved?.log.orEmpty().toMutableList()
     var hasBrush = savedBrush != null
         private set
+    val isDrawing get() = stroke != null
+    /** 每一块整块填的颜色。 */
+    val filled: Map<String, String> get() = fills
+    val stepCount get() = log.size
+    /** 刚涂的那一下在哪一块、什么颜色（魔法笔是空的）；擦的、涂白的、涂在外面的是 null。 */
+    fun lastPainted(): Pair<Int, String>? {
+        val last = log.lastOrNull() ?: return null
+        val isMagic = last.getString("tool") == Tool.magic.name
+        if (last.getString("tool") == Tool.eraser.name || (last.getString("color") == WHITE && !isMagic)) return null
+        val path = last.getJSONArray("path")
+        val region = sheet.region(path.getInt(0) / 4f, path.getInt(1) / 4f) ?: return null
+        return region to if (isMagic) "" else last.getString("color")
+    }
     val isBlank get() = fills.isEmpty() && !hasBrush
 
     /** 笔迹层，和它上一步结束时的样子。撤销从后面这张里取。 */

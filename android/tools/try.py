@@ -643,8 +643,8 @@ def building():
 
 # 每个世界里有哪些小玩法，见 shared/core/Port/Games.swift 的 doors
 GAMES = {
-    "castle": ["welcome", "feast", "tale"], "farm": ["tale"], "forest": ["skills", "tale"], "ocean": ["patrol", "tidy", "tale"], "park": ["tent", "tale", "doing"],
-    "rainbow": ["spring", "parade", "tale"], "seaside": ["tale"], "stars": ["movie", "tale"], "toyroom": ["feast", "toys-show", "toys-cup", "toys-gift", "toys-puzzle"],
+    "castle": ["welcome", "feast", "tale"], "farm": ["tale", "draw"], "forest": ["skills", "tale"], "ocean": ["patrol", "tidy", "tale"], "park": ["tent", "tale", "doing"],
+    "rainbow": ["spring", "parade", "tale", "mirror"], "seaside": ["tale", "draw"], "stars": ["movie", "recall", "tale"], "toyroom": ["feast", "toys-show", "toys-cup", "toys-gift", "toys-puzzle"],
 }
 ENDLESS = {"spring", "doing", "movie"}  # 这几样她不走就一直开着
 

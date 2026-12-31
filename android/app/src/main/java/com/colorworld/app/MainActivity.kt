@@ -70,7 +70,13 @@ class MainActivity : Activity() {
         var seeds: View? = null
         /** 小玩法下面的那一排。 */
         var shelf: GameTray? = null
-        val extras get() = listOfNotNull(shelf, seeds, hints, home, stars, lock, book, bubble, wish, tray, thought, card, talk, leave, rack) + offers
+        /** 右下角的白纸：想画什么就画什么。 */
+        var blank: Key? = null
+        /** 正照着镜子的那张纸，点到哪一块问它。 */
+        var glass: Sheet? = null
+        /** 这个世界里有没有镜子。 */
+        var hasMirror = false
+        val extras get() = listOfNotNull(blank, shelf, seeds, hints, home, stars, lock, book, bubble, wish, tray, thought, card, talk, leave, rack) + offers
         /** 画好过的。 */
         val awake = mutableSetOf<String>()
         /** 每样用得最多的颜色，点到时念。 */
@@ -226,6 +232,7 @@ class MainActivity : Activity() {
         watch.run()
         mouth.run()
         tellPainted(now)
+        bringDrawings(now)
         play(now)
         tellMic()
         now.view.play?.dress(assets.list("models/${now.id}/wear").orEmpty().flatMap { who -> assets.list("models/${now.id}/wear/$who").orEmpty().map { "$who/" + it.removeSuffix(".glb") } })
@@ -311,7 +318,8 @@ class MainActivity : Activity() {
                 val life = now.view.play
                 if (place !== now || life == null) return
                 val was = isOn
-                isOn = life.game(if (isOn) "" else what, wrong = step == 3)
+                if (what == "draw" && !isOn) demoDoodle(now)
+                isOn = life.game(if (isOn || what == "draw") "" else what, wrong = step == 3)
                 if (isOn && intent.getBooleanExtra("hands", false)) return // --ez hands true：只开个头，后面用手指玩
                 if (isOn != was) Log.i(WorldView.TAG, if (isOn) "开始玩 $what" else "玩完了 $what")
                 if (was && !isOn) return
@@ -319,6 +327,25 @@ class MainActivity : Activity() {
                 main.postDelayed(this, if (isOn) 3500 else 1500)
             }
         }, 5000)
+    }
+
+    /** 替她在白纸上画一辆歪歪的车。 */
+    private fun demoDoodle(now: Place) {
+        val id = now.view.play?.draft() ?: return
+        val brush = Bitmap.createBitmap(Sheet.PIXELS_WIDE, Sheet.PIXELS_HIGH, Bitmap.Config.ARGB_8888)
+        val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 34f; strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND }
+        android.graphics.Canvas(brush).run {
+            pen.color = Color.parseColor("#ff3b30")
+            drawPath(android.graphics.Path().apply { moveTo(420f, 760f); lineTo(430f, 600f); lineTo(640f, 570f); lineTo(740f, 420f); lineTo(1010f, 430f); lineTo(1080f, 590f); lineTo(1220f, 640f); lineTo(1210f, 770f); close() }, pen)
+            pen.color = Color.parseColor("#0a84ff")
+            drawCircle(600f, 790f, 80f, pen)
+            drawCircle(1030f, 800f, 84f, pen)
+            pen.color = Color.parseColor("#34c759")
+            drawLine(560f, 670f, 900f, 660f, pen)
+        }
+        store.save("$DRAWN_SHELF/${now.id}", id, Art(isAwake = true), brush)
+        Ink.read(brush)?.let { hand(now, id, it) }
+        now.view.play?.drew(id)
     }
 
     private fun leaveWorld(fresh: String? = null) {
@@ -339,12 +366,15 @@ class MainActivity : Activity() {
 
     /** 每样东西贴上她上次画的；没画过的是白纸，天空没画过就留着原来的样子。 */
     private fun dress(now: Place, isDemo: Boolean) {
+        store.line.execute { now.hasMirror = org.json.JSONObject(assets.open("content/worlds/${now.id}/world.json").use { it.reader().readText() }).has("mirror") }
         for (one in now.look.things) store.line.execute {
             if (place !== now) return@execute // 已经走了，不用再忙
             val saved = if (isDemo) null else store.read(now.id, one.id)
             val fills = if (isDemo && !one.keepsLook) demo(sheet(now.id, one), one.id) else saved?.first?.fills.orEmpty()
             val isAwake = isDemo || saved?.first?.isAwake == true
-            val page = if (one.keepsLook && fills.isEmpty() && saved?.second == null) null else sheet(now.id, one).page(fills, saved?.second)
+            val paper = sheet(now.id, one)
+            val page = if (one.keepsLook && fills.isEmpty() && saved?.second == null) null else paper.page(fills, saved?.second)
+            if (isAwake && page != null) dots(now, one, page, paper)
             main.post {
                 if (isAwake) now.awake += one.id
                 now.colors[one.id] = if (isDemo) fills.values.firstOrNull() else saved?.first?.mainColor
@@ -353,6 +383,13 @@ class MainActivity : Activity() {
             }
         }
         store.line.execute { main.post { now.view.dressed() } }
+    }
+
+    /** 有镜子的世界：她把小动物的耳朵、尾巴涂成了什么颜色，先量好。只在 store.line 上叫。 */
+    private fun dots(now: Place, one: WorldLook.Thing, page: Bitmap, sheet: Sheet) {
+        if (!now.hasMirror || !one.isActor) return
+        val dots = Ink.dots(page, sheet)
+        main.post { Core.dots("art:${now.id}/${one.id}", dots) }
     }
 
     private fun demo(sheet: Sheet, id: String) = sheet.inside.associate { it.toString() to DEMO[(id.hashCode() + it * 3).mod(DEMO.size)] }
@@ -444,6 +481,7 @@ class MainActivity : Activity() {
             }
             "add" -> { sound.add(one.en, one.zh); one.picture?.let { key -> small(key, now) { now.bubble.put(it) } } }
             "started" -> hidePen()
+            "blank" -> blank(one.ids.isNotEmpty(), now)
             "tone" -> sound.tone(one.ids[0].toDouble(), one.ids[1].toDouble(), one.ids[2].toFloat(), one.ids.getOrNull(3)?.toDouble())
             "shelf" -> shelf(one.tray, now)
             "slowly" -> one.en?.let(sound::saySlowly)
@@ -561,10 +599,101 @@ class MainActivity : Activity() {
         for (one in listOf(now.stars, now.lock, now.book) + now.offers) one.visibility = if (tray == null) View.VISIBLE else View.INVISIBLE
         tray ?: return
         hidePen()
-        val new = GameTray(this, tray, max(dp(16), hole() + dp(8)), { id -> sound.tone(880.0, 0.1, 0.1f); now.view.play?.picks(id) }, { k, x, y -> now.view.play?.drops(k, x, y) == true })
+        val new = GameTray(this, tray, max(dp(16), hole() + dp(8)), { id -> sound.tone(880.0, 0.1, 0.1f); now.view.play?.picks(id) }, { k, x, y -> now.view.play?.drops(k, x, y) == true }, { x, y -> touchMirror(x, y, now) })
         now.shelf = new
         frame.addView(new, frame.indexOfChild(now.bubble))
-        for (key in new.wanted) small(key, now) { new.put(key, it) }
+        if (tray.kind == "mirror") reflect(tray.picture!!, now, new) else for (key in new.wanted) small(key, now) { new.put(key, it) }
+    }
+
+    /** 镜子里要整张清楚的，点到哪一块也要知道。 */
+    private fun reflect(key: String, now: Place, view: GameTray) {
+        now.glass = null
+        store.line.execute {
+            val page = paper(key, isWhole = true)?.first ?: return@execute
+            val (world, id) = key.removePrefix("art:").split("/")
+            val sheet = now.look.things.firstOrNull { it.id == id }?.let { sheet(world, it) } ?: return@execute
+            sheet.region(0f, 0f) // 先读好，点的时候不等
+            main.post { if (now.shelf === view) { now.glass = sheet; view.put(key, page) } }
+        }
+    }
+
+    private fun touchMirror(x: Float, y: Float, now: Place) {
+        val sheet = now.glass ?: return
+        now.view.play?.drops(sheet.region(x, y) ?: -1, x.toDouble(), y.toDouble())
+    }
+
+    // MARK: 随便画了就能玩（规则在 ios 的 Draw/，画存在 _drawn 里）
+
+    /** 右下角的白纸按钮：能画时在，玩着别的时收起来。 */
+    private fun blank(isOn: Boolean, now: Place) {
+        val key = now.blank ?: Key(this, "随便画") { g, s ->
+            val card = android.graphics.RectF(-s * 0.46f, -s * 0.46f, s * 0.46f, s * 0.46f)
+            val brush = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; setShadowLayer(s * 0.08f, 0f, s * 0.03f, Color.argb(46, 0, 0, 0)) }
+            g.drawRoundRect(card, s * 0.24f, s * 0.24f, brush)
+            brush.clearShadowLayer()
+            brush.style = android.graphics.Paint.Style.STROKE
+            brush.strokeWidth = s * 0.05f
+            brush.color = Color.parseColor("#ffb3d1")
+            g.drawRoundRect(card, s * 0.24f, s * 0.24f, brush)
+            Key.icon(this@MainActivity, g, R.drawable.ic_doodle, s * 0.56f, Color.parseColor("#ff6fae"))
+        }.act { doodle(now) }.also {
+            now.blank = it
+            val edge = max(dp(16), hole() + dp(8))
+            // 说话、教小熊那两个在最下面一排，它在上面
+            frame.addView(it, frame.indexOfChild(now.bubble), FrameLayout.LayoutParams(dp(76), dp(76), Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, edge, dp(14 + 84)) })
+            it.post { IntArray(2).also(it::getLocationInWindow).let { p -> Log.i(WorldView.TAG, "按钮 随便画 ${p[0] + it.width / 2} ${p[1] + it.height / 2} 1 1") } }
+        }
+        key.visibility = if (isOn) View.VISIBLE else View.INVISIBLE
+    }
+
+    /** 拿一张白纸，上次没画完的接着画。 */
+    private fun doodle(now: Place) {
+        if (!now.isReady || board != null || isOpening) return
+        hidePen()
+        val id = now.view.play?.draft() ?: return
+        now.view.play?.tell(Core.Life.Tell.BUSY)
+        sound.tone(660.0, 0.14, 0.1f, 990.0)
+        isOpening = true
+        store.line.execute {
+            val world = "$DRAWN_SHELF/${now.id}"
+            val saved = store.read(world, id)
+            val engine = PaintEngine(Sheet(FoodPaper.of(this, null)), saved?.first, saved?.second, undoFolder)
+            engine.sheet.outside
+            engine.sheet.lines
+            main.post { if (!isDestroyed) present(now, world, id, null, Core.Life.Ticket(id, "drawn", null, null), engine, false) }
+        }
+    }
+
+    /** 画好了：变成立体的，出来让她选吃还是坐。 */
+    private fun cutOut(now: Place, board: Board) {
+        val engine = board.engine
+        store.line.execute {
+            val ink = engine.brushCopy()?.let(Ink::read)
+            engine.close()
+            main.post {
+                if (isDestroyed || place !== now || ink == null) return@post
+                hand(now, board.id, ink)
+                now.view.play?.drew(board.id)
+                Log.i(WorldView.TAG, "随便画好了")
+            }
+        }
+    }
+
+    private fun hand(now: Place, id: String, ink: Ink) {
+        Core.ink(id, ink)
+        now.view.paper("drawn:$id", ink.page)
+    }
+
+    /** 上次停在这儿的几样，进来以后摆回去。 */
+    private fun bringDrawings(now: Place) {
+        val all = now.view.play?.parked().orEmpty()
+        store.line.execute {
+            for (id in all) {
+                val ink = store.read("$DRAWN_SHELF/${now.id}", id)?.second?.let(Ink::read) ?: continue
+                main.post { if (place === now) hand(now, id, ink) }
+            }
+            main.post { if (place === now) now.view.play?.inked() }
+        }
     }
 
     /** 一张画的小图，key 的写法见 Port/Stage.swift。 */
@@ -1059,6 +1188,7 @@ class MainActivity : Activity() {
         board = Board(world, id, one, ticket, engine, view, isAwake)
         engine.onEdit = {
             view.refresh()
+            chatPainted(engine)
             if (one?.isWorn == true) now.view.play?.edits(one.id)
             main.removeCallbacks(save)
             main.postDelayed(save, 600)
@@ -1067,7 +1197,37 @@ class MainActivity : Activity() {
         view.alpha = 0f
         view.animate().alpha(1f).setDuration(220).withEndAction { if (board?.view === view) now.view.pause() }.start() // 盖住了就不用再画 3D
         listenBack()
+        startChat(world, id.takeIf { one != null }.orEmpty(), engine)
         Log.i(WorldView.TAG, "打开画板 ${ticket?.word ?: ticket?.kind ?: id}")
+    }
+
+    // MARK: 涂色时陪聊（规则在 Port/PaintTalk.swift）
+
+    /** 记到第几步了；撤销以后步数会变少。 */
+    private var chatSteps = 0
+    private val chatTick = object : Runnable {
+        override fun run() {
+            val engine = board?.engine ?: return
+            if (settings.hasPaintTalk && settings.hasVoice && parent == null && resting == null) Core.chatLine(engine.isDrawing, sound.isTalking, engine.filled)?.let {
+                Log.i(WorldView.TAG, "陪聊 ${it.en}")
+                sound.say(it)
+            }
+            main.postDelayed(this, 300)
+        }
+    }
+
+    private fun startChat(world: String, id: String, engine: PaintEngine?) {
+        main.removeCallbacks(chatTick)
+        Core.chat(world, if (settings.hasPaintTalk && settings.hasVoice) id else "")
+        chatSteps = engine?.stepCount ?: return
+        if (id.isNotEmpty()) main.postDelayed(chatTick, 300)
+    }
+
+    private fun chatPainted(engine: PaintEngine) {
+        val isNew = engine.stepCount > chatSteps
+        chatSteps = engine.stepCount
+        val last = if (isNew) engine.lastPainted() else null
+        Core.chatted(last?.first, last?.second.orEmpty())
     }
 
     private val save = Runnable { keep() }
@@ -1084,6 +1244,7 @@ class MainActivity : Activity() {
         isle?.let { board.view.finish(); return closeSkin(it, board, isDone) }
         val now = place ?: return
         board.view.finish()
+        startChat("", "", null)
         val thing = board.thing
         val isNew = !board.isAwake
         if (isDone) {
@@ -1101,7 +1262,7 @@ class MainActivity : Activity() {
         board.view.animate().alpha(0f).setDuration(220).withEndAction { frame.removeView(board.view) }.start()
         val engine = board.engine
         if (thing == null) {
-            if (board.ticket?.kind in GIFTS) unwrap(now, board, isDone) else if (isDone && board.ticket?.kind == "crop") plant(now, board) else if (isDone) serve(now, board) else store.line.execute(engine::close)
+            if (board.ticket?.kind in GIFTS) unwrap(now, board, isDone) else if (isDone && board.ticket?.kind == "crop") plant(now, board) else if (isDone && board.ticket?.kind == "drawn") cutOut(now, board) else if (isDone) serve(now, board) else store.line.execute(engine::close)
             return
         }
         store.line.execute {
@@ -1109,6 +1270,7 @@ class MainActivity : Activity() {
             val color = engine.mainColor()
             val used = engine.art(true).used
             store.note(now.id, thing.id, color)
+            dots(now, thing, page, engine.sheet)
             engine.close()
             main.post {
                 if (isDestroyed || place !== now) return@post
@@ -1422,6 +1584,7 @@ class MainActivity : Activity() {
         val whole = when (work.kind) {
             "art" -> portrait(work.world, work.id)
             "gift" -> giftPage(Core.Life.Ticket(work.id, "gift", work.word, work.form))
+            "drawn" -> Sheet(FoodPaper.of(this, null)).page(emptyMap(), store.read("$DRAWN_SHELF/${work.world}", work.id)?.second)
             "crop" -> store.read("$CROP_SHELF/${work.world}", work.id).let { saved -> Sheet(FoodPaper.of(this, work.word)).page(saved?.first?.fills.orEmpty(), saved?.second) }
             "keepsake" -> Core.open(work.world).things.firstOrNull { it.id == work.who }?.let { thing ->
                 val saved = store.read("_wishes/${work.world}", work.id)
@@ -1437,6 +1600,7 @@ class MainActivity : Activity() {
     /** 点一件作品：世界上的就去它那里，它开心地动一下；别的念名字。 */
     private fun visit(work: GalleryView.Work) {
         sound.tone(880.0, 0.1, 0.1f)
+        if (work.kind == "drawn") return // 不猜她画的是什么
         if (work.kind != "art") return sound.say(Core.Said(work.name.replaceFirstChar(Char::uppercase) + "!", null))
         visiting = work
         closeGallery()
@@ -1652,6 +1816,7 @@ class MainActivity : Activity() {
         const val GIFT_SHELF = "_days/gifts"
         /** 种的菜画在 worlds/_garden/<世界>/<编号> 里，和 iPad 一样。 */
         const val CROP_SHELF = "_garden"
+        const val DRAWN_SHELF = "_drawn"
         /** 小岛上的花纹画在 worlds/_island/skins/<编号> 里，和 iPad 一样。 */
         const val SKIN_SHELF = "_island/skins"
         /** 花纹的线是暖棕色的，和 iPad 的 Toy.warm 一样。 */

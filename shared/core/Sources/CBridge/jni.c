@@ -267,6 +267,37 @@ CORE(void, gamePick)(JNIEnv *env, jobject self, jbyteArray id) {
     free(i);
 }
 CORE(jboolean, gameDrop)(JNIEnv *env, jobject self, jint piece, jdouble x, jdouble y) { return cw_game_drop(piece, x, y) != 0; }
+CORE(void, chatStart)(JNIEnv *env, jobject self, jbyteArray world, jbyteArray element) {
+    char *w = take(env, world), *e = take(env, element);
+    cw_chat_start(w, e);
+    free(w);
+    free(e);
+}
+CORE(void, chatPainted)(JNIEnv *env, jobject self, jint region, jbyteArray color) {
+    char *c = take(env, color);
+    cw_chat_painted(region, c);
+    free(c);
+}
+CORE(jbyteArray, chatNext)(JNIEnv *env, jobject self, jboolean isDrawing, jboolean isTalking, jbyteArray fills) {
+    char *f = take(env, fills);
+    jbyteArray out = give(env, cw_chat_next(isDrawing, isTalking, f));
+    free(f);
+    return out;
+}
+CORE(void, fieldAdd)(JNIEnv *env, jobject self, jbyteArray id, jfloatArray corners) {
+    char *i = take(env, id);
+    jfloat *c = (*env)->GetFloatArrayElements(env, corners, NULL);
+    cw_field_add(i, c, (*env)->GetArrayLength(env, corners));
+    (*env)->ReleaseFloatArrayElements(env, corners, c, JNI_ABORT);
+    free(i);
+}
+CORE(void, fieldMake)(JNIEnv *env, jobject self, jbyteArray grounds) {
+    char *g = take(env, grounds);
+    cw_field_make(g);
+    free(g);
+}
+CORE(void, fieldUse)(JNIEnv *env, jobject self) { cw_field_use(); }
+CORE(jbyteArray, fieldWhat)(JNIEnv *env, jobject self) { return give(env, cw_field_what()); }
 CORE(jbyteArray, draw)(JNIEnv *env, jobject self, jint what, jbyteArray id) {
     char *i = take(env, id), *text = cw_draw(what, i);
     free(i);

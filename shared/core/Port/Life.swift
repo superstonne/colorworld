@@ -260,11 +260,13 @@ final class Life {
     /// 从 base 开始左右轮着找一个角度：seen 里的每一处都没有别的动物挡着，也合 fits 的意。
     private func clearView(_ star: Actor?, _ seen: [SIMD3<Float>], target: SIMD3<Float>, distance: Float, pitches: [Float], from base: Float,
                            fits: (CameraPose) -> Bool = { _ in true }) -> CameraPose? {
+        let ground = Surroundings(field: field)
         for pitch in pitches {
             for k in 0..<13 {
                 let off = Float((k + 1) / 2) * 0.35 * (k % 2 == 1 ? 1 : -1)
                 let pose = CameraPose(target: target, distance: distance, pitch: pitch, yaw: base + off)
-                if fits(pose), order.allSatisfy({ other in other === star || !seen.contains { covers(other, from: pose.eye, to: $0) } }) { return pose }
+                guard fits(pose), seen.allSatisfy({ ground.sees(from: pose.eye, $0, slack: 0.5) }) else { continue }
+                if order.allSatisfy({ other in other === star || !seen.contains { covers(other, from: pose.eye, to: $0) } }) { return pose }
             }
         }
         return nil
@@ -447,8 +449,10 @@ final class Life {
     private(set) var isHeld = false
     func fly(to pose: CameraPose, duration: Float, slack: Float) { driver.fly(to: pose, duration: duration, slack: slack, around: surroundings) }
 
+    /// 岛上不动的东西占着哪里，Kotlin 在后台量好了送来；没送来之前镜头不躲。
+    var field: CameraField?
     var surroundings: Surroundings {
-        Surroundings(field: nil, bodies: order.map { a in
+        Surroundings(field: field, bodies: order.map { a in
             let p = a.entity.position, r = a.wide / 2
             return Surroundings.Body(x: p.x, z: p.z, low: p.y + min(r, a.height / 2), high: p.y + max(a.height - r, a.height / 2), radius: r)
         })

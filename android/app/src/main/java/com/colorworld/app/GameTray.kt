@@ -25,7 +25,7 @@ import kotlin.math.min
  * 摆什么、哪个亮着都由 Swift 那边说（Port/Games.swift 的 Tray），这边画出来，点了告诉它。样子和 iPad 的那几个 Tray 一样。
  */
 @SuppressLint("ViewConstructor")
-class GameTray(context: Context, first: Core.Life.Tray, edge: Int, private val onPick: (String) -> Unit, private val onDrop: (Int, Double, Double) -> Boolean) : FrameLayout(context) {
+class GameTray(context: Context, first: Core.Life.Tray, edge: Int, private val onPick: (String) -> Unit, private val onDrop: (Int, Double, Double) -> Boolean, private val onMirror: (Float, Float) -> Unit) : FrameLayout(context) {
     private val dp = resources.displayMetrics.density
     private val isSmall = resources.configuration.smallestScreenWidthDp < 600
     var tray = first
@@ -35,13 +35,18 @@ class GameTray(context: Context, first: Core.Life.Tray, edge: Int, private val o
     private val keys = mutableMapOf<String, Key>()
     private var ear: Key? = null
     private var board: PuzzleView? = null
+    private var mirror: MirrorView? = null
     private val brush = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
 
     init {
         clipChildren = false
         clipToPadding = false
-        if (first.kind == "jigsaw") {
+        if (first.kind == "mirror") {
+            mirror = MirrorView(context, first, onMirror) { onPick("close") }.also { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
+            alpha = 0f
+            animate().alpha(1f).setDuration(260).start()
+        } else if (first.kind == "jigsaw") {
             board = PuzzleView(context, first, onDrop).also { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
         } else {
             val (small, big, gap) = when (first.kind) {
@@ -49,7 +54,7 @@ class GameTray(context: Context, first: Core.Life.Tray, edge: Int, private val o
                 "balloons" -> Triple(76, 104, 18)
                 "skills" -> Triple(80, 108, 18)
                 "movie" -> Triple(80, 112, 14)
-                "yesno" -> Triple(88, 124, 40)
+                "yesno", "draw" -> Triple(88, 124, 40)
                 else -> Triple(88, 124, 20)
             }
             val room = resources.displayMetrics.widthPixels - 2 * edge - 48 * dp
@@ -90,6 +95,7 @@ class GameTray(context: Context, first: Core.Life.Tray, edge: Int, private val o
         if (new.kind != tray.kind || new.cards.map { it.id } != tray.cards.map { it.id } || new.picture != tray.picture) return false
         tray = new
         board?.change(new)
+        mirror?.change(new)
         ear?.visibility = if (new.isHearing) VISIBLE else GONE
         for (card in new.cards) keys[card.id]?.run {
             val big = if (card.isHinted) 1.16f else 1f
@@ -105,7 +111,7 @@ class GameTray(context: Context, first: Core.Life.Tray, edge: Int, private val o
 
     fun put(key: String, picture: Bitmap) {
         pictures[key] = picture
-        if (key == tray.picture) board?.picture = picture
+        if (key == tray.picture) { board?.picture = picture; mirror?.picture = picture }
         keys.values.forEach(View::invalidate)
     }
 
@@ -185,6 +191,7 @@ class GameTray(context: Context, first: Core.Life.Tray, edge: Int, private val o
         val ICONS = mapOf(
             "music.note" to R.drawable.ic_note, "hand.thumbsup.fill" to R.drawable.ic_thumb, "hand.raised.fill" to R.drawable.ic_palm,
             "figure.pool.swim" to R.drawable.ic_swim, "bird.fill" to R.drawable.ic_bird, "figure.run" to R.drawable.ic_run, "figure.walk" to R.drawable.ic_walk, "hare.fill" to R.drawable.ic_hare,
+            "fork.knife" to R.drawable.ic_fork, "car.fill" to R.drawable.ic_car,
         )
     }
 }

@@ -306,7 +306,65 @@ class Glb {
         }
 
         fun mesh(points: FloatArray, normals: FloatArray, faces: IntArray, isFlat: Boolean, isClear: Boolean) =
-            Glb().apply { add(points, normals, faces, isFlat = isFlat, isClear = isClear, isDouble = true) }.bytes()
+            Glb().apply { add(points, normals, faces, isFlat = isFlat, isClear = isClear) }.bytes()
+
+        /** 一份 glb 里 names 那几样的三角形，世界里的坐标，九个数一个。只认我们自己导出的那种（没压缩、浮点的点）。 */
+        fun triangles(all: ByteArray, names: Set<String>): Map<String, FloatArray> {
+            val file = ByteBuffer.wrap(all).order(ByteOrder.LITTLE_ENDIAN)
+            val size = file.getInt(12)
+            val doc = JSONObject(String(all, 20, size))
+            val data = 20 + size + 8
+            val nodes = doc.getJSONArray("nodes")
+            val accessors = doc.getJSONArray("accessors")
+            val views = doc.getJSONArray("bufferViews")
+            fun start(a: JSONObject) = data + views.getJSONObject(a.getInt("bufferView")).optInt("byteOffset") + a.optInt("byteOffset")
+            val out = mutableMapOf<String, FloatArray>()
+            fun walk(k: Int, base: FloatArray, into: MutableList<FloatArray>) {
+                val node = nodes.getJSONObject(k)
+                fun list(key: String, usual: FloatArray) = node.optJSONArray(key)?.let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } } ?: usual
+                val own = FloatArray(16)
+                if (node.has("matrix")) list("matrix", own).copyInto(own) else {
+                    val (x, y, z, w) = list("rotation", floatArrayOf(0f, 0f, 0f, 1f))
+                    val s = list("scale", floatArrayOf(1f, 1f, 1f))
+                    val t = list("translation", FloatArray(3))
+                    floatArrayOf(
+                        (1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y + z * w) * s[0], 2 * (x * z - y * w) * s[0], 0f,
+                        2 * (x * y - z * w) * s[1], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z + x * w) * s[1], 0f,
+                        2 * (x * z + y * w) * s[2], 2 * (y * z - x * w) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0f, t[0], t[1], t[2], 1f,
+                    ).copyInto(own)
+                }
+                val m = FloatArray(16).also { android.opengl.Matrix.multiplyMM(it, 0, base, 0, own, 0) }
+                if (node.has("mesh")) {
+                    val parts = doc.getJSONArray("meshes").getJSONObject(node.getInt("mesh")).getJSONArray("primitives")
+                    for (p in 0 until parts.length()) {
+                        val part = parts.getJSONObject(p)
+                        val points = accessors.getJSONObject(part.getJSONObject("attributes").getInt("POSITION"))
+                        val from = start(points)
+                        val stride = views.getJSONObject(points.getInt("bufferView")).optInt("byteStride", 12)
+                        val faces = accessors.getJSONObject(part.optInt("indices", -1).takeIf { it >= 0 } ?: continue)
+                        val first = start(faces)
+                        val isWide = faces.getInt("componentType") == 5125
+                        val n = faces.getInt("count")
+                        val corners = FloatArray(n * 3)
+                        for (i in 0 until n) {
+                            val at = from + stride * if (isWide) file.getInt(first + i * 4) else file.getShort(first + i * 2).toInt() and 0xffff
+                            val x = file.getFloat(at); val y = file.getFloat(at + 4); val z = file.getFloat(at + 8)
+                            for (a in 0..2) corners[i * 3 + a] = m[a] * x + m[4 + a] * y + m[8 + a] * z + m[12 + a]
+                        }
+                        into += corners
+                    }
+                }
+                node.optJSONArray("children")?.let { c -> for (i in 0 until c.length()) walk(c.getInt(i), m, into) }
+            }
+            val still = FloatArray(16).also { android.opengl.Matrix.setIdentityM(it, 0) }
+            for (k in 0 until nodes.length()) {
+                val name = nodes.getJSONObject(k).optString("name").takeIf { it in names } ?: continue
+                val found = mutableListOf<FloatArray>()
+                walk(k, still, found)
+                out[name] = FloatArray(found.sumOf { it.size }).also { all -> var i = 0; for (one in found) { one.copyInto(all, i); i += one.size } }
+            }
+            return out
+        }
 
         /** 从一份大的 glb 里只留一样东西：里面的数据不动，只换掉「画哪些」。 */
         fun only(all: ByteArray, name: String): ByteArray? {

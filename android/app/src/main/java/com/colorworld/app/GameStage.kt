@@ -64,7 +64,7 @@ class GameStage(
             val number = all[k].toInt()
             val key = "${form.key} $isClear $isFlat"
             val old = live[number]
-            val piece = old?.takeIf { it.key == key || form.kind == "toy" || form.kind == "copy" } ?: run {
+            val piece = old?.takeIf { it.key == key || form.kind == "toy" || form.kind == "copy" || form.kind == "skin" } ?: run {
                 old?.let { put(it); live.remove(number) }
                 take(form, key, isFlat, isClear)?.also { live[number] = it }
             } ?: continue
@@ -83,7 +83,7 @@ class GameStage(
         val size = json.getJSONArray("size").floats()
         val name = json.optString("name")
         val kind = json.getString("kind")
-        val key = "$kind ${size.joinToString(" ")} $name" + if (kind == "mesh") json.getJSONArray("points").toString().hashCode() else ""
+        val key = "$kind ${size.joinToString(" ")} $name" + if (kind == "mesh" || kind == "skin") json.getJSONArray("points").toString().hashCode() else ""
         return Form(key, kind, size, name, json)
     }
 
@@ -98,7 +98,7 @@ class GameStage(
     }
 
     private fun take(form: Form, key: String, isFlat: Boolean, isClear: Boolean): Piece? {
-        val name = if (form.kind == "toy" || form.kind == "copy") form.key else key
+        val name = if (form.kind == "toy" || form.kind == "copy" || form.kind == "skin") form.key else key
         spare.indexOfFirst { it.key == name }.takeIf { it >= 0 }?.let { return spare.removeAt(it).also { it.look.fill(-1f) } }
         val piece = when (form.kind) {
             "toy" -> {
@@ -112,6 +112,12 @@ class GameStage(
                 }
                 val asset = make(bytes) ?: return null
                 asset.instance.materialInstances.filter { it.name == Glb.PAINT }.forEach { it.setParameter("baseColorMap", papers.getValue(form.name), smooth) }
+                Piece(name, asset, null, form.name)
+            }
+            "skin" -> {
+                val paper = papers[form.name] ?: return null
+                val asset = make(form.bytes.getOrPut(false to false) { skin(form) }) ?: return null
+                asset.instance.materialInstances.filter { it.name == Glb.PAINT }.forEach { it.setParameter("baseColorMap", paper, smooth) }
                 Piece(name, asset, null, form.name)
             }
             "copy" -> {
@@ -138,6 +144,17 @@ class GameStage(
         piece.look.fill(-1f)
         if (isFlat || isClear) engine.renderableManager.run { for (e in piece.asset.renderableEntities) { setCastShadows(getInstance(e), false); setReceiveShadows(getInstance(e), false) } }
         return piece
+    }
+
+    /** 她随便画的一张，形状那边已经鼓好了，等着贴。 */
+    fun paper(name: String, page: Bitmap) { if (name !in papers) papers[name] = texture(page) }
+
+    private fun skin(form: Form): ByteArray {
+        val points = form.json.getJSONArray("points").floats()
+        val normals = form.json.getJSONArray("normals").floats()
+        val faces = form.json.getJSONArray("faces").let { a -> IntArray(a.length(), a::getInt) }
+        val uvs = form.json.getJSONArray("uvs").floats().also { for (i in 1 until it.size step 2) it[i] = 1 - it[i] } // glTF 的 v 从上往下
+        return Glb().apply { add(points, normals, faces, uvs = uvs); outline(points, normals, faces, 0.008f) }.bytes()
     }
 
     private fun shape(form: Form, isFlat: Boolean, isClear: Boolean): ByteArray = when (form.kind) {

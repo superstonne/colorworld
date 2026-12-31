@@ -149,6 +149,9 @@ final class Teacher {
             en.formUnion(more.en)
             slow.formUnion(more.slow)
             zh.formUnion(more.zh)
+            let chats = PaintTalk.everyLine(pack)
+            en.formUnion(chats.en)
+            zh.formUnion(chats.zh)
         }
         let isle = Isle.everyLine(all())
         en.formUnion(isle.en)

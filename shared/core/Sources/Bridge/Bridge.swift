@@ -370,6 +370,82 @@ public func wearChoose(_ print: UnsafePointer<CChar>) {
     onMain { play?.wearing.choose(print) }
 }
 
+// MARK: 涂色时陪聊（Port/PaintTalk.swift）
+
+@MainActor private var paintTalk: PaintTalk?
+/// 两句隔多久，换一张画也接着用。
+@MainActor private var paintWait: Double?
+
+/// 打开画板；element 空着就是不陪了。
+@_cdecl("cw_chat_start")
+public func chatStart(_ world: UnsafePointer<CChar>, _ element: UnsafePointer<CChar>) {
+    let world = String(cString: world), element = String(cString: element)
+    onMain {
+        if let old = paintTalk { paintWait = old.wait }
+        paintTalk = element.isEmpty ? nil : teacher.flatMap { PaintTalk($0, world: world, element: element, wait: paintWait) }
+    }
+}
+
+/// 她涂完一下；region -1：擦了、撤销了。
+@_cdecl("cw_chat_painted")
+public func chatPainted(_ region: Int32, _ color: UnsafePointer<CChar>) {
+    let color = String(cString: color)
+    onMain { paintTalk?.painted(region < 0 ? nil : Int(region), color: color) }
+}
+
+/// 有话说就给一句。fills：{"哪一块": "#颜色"}。
+@_cdecl("cw_chat_next")
+public func chatNext(_ isDrawing: Int32, _ isTalking: Int32, _ fills: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
+    let fills = (try? JSONDecoder().decode([String: String].self, from: Data(String(cString: fills).utf8))) ?? [:]
+    return json(onMain { paintTalk?.next(isDrawing: isDrawing != 0, isTalking: isTalking != 0, fills: fills) })
+}
+
+/// 镜头要躲开的：一样布景的三角形（世界里的坐标，九个数一个），一样样给；id 空着就算出来，要一秒左右。这两步都在后台叫。
+private final class Pieces: @unchecked Sendable {
+    let lock = NSLock()
+    var all: [(id: String, corners: [SIMD3<Float>])] = [], made: CameraField?
+}
+private let pieces = Pieces()
+
+@_cdecl("cw_field_add")
+public func fieldAdd(_ id: UnsafePointer<CChar>, _ corners: UnsafePointer<Float>, _ count: Int32) {
+    let points = stride(from: 0, to: Int(count) - 2, by: 3).map { SIMD3<Float>(corners[$0], corners[$0 + 1], corners[$0 + 2]) }
+    pieces.lock.withLock { pieces.all.append((String(cString: id), points)) }
+}
+
+/// grounds：哪几样是地面，逗号隔开。
+@_cdecl("cw_field_make")
+public func fieldMake(_ grounds: UnsafePointer<CChar>) {
+    let grounds = Set(String(cString: grounds).split(separator: ",").map(String.init))
+    let all = pieces.lock.withLock { () -> [(id: String, corners: [SIMD3<Float>])] in
+        defer { pieces.all = [] }
+        return pieces.all
+    }
+    let field = CameraField(all.map { CameraField.Piece(corners: $0.corners, isGround: grounds.contains($0.id)) })
+    pieces.lock.withLock { pieces.made = field }
+}
+
+/// 算好的给正开着的世界用。
+@_cdecl("cw_field_use")
+public func fieldUse() {
+    let field = pieces.lock.withLock { () -> CameraField? in
+        defer { pieces.made = nil }
+        return pieces.made
+    }
+    onMain { life?.field = field }
+}
+
+/// 量哪几样：不在天上、不飘的布景；后面是哪几样是地面。
+@_cdecl("cw_field_what")
+public func fieldWhat() -> UnsafeMutablePointer<CChar>? {
+    json(onMain { () -> [[String]]? in
+        life.map { life in
+            let all = life.acting.world.pack.elements.filter { $0.kind == .scenery && $0.motion != "drift" && !$0.isInTheSky }
+            return [all.map(\.id), all.filter { $0.place == .ground }.map(\.id)]
+        }
+    })
+}
+
 // MARK: 小玩法（Port/Games.swift、Port/Stage.swift）
 
 @MainActor private var stage = Stage()

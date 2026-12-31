@@ -7,6 +7,7 @@ import android.opengl.Matrix
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
 import android.view.MotionEvent
@@ -277,6 +278,23 @@ class WorldView(context: Context, private val world: String, private val look: W
         cast = new.names.map { performers[it] ?: props[it] }
         new.size(width / density, height / density)
         life = new
+        measure(new)
+    }
+
+    /** 镜头不钻进树冠和屋子里：量一遍岛上不动的东西，要一两秒，在后台；量好之前不躲。 */
+    private fun measure(now: Core.Life) {
+        val (what, grounds) = Core.obstacles() ?: return
+        Thread {
+            val began = SystemClock.uptimeMillis()
+            val scene = context.assets.open("models/$world/scene.glb").use { it.readBytes() }
+            val shapes = Glb.triangles(scene, what.map { "el_$it" }.toSet()).mapKeys { it.key.removePrefix("el_") }
+            Core.measure(shapes, grounds)
+            post {
+                if (isClosed || life !== now) return@post
+                Core.avoid()
+                Log.i(TAG, "镜头会躲开 ${shapes.size}/${what.size} 样，量了 ${SystemClock.uptimeMillis() - began} 毫秒")
+            }
+        }.start()
     }
 
     // MARK: 上色
@@ -484,6 +502,9 @@ class WorldView(context: Context, private val world: String, private val look: W
     private val game by lazy { GameStage(engine, scene, { id -> life?.shape(id) }, { bytes -> make(bytes)?.asset?.also { asset -> stuff.removeAll { it.asset === asset } } }, loader::destroyAsset, ::texture, SMOOTH, { key, size, done ->
         onToy(key, size) { bytes, page -> todo.addLast { if (!isClosed) done(bytes, page) } }
     }, ::copy) }
+
+    /** 她随便画的一张，见 GameStage.paper。 */
+    fun paper(name: String, page: Bitmap) = todo.addLast { if (!isClosed) game.paper(name, page) }
 
     /** 夜里、晚霞时，东西的颜色乘多少（红绿蓝）。 */
     private fun shade(night: Float, glow: Float) = FloatArray(3) { (1 + (DUSK[it] - 1) * glow) * (1 + (DIM[it] - 1) * night) }

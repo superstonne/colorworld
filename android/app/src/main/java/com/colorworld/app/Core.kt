@@ -65,6 +65,16 @@ object Core {
     private external fun gamePick(id: ByteArray)
     private external fun gameDrop(piece: Int, x: Double, y: Double): Boolean
     private external fun gameDemo(what: ByteArray, wrong: Boolean): Boolean
+    private external fun chatStart(world: ByteArray, element: ByteArray)
+    private external fun chatPainted(region: Int, color: ByteArray)
+    private external fun chatNext(isDrawing: Boolean, isTalking: Boolean, fills: ByteArray): ByteArray
+    private external fun fieldAdd(id: ByteArray, corners: FloatArray)
+    private external fun fieldMake(grounds: ByteArray)
+    private external fun fieldUse()
+    private external fun fieldWhat(): ByteArray
+    private external fun draw(what: Int, id: ByteArray): ByteArray
+    private external fun setInk(id: ByteArray, ink: FloatArray, colors: FloatArray)
+    private external fun setDots(key: ByteArray, dots: IntArray)
     private external fun isleSize(width: Float, height: Float)
     private external fun isleStep(dt: Float, out: FloatArray): Int
     private external fun isleNext(): ByteArray?
@@ -107,6 +117,24 @@ object Core {
 
     /** 各个世界里她涂好的："世界/元素" 和用得最多的颜色。放电影要用。 */
     fun painted(all: Map<String, String>) = setPainted(JSONObject(all).toString().toByteArray())
+    /** 涂色时陪聊：打开了哪张画；id 空着就是不陪了。 */
+    fun chat(world: String, id: String) = chatStart(world.toByteArray(), id.toByteArray())
+    /** 她涂完一下。region 是 null：擦了、撤销了；color 空着：魔法笔。 */
+    fun chatted(region: Int?, color: String) = chatPainted(region ?: -1, color.toByteArray())
+    fun chatLine(isDrawing: Boolean, isTalking: Boolean, fills: Map<String, String>): Said? = said(chatNext(isDrawing, isTalking, JSONObject(fills).toString().toByteArray()))
+    /** 镜头要躲开哪几样布景，其中哪几样是地面。在主线程上问。 */
+    fun obstacles(): Pair<List<String>, List<String>>? = String(fieldWhat()).takeIf { it != "null" }?.let { org.json.JSONArray(it) }?.let { it.getJSONArray(0).texts() to it.getJSONArray(1).texts() }
+    /** 算出镜头能去的地方，一秒左右，在后台叫；算完回主线程叫 avoid。shapes：每样的三角形，九个数一个。 */
+    fun measure(shapes: Map<String, FloatArray>, grounds: List<String>) {
+        for ((id, corners) in shapes) fieldAdd(id.toByteArray(), corners)
+        fieldMake(grounds.joinToString(",").toByteArray())
+    }
+    fun avoid() = fieldUse()
+
+    /** 随便画的一张（编号 id）的墨迹，见 Ink。 */
+    fun ink(id: String, ink: Ink) = setInk(id.toByteArray(), ink.ink, ink.colors)
+    /** 涂好的一样东西（"art:世界/元素"）每一块是些什么颜色，见 Ink.dots。 */
+    fun dots(key: String, dots: IntArray) = setDots(key.toByteArray(), dots)
     /** 一张画（"art:世界/元素"）竖着占最长一边的几成。 */
     fun tall(key: String, share: Float) = setTall(key.toByteArray(), share)
 
@@ -247,6 +275,14 @@ object Core {
         fun picks(card: String) = gamePick(card.toByteArray())
         /** 一块拼图放在板子的哪里（边长算 1），放对了返回 true。 */
         fun drops(piece: Int, x: Double, y: Double) = gameDrop(piece, x, y)
+        /** 拿一张白纸随便画，还回它的编号；现在不能画是 null。 */
+        fun draft() = drawn(0, "")?.firstOrNull()
+        /** 画好了，墨迹已经给过。 */
+        fun drew(id: String) { drawn(1, id) }
+        /** 停在这个世界里的几样；墨迹都给了以后叫 inked。 */
+        fun parked() = drawn(2, "").orEmpty()
+        fun inked() { drawn(3, "") }
+        private fun drawn(what: Int, id: String) = String(draw(what, id.toByteArray())).takeIf { it != "null" }?.let { org.json.JSONArray(it).texts() }
         /** 自动试玩：开始玩 what，空着就替她做一步；还玩着返回 true。 */
         fun game(what: String, wrong: Boolean = false) = gameDemo(what.toByteArray(), wrong)
 
@@ -266,6 +302,10 @@ object Core {
             val picture = json.optString("picture").ifEmpty { null }
             val starts = spots(json, "starts")
             val homes = spots(json, "homes")
+            /** 镜子里：第几次动、哪几处在动、数过的在哪（x、y、多大一圈，纸是 800 × 600）。 */
+            val turn = json.optInt("turn")
+            val wiggles = spots(json, "wiggles")
+            val stars = spots(json, "stars")
             private fun spots(json: JSONObject, key: String) = json.optJSONArray(key)?.let { a -> List(a.length()) { a.getJSONArray(it).floats() } }.orEmpty()
         }
 
