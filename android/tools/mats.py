@@ -29,7 +29,7 @@ def coat():
         ("float2 b = ball.xy, uv = params.geometry().uv0(), paper = float2(uv.x, 1.0 - uv.y);", "float2 b = ball.xy;"),
         ("constexpr sampler s(filter::linear, address::clamp_to_edge);", ""),
         ("params.textures().base_color().sample(s, spot, level(0.0)).rgb", "textureLod(materialParams_paper, spot, 0.0).rgb"),
-        ("atan2(", "atan("), ("saturate(", "coatClamp("),
+        ("0.0), 1.0 / 2.2)", "0.0), float3(1.0 / 2.2))"), ("atan2(", "atan("), ("saturate(", "coatClamp("),
     ):
         out = out.replace(old, new)
     assert "params." not in out, out[out.index("params.") - 80:][:200]
