@@ -44,6 +44,8 @@ enum IslandKind: String, CaseIterable {
     var isFull: Bool { self == .block || self == .window }
     /// 能围成屋子的。
     var isWall: Bool { isFull || self == .door }
+    /// 拖一下放一排；门、楼梯、屋顶、带来的东西一次一个。
+    var makesRows: Bool { self == .block || self == .window || self == .fence }
     /// 上面站得住。
     var hasTop: Bool { isWall }
 }
@@ -146,6 +148,35 @@ struct IslandGrid: Equatable {
             }
         }
         return found
+    }
+
+    /// 从 start 往 (x, z) 拖：顺着拖得远的那个方向排成一排，碰到东西、到了岛边就停。start 自己放不下时是空的。
+    func row(from start: IslandCell, toX x: Int, z: Int) -> [IslandCell] {
+        let dx = min(max(x, 0), size - 1) - start.x, dz = min(max(z, 0), size - 1) - start.z
+        let isAcross = abs(dx) >= abs(dz), n = isAcross ? dx : dz, step = n < 0 ? -1 : 1
+        var cells: [IslandCell] = []
+        for k in 0...abs(n) {
+            let c = isAcross ? IslandCell(start.x + k * step, start.y, start.z) : IslandCell(start.x, start.y, start.z + k * step)
+            guard isFree(c) else { break }
+            cells.append(c)
+        }
+        return cells
+    }
+
+    /// 把 c 那一块挪到 to，花纹和方向都跟着；门到了墙中间会顺着墙。挪不了返回 nil。
+    func moving(_ c: IslandCell, to: IslandCell) -> IslandGrid? {
+        guard let piece = pieces[c], c != to, isFree(to) else { return nil }
+        var g = self
+        g.take(c)
+        g.put(g.fitted(piece, at: to), at: to)
+        return g
+    }
+
+    /// 摆在这里时朝哪边：只有门要顺着墙，别的还是她转好的方向。
+    func fitted(_ piece: IslandPiece, at c: IslandCell) -> IslandPiece {
+        var p = piece
+        if p.kind == .door, let turn = doorTurn(c), p.turn % 2 != turn { p.turn = turn }
+        return p
     }
 
     // MARK: 自动对齐

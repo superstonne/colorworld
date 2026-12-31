@@ -484,6 +484,119 @@ final class IslandTests: XCTestCase {
         XCTAssertEqual(ease.level, .bare, "来回变")
     }
 
+    // MARK: 手指搭东西
+
+    func testDraggingMakesAStraightRow() {
+        var g = empty
+        let a = IslandCell(4, 0, 6)
+        XCTAssertEqual(g.row(from: a, toX: 7, z: 7).map(\.x), [4, 5, 6, 7])
+        XCTAssertEqual(g.row(from: a, toX: 3, z: 3).map(\.z), [6, 5, 4, 3], "往回拖也行")
+        XCTAssertEqual(g.row(from: a, toX: 4, z: 6), [a])
+        XCTAssertEqual(g.row(from: a, toX: 999, z: 6).count, g.size - 4, "到岛边就停")
+        g.put(IslandPiece(kind: .block), at: IslandCell(6, 0, 6))
+        XCTAssertEqual(g.row(from: a, toX: 9, z: 6).count, 2, "碰到东西就停")
+        XCTAssertEqual(g.row(from: IslandCell(6, 0, 6), toX: 9, z: 6), [])
+    }
+
+    func testMovingKeepsTheWayItFacesAndItsPicture() throws {
+        var g = empty
+        let a = IslandCell(4, 0, 6), b = IslandCell(8, 0, 6)
+        g.put(IslandPiece(kind: .stairs, turn: 3, skin: "mine"), at: a)
+        let moved = try XCTUnwrap(g.moving(a, to: b))
+        XCTAssertNil(moved[a])
+        XCTAssertEqual(moved[b], IslandPiece(kind: .stairs, turn: 3, skin: "mine"))
+        XCTAssertNil(g.moving(a, to: a))
+        g.put(IslandPiece(kind: .block), at: b)
+        XCTAssertNil(g.moving(a, to: b), "有东西的地方挪不过去")
+    }
+
+    /// 拖一排、挪走、划着敲，每样都是一步；半路来了第二根手指，什么也没变。
+    func testOneFingerBuildsMovesAndSmashes() throws {
+        try XCTSkipIf(World3D.unsupportedSimulator)
+        let (play, model) = island(temporary())
+        play.scene.viewSize = CGSize(width: 1180, height: 820)
+        func at(_ c: IslandCell, up: Float = 0) throws -> SIMD2<Float> { try XCTUnwrap(play.scene.screen(play.scene.grid.floor(c) + SIMD3(0, up, 0))) }
+        let a = IslandCell(10, 0, 12), b = IslandCell(13, 0, 12), far = IslandCell(11, 0, 9)
+        play.choose(.block)
+        play.press(at: try at(a))
+        XCTAssertTrue(play.scene.grid.pieces.isEmpty, "按着的时候还不算放下")
+        XCTAssertEqual(Array(play.scene.ghostCells.keys), [a])
+        play.letGo()
+        XCTAssertTrue(play.scene.grid.pieces.isEmpty)
+        XCTAssertFalse(play.canUndo)
+
+        play.dragged(from: try at(a), to: try at(b))
+        XCTAssertEqual(Set(play.scene.grid.pieces.keys), Set((10...13).map { IslandCell($0, 0, 12) }))
+        XCTAssertTrue(play.scene.ghostCells.isEmpty)
+
+        let row = play.scene.grid
+        play.press(at: try at(b, up: 0.9))
+        play.hold()
+        XCTAssertNil(play.scene.grid[b], "拿起来了")
+        play.letGo()
+        XCTAssertEqual(play.scene.grid, row, "放回原处")
+        play.dragged(from: try at(b, up: 0.9), to: try at(far) + SIMD2(0, 44), holding: true)
+        XCTAssertNotNil(play.scene.grid[far])
+        XCTAssertNil(play.scene.grid[b])
+        XCTAssertEqual(play.ring, far)
+        play.undo()
+        XCTAssertEqual(play.scene.grid, row)
+
+        play.toggle(.take)
+        play.dragged(from: try at(a, up: 0.5), to: try at(b, up: 0.5))
+        XCTAssertLessThan(play.scene.grid.pieces.count, 2)
+        play.undo()
+        XCTAssertEqual(play.scene.grid, row, "划一下敲掉的，撤销一次全回来")
+        play.undo()
+        XCTAssertTrue(play.scene.grid.pieces.isEmpty)
+        play.close()
+        withExtendedLifetime(model) {}
+    }
+
+    /// 离得远时点一下是走近，不会放歪；手机上一打开格子就比手指大。
+    func testFarTapsComeCloserAndPhonesOpenCloser() throws {
+        try XCTSkipIf(World3D.unsupportedSimulator)
+        for size in [CGSize(width: 1180, height: 820), CGSize(width: 852, height: 393), CGSize(width: 667, height: 375)] {
+            let (play, model) = island(temporary()), scene = play.scene
+            scene.viewSize = size
+            XCTAssertGreaterThan(scene.cellPoints, 55, "\(size)")
+            scene.look(at: scene.overview, seconds: 0)
+            XCTAssertTrue(scene.isWide)
+            play.tapped(at: SIMD2(Float(size.width) / 2, Float(size.height) / 2))
+            XCTAssertTrue(scene.grid.pieces.isEmpty)
+            XCTAssertFalse(scene.isWide)
+            for _ in 0..<60 { scene.update(dt: 1 / 60) }
+            XCTAssertGreaterThan(scene.cellPoints, 55, "\(size)")
+            play.close()
+            withExtendedLifetime(model) {}
+        }
+    }
+
+    /// 给放好的东西画完花纹，手里还是在搭；草地也有地方画。
+    func testPaintingAlwaysComesBackToBuilding() throws {
+        try XCTSkipIf(World3D.unsupportedSimulator)
+        let (play, model) = island(temporary())
+        let c = IslandCell(4, 0, 4)
+        var grid = empty
+        grid.put(IslandPiece(kind: .block), at: c)
+        play.demo(grid)
+        play.toggle(.take)
+        play.painted(IslandPaint(kind: "block", skin: "red", cells: [c]), engine: try engine("block", "#ff3b30"))
+        XCTAssertEqual(play.tool, .build)
+        XCTAssertEqual(play.scene.grid[c]?.skin, "red")
+        XCTAssertTrue(play.canPaint(c))
+        XCTAssertFalse(play.canPaint(c.above))
+        play.painted(IslandPaint(kind: "ground", skin: "ground"), engine: try engine("ground", "#34c759"))
+        XCTAssertNotNil(play.pictures["ground"])
+        play.choose(.block)
+        play.choose(.block)
+        XCTAssertTrue(play.isPicking, "再点一次，花纹冒出来")
+        play.hold(nil, of: .block)
+        XCTAssertFalse(play.isPicking)
+        play.close()
+        withExtendedLifetime(model) {}
+    }
+
     // MARK: 放掉
 
     /// 离开小岛以后整座岛都放掉，不占着内存。
