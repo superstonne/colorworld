@@ -37,8 +37,10 @@ final class Teacher {
     /// 模型在安装包里、不在这个文件夹，所以只读说明，不查文件齐不齐。
     func pack(_ id: String) -> WorldPack? {
         if let known = packs[id] { return known }
-        let file = root.appendingPathComponent("worlds/\(id)/world.json")
-        guard let data = try? Data(contentsOf: file), let pack = try? JSONDecoder().decode(WorldPack.self, from: data) else { return nil }
+        let folder = root.appendingPathComponent("worlds/\(id)", isDirectory: true)
+        let decoder = JSONDecoder()
+        decoder.userInfo[.packFolder] = folder      // 小故事的剧本要从这个文件夹里读
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent("world.json")), let pack = try? decoder.decode(WorldPack.self, from: data) else { return nil }
         packs[id] = pack
         return pack
     }

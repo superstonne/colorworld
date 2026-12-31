@@ -356,7 +356,7 @@ MainActor.assumeIsolated { feeding() }
 // 小故事：每个世界的每个故事都从头演到尾；放着不管，故事和许愿轮着来
 @MainActor func storytelling() {
     var told = 0
-    for pack in packs where !pack.isDraft {
+    for pack in Teacher(content: Bundle.main.root, book: nil).all() {      // 和 App 里走同一条读法
         let animals = pack.elements.filter { $0.kind == .actor }.map(\.id)
         let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
         func open() -> (Life, Play) {
