@@ -139,7 +139,7 @@ jobs:
           adb="$ANDROID_HOME/platform-tools/adb"
           "$adb" shell mkdir -p /data/local/tmp/cw/Resources
           "$adb" push out/x86_64/. /data/local/tmp/cw/ > /dev/null
-          for f in worlds wishes.json talk.json; do "$adb" push ios/ColorWorld/Resources/$f /data/local/tmp/cw/Resources/ > /dev/null; done
+          for f in ios/ColorWorld/Resources/worlds ios/ColorWorld/Resources/*.json; do "$adb" push "$f" /data/local/tmp/cw/Resources/ > /dev/null; done
           "$adb" shell 'cd /data/local/tmp/cw && chmod +x Check && LD_LIBRARY_PATH=. ./Check Resources'
           "$adb" shell rm -rf /data/local/tmp/cw
       - name: 打开 App，截图

@@ -274,8 +274,17 @@ def gifts():
         rest(5)
         shot(f"gift-{kind}")
         slot = re.findall(r"小手 (gift:\d+)", log())[-1]
-        tap(*map(int, re.findall(rf"在 {slot} (-?\d+) (-?\d+)", log())[-1]))
-        wait(f"打开画板 {kind if kind == 'letter' else ''}")
+        board = f"打开画板 {kind if kind == 'letter' else ''}"
+        for _ in range(8): # 镜头正好这时退回去，就点偏了：看它现在在哪再点
+            spot = re.findall(rf"在 {slot} (-?\d+) (-?\d+)", log())[-1]
+            time.sleep(0.6)
+            if re.findall(rf"在 {slot} (-?\d+) (-?\d+)", log())[-1] != spot:
+                continue
+            tap(*map(int, spot))
+            time.sleep(2)
+            if board in log():
+                break
+        wait(board)
         wait("按钮 画纸")
         rest(3)
         key = spots()
