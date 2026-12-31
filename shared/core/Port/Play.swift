@@ -92,12 +92,15 @@ final class Play {
     private var story: StoryPlan.Kind?
     /// 自动试玩用：下一个演第几个。
     private var nextStory = 0
+    /// 正一个个从头试演：不许愿、不出题，让它们演完整。
+    var isRehearsing = false
 
     /// 家长区的开关；没开的时候小动物不自己演。
     func tellsStories(_ isOn: Bool) { life.stories.isOn = isOn }
 
     /// 自动试玩用：从头到尾每个故事演一遍，正演着就等着。
     func tryStory() {
+        isRehearsing = true
         let kinds = life.stories.kinds
         guard quest == nil, nextStory < kinds.count, life.stories.start(kinds[nextStory]) else { return }
         nextStory += 1
@@ -105,6 +108,7 @@ final class Play {
 
     func step(_ dt: Float) {
         time += Double(dt)
+        if isRehearsing { offerAt = time + 60 }
         if story != life.stories.now {
             story = life.stories.now
             shows.append(Show(kind: .story, ids: story.map { [$0.rawValue] } ?? []))
@@ -433,7 +437,7 @@ final class Play {
     private var wishColor: String?
 
     /// 有谁能许愿：主角涂好几个以后才开始，刚来时先涂色。
-    private var hasWishers: Bool { !life.walkers.isEmpty && pack.heroIDs.filter(life.awake.contains).count >= min(4, pack.heroIDs.count) }
+    private var hasWishers: Bool { !isRehearsing && !life.walkers.isEmpty && pack.heroIDs.filter(life.awake.contains).count >= min(4, pack.heroIDs.count) }
 
     private func offerWish() {
         guard hasWishers else { return }

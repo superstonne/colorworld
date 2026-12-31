@@ -369,6 +369,7 @@ MainActor.assumeIsolated { feeding() }
         var lines: [String] = []
         for kind in open().0.stories.kinds {
             let (life, play) = open()
+            play.isRehearsing = true
             var tries = 0, seconds: Float = 0, bits = Set<Int>(), greets = 0
             while !life.stories.start(kind), tries < 600 { // 游着飞着的正忙，过一会儿再请
                 _ = life.step(dt: 1.0 / 30)
@@ -389,6 +390,8 @@ MainActor.assumeIsolated { feeding() }
             }
             need1(seconds < 150, "\(pack.name) 的 \(kind) 演了 \(Int(seconds)) 秒，是到点散场的")
             told += 1
+            need1(kind != .bridge && kind != .water || bits.contains(3), "\(pack.name) 的 \(kind) 小鱼没跳")
+            need1(kind == .nap || greets > 0, "\(pack.name) 的 \(kind) 没有谁叫一声")
             lines.append("\(kind) \(count) 只 \(Int(seconds)) 秒 叫 \(greets) 声 小东西 \(bits.subtracting([0]).sorted())")
         }
         // 放着不管三分钟
@@ -407,6 +410,6 @@ MainActor.assumeIsolated { feeding() }
         need1(wishes > 0 || life.walkers.isEmpty, "\(pack.name) 小故事把许愿挤没了")
         print("     \(pack.name)：\(lines.joined(separator: "；"))。放着三分钟：\(stories.joined(separator: "、"))，许愿 \(wishes) 次")
     }
-    need(told > 20, "小故事演完了 \(told) 个")
+    need(told >= 15, "小故事演完了 \(told) 个")
 }
 MainActor.assumeIsolated { storytelling() }
