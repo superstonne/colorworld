@@ -133,7 +133,13 @@ final class Life {
             out += [at.x, at.y, at.z, q.x, q.y, q.z, q.w, size, now, old?.player.moment ?? now, share]
         }
         for i in props.indices { out += pose(of: i, dt: dt) }
-        return out + stories.bits.numbers + hours.step(dt) + (gifts?.numbers ?? Array(repeating: 0, count: GiftStage.width)) + (farm?.numbers ?? Array(repeating: 0, count: FarmStage.width)) + (door?.step(dt) ?? Array(repeating: 0, count: Door.width)) + wishes.numbers
+        out += stories.bits.numbers
+        out += hours.step(dt)
+        out += gifts?.numbers ?? [Float](repeating: 0, count: GiftStage.width)
+        out += farm?.numbers ?? [Float](repeating: 0, count: FarmStage.width)
+        out += door?.step(dt) ?? [Float](repeating: 0, count: Door.width)
+        out += wishes.numbers
+        return out
     }
 
     /// 布景：挪开原来的位置多少、绕自己转多少、放大几倍。数字和 World3D.update 一样。
@@ -258,25 +264,32 @@ final class Life {
         let up = actor.center - actor.entity.position, seen = places.map { $0 + up }
         let low = seen.reduce(seen[0]) { simd_min($0, $1) }, high = seen.reduce(seen[0]) { simd_max($0, $1) }
         let wide = places.map { simd_distance($0, first) }.max() ?? 0
-        look(at: seen, target: (low + high) / 2, distance: 1.1 + actor.size * 2.4 + wide * 0.9, pitches: [-0.32, -0.5, -0.7], star: actor)
+        let far: Float = 1.1 + actor.size * 2.4 + wide * 0.9
+        look(at: seen, target: (low + high) / 2, distance: far, pitches: [-0.32, -0.5, -0.7], star: actor)
     }
 
     /// 看着地上的几处，都收进画面。row：排成一排的两头，从侧面看才一个个数得清（World3D.look over）。
     func look(over places: [SIMD3<Float>], row: (from: SIMD3<Float>, to: SIMD3<Float>)? = nil) {
         guard let first = places.first else { return }
         let low = places.reduce(first) { simd_min($0, $1) }, high = places.reduce(first) { simd_max($0, $1) }
-        look(at: places, target: (low + high) / 2 + SIMD3<Float>(0, 0.25, 0), distance: 1.4 + simd_distance(low, high) * 1.15, pitches: [-0.45, -0.6, -0.8], star: nil) { pose in
-            row.map { Self.gapAcross($0.from, $0.to, yaw: pose.yaw) > simd_distance($0.from, $0.to) * 0.8 } ?? true
+        let middle: SIMD3<Float> = (low + high) / 2 + SIMD3<Float>(0, 0.25, 0), far: Float = 1.4 + simd_distance(low, high) * 1.15
+        look(at: places, target: middle, distance: far, pitches: [-0.45, -0.6, -0.8], star: nil) { (pose: CameraPose) -> Bool in
+            guard let row else { return true }
+            return Self.gapAcross(row.from, row.to, yaw: pose.yaw) > simd_distance(row.from, row.to) * 0.8
         }
     }
 
     private func look(at seen: [SIMD3<Float>], target: SIMD3<Float>, distance: Float, pitches: [Float], star: Actor?, fits: (CameraPose) -> Bool = { _ in true }) {
         let base = driver.destination.yaw
-        let pose = clearView(star, seen, target: target, distance: distance, pitches: pitches, from: base, fits: fits)
-            // 哪个角度都有谁挡着：地上的会自己让开（Aisle），先保证看得清一排
-            ?? (0..<13).lazy.map { CameraPose(target: target, distance: distance, pitch: pitches[1], yaw: base + Float(($0 + 1) / 2) * 0.35 * ($0 % 2 == 1 ? 1 : -1)) }.first(where: fits)
-            ?? CameraPose(target: target, distance: distance, pitch: pitches[1], yaw: base)
-        driver.fly(to: pose, duration: 0.9, slack: 0.8, around: surroundings)
+        var pose = clearView(star, seen, target: target, distance: distance, pitches: pitches, from: base, fits: fits)
+        // 哪个角度都有谁挡着：地上的会自己让开（Aisle），先保证看得清一排
+        for k in 0..<13 where pose == nil {
+            let off = Float((k + 1) / 2) * 0.35
+            let one = CameraPose(target: target, distance: distance, pitch: pitches[1], yaw: k % 2 == 1 ? base + off : base - off)
+            if fits(one) { pose = one }
+        }
+        let last = pose ?? CameraPose(target: target, distance: distance, pitch: pitches[1], yaw: base)
+        driver.fly(to: last, duration: 0.9, slack: 0.8, around: surroundings)
     }
 
     private static let deliveryDistance: Float = 5.4
