@@ -91,8 +91,9 @@ def ink(px, py):
 
 
 start()
-width = Image.open(io.BytesIO(sh("exec-out", "screencap", "-p"))).width
 wait("按钮 岛:forest")
+time.sleep(3)  # 等开场的图标收起来、屏幕横过来
+width = Image.open(io.BytesIO(sh("exec-out", "screencap", "-p"))).width
 shot("universe")
 tap(*spots()["岛:forest"][:2])  # 新装的只开第一座，这座还锁着
 rest(3)
@@ -237,7 +238,7 @@ for _ in range(10):
 wait("答对了")
 wait("收起小任务")
 
-# 守护者的门：主角都涂好了就长出来；点门，十个一个个找回来，门打开，下一座岛开锁
+# 守护者的门：主角都涂好了就长出来；点门，六个一个个找回来，门打开，下一座岛开锁
 lost = set(re.findall("没有录音 (.*)", log()))
 start("--es", "world", "castle", "--ez", "painted", "true", "--ez", "door", "true")
 ready()
@@ -251,19 +252,23 @@ for _ in range(20):
         break
     rest(1)
 wait("点到门")
-for k in range(1, 11):
-    wait("出题 ", k)
-    for _ in range(60):  # 等小手指出来，指着谁点谁
-        now = log().split("出题 ")[-1]
-        found = re.findall(r"小手 (\S+)", now)
-        if "答对了" in now or "门打开了" in now or log().count("答对了") >= k:
+k = 0
+while "门打开了" not in log():
+    if log().count("出题 ") <= k:  # 下一题还没出
+        rest(1)
+        continue
+    k += 1
+    for _ in range(90):  # 等小手指出来，指着谁点谁
+        if log().count("答对了") >= k:
             break
+        found = re.findall(r"小手 (\S+)", log().split("出题 ")[-1])
         if found:
             tap(*map(int, re.findall(rf"在 {found[-1]} (-?\d+) (-?\d+)", log())[-1]))
         rest(1)
     wait("答对了", k)
-    if k == 6:
+    if k == 3:
         shot("door-stars")
+assert k == 6, k
 wait("门打开了")
 if FAST:
     time.sleep(1.5)

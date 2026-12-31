@@ -200,9 +200,11 @@ class UniverseView(context: Context, private val current: String, private val op
         val size = (if (isBig) 26 else 16) * u
         paint.textSize = size
         val half = paint.measureText(world.en) / 2 + (if (isBig) 30 else 16) * u
-        val top = wide * 0.29f
-        val tall = size * 2.5f
-        val plate = RectF(-half, top, half, top + tall)
+        // 没开的上面有一把锁，字往下让一点
+        val room = if (open) 0f else 10 * u
+        val top = wide * 0.29f + room
+        val tall = size * 2.5f + room
+        val plate = RectF(-half, top - room, half, top - room + tall)
         paint.color = if (isBig) Color.parseColor("#fff1c9") else Color.parseColor("#c75b4bb0")
         g.drawRoundRect(plate, tall / 2, tall / 2, paint)
         paint.style = Paint.Style.STROKE
@@ -216,10 +218,10 @@ class UniverseView(context: Context, private val current: String, private val op
         g.drawText("Lv.${world.level}", 0f, top + size * 2.05f, paint)
         if (open) return
         paint.color = Color.parseColor("#3b2f7a")
-        g.drawCircle(0f, top - 6 * u, 19 * u, paint)
+        g.drawCircle(0f, top - 15 * u, 17 * u, paint)
         g.save()
-        g.translate(0f, top - 6 * u)
-        Key.icon(context, g, R.drawable.ic_lock, 22 * u, Color.WHITE)
+        g.translate(0f, top - 15 * u)
+        Key.icon(context, g, R.drawable.ic_lock, 20 * u, Color.WHITE)
         g.restore()
     }
 }

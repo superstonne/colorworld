@@ -6,7 +6,7 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
 
-    <application android:label="@string/app_name" android:allowBackup="false" android:theme="@style/Full">
+    <application android:label="@string/app_name" android:icon="@mipmap/icon" android:allowBackup="false" android:theme="@style/Full">
         <!-- 只横屏，手机和平板都一样 -->
         <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode">
