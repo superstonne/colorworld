@@ -1,0 +1,93 @@
+#include "CBridge.h"
+#ifdef __ANDROID__
+#include <jni.h>
+#include <stdlib.h>
+#include <string.h>
+
+// Kotlin 的 Core.kt 里同名的那几个。
+#define CORE(type, name) JNIEXPORT type JNICALL Java_com_colorworld_app_Core_##name
+
+// 不用 NewStringUTF、GetStringUTFChars：它们用的是改过的 UTF-8，路径和中文都按字节传更稳。
+static char *take(JNIEnv *env, jbyteArray from) {
+    jsize n = (*env)->GetArrayLength(env, from);
+    char *text = malloc(n + 1);
+    (*env)->GetByteArrayRegion(env, from, 0, n, (jbyte *)text);
+    text[n] = 0;
+    return text;
+}
+
+static jbyteArray give(JNIEnv *env, char *text) {
+    jsize n = (jsize)strlen(text);
+    jbyteArray back = (*env)->NewByteArray(env, n);
+    (*env)->SetByteArrayRegion(env, back, 0, n, (const jbyte *)text);
+    free(text);
+    return back;
+}
+
+CORE(void, start)(JNIEnv *env, jobject self, jbyteArray content, jbyteArray book) {
+    char *c = take(env, content), *b = take(env, book);
+    cw_start(c, b);
+    free(c);
+    free(b);
+}
+
+CORE(jbyteArray, worlds)(JNIEnv *env, jobject self) { return give(env, cw_worlds()); }
+
+CORE(jbyteArray, world)(JNIEnv *env, jobject self, jbyteArray world) {
+    char *w = take(env, world), *text = cw_world(w);
+    free(w);
+    return give(env, text);
+}
+
+CORE(jbyteArray, name)(JNIEnv *env, jobject self, jbyteArray world, jbyteArray id, jbyteArray color, jboolean waking, jboolean again) {
+    char *w = take(env, world), *i = take(env, id), *c = take(env, color), *text = cw_name(w, i, c, waking, again);
+    free(w);
+    free(i);
+    free(c);
+    return give(env, text);
+}
+
+CORE(jbyteArray, color)(JNIEnv *env, jobject self, jbyteArray hex, jboolean again) {
+    char *h = take(env, hex), *text = cw_color(h, again);
+    free(h);
+    return give(env, text);
+}
+
+CORE(void, opened)(JNIEnv *env, jobject self, jbyteArray world, jbyteArray id) {
+    char *w = take(env, world), *i = take(env, id);
+    cw_opened(w, i);
+    free(w);
+    free(i);
+}
+
+CORE(jbyteArray, colors)(JNIEnv *env, jobject self) { return give(env, cw_colors()); }
+
+CORE(jbyteArray, lifeOpen)(JNIEnv *env, jobject self, jbyteArray world, jbyteArray seen) {
+    char *w = take(env, world), *s = take(env, seen), *text = cw_life_open(w, s);
+    free(w);
+    free(s);
+    return give(env, text);
+}
+
+CORE(void, lifeClose)(JNIEnv *env, jobject self) { cw_life_close(); }
+
+CORE(jint, lifeStep)(JNIEnv *env, jobject self, jfloat dt, jfloatArray out) {
+    float numbers[4096];
+    jsize room = (*env)->GetArrayLength(env, out);
+    int n = cw_life_step(dt, numbers, room < 4096 ? room : 4096);
+    (*env)->SetFloatArrayRegion(env, out, 0, n, numbers);
+    return n;
+}
+
+CORE(void, lifePoke)(JNIEnv *env, jobject self, jbyteArray id, jboolean waking) {
+    char *i = take(env, id);
+    cw_life_poke(i, waking);
+    free(i);
+}
+
+CORE(void, lifeSize)(JNIEnv *env, jobject self, jfloat width, jfloat height) { cw_life_size(width, height); }
+
+CORE(jint, lifeTouch)(JNIEnv *env, jobject self, jint kind, jint finger, jfloat x, jfloat y, jdouble time) {
+    return cw_life_touch(kind, finger, x, y, time);
+}
+#endif

@@ -19,3 +19,14 @@ course.json
 # 聊天的中转地址：同一个工具放进安装包
 relay.json
 *.local.json
+# 每次编译前由 shared/core/gather.py 从 ios 抄来
+shared/core/Sources/Core/
+.build/
+android/.gradle/
+android/build/
+android/app/build/
+android/app/libs/
+android/app/voices.txt
+# android/tools/pack.py 从 usdz 转来
+android/app/src/main/assets/models/
+android/local.properties

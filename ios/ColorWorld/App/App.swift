@@ -106,7 +106,7 @@ struct RootView: View {
                     BoardView(board: board)
                         .environment(\.unit, screen.board)
                         .id(board.id)
-                        .transition(.grow(from: model.boardSpot))
+                        .transition(model.boardLeaps ? .opacity : .grow(from: model.boardSpot))
                 }
                 if let star = model.star { StarFlight(star: star).id(star.id).ignoresSafeArea() }
                 if let burst = model.sparkles {
@@ -171,6 +171,7 @@ struct RootView: View {
                 if Demo.screen == "tour" { await Demo.tour(model) }
                 if Demo.screen == "preview" { await Demo.preview(model) }
                 if Demo.screen == "gate" { await Demo.gate(model) }
+                if Demo.screen == "leap" { await Demo.leap(model) }
                 if Demo.screen == "relay" { await Demo.relay(model) }
                 if Demo.screen == "repaint" { await Demo.repaint(model) }
                 if Demo.screen == "reenter" { await Demo.reenter(model) }
@@ -598,6 +599,28 @@ enum Demo {
             await wait(k < 3 ? 9 : 6)
         }
         await wait(30)
+    }
+
+    /// 录像用：涂几只小动物，看它们从画纸里跳到岛上。
+    @MainActor
+    static func leap(_ model: AppModel) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        while !model.worldVisible { await wait(0.5) }
+        await wait(6)
+        for (k, id) in ["rabbit", "cat", "bird", "frog", "fish"].enumerated() {
+            guard let element = model.pack?.element(id) else { continue }
+            model.open(element)
+            await wait(2)
+            if let engine = model.board?.engine {
+                if k == 0 { await paintSlowly(engine) } else { paint(engine, colors: ["#ff9f0a", "#5ac8fa", "#ff8fa3", "#ffd60a", "#a259e6", "#34c759"], scribble: false) }
+            }
+            await wait(1.5)
+            model.finishBoard()
+            await wait(0.5)
+            while model.awakening { await wait(0.1) }
+            await wait(4)
+        }
+        await wait(60)
     }
 
     /// 录像用：把点按、涂色、完成、答对这些小动作各放一遍，约一分钟，查动画有没有漏、顺不顺。

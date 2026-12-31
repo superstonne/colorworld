@@ -1,0 +1,190 @@
+"""在模拟器里真的用手指玩一遍：从宇宙进森林，画兔子（填色、画笔、魔法笔、撤销、橡皮、画好了），涂天空，
+关掉重开看画还在不在，再从宇宙去别的世界，最后九个世界逐个涂满颜色截图。
+用法：python3 try.py <adb> <截图文件夹> <截图前缀> <兔子在世界里的 x> <y>"""
+import io
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import time
+
+from PIL import Image
+
+# 云端没有真显卡，要多等，也只能用 Vulkan。本机：FAST=1，默认用 OpenGL，和多数真机一样
+FAST = "FAST" in os.environ
+VULKAN = os.environ.get("VULKAN", "false" if FAST else "true")
+
+adb, out, name, x, y = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
+APP = "com.colorworld.app"
+
+
+def sh(*words):
+    return subprocess.run([adb, *words], capture_output=True, timeout=120).stdout
+
+
+def rest(seconds):
+    time.sleep(seconds * 0.2 if FAST and seconds > 3 else min(seconds, 1.5) if FAST else seconds)
+
+
+def log():
+    return sh("logcat", "-d", "-s", "ColorWorld").decode(errors="replace")
+
+
+def wait(text, count=1, most=150):
+    for _ in range(most // 3):
+        if log().count(text) >= count:
+            return
+        rest(3)
+    sys.exit(f"没等到：{text}\n{log()[-3000:]}")
+
+
+def shot(what):
+    rest(4)
+    (out / f"{name}-{what}.png").write_bytes(sh("exec-out", "screencap", "-p"))
+
+
+def tap(px, py):
+    sh("shell", "input", "tap", str(int(px)), str(int(py)))
+    rest(1.5)
+
+
+def spots():
+    """按钮都把自己的位置记在日志里，手机和平板摆法不一样也找得到。"""
+    return {m[0]: tuple(map(int, m[1:])) for m in re.findall(r"按钮 (\S+) (-?\d+) (-?\d+) (\d+) (\d+)", log())}
+
+
+def start(*words):
+    sh("shell", "am", "force-stop", APP)
+    sh("logcat", "-c")
+    sh("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity", "--ez", "vulkan", VULKAN, *words)
+
+
+def ready(count=1):
+    """世界装好了，再等它把画都贴完、画出来。"""
+    wait("装好了", count, 240)
+    rest(15)
+
+
+def saved():
+    text = sh("shell", "run-as", APP, "cat", "files/worlds/forest/rabbit/art.json").decode(errors="replace")
+    return json.loads(text)
+
+
+def ink(px, py):
+    """笔迹层上这一点有没有颜色。"""
+    data = sh("exec-out", "run-as", APP, "cat", "files/worlds/forest/rabbit/brush.png")
+    return Image.open(io.BytesIO(data)).convert("RGBA").getpixel((px * 2, py * 2))
+
+
+start()
+wait("按钮 岛:forest")
+shot("universe")
+tap(*spots()["岛:forest"][:2])
+shot("going")
+ready()
+shot("forest-blank")
+tap(x, y)
+wait("按钮 画纸")
+wait("说 Rabbit!")
+rest(5)
+key = spots()
+cx, cy, w, h = key["画纸"]
+
+
+def at(px, py):
+    return cx - w / 2 + px * w / 800, cy - h / 2 + py * h / 600
+
+
+def press(what):
+    tap(*key[what][:2])
+
+
+def drag(a, b):
+    p, q = at(*a), at(*b)
+    sh("shell", "input", "swipe", *(str(int(v)) for v in (*p, *q)), "700")
+    rest(1.5)
+
+
+shot("board-blank")
+press("黄"); tap(*at(387, 230))  # 脸
+press("粉"); tap(*at(446, 111))  # 右耳朵
+tap(*at(60, 60))  # 点在兔子外面，什么也不该变
+press("蓝"); press("画笔"); drag((390, 440), (700, 300))  # 从肚子画到外面，只该留在肚子里
+press("红"); press("魔法笔"); shot("board-magic"); press("爱心笔"); drag((290, 60), (325, 180))  # 左耳朵
+press("绿"); press("蜡笔"); drag((290, 420), (290, 470))  # 左手
+press("紫"); press("填色"); tap(*at(387, 545))  # 脚
+shot("board-drawn")
+rest(2)
+before = saved()
+press("撤销")
+rest(2)
+after = saved()
+assert len(before["log"]) == 6 and len(after["log"]) == 5, (len(before["log"]), len(after["log"]))
+assert sorted(after["fills"].values()) == ["#ff8fa3", "#ffd60a"], after["fills"]
+assert after["hasBrush"] and [s["tool"] for s in after["log"]] == ["fill", "fill", "pen", "magic", "crayon"], after["log"]
+assert ink(420, 427) == (10, 132, 255, 255), ink(420, 427)  # 肚子里有
+for spot in ((520, 383), (620, 338), (680, 309)):  # 手上、兔子外面都不许有
+    assert ink(*spot)[3] == 0, (spot, ink(*spot))
+press("橡皮"); drag((390, 420), (390, 470))  # 擦掉肚子上的一段
+shot("board-erased")
+assert ink(392, 439)[3] == 0, "橡皮没擦掉"
+press("画好了")
+wait("涂好 rabbit")
+rest(60)
+wait("说 A ")  # 念她涂的颜色
+shot("alive")
+assert saved()["isAwake"]
+
+start("--es", "world", "forest")
+ready()
+assert "涂好 rabbit" in log()
+shot("again")
+tap(x, y)  # 涂过的先冒小画笔，点它才进画板
+wait("按钮 涂它")
+shot("pen")
+tap(x, y)  # 截图慢，小画笔可能已经收起来了，再点一次
+wait("按钮 涂它", 2)
+tap(*spots()["涂它"][:2])
+wait("按钮 画纸")
+shot("board-again")
+again = saved()
+assert len(again["log"]) == 6 and again["isAwake"], again
+press("回到世界")
+rest(10)
+
+# 天空：点它，涂满，再画一笔
+tap(x * 0.6, 40)
+wait("点到 sky")
+wait("按钮 涂它", 3)
+tap(*spots()["涂它"][:2])
+wait("打开画板 sky")
+rest(5)
+press("粉"); press("填色"); tap(*at(400, 60)); press("紫"); press("画笔"); press("粗"); drag((20, 330), (780, 330))
+shot("sky-board")
+press("画好了")
+wait("涂好 sky")
+rest(20)
+shot("sky")
+
+# 回宇宙，再去一座别的岛
+tap(*spots()["回到宇宙"][:2])
+wait("按钮 岛:ocean")
+rest(8)
+shot("universe-again")
+tap(*spots()["岛:ocean"][:2])
+ready(2)
+shot("ocean-blank")
+lost = set(re.findall("没有录音 (.*)", log()))
+
+for world in "castle toyroom rainbow park ocean farm forest seaside stars".split():
+    start("--es", "world", world, "--ez", "painted", "true")
+    ready()
+    shot(f"world-{world}")
+    missing = re.findall(r"涂好 (\S+)，贴在 0 处", log())
+    assert not missing, (world, missing)
+    lost |= set(re.findall("没有录音 (.*)", log()))
+lost = {l for l in lost if l.isascii()}  # 中文没录的让系统读，模拟器里不一定装了中文
+assert not lost, lost
+print("都玩了一遍")

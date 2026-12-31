@@ -1,0 +1,15 @@
+#pragma once
+/// Swift 那边写的（Sources/Bridge）。还回来的都是一段 JSON，用完要 free。
+void cw_start(const char *content, const char *book);
+char *cw_worlds(void);
+char *cw_world(const char *world);
+char *cw_name(const char *world, const char *id, const char *color, int waking, int again);
+char *cw_color(const char *hex, int again);
+void cw_opened(const char *world, const char *id);
+char *cw_colors(void);
+char *cw_life_open(const char *world, const char *seen);
+void cw_life_close(void);
+int cw_life_step(float dt, float *out, int room);
+void cw_life_poke(const char *id, int waking);
+void cw_life_size(float width, float height);
+int cw_life_touch(int kind, int finger, float x, float y, double time);

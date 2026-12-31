@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(UIKit)
 import UIKit
+#endif
 import simd
 
 /// 一个世界的内容包，由 tools/build-world.py 从 Blender 交付物生成，放在 Resources/worlds/<id>/。
@@ -377,9 +379,11 @@ struct WorldPack: Decodable {
     /// 包着整个世界的天空。
     var sky: Element? { elements.first { $0.place == .sky } }
 
+#if canImport(UIKit)
     func sheet(for element: Element) -> Sheet? {
         Sheet.load(id: element.id, folder: folder.appendingPathComponent(element.sheet, isDirectory: true))
     }
+#endif
 
     func url(_ path: String) -> URL { folder.appendingPathComponent(path) }
 
@@ -398,8 +402,10 @@ extension WorldPack {
         return url("fur/" + file)
     }
 
+#if canImport(UIKit)
     /// 长毛的身上只印鼻子和嘴的线。涂色纸不变，她画的一笔也不少。
     func furLines(_ element: Element) -> CGImage? { UIImage(contentsOfFile: url("fur/\(element.id).png").path)?.cgImage }
+#endif
 }
 
 /// 动物长毛还是原来光滑的样子。家长能改；下次进世界时换。

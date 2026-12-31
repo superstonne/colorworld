@@ -88,6 +88,10 @@ final class AppModel: ObservableObject {
         }
     }
     private var worldRest: Task<Void, Never>?
+    /// 画纸在屏幕上的哪里（全局坐标，和 3D 画面同一套）。
+    var paperFrame: CGRect?
+    /// 画好的小动物要从纸里跳出去：画板原地淡掉，不缩回去。
+    @Published private(set) var boardLeaps = false
     /// 世界的镜头已经转去拍预览：画板自己的底色可以撤掉，露出下面的预览。
     @Published private(set) var boardSettled = false
     /// 画板刚收起，底色还垫在世界后面。
@@ -1329,6 +1333,7 @@ final class AppModel: ObservableObject {
         dropBrush()
         guard board == nil, quest?.kind != .challenge, !isDelivering, let world, let sheet = world.pack.sheet(for: element) else { return }
         makeWay(for: wish)
+        boardLeaps = false
         let pack = world.pack
         aimBoard(at: element.id, or: point)
         world.focus(on: element, close: true)
@@ -1418,6 +1423,7 @@ final class AppModel: ObservableObject {
             }
             return board.gift == nil ? serve(board) : unwrap(board)
         }
+        guard !boardLeaps else { return }      // 正在收画板，又点了一下
         let engine = board.engine
         guard let image = engine.textureImage() else { return }
         let old = store.texture(world: world.pack.id, element: element.id)
@@ -1426,9 +1432,18 @@ final class AppModel: ObservableObject {
         // 角色：画板一收起就已经是她的颜色（环境元素的颜色等一下从第一笔处晕开）
         if element.kind == .actor { world.paint(element.id, with: image) }
         wardrobe.painted(element, image: image, color: engine.mainColor(), isNew: hasEdited)
-        // 0–0.4 秒：画板化成光点
-        sparkles = UUID()
-        withAnimation(Ease.page) { self.board = nil }
+        var page: LeapShow.Page?
+        if element.kind == .actor, !UIAccessibility.isReduceMotionEnabled, let frame = paperFrame {
+            page = LeapShow.Page(frame: frame, drawing: image, image: engine.emptyPage())
+        }
+        if page == nil {
+            // 0–0.4 秒：画板化成光点
+            sparkles = UUID()
+            withAnimation(Ease.page) { self.board = nil }
+        } else {
+            boardLeaps = true
+            worldRest?.cancel()
+        }
         if !sound.has("awaken") { sound.fanfare() }      // 有录好的声音时，由接力在活过来那一刻放
         awakening = true
         awakenings += 1
@@ -1439,6 +1454,31 @@ final class AppModel: ObservableObject {
             self.name(element, color: engine.mainColor(), waits: false)
             self.buddy.happened("她刚把\(element.chinese)涂成\(BuddyWire.colorName(engine.mainColor()))")
             if let word = element.word { self.book.heard(word, in: "wake") }
+        }
+        if let page {
+            world.onTakeOff = { [weak self, weak world] in
+                guard let self, self.world === world, self.awakenings == turn else { return }
+                self.sound.tone(420, 0.35, volume: 0.14, slide: 520)
+                self.nameAwake()      // 跳在半空时念出她涂的颜色
+            }
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 30_000_000)      // 先让画板知道这次是淡掉
+                guard let self else { return }
+                let ritual = Task { await world.awaken(element.id, image: image, old: old, from: first, page: page) }
+                // 等底下的纸和它都画出来了，画板才淡掉，中间不露空白
+                for _ in 0..<100 {
+                    try? await Task.sleep(nanoseconds: 10_000_000)
+                    if world.isLeapReady { break }
+                }
+                withAnimation(.easeOut(duration: 0.3)) { self.board = nil }
+                world.startLeap()
+                await ritual.value
+                self.boardLeaps = false
+                guard self.awakenings == turn else { return }
+                self.nameAwake()
+                self.endAwakening()
+            }
+            return
         }
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 380_000_000)

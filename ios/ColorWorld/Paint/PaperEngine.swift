@@ -126,6 +126,16 @@ final class PaperEngine {
         return dyed.makeImage()
     }
 
+    /// 画跳走以后剩下的那张纸：白的，印着淡淡的线。
+    func emptyPage() -> CGImage? {
+        guard let context = Paper.makeContext(scale: 1) else { return nil }
+        let all = Paper.bounds(context)
+        context.setFillColor(UIColor.white.cgColor)
+        context.fill(all)
+        if let lines = lineImage(in: UIColor(hex: "#d5d9e4"), scale: 1) { context.draw(lines, in: all) }
+        return context.makeImage()
+    }
+
     private func softImage(on base: CGImage, scale: CGFloat) -> CGImage? {
         guard let silhouette = sheet.silhouette, let ground = SoftPaint.cells(of: base),
               let inside = SoftPaint.cells(of: silhouette) else { return nil }

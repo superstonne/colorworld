@@ -140,6 +140,11 @@ final class World3D {
     private var litStripes = 0
     /// 正在进行的唤醒仪式，点一下跳过时直接落到结束的样子。
     private var ceremony: (id: String, image: CGImage, rest: Transform)?
+    /// 正在从画纸里往岛上跳的（LeapShow.swift）；刚落地的那只，落地多久了。
+    private var leap: LeapShow?
+    private var landed: (id: String, time: Float)?
+    /// 起跳的那一下，AppModel 放声音。
+    var onTakeOff: (() -> Void)?
     /// 正在晕开颜色的那一样，走到哪了。
     private var ripple: (id: String, shape: Ripple)?
     /// 上一张还没换完又来了新的：等换完再换，不会闪。
@@ -512,7 +517,8 @@ final class World3D {
     /// 孩子画好了：约 2.5 秒的唤醒仪式。角色带着她的笔迹浮起、眨眼动耳朵、跳下来落地开始走；
     /// 环境元素的颜色从她第一笔的地方向外晕开。old 是之前的贴图（没有就是黑白线稿），point 是第一笔在纸上的位置。
     /// 中途可以被 settleAwakening() 直接跳到结束。
-    func awaken(_ id: String, image: CGImage, old: CGImage?, from point: CGPoint?) async {
+    /// page：屏幕上的那张纸，给了它，角色就从纸里跳出来落到岛上；没给就在原地浮起来。
+    func awaken(_ id: String, image: CGImage, old: CGImage?, from point: CGPoint?, page: LeapShow.Page? = nil) async {
         guard let element = pack.element(id), let entity = entities[id] else { return }
         settleAwakening()
         endHint(id)
@@ -522,7 +528,7 @@ final class World3D {
         if let pop = pops.removeValue(forKey: id) { entity.scale = pop.rest }
         awakeIDs.insert(id)
         ceremony = (id, image, entity.transform)
-        relay.wakeUp(id, image: image, isFirst: isFirst)
+        relay.wakeUp(id, image: image, isFirst: isFirst, waits: page != nil && actors[id] != nil && !UIAccessibility.isReduceMotionEnabled)
         hush(id, fade: actors[id] == nil && !wasInvited ? 1 : 0, slowly: true)
         guard !UIAccessibility.isReduceMotionEnabled else {
             settleAwakening()
@@ -531,6 +537,31 @@ final class World3D {
         func wait(_ s: Double) async -> Bool {
             try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000))
             return !Task.isCancelled && ceremony?.id == id
+        }
+        if let actor = actors[id], let page {
+            paint(id, with: image)
+            actor.inCeremony = true
+            let yaw = leapView(actor)
+            if let standing = standing[id], let show = LeapShow(element: element, standing: standing, real: entity, actor: actor, page: page, waits: isResting, in: root) {
+                show.onTakeOff = { [weak self] in self?.onTakeOff?() }
+                show.onFollow = { [weak self] in self?.leapView(actor, from: yaw, isNear: true) }
+                leap = show
+                stepLeap(0)
+                rest(false)      // 都摆好了镜头才转回来，画板底下已经是同一张纸
+                let latest = Date().addingTimeInterval(8)      // 世界半路停了也不会一直等
+                while !show.hasLanded, Date() < latest { guard await wait(0.01) else { return } }
+                show.end()
+                leap = nil
+            }
+            // 落地：身子一弹，颜色从脚下散开，它高兴一下
+            landed = (id, 0)
+            sparkle(at: entity, size: max(actor.size * 0.6, 0.3))
+            relay.celebrate()
+            guard await wait(0.3) else { return }
+            actor.cheer()
+            guard await wait(1) else { return }
+            settleAwakening()
+            return
         }
         sparkle(at: entity, size: max(element.paintCamera.orthoHeight, 0.4))
         if let actor = actors[id] {
@@ -559,10 +590,52 @@ final class World3D {
         settleAwakening()
     }
 
+    /// 纸和它都画出来了，画板可以淡掉了。
+    var isLeapReady: Bool { leap?.isReady ?? !isAwakening }
+    var isLeaping: Bool { leap != nil }
+    /// 画板开始淡：它可以动了。
+    func startLeap() { leap?.isWaiting = false }
+
+    private func stepLeap(_ dt: Float) {
+        leap?.update(dt: dt, eye: driver.pose.eye, target: driver.pose.target, halfView: halfView, size: viewSize)
+        guard var now = landed, let entity = entities[now.id], let rest = ceremony?.rest else { return }
+        now.time += dt
+        entity.scale = rest.scale * PaperLeap.landing(now.time)
+        landed = now
+    }
+
+    /// 看它从纸里跳出去的镜头：远一点，看得见它要落在岛上哪里；落地前凑近。
+    /// from：已经挑好的方向。返回这次用的方向。
+    @discardableResult
+    private func leapView(_ actor: Actor, from chosen: Float? = nil, isNear: Bool = false) -> Float {
+        let size = max(actor.size, 0.25), center = actor.center
+        let far = min(max(size * 5.5, 3.5), 11), near = max(size * 2.8, 1.3)
+        if isNear {
+            fly(to: CameraPose(target: center + SIMD3<Float>(0, size * 0.15, 0), distance: near, pitch: driver.pose.pitch * 0.7, yaw: chosen ?? yaw),
+                duration: 1, slack: size * 0.6)
+            return chosen ?? yaw
+        }
+        let face = actor.upright.act([1, 0, 0]), side = simd_quatf(angle: 0.55, axis: [0, 1, 0]).act(face)
+        let usual = atan2(side.x, side.z)
+        var pitch: Float = -0.35, turn = usual
+        for lower: Float in [-0.35, -0.6, -0.9] {
+            guard let free = freeYaw([center], target: center, pitch: lower, distance: far, from: usual) else { continue }
+            (pitch, turn) = (lower, free)
+            break
+        }
+        fly(to: CameraPose(target: center, distance: far, pitch: pitch, yaw: turn), duration: 0, slack: size * 0.6)
+        actor.turnNow(to: driver.pose.eye)      // 落地时脸朝着孩子
+        ceremony?.rest = actor.entity.transform
+        return turn
+    }
+
     /// 唤醒仪式直接落到结束的样子：贴图换好、位置复原、角色开始自己的行为。
     func settleAwakening() {
         guard let current = ceremony else { return }
         ceremony = nil
+        leap?.end()
+        leap = nil
+        landed = nil
         keepsClear = false      // 马上要跑去带路了，不能再拦着
         paint(current.id, with: current.image)      // 已经贴着这张就不再传
         if worn?.id == current.id { worn = nil }
@@ -1631,6 +1704,7 @@ final class World3D {
         smoothFrames = dt < 0.1 ? smoothFrames + 1 : 0
         if smoothFrames >= 15 || time > 6 { hasRendered = true }
         updateCamera(dt: dt)
+        stepLeap(dt)
         updateHints()
         for (entity, motion, rest, axis) in motions {
             var t = rest

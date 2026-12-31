@@ -1,0 +1,395 @@
+package com.colorworld.app
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.opengl.Matrix
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.util.Log
+import android.view.Choreographer
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceView
+import com.google.android.filament.Camera
+import com.google.android.filament.ColorGrading
+import com.google.android.filament.Engine
+import com.google.android.filament.EntityManager
+import com.google.android.filament.IndirectLight
+import com.google.android.filament.LightManager
+import com.google.android.filament.MaterialInstance
+import com.google.android.filament.Skybox
+import com.google.android.filament.SwapChain
+import com.google.android.filament.Texture
+import com.google.android.filament.TextureSampler
+import com.google.android.filament.ToneMapper
+import com.google.android.filament.Viewport
+import com.google.android.filament.android.DisplayHelper
+import com.google.android.filament.android.TextureHelper
+import com.google.android.filament.android.UiHelper
+import com.google.android.filament.gltfio.Animator
+import com.google.android.filament.gltfio.AssetLoader
+import com.google.android.filament.gltfio.FilamentAsset
+import com.google.android.filament.gltfio.ResourceLoader
+import com.google.android.filament.gltfio.UbershaderProvider
+import com.google.android.filament.utils.Utils
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** 一个世界的 3D 画面：岛、小动物、她涂的颜色。拖一下转镜头，点一下告诉外面点到了什么。 */
+@SuppressLint("ViewConstructor")
+class WorldView(context: Context, private val world: String, private val look: WorldLook, private val onTap: (WorldLook.Thing, Float, Float, Boolean) -> Unit, private val onReady: () -> Unit, usesVulkan: Boolean = false) : SurfaceView(context), Choreographer.FrameCallback {
+    private val engine: Engine
+    private val renderer by lazy { engine.createRenderer() }
+    private val scene by lazy { engine.createScene() }
+    private val view by lazy { engine.createView() }
+    private val eye = EntityManager.get().create()
+    private val camera: Camera
+    private val loader: AssetLoader
+    private val fetcher: ResourceLoader
+    private val materials: UbershaderProvider
+    private val screen = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK)
+    private val pace = DisplayHelper(context)
+    private var swap: SwapChain? = null
+
+    /** 一只小动物的模型，动作由 Life 说放到哪。 */
+    private class Performer(val animator: Animator, val root: Int)
+    /** 会动的布景：原来的位置，外面再乘一层。 */
+    private class Prop(val entity: Int, val rest: FloatArray)
+    private val performers = mutableMapOf<String, Performer>()
+    private val props = mutableMapOf<String, Prop>()
+    private val bodies = mutableMapOf<String, FloatArray>()
+    private var life: Core.Life? = null
+    /** 和 life.names 一样的次序，每帧不用再查名字。 */
+    private var cast: List<Any?> = emptyList()
+    private val awake = mutableSetOf<String>()
+    private val assets = mutableListOf<FilamentAsset>()
+    /** 每样东西贴画的地方，和现在贴的那张。 */
+    private val papers = mutableMapOf<String, MutableList<MaterialInstance>>()
+    private val pages = mutableMapOf<String, Texture>()
+    private val main = Handler(Looper.getMainLooper())
+    /** 还没装的模型。每一帧装一样，慢的机器上也不会卡住不响应。 */
+    private val todo = ArrayDeque<() -> Unit>()
+    private var isClosed = false
+
+    private var last = 0L
+    private var frames = 0
+
+    init {
+        engine = Engine.Builder().backend(if (usesVulkan) Engine.Backend.VULKAN else Engine.Backend.DEFAULT).build()
+        camera = engine.createCamera(eye)
+        materials = UbershaderProvider(engine)
+        loader = AssetLoader(engine, materials, EntityManager.get())
+        fetcher = ResourceLoader(engine)
+        view.scene = scene
+        view.camera = camera
+        view.colorGrading = ColorGrading.Builder().toneMapper(ToneMapper.Linear()).build(engine) // 颜色是孩子挑的，不替她调
+        lights()
+        todo += { load("scene")?.let { note(it); calmSky(it); find(it) } }
+        for (one in look.things) if (one.isActor) todo += { load(one.id)?.let { place(it, one) } }
+        surface()
+    }
+
+    private fun lights() {
+        val sun = EntityManager.get().create()
+        LightManager.Builder(LightManager.Type.DIRECTIONAL).color(1f, 0.96f, 0.9f).intensity(55_000f).direction(-0.45f, -1f, -0.5f).castShadows(true).build(engine, sun)
+        scene.addEntity(sun)
+        scene.indirectLight = IndirectLight.Builder().irradiance(1, floatArrayOf(0.95f, 0.98f, 1f)).intensity(32_000f).build(engine)
+        scene.skybox = Skybox.Builder().color(0.62f, 0.84f, 0.97f, 1f).build(engine)
+        camera.setExposure(16f, 1f / 125f, 100f)
+    }
+
+    private fun load(name: String): FilamentAsset? {
+        val bytes = context.assets.open("models/$world/$name.glb").use { it.readBytes() }
+        val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).apply { flip() }
+        val asset = loader.createAsset(buffer) ?: return null.also { Log.e(TAG, "$name 打不开") }
+        fetcher.loadResources(asset)
+        asset.instance.animator // 要在扔掉原始数据之前拿一次
+        asset.releaseSourceData()
+        scene.addEntities(asset.entities)
+        assets += asset
+        return asset
+    }
+
+    /** 记下哪种材质是哪样东西的：材质名是 paint_<id>。 */
+    private fun note(asset: FilamentAsset) {
+        for (m in asset.instance.materialInstances) {
+            if (m.name.startsWith("paint_")) papers.getOrPut(m.name.removePrefix("paint_")) { mutableListOf() } += m
+        }
+    }
+
+    /** 天空离得远，岛上的影子不落在上面。 */
+    private fun calmSky(asset: FilamentAsset) {
+        val skies = look.things.filter { it.isSky }.map { "paint_" + it.id }
+        val shapes = engine.renderableManager
+        for (e in asset.renderableEntities) {
+            val one = shapes.getInstance(e)
+            if ((0 until shapes.getPrimitiveCount(one)).none { shapes.getMaterialInstanceAt(one, it).name in skies }) continue
+            shapes.setReceiveShadows(one, false)
+            shapes.setCastShadows(one, false)
+        }
+    }
+
+    private fun place(asset: FilamentAsset, one: WorldLook.Thing) {
+        note(asset)
+        bodies[one.id] = measure(asset)
+        performers[one.id] = Performer(asset.instance.animator, asset.root)
+    }
+
+    /** 身体多大：模型自己的坐标里最小的三个数、最大的三个数，脚下的影子不算。 */
+    private fun measure(asset: FilamentAsset): FloatArray {
+        val out = floatArrayOf(1e9f, 1e9f, 1e9f, -1e9f, -1e9f, -1e9f)
+        val shapes = engine.renderableManager
+        val moves = engine.transformManager
+        val spot = FloatArray(16)
+        for (e in asset.renderableEntities) {
+            if (asset.getName(e)?.startsWith("shadow_") == true) continue
+            val box = shapes.getAxisAlignedBoundingBox(shapes.getInstance(e), null)
+            moves.getWorldTransform(moves.getInstance(e), spot)
+            for (corner in 0..7) {
+                val p = FloatArray(3) { box.center[it] + box.halfExtent[it] * if (corner shr it and 1 == 1) 1 else -1 }
+                for (axis in 0..2) {
+                    val v = spot[axis] * p[0] + spot[4 + axis] * p[1] + spot[8 + axis] * p[2] + spot[12 + axis]
+                    out[axis] = minOf(out[axis], v)
+                    out[3 + axis] = maxOf(out[3 + axis], v)
+                }
+            }
+        }
+        return out
+    }
+
+    /** 布景里每样东西原来在哪。 */
+    private fun find(asset: FilamentAsset) {
+        val moves = engine.transformManager
+        for (one in look.things) {
+            val e = asset.getFirstEntityByName(one.entity ?: continue)
+            if (e != 0) props[one.id] = Prop(e, moves.getTransform(moves.getInstance(e), FloatArray(16)))
+        }
+    }
+
+    /** 都装好了，开始过日子。 */
+    private fun begin() {
+        val gentle = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        val new = Core.Life(world, bodies, props.mapValues { it.value.rest.copyOfRange(12, 15) }, awake, gentle)
+        cast = new.names.map { performers[it] ?: props[it] }
+        new.size(width / density, height / density)
+        life = new
+    }
+
+    // MARK: 上色
+
+    /** 每样东西贴到第几张了。慢的那张后到，就不贴了。 */
+    private val turns = mutableMapOf<String, Int>()
+
+    /** 换上一张画。soon：她刚画完的，排到最前面贴。hops：刚画好，活过来跳一下。 */
+    fun show(id: String, page: Bitmap, isAwake: Boolean, soon: Boolean = false, hops: Boolean = false) {
+        if (isClosed || (!soon && id in turns)) return
+        val turn = (turns[id] ?: 0) + 1
+        turns[id] = turn
+        if (isAwake) awake += id
+        val put = {
+            if (turns[id] == turn) {
+                paste(page, id)
+                if (hops) life?.awaken(id)
+            }
+        }
+        if (soon) todo.addFirst(put) else todo.addLast(put)
+    }
+
+    /** 点到了：弹一下；小动物转过来，高兴一下。 */
+    fun cheer(id: String) { life?.tapped(id) }
+
+    /** 每样东西的第一张画都交过来了：贴完这些就能给她看。 */
+    fun dressed() { todo.addLast { begin(); Log.i(TAG, "装好了：${look.name}"); onReady() } }
+
+    private fun paste(page: Bitmap, id: String) {
+        // 每次换一张新的：正在画的那张上改内容，有的显卡不认
+        val texture = Texture.Builder().width(page.width).height(page.height).levels(10).sampler(Texture.Sampler.SAMPLER_2D)
+            .format(Texture.InternalFormat.SRGB8_A8).usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE).build(engine)
+        TextureHelper.setBitmap(engine, texture, 0, page)
+        texture.generateMipmaps(engine)
+        val smooth = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
+        val spots = papers[id].orEmpty()
+        spots.forEach { it.setParameter("baseColorMap", texture, smooth) }
+        pages.put(id, texture)?.let(engine::destroyTexture)
+        if (id in awake) Log.i(TAG, "涂好 $id，贴在 ${spots.size} 处，第 $frames 帧")
+    }
+
+    private val density = context.resources.displayMetrics.density
+    private var lastX = 0f
+    private var lastY = 0f
+    /** 按住 1 秒：直接打开它的画板。 */
+    private val hold = Runnable { if (touch(Core.Life.Touch.HOLD, 0, lastX, lastY, 0) == Core.Life.LONG) tap(lastX.toInt(), lastY.toInt(), isLong = true) }
+
+    private fun touch(kind: Core.Life.Touch, finger: Int, x: Float, y: Float, time: Long) = life?.touch(kind, finger, x / density, y / density, time / 1000.0) ?: 0
+
+    /** 什么算点、什么算拖、什么算捏，都由 Swift 那边认。 */
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val i = e.actionIndex
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                touch(Core.Life.Touch.DOWN, e.getPointerId(i), e.getX(i), e.getY(i), e.eventTime)
+                main.removeCallbacks(hold)
+                if (e.pointerCount == 1) { lastX = e.x; lastY = e.y; main.postDelayed(hold, 1000) }
+            }
+            MotionEvent.ACTION_MOVE -> for (k in 0 until e.pointerCount) touch(Core.Life.Touch.MOVE, e.getPointerId(k), e.getX(k), e.getY(k), e.eventTime)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                main.removeCallbacks(hold)
+                if (touch(Core.Life.Touch.UP, e.getPointerId(i), e.getX(i), e.getY(i), e.eventTime) == Core.Life.TAP) tap(e.getX(i).toInt(), e.getY(i).toInt(), isLong = false)
+            }
+            MotionEvent.ACTION_CANCEL -> drop()
+        }
+        return true
+    }
+
+    private fun drop() {
+        main.removeCallbacks(hold)
+        touch(Core.Life.Touch.DROP, 0, 0f, 0f, 0)
+    }
+
+    private fun tap(x: Int, y: Int, isLong: Boolean) {
+        view.pick(x, height - y, main) { hit ->
+            if (isClosed) return@pick
+            val shapes = engine.renderableManager
+            if (!shapes.hasComponent(hit.renderable)) return@pick
+            val one = shapes.getInstance(hit.renderable)
+            val names = (0 until shapes.getPrimitiveCount(one)).map { shapes.getMaterialInstanceAt(one, it).name }
+            val id = names.firstOrNull { it.startsWith("paint_") }?.removePrefix("paint_") ?: return@pick
+            Log.i(TAG, "点到 $id")
+            look.things.firstOrNull { it.id == id }?.let { onTap(it, x.toFloat(), y.toFloat(), isLong) }
+        }
+    }
+
+    // MARK: 每一帧
+
+    override fun doFrame(now: Long) {
+        Choreographer.getInstance().postFrameCallback(this)
+        todo.removeFirstOrNull()?.invoke()
+        val dt = if (last == 0L) 0f else (now - last) / 1e9f
+        last = now
+        life?.step(dt)?.let(::pose) ?: home()
+        val swap = swap ?: return
+        if (screen.isReadyToRender && renderer.beginFrame(swap, now)) {
+            renderer.render(view)
+            renderer.endFrame()
+            if (++frames == 1) Log.i(TAG, "第一帧：${look.name}")
+        }
+    }
+
+    /** 照 Life 给的数摆好镜头、每只动物、每样会动的布景。 */
+    private fun pose(all: FloatArray) {
+        camera.lookAt(all[0].toDouble(), all[1].toDouble(), all[2].toDouble(), all[3].toDouble(), all[4].toDouble(), all[5].toDouble(), 0.0, 1.0, 0.0)
+        val moves = engine.transformManager
+        moves.openLocalTransformTransaction()
+        cast.forEachIndexed { i, one ->
+            val k = Core.Life.CAMERA + i * Core.Life.WIDTH
+            when (one) {
+                is Performer -> {
+                    turned(all, k, all[k + 7] * scales.getOrPut(i) { look.things.first { it.id == life?.names?.get(i) }.scale })
+                    for (axis in 0..2) spot[12 + axis] = all[k + axis]
+                    moves.setTransform(moves.getInstance(one.root), spot)
+                    if (one.animator.animationCount > 0) {
+                        one.animator.applyAnimation(0, all[k + 8] + FRAME)
+                        if (all[k + 10] < 1) one.animator.applyCrossFade(0, all[k + 9] + FRAME, all[k + 10])
+                        one.animator.updateBoneMatrices()
+                    }
+                }
+                is Prop -> {
+                    // 绕自己原来的位置转、放大，再挪开一点
+                    turned(all, k, all[k + 7])
+                    for (axis in 0..2) spot[12 + axis] = 0f
+                    val rest = one.rest.copyOf().also { it[12] = 0f; it[13] = 0f; it[14] = 0f }
+                    Matrix.multiplyMM(made, 0, spot, 0, rest, 0)
+                    for (axis in 0..2) made[12 + axis] = one.rest[12 + axis] + all[k + axis]
+                    moves.setTransform(moves.getInstance(one.entity), made)
+                }
+            }
+        }
+        moves.commitLocalTransformTransaction()
+    }
+
+    private val spot = FloatArray(16).also { it[15] = 1f }
+    private val made = FloatArray(16)
+    private val scales = mutableMapOf<Int, Float>()
+
+    /** 四元数加放大，写进 spot 的左上角。 */
+    private fun turned(all: FloatArray, k: Int, size: Float) {
+        val x = all[k + 3]; val y = all[k + 4]; val z = all[k + 5]; val w = all[k + 6]
+        spot[0] = (1 - 2 * (y * y + z * z)) * size; spot[1] = 2 * (x * y + z * w) * size; spot[2] = 2 * (x * z - y * w) * size
+        spot[4] = 2 * (x * y - z * w) * size; spot[5] = (1 - 2 * (x * x + z * z)) * size; spot[6] = 2 * (y * z + x * w) * size
+        spot[8] = 2 * (x * z + y * w) * size; spot[9] = 2 * (y * z - x * w) * size; spot[10] = (1 - 2 * (x * x + y * y)) * size
+    }
+
+    /** 还没装完时镜头先放好，那时宇宙那一页还盖着。 */
+    private fun home() {
+        val p = Math.toRadians(-look.pitch.toDouble())
+        val y = Math.toRadians(look.yaw.toDouble())
+        val (tx, ty, tz) = look.target.map { it.toDouble() }
+        val d = look.distance
+        camera.lookAt(tx + d * sin(y) * cos(p), ty + d * sin(p), tz + d * cos(y) * cos(p), tx, ty, tz, 0.0, 1.0, 0.0)
+    }
+
+    private fun surface() {
+        screen.renderCallback = object : UiHelper.RendererCallback {
+            override fun onNativeWindowChanged(surface: Surface) {
+                swap?.let(engine::destroySwapChain)
+                swap = engine.createSwapChain(surface, screen.swapChainFlags)
+                pace.attach(renderer, display)
+            }
+
+            override fun onDetachedFromSurface() {
+                pace.detach()
+                swap?.let {
+                    engine.destroySwapChain(it)
+                    engine.flushAndWait()
+                    swap = null
+                }
+            }
+
+            override fun onResized(width: Int, height: Int) {
+                view.viewport = Viewport(0, 0, width, height)
+                life?.size(width / density, height / density)
+                camera.setProjection(40.0, width.toDouble() / height, 0.1, 200.0, Camera.Fov.VERTICAL)
+            }
+        }
+        screen.attachTo(this)
+    }
+
+    fun resume() {
+        if (isClosed) return
+        pause() // 不会排进去两次
+        last = 0L // 停着的时间不算
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+    fun pause() {
+        drop()
+        Choreographer.getInstance().removeFrameCallback(this)
+    }
+
+    fun close() {
+        isClosed = true
+        pause()
+        life?.close()
+        life = null
+        screen.detach()
+        assets.forEach(loader::destroyAsset)
+        materials.destroyMaterials()
+        materials.destroy()
+        loader.destroy()
+        fetcher.destroy()
+        engine.destroy() // 剩下的跟着一起收走
+    }
+
+    companion object {
+        const val TAG = "ColorWorld"
+        /** 模型的时间轴从第 1 帧开始，第 1 帧在 1/24 秒。 */
+        private const val FRAME = 1 / 24f
+
+        // 下面的属性一建就要用 Filament，所以类一加载就先把它的库装进来
+        init { Utils.init() }
+    }
+}

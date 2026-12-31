@@ -1,0 +1,111 @@
+import Foundation
+
+/// 点了东西、挑了颜色、涂好了，该念什么。规则全用 iPad 那几份（Ladder、Voice、WordRecord），这里只把它们串起来，
+/// 做法照着 AppModel 的 name 和 say(color:)。出声在安卓那边。
+@MainActor
+final class Teacher {
+    struct Said: Encodable, Equatable {
+        let en: String?
+        var zh: String?
+        /// 中文等 4 秒，她没有别的动作再说。
+        var isLater = false
+    }
+
+    let book: LanguageBook
+    private let root: URL
+    private var packs: [String: WorldPack] = [:]
+    /// 安卓还没有家长页，先按 iPad 的默认：新词和卡住时才说中文。
+    private let help = ChineseHelp.needed
+
+    /// content 是内容文件夹，book 是学习记录存在哪；不写就不存。
+    init(content: URL, book: URL?) {
+        root = content
+        self.book = LanguageBook(file: book)
+    }
+
+    /// 模型在安装包里、不在这个文件夹，所以只读说明，不查文件齐不齐。
+    func pack(_ id: String) -> WorldPack? {
+        if let known = packs[id] { return known }
+        let file = root.appendingPathComponent("worlds/\(id)/world.json")
+        guard let data = try? Data(contentsOf: file), let pack = try? JSONDecoder().decode(WorldPack.self, from: data) else { return nil }
+        packs[id] = pack
+        return pack
+    }
+
+    /// 能去的世界，按等级排。
+    func all() -> [WorldPack] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("worlds").path)) ?? []
+        return names.compactMap(pack).filter { !$0.isDraft }.sorted { $0.level < $1.level }
+    }
+
+    /// 念出一个东西的名字。waking：刚涂好，带上她涂的颜色 color。
+    func name(_ id: String, in world: String, color: String?, waking: Bool, again: Bool) -> Said? {
+        guard let pack = pack(world), let element = pack.element(id), let word = element.spoken else { return nil }
+        let context = waking ? "wake" : "tap"
+        if let line = Ladder.spotted(element, color: color, waking: waking, in: pack, book: book) {
+            let said = say(line.en, line.zh, word: line.fresh ?? word, again: again, waits: !waking)
+            for one in line.heard { book.heard(one, in: context) }
+            if element.word != nil { book.heard(word, in: context) }
+            return said
+        }
+        let how = Ladder.naming(element, color: color, waking: waking, book: book)
+        let said = say(Voice.describe(word: word, color: how.color, size: how.size),
+                       Voice.describeChinese(name: element.chinese, color: how.color, size: how.size), word: word, again: again, waits: !waking)
+        if let size = how.size { book.heard(Ladder.size(size), in: context) }
+        if let en = Voice.english(how.color) { book.heard(Ladder.color(en), in: context) }
+        book.heard(word, in: context)
+        return said
+    }
+
+    func name(color hex: String, again: Bool) -> Said? {
+        guard let c = PaintColor.find(hex) else { return nil }
+        guard let en = c.en else { return Said(en: nil, zh: c.spokenName) }
+        let said = say(en, c.spokenName, word: Ladder.color(en), again: again, waits: false)
+        book.heard(Ladder.color(en), in: "paint")
+        return said
+    }
+
+    /// 打开画板：这个词又遇到一次，只记，不念。
+    func opened(_ id: String, in world: String) {
+        if let word = pack(world)?.element(id)?.word { book.heard(word, in: "paint") }
+    }
+
+    private func say(_ en: String, _ zh: String, word: String, again: Bool, waits: Bool) -> Said {
+        switch WordRecord.chinese(for: book.words[word], help: help, again: again) {
+        case .silent: return Said(en: en)
+        case .now:
+            book.introduced(word)
+            return Said(en: en, zh: zh)
+        case .later: return waits ? Said(en: en, zh: zh, isLater: true) : Said(en: en)
+        }
+    }
+
+    /// 上面几个可能念到的每一句，打包时只带这些录音。一行一句，格式和录音编号用的一样（见 RecordedSpeech.number）。
+    func everyLine() -> [String] {
+        let colors = ColorBox.all.flatMap(\.colors), taught = colors.filter { $0.en != nil }
+        var en = Set(colors.compactMap(\.en)), zh = Set(colors.map(\.spokenName))
+        for pack in all() {
+            en.insert(pack.en + "!")
+            zh.insert(pack.name)
+            for one in pack.elements {
+                guard let word = one.spoken else { continue }
+                for hex in [nil] + taught.map({ Optional($0.hex) }) {
+                    for size in Set([nil, one.size]) {
+                        en.insert(Voice.describe(word: word, color: hex, size: size))
+                        zh.insert(Voice.describeChinese(name: one.chinese, color: hex, size: size))
+                    }
+                    if one.isMany { en.insert([Voice.english(hex), Count.plural(word)].compactMap { $0 }.joined(separator: " ").capitalizedFirst + "!") }
+                }
+                if let n = one.count {
+                    en.insert(Count.phrase(n, word).capitalizedFirst + "!")
+                    zh.insert(Count.phraseChinese(n, word, name: one.chinese))
+                }
+                if let spot = one.spot, let by = pack.element(spot.by), let thing = by.spoken {
+                    en.insert("The \(one.isMany ? Count.plural(word) + " are" : word + " is") \(spot.how) the \(thing)!")
+                    zh.insert(one.chinese + "在" + Count.placeChinese(spot.how, by.chinese))
+                }
+            }
+        }
+        return en.sorted().map { "en-US|normal|" + $0 } + zh.sorted().map { "zh-CN|normal|" + $0 }
+    }
+}

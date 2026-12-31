@@ -1,0 +1,129 @@
+package com.colorworld.app
+
+import android.content.res.AssetManager
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** 三边共用的规则，Swift 写的（shared/core），编成 libcolorworld.so。只在主线程上用。 */
+object Core {
+    init { System.loadLibrary("colorworld") }
+
+    private external fun start(content: ByteArray, book: ByteArray)
+    private external fun worlds(): ByteArray
+    private external fun world(world: ByteArray): ByteArray
+    private external fun name(world: ByteArray, id: ByteArray, color: ByteArray, waking: Boolean, again: Boolean): ByteArray
+    private external fun color(hex: ByteArray, again: Boolean): ByteArray
+    private external fun opened(world: ByteArray, id: ByteArray)
+    private external fun colors(): ByteArray
+    private external fun lifeOpen(world: ByteArray, seen: ByteArray): ByteArray
+    private external fun lifeClose()
+    private external fun lifeStep(dt: Float, out: FloatArray): Int
+    private external fun lifePoke(id: ByteArray, waking: Boolean)
+    private external fun lifeSize(width: Float, height: Float)
+    private external fun lifeTouch(kind: Int, finger: Int, x: Float, y: Float, time: Double): Int
+
+    /** 最先叫：内容文件夹，和学习记录存在哪。 */
+    fun begin(content: File, book: File) = start(content.path.toByteArray(), book.path.toByteArray())
+
+    fun open(world: String) = WorldLook(JSONObject(String(world(world.toByteArray()))))
+
+    /** 能去的世界，按等级排。 */
+    val all: List<Planet> by lazy {
+        JSONArray(String(worlds())).items { Planet(it.getString("id"), it.getInt("level"), it.getString("name"), it.getString("en")) }
+    }
+
+    class Planet(val id: String, val level: Int, val name: String, val en: String)
+
+    /** 点到或刚涂好（waking）时念什么。 */
+    fun name(world: String, id: String, color: String? = null, waking: Boolean = false, again: Boolean = false) =
+        said(name(world.toByteArray(), id.toByteArray(), color.orEmpty().toByteArray(), waking, again))
+
+    fun nameColor(hex: String, again: Boolean) = said(color(hex.toByteArray(), again))
+
+    fun paints(world: String, id: String) = opened(world.toByteArray(), id.toByteArray())
+
+    private fun said(text: ByteArray): Said? = String(text).takeIf { it != "null" }?.let(::JSONObject)?.run {
+        Said(optString("en").ifEmpty { null }, optString("zh").ifEmpty { null }, optBoolean("isLater"))
+    }
+
+    /** 先说英文，中文跟在后面；isLater 是等几秒、她没有别的动作再说。 */
+    class Said(val en: String?, val zh: String?, val isLater: Boolean = false)
+
+    /** 画板上的几盒颜色：名字和 #rrggbb。 */
+    val boxes: List<Box> by lazy {
+        JSONArray(String(colors())).items { box ->
+            Box(box.getString("name"), box.getJSONArray("colors").items { it.getString("name") to it.getString("hex") })
+        }
+    }
+
+    /**
+     * 世界里会动的一切：小动物过日子、树摇云飘、镜头。规则在 Swift 的 Life.swift，这边只照着数摆。
+     * bodies、rests 是装好模型后量出来的。一次只有一个，新的开了旧的就没了。
+     */
+    class Life(world: String, bodies: Map<String, FloatArray>, rests: Map<String, FloatArray>, awake: Set<String>, isGentle: Boolean) {
+        val names: List<String>
+        private val numbers: FloatArray
+
+        init {
+            fun json(all: Map<String, FloatArray>) = JSONObject(all.mapValues { (_, v) -> JSONArray(v.map(Float::toDouble)) })
+            val seen = JSONObject().put("bodies", json(bodies)).put("rests", json(rests)).put("awake", JSONArray(awake.toList())).put("isGentle", isGentle)
+            val back = JSONArray(String(lifeOpen(world.toByteArray(), seen.toString().toByteArray())))
+            names = List(back.length(), back::getString)
+            numbers = FloatArray(CAMERA + names.size * WIDTH)
+        }
+
+        /** 前 CAMERA 个是镜头站在哪、看着哪；后面每样东西 WIDTH 个：位置、旋转、大小、动作第几秒、上一段第几秒、换到新的几成。 */
+        fun step(dt: Float): FloatArray? = numbers.takeIf { lifeStep(dt, it) == it.size }
+        fun tapped(id: String) = lifePoke(id.toByteArray(), false)
+        fun awaken(id: String) = lifePoke(id.toByteArray(), true)
+        /** 画面多大、手指在哪，都用 dp。 */
+        fun size(width: Float, height: Float) = lifeSize(width, height)
+        fun touch(kind: Touch, finger: Int, x: Float, y: Float, seconds: Double) = lifeTouch(kind.ordinal, finger, x, y, seconds)
+        fun close() = lifeClose()
+
+        enum class Touch { DOWN, MOVE, UP, CANCEL, HOLD, DROP }
+        companion object { const val CAMERA = 6; const val WIDTH = 11; const val TAP = 1; const val LONG = 2 }
+    }
+
+    class Box(val name: String, val colors: List<Pair<String, String>>)
+}
+
+class WorldLook(json: JSONObject) {
+    val name: String = json.getString("name")
+    val en: String = json.getString("en")
+    val target = json.getJSONArray("target").floats()
+    val distance = json.getDouble("distance").toFloat()
+    val pitch = json.getDouble("pitch").toFloat()
+    val yaw = json.getDouble("yaw").toFloat()
+    val things = json.getJSONArray("things").items(::Thing)
+
+    class Thing(json: JSONObject) {
+        val id: String = json.getString("id")
+        val isActor = json.getBoolean("isActor")
+        /** 主角：没涂过的点一下就进画板；别的先冒小画笔。 */
+        val isHero = json.getBoolean("isHero")
+        val isBackdrop = json.getBoolean("isBackdrop")
+        val isSky = json.getBoolean("isSky")
+        val sheet: String = json.getString("sheet")
+        /** 没涂色时留着模型自带的样子（天空）。 */
+        val keepsLook = json.getBoolean("keepsLook")
+        /** 布景在 scene.glb 里叫什么。 */
+        val entity: String? = json.optString("entity").ifEmpty { null }
+        val scale = json.optDouble("scale", 1.0).toFloat()
+    }
+}
+
+fun <T> JSONArray.items(body: (JSONObject) -> T): List<T> = List(length()) { body(getJSONObject(it)) }
+private fun JSONArray.floats() = FloatArray(length()) { getDouble(it).toFloat() }
+
+/** Swift 只会读文件夹，打开时把 APK 里的说明抄出来；涂色纸和声音不抄，Kotlin 直接从 APK 读。 */
+fun unpack(assets: AssetManager, to: File) {
+    fun copy(path: String) {
+        val file = File(to, path)
+        file.parentFile?.mkdirs()
+        assets.open("content/$path").use { from -> file.outputStream().use { from.copyTo(it) } }
+    }
+    assets.list("content").orEmpty().filter { it.endsWith(".json") }.forEach(::copy)
+    assets.list("content/worlds").orEmpty().forEach { copy("worlds/$it/world.json") }
+}

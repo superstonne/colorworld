@@ -1,0 +1,152 @@
+name: 安卓
+on:
+  push:
+    branches: [android]
+    paths: ["shared/core/**", "android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+jobs:
+  core:
+    name: 共用的规则编成安卓的
+    runs-on: ubuntu-latest
+    container: swift:6.4.4
+    timeout-minutes: 40
+    env:
+      SDK: swift-6.4.4-RELEASE_android
+    steps:
+      - uses: actions/checkout@v4
+      - name: 规则改了没有
+        id: key
+        run: echo "key=$(find shared/core ios/ColorWorld \( -name '*.swift' -o -name '*.c' -o -name '*.h' -o -name '*.py' -o -name world.json \) -type f | sort | xargs sha256sum | sha256sum | cut -c1-20)-2" >> "$GITHUB_OUTPUT"
+      - name: 规则没改就用上次编好的
+        id: built
+        uses: actions/cache@v4
+        with:
+          path: |
+            shared/core/out
+            shared/core/check
+          key: core-${{ steps.key.outputs.key }}
+      - name: 装工具
+        if: steps.built.outputs.cache-hit != 'true'
+        run: apt-get update -q && apt-get install -yq python3 curl unzip file
+      - name: 从 ios 抄出规则
+        if: steps.built.outputs.cache-hit != 'true'
+        run: python3 shared/core/gather.py
+      - name: 在 Linux 上编译、跑一遍
+        if: steps.built.outputs.cache-hit != 'true'
+        run: cd shared/core && mkdir -p out && swift run Check ../../ios/ColorWorld/Resources out/voices.txt
+      - name: 装安卓的 Swift SDK 和 NDK
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          swift sdk install "https://download.swift.org/swift-6.4.4-release/android-sdk/swift-6.4.4-RELEASE/$SDK.artifactbundle.tar.gz" --checksum 02cbb6152920de71709c135d21e4b6797ee136825f834ed68396246f4a20f770
+          curl -fsSL -o /opt/ndk.zip https://dl.google.com/android/repository/android-ndk-r30-Linux.zip
+          unzip -qo /opt/ndk.zip -d /opt && rm /opt/ndk.zip
+          echo "ANDROID_NDK_HOME=/opt/android-ndk-r30" >> "$GITHUB_ENV"
+      - name: 编成安卓的（手机平板用 arm64，模拟器用 x86_64）
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          cd shared/core
+          for pair in aarch64:arm64-v8a x86_64:x86_64; do
+            arch=${pair%%:*}; abi=${pair##*:}
+            for product in Check colorworld; do
+              swift build -c release --swift-sdk "$SDK" --triple $arch-unknown-linux-android28 --static-swift-stdlib --product $product --scratch-path .build/$arch
+            done
+            mkdir -p out/$abi check/$abi
+            cp .build/$arch/release/libcolorworld.so "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$arch-linux-android/libc++_shared.so out/$abi/
+            "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip out/$abi/libcolorworld.so
+            "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -d out/$abi/libcolorworld.so | grep NEEDED
+            cp .build/$arch/release/Check out/$abi/libc++_shared.so check/$abi/
+          done
+          ls -lh out/* check/*
+      - uses: actions/upload-artifact@v4
+        with: { name: core-android, path: shared/core/out }
+      - uses: actions/upload-artifact@v4
+        with: { name: core-check, path: shared/core/check }
+
+  app:
+    name: 打安装包
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.14.3 }
+      - uses: actions/download-artifact@v4
+        with: { name: core-android, path: android/app/libs }
+      - name: 模型改了没有
+        id: models
+        run: echo "key=$(cat ios/ColorWorld/Resources/worlds/*/world.json ios/ColorWorld/Resources/worlds/*/*.usdz android/tools/pack.py playground/tools/convert.py | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
+      - name: 没改就用上次转好的
+        id: packed
+        uses: actions/cache@v4
+        with: { path: android/app/src/main/assets/models, key: "models-${{ steps.models.outputs.key }}" }
+      - name: 用 Blender 把模型转成安卓的
+        if: steps.packed.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq libxrender1 libxi6 libxkbcommon0 libsm6 libxfixes3 libgl1 libegl1 > /dev/null
+          mkdir "$HOME/blender" && curl -fsSL https://download.blender.org/release/Blender5.2/blender-5.2.0-linux-x64.tar.xz | tar xJ -C "$HOME/blender" --strip-components 1
+          BLENDER="$HOME/blender/blender" python3 android/tools/pack.py
+      - run: mv android/app/libs/voices.txt android/app/voices.txt && cd android && gradle assembleDebug --console=plain && ls -lh app/build/outputs/apk/debug
+      - uses: actions/upload-artifact@v4
+        with: { name: ColorWorld-android, path: android/app/build/outputs/apk/debug/*.apk }
+
+  device:
+    name: 在模拟器里打开（${{ matrix.name }}）
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 手机, id: phone, device: pixel_6, rabbit: 992 628 }
+          - { name: 平板, id: tablet, device: pixel_tablet, rabbit: 977 913 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: core-check, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: ColorWorld-android, path: apk }
+      - name: 开一台安卓模拟器
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME" # 建的和开的要在同一个地方
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"; image="system-images;android-34;google_apis;x86_64"
+          (yes || true) | "$tools/sdkmanager" --licenses > /dev/null
+          "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
+          echo no | "$tools/avdmanager" create avd -n one -k "$image" -d ${{ matrix.device }}
+          nohup "$ANDROID_HOME/emulator/emulator" -avd one -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -gpu swangle_indirect > emulator.log 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          for i in $(seq 120); do [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
+          "$adb" devices; [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { tail -60 emulator.log; exit 1; }
+      - name: 单独跑一遍规则，读每个世界
+        if: matrix.id == 'phone'
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$adb" shell mkdir -p /data/local/tmp/cw/Resources
+          "$adb" push out/x86_64/. /data/local/tmp/cw/ > /dev/null
+          for f in worlds wishes.json; do "$adb" push ios/ColorWorld/Resources/$f /data/local/tmp/cw/Resources/ > /dev/null; done
+          "$adb" shell 'cd /data/local/tmp/cw && chmod +x Check && LD_LIBRARY_PATH=. ./Check Resources'
+          "$adb" shell rm -rf /data/local/tmp/cw
+      - name: 打开 App，截图
+        run: |
+          set +e
+          adb="$ANDROID_HOME/platform-tools/adb"; mkdir -p shots
+          "$adb" install -r apk/app-debug.apk
+          "$adb" shell settings put secure immersive_mode_confirmations confirmed
+          "$adb" shell settings put global hide_error_dialogs 1 # 云端没有真显卡，系统自己会弹没有响应；我们的看下面的记录
+          "$adb" logcat -c
+          pip install -q pillow --break-system-packages
+          python3 android/tools/try.py "$adb" shots ${{ matrix.id }} ${{ matrix.rabbit }}; good=$?
+          "$adb" logcat -d > shots/${{ matrix.id }}.log
+          grep -E " ColorWorld|FATAL|F DEBUG  *: (Abort|reason|in )| Filament" shots/${{ matrix.id }}.log | tail -60
+          grep -E "ANR in" shots/${{ matrix.id }}.log
+          exit $good
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.id }}", path: shots }
