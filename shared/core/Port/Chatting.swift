@@ -370,7 +370,9 @@ enum Listener {
 final class BuddyEars: BuddyHearing {
     static var missing: [String] { ChatDesk.missing }
     nonisolated static let longest = 20.0
-    nonisolated static func swell(_ loud: Float) -> Float { min(max((20 * log10(max(loud, 0.000_01)) + 55) / 40, 0), 1) }
+    nonisolated static func swell(_ loud: Float) -> Float { min(max((decibels(loud) + 55) / 40, 0), 1) }
+    /// 安卓的 log10 只收 Double。
+    nonisolated static func decibels(_ loud: Float) -> Float { Float(20 * log10(Double(max(loud, 0.000_01)))) }
 
     fileprivate var level: (@MainActor (Float, Double) -> Void)?
     private var waiting: CheckedContinuation<String, any Error>?
@@ -432,7 +434,7 @@ final class AVAudioPlayer {
     }
     func updateMeters() {}
     /// 多响，分贝。
-    func averagePower(forChannel: Int) -> Float { 20 * log10(max(loud, 0.000_01)) }
+    func averagePower(forChannel: Int) -> Float { BuddyEars.decibels(loud) }
 }
 
 /// 自己说的那一句「没听清」，放录好的。
