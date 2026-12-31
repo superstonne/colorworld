@@ -248,6 +248,10 @@ MainActor.assumeIsolated { doors() }
             }
             return kind == nil
         }
+        if life.walkers.isEmpty { // 海底的都不上岸，和 iPad 一样没有谁许愿
+            need(!pass(60, until: .wish), "\(pack.name) 没有能走过去吃的，不许愿")
+            continue
+        }
         guard pass(60, until: .wish) else {
             need(false, "\(pack.name) 一分钟里没有谁许愿，走得到的有 \(life.walkers)")
             continue
