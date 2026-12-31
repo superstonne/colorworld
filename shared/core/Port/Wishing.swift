@@ -33,6 +33,8 @@ final class WishStage {
     init(_ life: Life) { self.life = life }
 
     var isActive: Bool { phase != .none }
+    /// 歇够了，该许下一个愿了：小故事先不开始。
+    var isDue: Bool { !isActive && left <= 0 }
     var isDelivering: Bool { [.cloud, .fall, .landed, .run, .eat].contains(phase) }
     private var actor: Actor? { who.flatMap { life.actor($0) } }
 

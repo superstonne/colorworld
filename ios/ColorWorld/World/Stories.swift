@@ -26,7 +26,7 @@ final class Stories {
 
     private unowned let world: World3D
     private let plan: StoryPlan?
-    private let bits: StoryBits
+    let bits: StoryBits
     /// 家长区的开关。关掉时正在演的会演完。
     var isOn = false
     /// 界面那边现在方不方便开始。

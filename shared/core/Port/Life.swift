@@ -77,15 +77,19 @@ final class Life {
                 props.append(Prop(element: element, rest: rest.vec3))
             }
         }
-        acting = Acting(actors)
+        acting = Acting(pack, actors)
         door = pack.door.flatMap { $0.count == 3 ? Door(at: $0.vec3) : nil }
         names = order.map(\.element.id) + props.map(\.element.id)
         for actor in order { actor.wake(awake.contains(actor.element.id)) }
+        acting.world.life = self
     }
+
+    /// 动物自己演的小故事（iPad 的 World/Stories.swift，原样共用）。
+    var stories: Stories { acting.world.stories }
 
     // MARK: 每帧
 
-    /// 镜头 6 个数（站在哪、看着哪），后面每样东西 width 个，次序和 names 一样，再后面是门（Door.width 个），最后是许愿的乌云和吃的（WishStage.width 个）。
+    /// 镜头 6 个数（站在哪、看着哪），后面每样东西 width 个，次序和 names 一样，再后面是小故事的水花爱心（StoryBits.width 个）、门（Door.width 个），最后是许愿的乌云和吃的（WishStage.width 个）。
     func step(dt: Float) -> [Float] {
         let dt = min(max(dt, 0), 0.1)
         time += dt
@@ -99,11 +103,12 @@ final class Life {
             actor.update(dt: dt, among: mates.map(\.presence) + mates.compactMap(\.landing))
             models[actor.element.id]?.stepAnimation(dt)
         }
+        stories.update(dt: dt)
         let grown = stepCeremony(dt)
         for (id, start) in pops where time - start > 0.9 { pops[id] = nil }
 
         var out: [Float] = []
-        out.reserveCapacity(6 + names.count * Self.width + Door.width + WishStage.width)
+        out.reserveCapacity(6 + names.count * Self.width + StoryBits.width + Door.width + WishStage.width)
         let eye = driver.pose.eye, target = driver.pose.target
         out += [eye.x, eye.y, eye.z, target.x, target.y, target.z]
         for actor in order {
@@ -118,7 +123,7 @@ final class Life {
             out += [at.x, at.y, at.z, q.x, q.y, q.z, q.w, size, now, old?.player.moment ?? now, share]
         }
         for i in props.indices { out += pose(of: i, dt: dt) }
-        return out + (door?.step(dt) ?? Array(repeating: 0, count: Door.width)) + wishes.numbers
+        return out + stories.bits.numbers + (door?.step(dt) ?? Array(repeating: 0, count: Door.width)) + wishes.numbers
     }
 
     /// 布景：挪开原来的位置多少、绕自己转多少、放大几倍。数字和 World3D.update 一样。

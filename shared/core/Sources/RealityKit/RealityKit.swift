@@ -48,6 +48,12 @@ open class Entity {
         return parent.transformMatrix(relativeTo: other) * mine
     }
 
+    /// 自己身上的一点，在 other（空着是整个世界）里是哪里。
+    public func convert(position p: SIMD3<Float>, to other: Entity?) -> SIMD3<Float> {
+        let q = transformMatrix(relativeTo: other) * SIMD4(p, 1)
+        return SIMD3(q.x, q.y, q.z)
+    }
+
     @discardableResult
     public func playAnimation(_ clip: AnimationResource, transitionDuration: TimeInterval = 0, startsPaused: Bool = false) -> AnimationPlaybackController {
         let new = AnimationPlaybackController(clip.definition)

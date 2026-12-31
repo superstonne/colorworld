@@ -23,6 +23,8 @@ final class Play {
             case wish, paint, unwish, bounce, bite, call
             /// 喂食：摆出盘子（ids 是吃的，symbols 是她画过的那张在哪个愿望里，没画过是空的）；拿起 ids；ids 那样发亮；吃了一口。
             case tray, pick, light, chew
+            /// 小故事：开始演 ids 那个，空着是散场了；ids 那只小声叫一下。
+            case story, greet
         }
         let kind: Kind
         var en: String?
@@ -64,6 +66,15 @@ final class Play {
         (self.pack, self.teacher, self.life) = (pack, teacher, life)
         life.wishes.onEvent = { [weak self] in self?.heard($0) }
         life.door?.onLit = { [weak self] in self?.shows.append(Show(kind: .lit)) }
+        let stories = life.stories
+        life.acting.world.relay.play = { [weak self] id, _, _ in self?.shows.append(Show(kind: .greet, ids: [id])) }
+        stories.mayStart = { [weak self] in self.map { $0.quest == nil && !$0.isDoorMoment && !$0.isPassing } ?? false }
+        stories.isWishWaiting = { [weak self] in
+            guard let self else { return false }
+            return self.hasWishers && self.quest == nil && !self.isDoorMoment && !self.isPassing && !self.isBusy && !self.life.isInCeremony && self.life.acting.cast.isEmpty
+        }
+        // 挑战要用所有动物，马上散
+        stories.isSomeoneWaiting = { [weak self] in self?.quest?.kind == .challenge ? .now : .no }
     }
 
     func next() -> Show? { shows.isEmpty ? nil : shows.removeFirst() }
@@ -77,9 +88,28 @@ final class Play {
     /// 正在涂、正说着话、小画笔还开着：等她忙完再问。
     func busy(_ isOn: Bool) { isBusy = isOn }
 
+    /// 上一帧正演着哪个小故事，换了就说一声。
+    private var story: StoryPlan.Kind?
+    /// 自动试玩用：下一个演第几个。
+    private var nextStory = 0
+
+    /// 家长区的开关；没开的时候小动物不自己演。
+    func tellsStories(_ isOn: Bool) { life.stories.isOn = isOn }
+
+    /// 自动试玩用：从头到尾每个故事演一遍，正演着就等着。
+    func tryStory() {
+        let kinds = life.stories.kinds
+        guard quest == nil, nextStory < kinds.count, life.stories.start(kinds[nextStory]) else { return }
+        nextStory += 1
+    }
+
     func step(_ dt: Float) {
         time += Double(dt)
-        life.wishes.update(min(max(dt, 0), 0.1), isFree: quest == nil && !isDoorMoment && !isPassing && !isBusy && !life.isInCeremony && life.acting.cast.isEmpty)
+        if story != life.stories.now {
+            story = life.stories.now
+            shows.append(Show(kind: .story, ids: story.map { [$0.rawValue] } ?? []))
+        }
+        life.wishes.update(min(max(dt, 0), 0.1), isFree: quest == nil && !isDoorMoment && !isPassing && !isBusy && !life.isInCeremony && life.acting.cast.isEmpty && !life.stories.isPlaying)
         let due = later.filter { $0.at <= time }
         later.removeAll { $0.at <= time }
         for one in due where one.mark == mark { one.work() }
@@ -103,6 +133,12 @@ final class Play {
     /// 出一题。from 是记在哪本学习记录里；试玩用一本用完就扔的。
     @discardableResult
     private func offer(from book: LanguageBook, acts: Bool = true) -> Offer {
+        life.stories.isTaskWaiting = false
+        // 轮到要演的题，可是正演着小故事：让它早点散场，过几秒再来
+        if acts, life.stories.isPlaying, Ladder.isPlayTurn(variant, in: pack) {
+            life.stories.isTaskWaiting = true
+            return .busy
+        }
         // 店里的还没搬过来，轮到就换成找一找
         let here = acts ? Ladder.Here(actors: life.acting.free, foods: Food.all.map(\.word), awake: life.awake) : .nobody
         var next = Quest.task(world: pack, book: book, painted: painted, here: here, variant: variant)
@@ -396,9 +432,12 @@ final class Play {
     private var isWishing = false
     private var wishColor: String?
 
+    /// 有谁能许愿：主角涂好几个以后才开始，刚来时先涂色。
+    private var hasWishers: Bool { !life.walkers.isEmpty && pack.heroIDs.filter(life.awake.contains).count >= min(4, pack.heroIDs.count) }
+
     private func offerWish() {
+        guard hasWishers else { return }
         let walkers = life.walkers
-        guard !walkers.isEmpty, pack.heroIDs.filter(life.awake.contains).count >= min(4, pack.heroIDs.count) else { return }
         var next = teacher.wishes.pending(in: pack.id).flatMap { walkers.contains($0.who) ? $0 : nil }
         if next == nil {
             next = Wish.next(in: pack.id, words: pack.coreWords, walkers: walkers, past: teacher.wishes.all(in: pack.id), rested: { book.rested($0) }) { painted[$0]?.main }

@@ -25,17 +25,6 @@ enum UIAccessibility {
     nonisolated(unsafe) static var isReduceMotionEnabled = false
 }
 
-/// 小故事的导演还没搬过来（它连着整个 3D 世界），Role 要问它的先都答「没有」。child 是孩子从哪边看。
-@MainActor
-final class Stories {
-    var isClosing: Bool { false }
-    var isHolding: Bool { false }
-    var child = SIMD2<Float>.zero
-    func greet(_ actor: Actor) {}
-    func splash(at spot: SIMD2<Float>, big: Float) {}
-    func bubble(over actor: Actor) {}
-}
-
 /// 出声的那一头由安卓来放（录好的文件、系统朗读），先占个位置。
 @MainActor
 class QuietSpeech: LineSource {

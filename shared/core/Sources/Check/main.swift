@@ -73,7 +73,7 @@ try MainActor.assumeIsolated { try speech() }
                 _ = life.touch(.up, finger: 1, at: [640, 200], time: 0.35)
             }
             let all = life.step(dt: 1.0 / 30)
-            need1(all.count == 6 + life.names.count * Life.width + Door.width + WishStage.width && all.allSatisfy(\.isFinite), "\(pack.id) 第 \(frame) 帧的数不对")
+            need1(all.count == 6 + life.names.count * Life.width + StoryBits.width + Door.width + WishStage.width && all.allSatisfy(\.isFinite), "\(pack.id) 第 \(frame) 帧的数不对")
             for i in animals.indices {
                 let k = 6 + i * Life.width, home = animals[i].home?.vec3 ?? .zero, at = SIMD3(all[k], all[k + 1], all[k + 2])
                 far[i] = max(far[i], simd_distance(at, home))
@@ -179,7 +179,7 @@ MainActor.assumeIsolated { acting() }
         var kinds: [Play.Show.Kind] = [], said: [String] = [], passed: [String] = []
         func pass(_ seconds: Double) {
             for _ in 0..<Int(seconds * 30) {
-                need1(life.step(dt: 1.0 / 30).count == 6 + life.names.count * Life.width + Door.width + WishStage.width, "\(pack.name) 每帧的数不对")
+                need1(life.step(dt: 1.0 / 30).count == 6 + life.names.count * Life.width + StoryBits.width + Door.width + WishStage.width, "\(pack.name) 每帧的数不对")
                 play.step(1.0 / 30)
                 while let one = play.next() {
                     kinds.append(one.kind)
@@ -352,3 +352,61 @@ MainActor.assumeIsolated { wishing() }
     need(teacher.progress.progress.unlocked.count == 1 && teacher.book.words.isEmpty, "从头再来，留着第一个世界")
 }
 MainActor.assumeIsolated { feeding() }
+
+// 小故事：每个世界的每个故事都从头演到尾；放着不管，故事和许愿轮着来
+@MainActor func storytelling() {
+    var told = 0
+    for pack in packs where !pack.isDraft {
+        let animals = pack.elements.filter { $0.kind == .actor }.map(\.id)
+        let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
+        func open() -> (Life, Play) {
+            let life = Life(pack, .init(bodies: bodies, rests: [:], awake: pack.elements.map(\.id), isGentle: false))
+            life.resize(width: 850, height: 390)
+            let play = Play(pack, teacher: Teacher(content: Bundle.main.root, book: nil), life: life)
+            play.hidesDoor = true
+            return (life, play)
+        }
+        var lines: [String] = []
+        for kind in open().0.stories.kinds {
+            let (life, play) = open()
+            var tries = 0, seconds: Float = 0, bits = Set<Int>(), greets = 0
+            while !life.stories.start(kind), tries < 600 { // 游着飞着的正忙，过一会儿再请
+                _ = life.step(dt: 1.0 / 30)
+                tries += 1
+            }
+            guard life.stories.isPlaying else {
+                need(false, "\(pack.name) 的 \(kind) 二十秒里凑不齐人")
+                continue
+            }
+            let count = life.stories.roles.count
+            while life.stories.isPlaying, seconds < 170 {
+                let all = life.step(dt: 1.0 / 30)
+                need1(all.allSatisfy(\.isFinite), "\(pack.name) \(kind) 的数不对")
+                for k in stride(from: 0, to: StoryBits.width, by: 6) { bits.insert(Int(life.stories.bits.numbers[k])) }
+                play.step(1.0 / 30)
+                while let one = play.next() { if one.kind == .greet { greets += 1 } }
+                seconds += 1.0 / 30
+            }
+            need1(seconds < 150, "\(pack.name) 的 \(kind) 演了 \(Int(seconds)) 秒，是到点散场的")
+            told += 1
+            lines.append("\(kind) \(count) 只 \(Int(seconds)) 秒 叫 \(greets) 声 小东西 \(bits.subtracting([0]).sorted())")
+        }
+        // 放着不管三分钟
+        let (life, play) = open()
+        play.tellsStories(true)
+        var stories: [String] = [], wishes = 0
+        for _ in 0..<(180 * 30) {
+            _ = life.step(dt: 1.0 / 30)
+            play.step(1.0 / 30)
+            while let one = play.next() {
+                if one.kind == .story, let id = one.ids.first { stories.append(id) }
+                if one.kind == .wish { wishes += 1 }
+            }
+        }
+        need1(!stories.isEmpty, "\(pack.name) 三分钟没有一个小故事")
+        need1(wishes > 0 || life.walkers.isEmpty, "\(pack.name) 小故事把许愿挤没了")
+        print("     \(pack.name)：\(lines.joined(separator: "；"))。放着三分钟：\(stories.joined(separator: "、"))，许愿 \(wishes) 次")
+    }
+    need(told > 20, "小故事演完了 \(told) 个")
+}
+MainActor.assumeIsolated { storytelling() }

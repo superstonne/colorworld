@@ -18,12 +18,15 @@ struct WorldLook: Encodable {
     let things: [Thing]
     /// 守护者的门在哪。
     let door: [Float]?
+    /// 镂空的栏杆是哪样：点到它时，后面看得见的小动物也算。
+    let rail: String?
 
     init(_ pack: WorldPack) {
         name = pack.name
         en = pack.en
         (target, distance, pitch, yaw) = (pack.camera.target, pack.camera.distance, pack.camera.pitch, pack.camera.yaw)
         door = pack.door
+        rail = StoryPlan.load(folder: pack.folder)?.bridge?.rail
         things = pack.elements.map {
             Thing(id: $0.id, isActor: $0.kind == .actor, isHero: pack.isHero($0.id), isBackdrop: $0.isBackdrop, isSky: $0.place == .sky,
                   sheet: $0.sheet, keepsLook: $0.blank == "model",
@@ -163,7 +166,7 @@ public func playActs(_ id: UnsafePointer<CChar>) -> Int32 {
     return onMain { play?.acts(id) == true ? 1 : 0 }
 }
 
-/// what：0 忙完了，1 正忙着，2 再听一遍，3 马上出一题、4 马上出一道看动作的（自动试玩）、5 点了门、6 门别自己冒出来（自动试玩）、7 点了许愿的泡泡、8 没画完就回来了、9 去涂别的，愿望先放下、10 马上许一个愿、11 马上喂一次（自动试玩）、12 正拖着吃的。
+/// what：0 忙完了，1 正忙着，2 再听一遍，3 马上出一题、4 马上出一道看动作的（自动试玩）、5 点了门、6 门别自己冒出来（自动试玩）、7 点了许愿的泡泡、8 没画完就回来了、9 去涂别的，愿望先放下、10 马上许一个愿、11 马上喂一次（自动试玩）、12 正拖着吃的、13 小动物会自己演小故事、14 不演、15 演下一个小故事（自动试玩）。
 @_cdecl("cw_play_tell")
 public func playTell(_ what: Int32) {
     onMain {
@@ -179,6 +182,8 @@ public func playTell(_ what: Int32) {
         case 9: play?.dropWish()
         case 10: play?.tryWish()
         case 11: play?.tryFeed()
+        case 13, 14: play?.tellsStories(what == 13)
+        case 15: play?.tryStory()
         default: play?.holdsFood()
         }
     }

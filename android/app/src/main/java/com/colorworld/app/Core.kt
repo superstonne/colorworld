@@ -114,10 +114,11 @@ object Core {
             val seen = JSONObject().put("bodies", json(bodies)).put("rests", json(rests)).put("awake", JSONArray(awake.toList())).put("isGentle", isGentle)
             val back = JSONArray(String(lifeOpen(world.toByteArray(), seen.toString().toByteArray())))
             names = List(back.length(), back::getString)
-            numbers = FloatArray(CAMERA + names.size * WIDTH + DOOR + WISH)
+            numbers = FloatArray(CAMERA + names.size * WIDTH + BITS + DOOR + WISH)
         }
 
         /** 前 CAMERA 个是镜头站在哪、看着哪；后面每样东西 WIDTH 个：位置、旋转、大小、动作第几秒、上一段第几秒、换到新的几成。
+         *  再后面 BITS 个是小故事的水花爱心，每个六个（哪一种、位置、多大、多实）。
          *  最后 DOOR 个是门：多大、打开几成、几颗星星，每颗五个（位置、多大、0 没亮 1 亮了 2 正飞着）。 */
         fun step(dt: Float): FloatArray? = numbers.takeIf { lifeStep(dt, it) == it.size }
         fun tapped(id: String) = lifePoke(id.toByteArray(), false)
@@ -144,7 +145,7 @@ object Core {
         /** 她涂的颜色：main 是用得最多的，还没活过来就是 null。 */
         fun paint(id: String, main: String?, used: Set<String>) = playPaint(id.toByteArray(), main.orEmpty().toByteArray(), used.joinToString(",").toByteArray())
 
-        enum class Tell { FREE, BUSY, AGAIN, TRY, TRY_ACT, DOOR, NO_DOOR, ACCEPT, KEEP, DROP, TRY_WISH, TRY_FEED, HOLD }
+        enum class Tell { FREE, BUSY, AGAIN, TRY, TRY_ACT, DOOR, NO_DOOR, ACCEPT, KEEP, DROP, TRY_WISH, TRY_FEED, HOLD, STORIES, NO_STORIES, TRY_STORY }
 
         /** 一个愿：kind 是 food、color、surprise；color 是想要的颜色。 */
         class Ticket(val id: String, val kind: String, val word: String?, val color: String?)
@@ -161,6 +162,7 @@ object Core {
 
         enum class Touch { DOWN, MOVE, UP, CANCEL, HOLD, DROP }
         companion object { const val CAMERA = 6; const val WIDTH = 11
+            const val BITS = 222
             const val DOOR = 103
             /** 乌云的位置、大小，吃的位置、大小，朝哪边。 */
             const val WISH = 13
@@ -179,6 +181,8 @@ class WorldLook(json: JSONObject) {
     val yaw = json.getDouble("yaw").toFloat()
     /** 守护者的门在哪，没有就是 null。 */
     val door = json.optJSONArray("door")?.floats()
+    /** 镂空的栏杆是哪样，没有就是 null。 */
+    val rail: String? = json.optString("rail").ifEmpty { null }
     val things = json.getJSONArray("things").items(::Thing)
 
     class Thing(json: JSONObject) {
@@ -212,5 +216,8 @@ fun unpack(assets: AssetManager, to: File) {
         assets.open("content/$path").use { from -> file.outputStream().use { from.copyTo(it) } }
     }
     assets.list("content").orEmpty().filter { it.endsWith(".json") }.forEach(::copy)
-    assets.list("content/worlds").orEmpty().forEach { copy("worlds/$it/world.json") }
+    assets.list("content/worlds").orEmpty().forEach { world ->
+        copy("worlds/$world/world.json")
+        if ("stories.json" in assets.list("content/worlds/$world").orEmpty()) copy("worlds/$world/stories.json")
+    }
 }

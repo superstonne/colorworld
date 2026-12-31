@@ -13,7 +13,7 @@ OUT = Path(__file__).resolve().parent / "Sources" / "Core"
 PORT = Path(__file__).resolve().parent / "Port"  # 安卓自己给的那几样，和 Core 编在一起
 SHARED = {"Foundation", "simd"}
 # 这几个管小动物怎么过日子，用到一点 RealityKit；安卓那边有替身（Sources/RealityKit），所以也能原样抄
-STAGE = {"World/Actor.swift", "World/Role.swift", "Talk/TalkMoves.swift"}
+STAGE = {"World/Actor.swift", "World/Role.swift", "World/Stories.swift", "Talk/TalkMoves.swift"}
 
 text = {f: f.read_text(encoding="utf-8") for f in IOS.rglob("*.swift")}
 
@@ -44,7 +44,7 @@ ported = set().union(*(set(re.findall(DECL, strip(f.read_text(encoding="utf-8"))
 while True:
     have = set().union(*(top[f] for f in keep)) | ported
     away = set().union(*(top[f] for f in text if f not in keep)) - have
-    # 3D 世界的替身（Port/Acting.swift）只有动作要问的几样，别的文件用到它还是不能共用
+    # 3D 世界的替身（Port/Acting.swift）只有动作和小故事要问的几样，别的文件用到它还是不能共用
     bad = {f: sorted(used[f] & (away if f.relative_to(IOS).as_posix() in STAGE else away | {"World3D"}) - inner[f]) for f in keep}
     bad = {f: need for f, need in bad.items() if need}
     if not bad:

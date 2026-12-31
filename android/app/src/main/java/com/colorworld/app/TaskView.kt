@@ -184,6 +184,7 @@ class HintView(context: Context, private val world: WorldView) : View(context) {
     private val light = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(g: Canvas) {
+        stories(g)
         val time = (SystemClock.uptimeMillis() - began) / 1000f
         if (time < GLOW) for (id in glows) where(id)?.let { (x, y, r) ->
             val big = r * (1.5f + sin(time * 5) * 0.15f)
@@ -222,6 +223,49 @@ class HintView(context: Context, private val world: WorldView) : View(context) {
         line.alpha = (230 * (1 - t)).toInt()
         g.drawOval(x - r, y - r * 0.6f, x + r, y + r * 0.6f, line)
         return true
+    }
+
+    init { world.onBits = { invalidate(); wasBusy = true } }
+    private var wasBusy = false
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val heart = Path().apply {
+        for (k in 0..28) {
+            val a = k / 28f * 6.2832f
+            val x = sin(a).let { it * it * it }
+            val y = -(13 * kotlin.math.cos(a) - 5 * kotlin.math.cos(2 * a) - 2 * kotlin.math.cos(3 * a) - kotlin.math.cos(4 * a)) / 16
+            if (k == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
+    }
+
+    /** 小故事里的水花、水圈、睡觉的泡泡、问好的爱心。 */
+    private fun stories(g: Canvas) {
+        if (!wasBusy) return
+        wasBusy = false
+        world.storyBits { kind, x, y, r, solid ->
+            when (kind) {
+                1 -> { dot.color = Color.parseColor("#cbecff"); g.drawCircle(x, y, r, dot) }
+                2 -> {
+                    dot.color = Color.argb(150, 214, 240, 255)
+                    g.drawCircle(x, y, r, dot)
+                    dot.color = Color.argb(230, 255, 255, 255)
+                    g.drawCircle(x - r * 0.32f, y - r * 0.36f, r * 0.24f, dot)
+                }
+                3 -> {
+                    line.strokeWidth = r * 0.14f
+                    line.alpha = (255 * solid).toInt()
+                    g.drawOval(x - r * 0.93f, y - r * 0.93f * world.lean, x + r * 0.93f, y + r * 0.93f * world.lean, line)
+                }
+                4 -> {
+                    g.save()
+                    g.translate(x, y)
+                    g.scale(r, r)
+                    dot.color = Color.parseColor("#ff8fb4")
+                    g.drawPath(heart, dot)
+                    g.restore()
+                }
+            }
+        }
     }
 
     /** 吃的落地、咬一口时溅起来的小点，用她画的颜色。 */

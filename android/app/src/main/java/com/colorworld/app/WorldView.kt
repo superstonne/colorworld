@@ -320,7 +320,9 @@ class WorldView(context: Context, private val world: String, private val look: W
             val leaf = lush.owner(hit.renderable)
             val behind = if (lush.isLow(hit.renderable)) near(x.toFloat(), y.toFloat()) else null
             val names = if (leaf != null) listOf("paint_${behind ?: leaf}") else (0 until shapes.getPrimitiveCount(one)).map { shapes.getMaterialInstanceAt(one, it).name }
-            val id = names.firstOrNull { it.startsWith("paint_") }?.removePrefix("paint_") ?: return@pick
+            val hitId = names.firstOrNull { it.startsWith("paint_") }?.removePrefix("paint_") ?: return@pick
+            // 桥栏杆是镂空的，后面的动物看得见，就该点得中
+            val id = if (hitId == look.rail) near(x.toFloat(), y.toFloat()) ?: hitId else hitId
             Log.i(TAG, "点到 $id")
             look.things.firstOrNull { it.id == id }?.let { onTap(it, x.toFloat(), y.toFloat(), isLong) }
         }
@@ -380,9 +382,34 @@ class WorldView(context: Context, private val world: String, private val look: W
         }
         moves.commitLocalTransformTransaction()
         stand(all)
+        val from = Core.Life.CAMERA + cast.size * Core.Life.WIDTH
+        all.copyInto(bits, 0, from, from + Core.Life.BITS)
+        if (bits[0] > 0) {
+            val far = maxOf(0.001f, kotlin.math.sqrt((0..2).map { all[it] - all[it + 3] }.fold(0f) { sum, d -> sum + d * d }))
+            lean = abs(all[1] - all[4]) / far
+            onBits()
+        }
         val k = all.size - Core.Life.WISH
         hang(cloud, all, k)
         hang(toy, all, k + 6)
+    }
+
+    // MARK: 小故事的水花、泡泡、爱心
+
+    private val bits = FloatArray(Core.Life.BITS)
+    /** 平放在水面上的圈看起来有多扁。 */
+    var lean = 0.6f
+        private set
+    /** 这一帧有东西要画。 */
+    var onBits: () -> Unit = {}
+
+    /** 正冒着的每一个：哪一种（1 水珠 2 泡泡 3 水圈 4 爱心）、屏幕上哪里、多大、多实。 */
+    fun storyBits(body: (Int, Float, Float, Float, Float) -> Unit) {
+        for (k in bits.indices step 6) {
+            if (bits[k] == 0f) return
+            val p = project(floatArrayOf(bits[k + 1], bits[k + 2], bits[k + 3], 1f), bits[k + 4]) ?: continue
+            body(bits[k].toInt(), p[0], p[1], p[2], bits[k + 5])
+        }
     }
 
     // MARK: 许愿送来的

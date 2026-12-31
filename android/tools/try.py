@@ -211,6 +211,28 @@ def more():
     print("喂食、点空地、家长中心、休息都走了一遍")
 
 
+def stories():
+    """动物小故事：打盹、玩水、问好、过桥，每个演一遍，中间截几张。"""
+    start("--es", "world", "forest", "--ez", "painted", "true", "--ez", "story", "true")
+    ready()
+    for k in range(1, 5):
+        wait("小故事 ", k)
+        kind = re.findall(r"小故事 (\w+)", log())[-1]
+        n = 0
+        while log().count("小故事散场") < k:
+            n += 1
+            if n > 90:
+                sys.exit(f"小故事 {kind} 三分钟还没散场")
+            if n % 5 == 0 and n <= 30:
+                shot(f"story-{kind}-{n // 5}")
+            time.sleep(2)
+        print("小故事演完：" + kind)
+    print("四个小故事都演完了")
+
+
+if os.environ.get("ONLY") == "story":
+    stories()
+    sys.exit()
 if os.environ.get("ONLY") == "wish":
     wishing()
     sys.exit()

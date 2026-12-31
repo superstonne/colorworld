@@ -31,6 +31,8 @@ import kotlin.random.Random
 class Settings(private val memory: SharedPreferences) {
     var hasSound by Flag("sound")
     var hasVoice by Flag("voice")
+    /** 涂好的小动物自己演小故事。 */
+    var hasStories by Flag("stories")
     /** off、needed、always：什么时候说中文。 */
     var chinese: String
         get() = memory.getString("chinese", "needed")!!
@@ -140,6 +142,7 @@ class ParentView(context: Context, private val awake: Int, private val settings:
         card("设置", null) {
             toggle("音效和音乐", settings.hasSound) { settings.hasSound = it; on.changed() }
             toggle("朗读", settings.hasVoice) { settings.hasVoice = it; on.changed() }
+            toggle("动物小故事", settings.hasStories) { settings.hasStories = it; on.changed() }
             choice("中文帮助", listOf("off" to "不说中文", "needed" to "需要时说", "always" to "每次都说"), settings.chinese) { settings.chinese = it; on.changed() }
             choice("休息提醒", listOf(0 to "关", 10 to "10 分钟", 20 to "20 分钟", 30 to "30 分钟"), settings.rest) { settings.rest = it; on.changed() }
         }

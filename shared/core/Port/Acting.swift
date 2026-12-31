@@ -1,12 +1,38 @@
 import Foundation
 import RealityKit
 
-/// 口令动作（Talk/TalkMoves.swift）要问 3D 世界的几样。安卓没有 iPad 的 World3D，由 Life 装好交给它。
+/// 口令动作（Talk/TalkMoves.swift）和小故事（World/Stories.swift）要问 3D 世界的几样。安卓没有 iPad 的 World3D，由 Life 装好交给它。
 @MainActor
 final class World3D {
     fileprivate(set) var eye = SIMD3<Float>.zero, right = SIMD3<Float>(1, 0, 0)
-    let entities: [String: Entity]
-    init(_ entities: [String: Entity]) { self.entities = entities }
+    let pack: WorldPack
+    let actors: [String: Actor], entities: [String: Entity]
+    /// 镜头朝哪；小东西挂在哪。
+    let camera = Entity(), root = Entity()
+    let relay = Sounds()
+    var lush: AnyObject? { nil }
+    /// Life 建好自己以后填上。
+    weak var life: Life?
+    private(set) lazy var stories = Stories(world: self)
+
+    var awakeIDs: Set<String> { life?.awake ?? [] }
+    var isAwakening: Bool { life?.isInCeremony ?? false }
+    var isMakingRoom: Bool { isAwakening }
+    /// 故事只在 Life 走每一帧时演，那时它一定在。
+    var wishes: WishStage { life!.wishes }
+
+    /// iPad 的涂色接力还没搬过来，只留出声这一样：叫谁、多大声、等几秒。
+    @MainActor
+    final class Sounds {
+        var play: ((String, Float, Double) -> Void)?
+        var isBusy: Bool { false }
+        var isQuiet: Bool { true }
+    }
+
+    init(_ pack: WorldPack, _ actors: [String: Actor]) {
+        (self.pack, self.actors) = (pack, actors)
+        entities = actors.mapValues(\.entity)
+    }
     func box(_ id: String) -> BoundingBox { entities[id]?.ownBounds ?? .empty }
 }
 
@@ -14,13 +40,13 @@ final class World3D {
 @MainActor
 final class Acting {
     private let actors: [String: Actor]
-    private let world: World3D
-    private let stories = Stories()
+    let world: World3D
+    private var stories: Stories { world.stories }
     private var roles: [Role] = []
 
-    init(_ actors: [String: Actor]) {
+    init(_ pack: WorldPack, _ actors: [String: Actor]) {
         self.actors = actors
-        world = World3D(actors.mapValues(\.entity))
+        world = World3D(pack, actors)
     }
 
     /// 每帧告诉它孩子从哪边看。
@@ -28,11 +54,12 @@ final class Acting {
         world.eye = eye
         let way = SIMD3<Float>(target.x - eye.x, 0, target.z - eye.z)
         if simd_length(way) > 0.001 { world.right = simd_normalize(SIMD3(-way.z, 0, way.x)) }
-        stories.child = SIMD2(eye.x, eye.z)
+        let ahead = target - eye, flat = max(simd_length(way), 0.0001)
+        world.camera.orientation = simd_quatf(angle: atan2(-ahead.x, -ahead.z), axis: [0, 1, 0]) * simd_quatf(angle: atan2(ahead.y, flat), axis: [1, 0, 0])
     }
 
-    /// 手上没事、能来演的：元素 id → 怎么走动。
-    var free: [String: String] { actors.filter { $0.value.canPlay() }.mapValues { $0.element.behavior ?? "walk" } }
+    /// 手上没事、能来演的：元素 id → 怎么走动。正演着小故事时谁都不借。
+    var free: [String: String] { stories.isPlaying ? [:] : actors.filter { $0.value.canPlay() }.mapValues { $0.element.behavior ?? "walk" } }
 
     /// 喂食时大家都站好等着，不会拖到一半走开。who 是说想吃的那只，请不来就返回 false。
     func gather(_ who: String?) -> Bool {

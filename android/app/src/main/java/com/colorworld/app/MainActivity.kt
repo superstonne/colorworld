@@ -154,6 +154,15 @@ class MainActivity : Activity() {
         watch.run()
         // 测试用：全涂好的那种，门先不冒出来；--ez door true 才要
         if (intent.getBooleanExtra("painted", false) && !intent.getBooleanExtra("door", false)) now.view.play?.tell(Core.Life.Tell.NO_DOOR)
+        tellStories(now)
+        // --ez story true 小故事一个接一个，每个演一遍
+        if (intent.getBooleanExtra("story", false)) main.postDelayed(object : Runnable {
+            override fun run() {
+                if (place !== now) return
+                now.view.play?.tell(Core.Life.Tell.TRY_STORY)
+                main.postDelayed(this, 1000)
+            }
+        }, 3000)
         // 测试用：--ez ask true 马上出一题
         if (intent.getBooleanExtra("ask", false)) main.postDelayed({ if (place === now) now.view.play?.tell(Core.Life.Tell.TRY) }, 4000)
         // --ez wish true 马上许一个愿
@@ -324,6 +333,8 @@ class MainActivity : Activity() {
                 val thing = now.look.things.firstOrNull { it.id == served }
                 if (ticket.kind != "color") paintWish(now, ticket) else if (thing != null) open(now, thing, ticket)
             }
+            "story" -> Log.i(WorldView.TAG, if (one.ids.isEmpty()) "小故事散场" else "小故事 ${one.ids.first()}")
+            "greet" -> one.ids.firstOrNull()?.let { sound.play(it, 0.22f) }
             "call" -> one.ids.firstOrNull()?.let { sound.play(it, 0.6f) }
             "tray" -> serveTray(one, now)
             "pick", "light" -> one.ids.firstOrNull()?.let { now.tray?.light(it); sound.tone(880.0, 0.1, 0.1f) }
@@ -550,11 +561,18 @@ class MainActivity : Activity() {
     }
     private fun lockPlace() = FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END or Gravity.TOP).apply { setMargins(0, dp(18), max(dp(16), hole() + dp(8)), 0) }
 
+    /** 涂好的小动物自己演不演小故事。试玩时站好别走开，--ez stories true 才演。 */
+    private fun tellStories(now: Place) {
+        val isOn = settings.hasStories && (!intent.getBooleanExtra("painted", false) || intent.getBooleanExtra("stories", false))
+        now.view.play?.tell(if (isOn) Core.Life.Tell.STORIES else Core.Life.Tell.NO_STORIES)
+    }
+
     /** 家长定的几样用上。 */
     private fun obey() {
         sound.hasSound = settings.hasSound
         sound.hasVoice = settings.hasVoice
         Core.choose(settings.chinese, !settings.hasVoice)
+        place?.let(::tellStories)
         played = 0
     }
 
