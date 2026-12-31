@@ -215,6 +215,8 @@ class ParentView(context: Context, private val awake: Int, private val settings:
 
     // MARK: 和小伙伴聊天
 
+    fun showChat() { on.chat?.let { push(ChatPage(it).view) } }
+
     /** 开关、配对和记录，照着 iPad 的 BuddySettings。说明、记录在更里面一页。 */
     private inner class ChatPage(private val chat: Chat) {
         val view = FrameLayout(context)

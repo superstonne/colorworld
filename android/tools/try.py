@@ -1,6 +1,6 @@
 """在模拟器里真的用手指玩一遍：没开的岛点不进去；进森林画兔子（填色、画笔、魔法笔、撤销、橡皮、画好了），涂天空，
 关掉重开看画还在不在，答两个小任务，走一遍守护者的门打开下一个世界，实现小动物的三个愿望，喂小动物、点空地叫它过来、进家长中心、休息一下，看四个小故事，看傍晚和晚上、小动物睡觉，画四件每天的惊喜，最后九个世界逐个涂满颜色截图。
-用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样，ONLY=story 只看小故事，ONLY=night 只看晚上，ONLY=gift 只玩每天的惊喜，ONLY=talk 只玩开口说和教小熊，ONLY=wear 只玩穿衣服，ONLY=farm 只种菜，ONLY=island 只玩我的小岛，ONLY=game 只玩小玩法"""
+用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样，ONLY=story 只看小故事，ONLY=night 只看晚上，ONLY=gift 只玩每天的惊喜，ONLY=talk 只玩开口说和教小熊，ONLY=wear 只玩穿衣服，ONLY=farm 只种菜，ONLY=island 只玩我的小岛，ONLY=game 只玩小玩法，ONLY=chat 只聊天"""
 import io
 import json
 import os
@@ -706,6 +706,30 @@ def gaming():
         sys.exit(1)
 
 
+def chatting():
+    """和小动物聊天：不联网、不开麦克风，对着演好的几句走一遍，看按钮、动作和收场。"""
+    start("--es", "world", "forest", "--ez", "painted", "true", "--ez", "chat", "true")
+    ready()
+    wait("开始聊天")
+    began, seen = time.time(), []
+    while "聊天收场" not in log() and time.time() - began < 150:
+        stage = (re.findall(r"聊天 (\w+)", log()) or [""])[-1]
+        if stage and stage not in seen:
+            seen.append(stage)
+            time.sleep(0.7)
+            shot(f"chat-{stage}")
+        time.sleep(0.5)
+    print("聊天走过", seen, "收场了" if "聊天收场" in log() else "没有收场")
+    if "聊天收场" not in log():
+        sh("shell", "input", "keyevent", "4")
+        wait("聊天收场", most=20)
+    time.sleep(3)
+    shot("chat-over")
+
+
+if os.environ.get("ONLY") == "chat":
+    chatting()
+    sys.exit()
 if os.environ.get("ONLY") == "game":
     gaming()
     sys.exit()

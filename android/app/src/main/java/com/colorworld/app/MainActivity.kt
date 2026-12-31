@@ -282,6 +282,8 @@ class MainActivity : Activity() {
             }
         }, 4000)
         // --ez rest true 马上该休息了
+        // 自动试玩聊天：不联网、不开麦克风，对着演好的几句走一遍。只有调试版认
+        if (isDebug && intent.getBooleanExtra("chat", false)) main.postDelayed({ if (place === now) chat.tell("pretend") }, 4000)
         if (intent.getBooleanExtra("rest", false)) main.postDelayed({ if (place === now && resting == null) rest() }, 4000)
         // --ez act true 出一道看动作的：请不来就过两秒再请
         if (intent.getBooleanExtra("act", false)) main.postDelayed(object : Runnable {
@@ -804,6 +806,7 @@ class MainActivity : Activity() {
     // MARK: 和小动物聊天（规则在 Port/Chatting.swift，手脚在 Chat.kt）
 
     private lateinit var chat: Chat
+    private val isDebug get() = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     /** 聊着的时候看得勤一点。 */
     private val chatLook = object : Runnable {
@@ -1723,6 +1726,7 @@ class MainActivity : Activity() {
                 val page = ParentView(this, awake, settings, max(dp(16), hole() + dp(8)), ParentView.Events(::obey, Core::unlockAll, ::startOver, ::closeParent, if (place != null) ::rehearseGift else null, ::askMic, chat))
                 parent = page
                 frame.addView(page)
+                if (isDebug && intent.getBooleanExtra("chatpage", false)) page.showChat()
                 page.alpha = 0f
                 page.animate().alpha(1f).setDuration(200).start()
                 listenBack()

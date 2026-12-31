@@ -372,7 +372,22 @@ class Glb {
             val doc = JSONObject(String(all, 20, size))
             val nodes = doc.getJSONArray("nodes")
             val k = (0 until nodes.length()).firstOrNull { nodes.getJSONObject(it).optString("name") == name } ?: return null
-            doc.put("scenes", JSONArray().put(JSONObject().put("nodes", JSONArray(listOf(k))))).put("scene", 0)
+            // 不在画面里的节点 Filament 也会装进来，所以别的节点、别的形状都得真的拿掉
+            val kept = mutableListOf(k)
+            var at = 0
+            while (at < kept.size) nodes.getJSONObject(kept[at++]).optJSONArray("children")?.let { a -> for (i in 0 until a.length()) kept += a.getInt(i) }
+            val meshes = doc.getJSONArray("meshes")
+            val used = kept.mapNotNull { nodes.getJSONObject(it).optInt("mesh", -1).takeIf { it >= 0 } }.distinct()
+            doc.put("nodes", JSONArray(kept.map { old ->
+                nodes.getJSONObject(old).apply {
+                    remove("skin")
+                    if (has("mesh")) put("mesh", used.indexOf(getInt("mesh")))
+                    optJSONArray("children")?.let { a -> put("children", JSONArray(List(a.length()) { kept.indexOf(a.getInt(it)) })) }
+                }
+            }))
+            doc.put("meshes", JSONArray(used.map(meshes::getJSONObject)))
+            doc.remove("skins")
+            doc.put("scenes", JSONArray().put(JSONObject().put("nodes", JSONArray(listOf(0))))).put("scene", 0)
             doc.remove("animations")
             var text = doc.toString().toByteArray()
             text += ByteArray((4 - text.size % 4) % 4) { ' '.code.toByte() }
