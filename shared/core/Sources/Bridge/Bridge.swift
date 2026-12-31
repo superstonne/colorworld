@@ -227,11 +227,12 @@ public func playServe(_ color: UnsafePointer<CChar>) {
 }
 
 /// 把一张画的剪影鼓成立体的。mask 是 200×150 格；还回 点数、角数、高、每个点的位置、朝向、贴图，再是三角形，用完要 free。什么都没画是 null。
-/// 在后台线上叫也可以。
+/// thin：每这么多小格合成一个点，0 是不合。在后台线上叫也可以。
 @_cdecl("cw_puff")
-public func puff(_ mask: UnsafePointer<Float>, _ size: Float, _ skip: Float, _ count: UnsafeMutablePointer<Int32>) -> UnsafeMutablePointer<Float>? {
+public func puff(_ mask: UnsafePointer<Float>, _ size: Float, _ skip: Float, _ thin: Float, _ count: UnsafeMutablePointer<Int32>) -> UnsafeMutablePointer<Float>? {
     let mask = Array(UnsafeBufferPointer(start: mask, count: Puff.columns * Puff.rows))
-    guard let p = Puff.make(mask: mask, size: size, skip: skip) else { return nil }
+    guard var p = Puff.make(mask: mask, size: size, skip: skip) else { return nil }
+    if thin > 0 { p = p.thinned(by: thin) }
     var all: [Float] = [Float(p.positions.count), Float(p.indices.count), p.height]
     for v in p.positions { all += [v.x, v.y, v.z] }
     for v in p.normals { all += [v.x, v.y, v.z] }

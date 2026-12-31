@@ -510,7 +510,7 @@ def dressing():
     wait("rabbit 穿着", old + 2)
     wait("说 I'm wearing", 3)
     # 改一件：长按打开画板，涂一块，画好了
-    rest(9)
+    time.sleep(5)  # 镜头要先回到原来的地方，衣服在屏幕上才不动了
     for _ in range(6):
         touch("tshirt", 1.4)
         rest(3)

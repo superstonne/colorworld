@@ -197,10 +197,10 @@ CORE(void, playServe)(JNIEnv *env, jobject self, jbyteArray color) {
     free(c);
 }
 
-CORE(jfloatArray, puff)(JNIEnv *env, jobject self, jfloatArray mask, jfloat size, jfloat skip) {
+CORE(jfloatArray, puff)(JNIEnv *env, jobject self, jfloatArray mask, jfloat size, jfloat skip, jfloat thin) {
     jfloat *m = (*env)->GetFloatArrayElements(env, mask, 0);
     int count = 0;
-    float *all = cw_puff(m, size, skip, &count);
+    float *all = cw_puff(m, size, skip, thin, &count);
     (*env)->ReleaseFloatArrayElements(env, mask, m, JNI_ABORT);
     if (!all) return 0;
     jfloatArray back = (*env)->NewFloatArray(env, count);

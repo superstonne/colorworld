@@ -43,7 +43,7 @@ char *cw_works(const char *world);
 void cw_choose(const char *chinese, int silent);
 void cw_unlock_all(void);
 void cw_forget(void);
-float *cw_puff(const float *mask, float size, float skip, int *count);
+float *cw_puff(const float *mask, float size, float skip, float thin, int *count);
 char *cw_isle_open(const char *painted, int taught);
 void cw_isle_close(void);
 int cw_isle_welcome(const char *key, const float *box);
