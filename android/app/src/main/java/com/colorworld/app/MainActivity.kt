@@ -112,6 +112,18 @@ class MainActivity : Activity() {
         sound = Sound(this)
         chat = Chat(this, sound, ::askMic)
         chat.check()
+        // 试听写：把录好的几段（16 kHz 单声道 wav）推到 files/hear 里，挨个认出来写进日志。只有调试版认
+        if (isDebug && intent.getBooleanExtra("hear", false)) java.io.File(getExternalFilesDir(null), "hear").listFiles().orEmpty().sorted().let { all ->
+            fun next(i: Int) {
+                val one = all.getOrNull(i) ?: return Unit.also { Log.i(WorldView.TAG, "试听写完了，内存 ${android.os.Debug.getPss() / 1024} MB") }
+                val raw = java.nio.ByteBuffer.wrap(one.readBytes(), 44, (one.length() - 44).toInt()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                chat.ear.read(FloatArray(raw.remaining()) { raw.get(it) / 32768f }) { zh, en, code ->
+                    Log.i(WorldView.TAG, "试听写 ${one.name} 中「${zh?.text}」英「${en?.text}」$code")
+                    next(i + 1)
+                }
+            }
+            next(0)
+        }
         main.post(chatLook)
         settings.preview = intent.getIntExtra("preview", 0) // 测试用：--ei preview 1 傍晚，2 晚上
         obey()
@@ -836,6 +848,7 @@ class MainActivity : Activity() {
             }
             for (one in rest) one.visibility = if (look.isActive) View.INVISIBLE else View.VISIBLE
             sound.isLow = look.isActive
+            chat.attend(look.isActive)
             Log.i(WorldView.TAG, if (look.isActive) "开始聊天 ${look.who}" else "聊天收场")
         }
         now.chat?.let { view ->

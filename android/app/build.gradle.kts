@@ -41,6 +41,11 @@ val content = tasks.register<ContentTask>("content") {
 
 androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(content, ContentTask::out) }
 
+// E 盘小：本机可以把编出来的东西放到别处（gradle.properties 里写 colorworld.build）
+providers.gradleProperty("colorworld.build").orNull?.let { layout.buildDirectory.set(file(it)) }
+/** 装在 App 里的听写：sherpa-onnx.aar 和 assets/hear/ 里的 SenseVoice 模型，不进仓库，用 android/tools/hear.sh 下载。 */
+val hear = file(providers.gradleProperty("colorworld.hear").orNull ?: "hear")
+
 android {
     namespace = "com.colorworld.app"
     compileSdk = 36
@@ -58,12 +63,14 @@ android {
     }
     // shared/core 编出来的 libcolorworld.so 放这里，不进仓库
     sourceSets["main"].jniLibs.srcDir("libs")
+    sourceSets["main"].assets.srcDir(hear.resolve("assets"))
     androidResources { noCompress += listOf("glb", "m4a") }
 }
 
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    implementation(files(hear.resolve("sherpa-onnx.aar")))
     val filament = "1.71.5"
     implementation("com.google.android.filament:filament-android:$filament")
     implementation("com.google.android.filament:gltfio-android:$filament")

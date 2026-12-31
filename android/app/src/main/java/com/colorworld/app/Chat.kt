@@ -34,10 +34,10 @@ class Chat(private val activity: MainActivity, private val sound: Sound, private
     fun tell(what: String, vararg all: Pair<String, Any?>) { if (!isClosed) Core.friendTell(what, JSONObject(all.toMap())) }
 
     /** 看看两种语言能不能在本机认，告诉规则。 */
-    fun check(done: () -> Unit = {}) = ear.check {
-        tell("able", "missing" to JSONArray(ear.missing), "isOn" to Listener.isAllowed(activity))
-        done()
-    }
+    fun check() = tell("able", "missing" to JSONArray(ear.missing), "isOn" to Listener.isAllowed(activity))
+
+    /** 开始聊了、聊完了：听写要用的内存跟着来去。 */
+    fun attend(isOn: Boolean) = if (isOn) ear.warm() else ear.cool()
 
     /** 取一次：现在什么样；要做的事都做了。 */
     fun look(): Look {
@@ -62,7 +62,7 @@ class Chat(private val activity: MainActivity, private val sound: Sound, private
             }
             "forget" -> relay.forget()
             "mic" -> askMic { isOn -> tell("mic", "isOn" to isOn) }
-            "listen" -> ear.start(one.optJSONArray("words")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty(), one.optBoolean("isWaiting"))
+            "listen" -> ear.start(one.optBoolean("isWaiting"))
             "begin" -> ear.begin()
             "finish" -> ear.finish { zh, en, code ->
                 fun part(one: ChatEar.Heard?) = JSONObject().put("text", one?.text.orEmpty()).put("sure", (one?.sure ?: 0f).toDouble())
@@ -172,7 +172,7 @@ class Chat(private val activity: MainActivity, private val sound: Sound, private
         look()
         isClosed = true
         silence()
-        ear.stop()
+        ear.close()
         relay.close()
     }
 }

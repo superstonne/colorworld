@@ -223,7 +223,6 @@ class ParentView(context: Context, private val awake: Int, private val settings:
         private var shown = ""
         private var address = ""
         private var code = ""
-        private var isChecked = false
         private val look = object : Runnable {
             override fun run() {
                 refresh()
@@ -237,8 +236,10 @@ class ParentView(context: Context, private val awake: Int, private val settings:
                 override fun onViewDetachedFromWindow(v: View) { view.removeCallbacks(look) }
             })
             refresh()
-            // 刚下载好离线语音、刚换了新包：打开这一页就再看看
-            chat.check { isChecked = true; chat.tell("join"); refresh(true) }
+            // 刚换了新包：打开这一页就再看看
+            chat.check()
+            chat.tell("join")
+            refresh(true)
         }
 
         private fun tell(what: String, vararg all: Pair<String, Any?>) {
@@ -269,10 +270,7 @@ class ParentView(context: Context, private val awake: Int, private val settings:
                 toggle("和小伙伴聊天（要联网）", isOn) { tell("on", "isOn" to it) }
                 json.text("deaf")?.let { row(it, "", ORANGE) }
                 json.text("trouble")?.let { row(it, "", ORANGE) }
-                if (isChecked && chat.ear.missing.isNotEmpty()) {
-                    if (chat.ear.canDownload) row("下载离线语音（${chat.ear.missing.joinToString("、")}）", "›", detail = "由手机系统自己下载，请连着 Wi-Fi。下载好再回到这一页。") { chat.ear.download() }
-                    else row("这台设备没有离线听写", "", detail = "要安卓 13 以上，系统里还要有中文和英语的离线语音识别。没有就不能聊天，我们不会改用联网识别；别的玩法都一样。")
-                }
+                if (chat.ear.missing.isNotEmpty()) row("这台设备不能聊天", "", detail = "把话变成字要在这台设备里做，它的内存太小了（要 3 GB 以上）。我们不会改用联网识别；别的玩法都一样。")
                 if (isOn) json.text("rest")?.let { row(it, "") }
                 if (isOn && !json.getBoolean("hasAgreed")) row("请先看说明并同意", "›") { push(notice(true)) }
                 else if (isOn) pairing(json)
@@ -329,6 +327,7 @@ class ParentView(context: Context, private val awake: Int, private val settings:
             val all = org.json.JSONObject(context.assets.open("content/chat-notice.json").use { it.reader().readText() })
             return page(all.getString("title"), "返回", { if (asks) chat.tell("decline"); back() }) {
                 for ((title, text) in all.getJSONArray("parts").items { it.getString("title") to it.getString("text") }) card(null, null) { row(title, "", detail = text) }
+                card(null, null) { row("把话变成字的程序", "", detail = "在这台设备里用 sherpa-onnx（k2-fsa，Apache-2.0）和 SenseVoiceSmall 模型（FunAudioLLM，阿里巴巴，FunASR 模型开源协议 1.1）。") }
                 if (asks) card(null, null) {
                     row(all.getString("agree"), "", BLUE) { back(); tell("agree") }
                     row(all.getString("decline"), "") { back(); tell("decline") }

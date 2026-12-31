@@ -1,99 +1,79 @@
 package com.colorworld.app
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.Context
-import android.content.Intent
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.ParcelFileDescriptor
 import android.os.SystemClock
-import android.speech.RecognitionListener
-import android.speech.RecognitionSupport
-import android.speech.RecognitionSupportCallback
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.util.Log
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 import kotlin.math.sqrt
 
 /**
- * 聊天时的耳朵：自己录，边录边报多响；说完了交给系统在本机认两遍，一遍当中文、一遍当英语（和 iPad 一样，挑哪份由共用的规则定）。
- * 只用系统的离线识别，绝不改用联网的。录音只在内存里，认完就扔，不存、不发。都在主线程上叫。
+ * 聊天时的耳朵：自己录，边录边报多响；说完了在本机认成字。认的程序和模型装在 App 里（sherpa-onnx + SenseVoice），
+ * 不靠手机系统，也绝不联网。录音只在内存里，认完就扔，不存、不发。都在主线程上叫。
  */
 class ChatEar(private val context: Context, private val onLoud: (Float, Double) -> Unit) {
     class Heard(val text: String, val sure: Float)
 
     private val main = Handler(Looper.getMainLooper())
-    /** 系统里中文、英语叫什么（有的写 zh-CN，有的写 cmn-Hans-CN）；没装好就是空的。 */
-    private var chinese: String? = null
-    private var english: String? = null
-    /** 系统有、还没下载的那几种。 */
-    private var wanted = emptyList<String>()
-    val canDownload get() = wanted.isNotEmpty()
-    val missing get() = listOfNotNull("中文".takeIf { chinese == null }, "英语".takeIf { english == null })
+    /** 认字的那条线：装模型、认，一件一件来。 */
+    private val line = Executors.newSingleThreadExecutor { Thread(it, "hear") }
+    private var mind: OfflineRecognizer? = null
+    /** 内存太小的机器装不下模型，聊天就不开。 */
+    val isFit = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem > LEAST
+    val missing get() = if (isFit && !isBroken) emptyList() else listOf("中文", "英语")
+    @Volatile private var isBroken = false
 
     companion object {
-        /** 把录好的一段交给系统认，安卓 13 才有。 */
-        val isNew = Build.VERSION.SDK_INT >= 33
         private const val RATE = 16000
         private const val PIECE = RATE / 10
         /** 还没开口时，留着前面多少段（一段 0.1 秒），免得第一个字被切掉。 */
         private const val LEAD = 8
+        private const val LEAST = 2_700_000_000L
+        private val HAN = Regex("[\\u4e00-\\u9fff]")
+        private val KANA = Regex("[\\u3040-\\u30ff\\uac00-\\ud7af]")
     }
 
-    /** 看看两种语言装好没有。done 一定会叫。 */
-    @SuppressLint("NewApi")
-    fun check(done: () -> Unit) {
-        chinese = null
-        english = null
-        wanted = emptyList()
-        if (!isNew || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return done()
-        val one = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-        var isOver = false
-        fun finish() {
-            if (isOver) return
-            isOver = true
-            one.destroy()
-            Log.i(WorldView.TAG, "离线语音 中文 $chinese 英语 $english 能下载 $wanted")
-            done()
+    /** 先把模型装好，等她开口时就不用等。 */
+    fun warm() {
+        main.removeCallbacks(rest)
+        if (isFit) line.execute(::load)
+    }
+
+    /** 聊完一会儿，把模型占的内存还回去。 */
+    fun cool() { main.postDelayed(rest, 60000) }
+    private val rest = Runnable { line.execute { mind?.release(); mind = null } }
+
+    private fun load(): OfflineRecognizer? {
+        mind?.let { return it }
+        val began = SystemClock.uptimeMillis()
+        try { mind = OfflineRecognizer(context.assets, recipe("auto")) } catch (e: Throwable) {
+            isBroken = true
+            Log.w(WorldView.TAG, "听写装不起来", e)
         }
-        main.postDelayed(::finish, 5000)
-        try {
-            one.checkRecognitionSupport(ask("en-US"), context.mainExecutor, object : RecognitionSupportCallback {
-                override fun onSupportResult(all: RecognitionSupport) {
-                    val have = all.installedOnDeviceLanguages
-                    chinese = pick(have, listOf("zh-CN", "cmn-Hans-CN"), listOf("zh", "cmn"))
-                    english = pick(have, listOf("en-US"), listOf("en"))
-                    val more = all.supportedOnDeviceLanguages + all.pendingOnDeviceLanguages
-                    wanted = listOfNotNull(if (chinese == null) pick(more, listOf("zh-CN", "cmn-Hans-CN"), listOf("zh", "cmn")) else null, if (english == null) pick(more, listOf("en-US"), listOf("en")) else null)
-                    finish()
-                }
-                override fun onError(code: Int) { Log.w(WorldView.TAG, "问不到离线语音 $code"); finish() }
-            })
-        } catch (e: Exception) { Log.w(WorldView.TAG, "问不到离线语音", e); finish() }
+        Log.i(WorldView.TAG, "听写装好了，用了 ${SystemClock.uptimeMillis() - began} 毫秒")
+        return mind
     }
 
-    private fun pick(all: List<String>, first: List<String>, like: List<String>) =
-        first.firstNotNullOfOrNull { want -> all.firstOrNull { it.equals(want, true) } } ?: all.firstOrNull { one -> like.any { one.startsWith("$it-", true) || one.equals(it, true) } }
-
-    /** 家长点了下载：系统自己去下，可能会弹出它的确认。 */
-    @SuppressLint("NewApi")
-    fun download() {
-        if (!isNew) return
-        for (one in wanted) SpeechRecognizer.createOnDeviceSpeechRecognizer(context).run {
-            triggerModelDownload(ask(one))
-            main.postDelayed(::destroy, 60000)
-        }
-    }
+    private fun recipe(language: String) = OfflineRecognizerConfig(modelConfig = OfflineModelConfig(
+        senseVoice = OfflineSenseVoiceModelConfig("hear/model.int8.onnx", language, true),
+        tokens = "hear/tokens.txt",
+        numThreads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4),
+    ))
 
     // MARK: 录
 
-    private class Take(val isWaiting: Boolean, val words: List<String>) {
+    private class Take(isWaiting: Boolean) {
         val pieces = ArrayDeque<ShortArray>()
         @Volatile var isBegun = !isWaiting
         @Volatile var isOpen = true
@@ -102,12 +82,11 @@ class ChatEar(private val context: Context, private val onLoud: (Float, Double) 
     private var take: Take? = null
     /** 第几次认；停了的那次，结果就不要了。 */
     private var turn = 0
-    private var reader: SpeechRecognizer? = null
 
     @SuppressLint("MissingPermission")
-    fun start(words: List<String>, isWaiting: Boolean) {
+    fun start(isWaiting: Boolean) {
         stop()
-        val now = Take(isWaiting, words)
+        val now = Take(isWaiting)
         take = now
         if (!Listener.isAllowed(context)) { now.isBroken = true; return }
         thread(name = "ear") {
@@ -148,79 +127,68 @@ class ChatEar(private val context: Context, private val onLoud: (Float, Double) 
         turn++
         take?.isOpen = false
         take = null
-        reader?.run { cancel(); destroy() }
-        reader = null
     }
 
-    /** 说完了：关麦克风，认出来。做不成时 done 收到 null 和系统报的编号。 */
+    /** 说完了：关麦克风，认出来。做不成时 done 收到 null 和编号。 */
     fun finish(done: (zh: Heard?, en: Heard?, code: Int) -> Unit) {
         val now = take ?: return done(null, null, -1)
         now.isOpen = false
         take = null
+        if (now.isBroken) return done(null, null, -2)
+        val pieces = synchronized(now.pieces) { now.pieces.toList() }
+        read(FloatArray(pieces.sumOf { it.size } + RATE / 2).also { all -> var at = 0; for (p in pieces) for (v in p) all[at++] = v / 32768f }, done)
+    }
+
+    /** 认一段（16 kHz，-1 到 1）。日志里只写用了多久，不写她说了什么。 */
+    fun read(sound: FloatArray, done: (zh: Heard?, en: Heard?, code: Int) -> Unit) {
         val mine = ++turn
-        val (zh, en) = (chinese to english)
-        if (now.isBroken || zh == null || en == null) return done(null, null, -2)
-        val sound = synchronized(now.pieces) { now.pieces.toList() }
-        val began = SystemClock.uptimeMillis()
-        read(sound, zh, now.words, mine) { one, first ->
-            read(sound, en, now.words, mine) { two, second ->
-                Log.i(WorldView.TAG, "听写用了 ${SystemClock.uptimeMillis() - began} 毫秒，录了 ${sound.size / 10.0} 秒，中文 $first 英语 $second")
-                done(one, two, if (one == null && two == null) first else 0)
-            }
-        }
-    }
-
-    private fun ask(language: String) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
-        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-    }
-
-    /** 认一遍。没听出字是空的一句，真的坏了才是 null。日志里只写编号，不写她说了什么。 */
-    @SuppressLint("NewApi")
-    private fun read(sound: List<ShortArray>, language: String, words: List<String>, mine: Int, done: (Heard?, Int) -> Unit) {
-        if (mine != turn) return
-        val (tail, head) = ParcelFileDescriptor.createPipe()
-        val one = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-        reader = one
-        var isOver = false
-        fun finish(heard: Heard?, code: Int) {
-            if (isOver) return
-            isOver = true
-            if (reader === one) { reader = null; one.destroy() }
-            runCatching { tail.close() }
-            if (mine == turn) done(heard, code)
-        }
-        one.setRecognitionListener(object : RecognitionListener {
-            override fun onResults(all: Bundle?) {
-                val text = all?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                val sure = all?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull() ?: 0f
-                finish(Heard(text, sure.coerceIn(0f, 1f)), 0)
-            }
-            override fun onError(code: Int) = if (code == SpeechRecognizer.ERROR_NO_MATCH || code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) finish(Heard("", 0f), 0) else finish(null, code)
-            override fun onReadyForSpeech(all: Bundle?) {}
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(db: Float) {}
-            override fun onBufferReceived(all: ByteArray?) {}
-            override fun onEndOfSpeech() {}
-            override fun onPartialResults(all: Bundle?) {}
-            override fun onEvent(what: Int, all: Bundle?) {}
-        })
-        one.startListening(ask(language).apply {
-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, tail)
-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, RATE)
-            putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(words))
-        })
-        thread(name = "ear-out") {
-            runCatching {
-                ParcelFileDescriptor.AutoCloseOutputStream(head).use { out ->
-                    for (piece in sound) out.write(ByteArray(piece.size * 2).also { all -> piece.forEachIndexed { i, v -> all[i * 2] = v.toByte(); all[i * 2 + 1] = (v.toInt() shr 8).toByte() } })
-                    out.write(ByteArray(RATE)) // 后面垫半秒安静，最后一个字才认得全
+        line.execute {
+            val began = SystemClock.uptimeMillis()
+            var zh: Heard? = null
+            var en: Heard? = null
+            try {
+                if (isHush(sound)) { zh = Heard("", 0f); en = zh } else load()?.let { mind ->
+                    // 自己听出是哪种语言；听成日语、韩语的（小孩一个词一个词说时会有），再按中文、英语各认一遍
+                    val (text, language) = decode(mind, sound, "auto")
+                    if (("zh" in language || "yue" in language || "en" in language) && !KANA.containsMatchIn(text)) {
+                        val isChinese = HAN.containsMatchIn(text)
+                        zh = Heard(if (isChinese) text else "", if (isChinese) 0.9f else 0f)
+                        en = Heard(if (isChinese) "" else text, if (isChinese) 0f else 0.9f)
+                    } else {
+                        zh = Heard(decode(mind, sound, "zh").first, 0.5f)
+                        en = Heard(decode(mind, sound, "en").first, 0.5f)
+                        // 没人说话、只有杂音时，它会凭空听出一个「我」「I」
+                        if (zh.text.count(Char::isLetterOrDigit) <= 1 && en.text.count(Char::isLetterOrDigit) <= 1) { zh = Heard("", 0f); en = zh }
+                    }
+                    Log.i(WorldView.TAG, "听写用了 ${SystemClock.uptimeMillis() - began} 毫秒，录了 ${sound.size * 10 / RATE / 10.0} 秒，像 $language")
                 }
-            }
+            } catch (e: Throwable) { Log.w(WorldView.TAG, "听写坏了", e) }
+            main.post { if (mine == turn) done(zh, en, if (zh == null) -3 else 0) }
         }
-        main.postDelayed({ finish(null, -3) }, 8000)
+    }
+
+    /** 从头到尾都没有声音：最响的那 0.1 秒也不到 -46 分贝。 */
+    private fun isHush(sound: FloatArray) = (0 until sound.size / PIECE).none { i ->
+        var sum = 0f
+        for (k in i * PIECE until (i + 1) * PIECE) sum += sound[k] * sound[k]
+        sqrt(sum / PIECE) > 0.005f
+    }
+
+    private fun decode(mind: OfflineRecognizer, sound: FloatArray, language: String): Pair<String, String> {
+        mind.setConfig(recipe(language))
+        val stream = mind.createStream()
+        try {
+            stream.acceptWaveform(sound, RATE)
+            mind.decode(stream)
+            val out = mind.getResult(stream)
+            return out.text.trim().takeIf { text -> text.any(Char::isLetterOrDigit) }.orEmpty() to out.lang
+        } finally { stream.release() }
+    }
+
+    fun close() {
+        stop()
+        main.removeCallbacks(rest)
+        line.execute { mind?.release(); mind = null }
+        line.shutdown()
     }
 }

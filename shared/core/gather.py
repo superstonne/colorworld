@@ -42,7 +42,7 @@ def ported(body):
     body = re.sub(r"\n        var stay = URLResourceValues\(\)\n.*?setResourceValues\(stay\)", "", body, flags=re.S).replace("guard var file, let data", "guard let file, let data")
     body = re.sub(r"^struct BuddyPace\b", "@MainActor struct BuddyPace", body, flags=re.M)      # 它问的是世界自己的钟
     for old, new in {
-        "可以到系统「设置 → 通用 → 键盘」里打开「启用听写」，加上中文和英语键盘，连着 Wi-Fi 等它下载好再试。": "要安卓 13 以上，系统里还要有中文和英语的离线语音。",
+        "可以到系统「设置 → 通用 → 键盘」里打开「启用听写」，加上中文和英语键盘，连着 Wi-Fi 等它下载好再试。": "把话变成字要在这台设备里做，它的内存太小了（要 3 GB 以上）。",
         "「设置 → App → ColorWorld」": "「设置 → 应用 → ColorWorld」",
     }.items():
         assert "struct BuddyWire" in body or "func setOn(_ on: Bool)" not in body or old in body, old

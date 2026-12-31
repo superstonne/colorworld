@@ -99,6 +99,8 @@ jobs:
           python3 android/tools/mats.py "$(find "$HOME/filament" -name matc -type f | head -1)"
       - uses: actions/upload-artifact@v4
         with: { name: materials, path: android/app/src/main/assets/materials }
+      - name: 下载装在 App 里的听写
+        run: bash android/tools/hear.sh
       - run: mv android/app/libs/voices.txt android/app/voices.txt && cd android && gradle assembleDebug --console=plain && ls -lh app/build/outputs/apk/debug
       - uses: actions/upload-artifact@v4
         with: { name: ColorWorld-android, path: android/app/build/outputs/apk/debug/*.apk }

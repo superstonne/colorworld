@@ -26,6 +26,7 @@ android/.gradle/
 android/build/
 android/app/build/
 android/app/libs/
+android/app/hear/
 android/app/voices.txt
 # android/tools/pack.py 从 usdz 转来
 android/app/src/main/assets/models/
