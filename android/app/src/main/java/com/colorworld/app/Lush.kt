@@ -17,6 +17,7 @@ import com.google.android.filament.Scene
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
 import com.google.android.filament.VertexBuffer
+import com.google.android.filament.gltfio.FilamentAsset
 import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -37,7 +38,7 @@ class Lush(private val context: Context, private val world: String, private val 
 
     /** 种好的一块，还没交给显卡。 */
     class Sprig(val kind: Int, val paper: String, val follow: String?, val points: ByteBuffer, val corners: ByteBuffer, val low: FloatArray, val high: FloatArray)
-    class Kit(val sprigs: List<Sprig>, val ground: ByteBuffer, val groundSide: Int, val light: ByteBuffer, val lightWide: Int, val lightHigh: Int)
+    class Kit(val plan: JSONObject, val clouds: ByteBuffer, val cloudsWide: Int, val sprigs: List<Sprig>, val ground: ByteBuffer, val groundSide: Int, val light: ByteBuffer, val lightWide: Int, val lightHigh: Int)
 
     private class Bed(val sprig: Sprig, val entity: Int, val look: MaterialInstance, val points: VertexBuffer, val corners: IndexBuffer) {
         var isIn = false
@@ -69,13 +70,38 @@ class Lush(private val context: Context, private val world: String, private val 
         val sprigs = groups.values.mapNotNull { plant(it, bin, start) }
         val land = pixels("$folder/lush-ground.png") ?: return null
         val sun = pixels("$folder/light.png") ?: return null
-        return Kit(sprigs, shore(land, bin, side), land.width, raw(land = sun), sun.width, sun.height)
+        val sky = clouds(pixels("$folder/lush-clouds.jpg", if (plenty.isRich) 1536 else 1024) ?: return null)
+        return Kit(plan, sky.first, sky.second, sprigs, shore(land, bin, side), land.width, raw(land = sun), sun.width, sun.height)
     }
 
     private fun read(path: String) = try { context.assets.open(path).use { it.readBytes() } } catch (_: java.io.IOException) { null }
-    private fun pixels(path: String): Bitmap? = read(path)?.let {
-        BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inPremultiplied = false; inScaled = false })
+    /** least：大图可以缩小着读，但不小于这么宽。 */
+    private fun pixels(path: String, least: Int = 0): Bitmap? = read(path)?.let {
+        val how = BitmapFactory.Options().apply { inPremultiplied = false; inScaled = false }
+        if (least > 0) {
+            how.inJustDecodeBounds = true
+            BitmapFactory.decodeByteArray(it, 0, it.size, how)
+            how.inJustDecodeBounds = false
+            how.inSampleSize = max(1, how.outWidth / least)
+        }
+        BitmapFactory.decodeByteArray(it, 0, it.size, how)
     }
+
+    /** 云图：上半张是颜色（已经乘过厚度），下半张是多厚，合成一张带厚度的。 */
+    private fun clouds(all: Bitmap): Pair<ByteBuffer, Int> {
+        val wide = all.width
+        val from = IntArray(wide * wide).also { all.getPixels(it, 0, wide, 0, 0, wide, wide) }
+        val half = wide * (wide / 2)
+        val out = ByteArray(half * 4)
+        for (i in 0 until half) {
+            out[i * 4] = (from[i] shr 16).toByte()
+            out[i * 4 + 1] = (from[i] shr 8).toByte()
+            out[i * 4 + 2] = from[i].toByte()
+            out[i * 4 + 3] = (from[half + i] shr 8).toByte()
+        }
+        return room(out.size).put(out).apply { flip() } to wide
+    }
+
     private fun raw(land: Bitmap): ByteBuffer = room(land.width * land.height * 4).also { land.copyPixelsToBuffer(it); it.flip() }
 
     /** 一片草、一朵花、一片叶子的样子：每个点在哪、是第几片。和 LushMesh.swift 的 Shape 一样。 */
@@ -170,8 +196,8 @@ class Lush(private val context: Context, private val world: String, private val 
     // MARK: 放进画面（在画图的线上）
 
     fun open(kit: Kit) {
-        val bytes = read("materials/plant.filamat") ?: return Unit.also { Log.e(WorldView.TAG, "没有草的材质") }
-        material = Material.Builder().payload(room(bytes.size).put(bytes).apply { flip() }, bytes.size).build(engine)
+        material = material("plant")
+        clouds = texture(kit.clouds, kit.cloudsWide, kit.cloudsWide / 2)
         ground = texture(kit.ground, kit.groundSide, kit.groundSide)
         light = texture(kit.light, kit.lightWide, kit.lightHigh)
     }
@@ -179,6 +205,110 @@ class Lush(private val context: Context, private val world: String, private val 
     private fun texture(bytes: ByteBuffer, wide: Int, high: Int) =
         Texture.Builder().width(wide).height(high).levels(1).sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8).build(engine)
             .also { it.setImage(engine, 0, Texture.PixelBufferDescriptor(bytes, Texture.Format.RGBA, Texture.Type.UBYTE)) }
+
+    private fun material(name: String): Material? {
+        val bytes = read("materials/$name.filamat") ?: return null.also { Log.e(WorldView.TAG, "没有材质 $name") }
+        return Material.Builder().payload(room(bytes.size).put(bytes).apply { flip() }, bytes.size).build(engine).also { made += it }
+    }
+    private val made = mutableListOf<Material>()
+    private var clouds: Texture? = null
+
+    /** 换了画法的一处：河、池塘、天空、云海。没活过来的时候用原来的。 */
+    private class Skin(val id: String, val shape: Int, val part: Int, val old: MaterialInstance, val look: MaterialInstance, val grain: Float) {
+        var hasPaper = false
+        var isOn = false
+    }
+    private val waters = mutableListOf<Skin>()
+    private val skies = mutableListOf<Skin>()
+    private var ink: Texture? = null
+    private var mine = FloatArray(4)
+    /** 整个世界活过来几成：涂到六成就全活了，天空和云海跟着它亮起来。 */
+    private var life = 0f
+
+    /** 布景里的水、天空、云海换上会动的画法。paper 给出一样东西现在的画。 */
+    fun dress(asset: FilamentAsset, plan: JSONObject, paper: (String) -> Texture?) {
+        val shapes = engine.renderableManager
+        val wet = plan.getJSONArray("water").let { a -> List(a.length()) { a.getString(it) } }
+        val sky = plan.optString("sky")
+        val water = material("water")
+        val heaven = material("sky")
+        val below = material("sea")
+        val near = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
+        val round = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)
+        val grains = plan.getJSONObject("grain")
+        for (e in asset.renderableEntities) {
+            val one = shapes.getInstance(e)
+            for (k in 0 until shapes.getPrimitiveCount(one)) {
+                val old = shapes.getMaterialInstanceAt(one, k)
+                val id = old.name.removePrefix("paint_")
+                val base = id.trimEnd { it.isDigit() }
+                val isWet = old.name.startsWith("paint_") && base in wet
+                val isSky = old.name == "paint_$sky"
+                val from = (if (isWet) water else if (isSky) heaven else if (old.name == plan.optString("sea")) below else null) ?: continue
+                val look = from.createInstance(old.name) // 名字不变，点到它还认得是谁
+                look.setParameter("clouds", clouds!!, round)
+                if (isWet) {
+                    look.setParameter("ground", ground!!, near)
+                    look.setParameter("light", light!!, near)
+                }
+                val skin = Skin(id, e, k, old, look, grains.optDouble(base, grains.optDouble("usual", 0.6)).toFloat())
+                (if (isWet) waters else skies) += skin
+                if (from === below) skin.hasPaper = true
+                if (isSky) stain(null)
+                paper(id)?.let { dye(skin, it) }
+            }
+        }
+    }
+
+    private fun dye(skin: Skin, paper: Texture) {
+        skin.hasPaper = true
+        skin.look.setParameter("paper", paper, TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE))
+    }
+
+    /** 她在天空上涂了哪里：和没涂时的底图比一比就知道。同 iPad 的 LushSkyInk。 */
+    fun sky(page: Bitmap, base: Bitmap) {
+        fun cells(b: Bitmap) = IntArray(SKY_WIDE * SKY_HIGH).also { Bitmap.createScaledBitmap(b, SKY_WIDE, SKY_HIGH, true).getPixels(it, 0, SKY_WIDE, 0, 0, SKY_WIDE, SKY_HIGH) }
+        // 一半一半地缩，细的一笔也留得住
+        var small = page
+        while (small.width >= SKY_WIDE * 4) small = Bitmap.createScaledBitmap(small, small.width / 2, small.height / 2, true)
+        val now = cells(small)
+        val was = cells(base)
+        val out = room(now.size * 4)
+        val sum = FloatArray(4)
+        for (i in now.indices) {
+            val b = FloatArray(3) { (was[i] shr (16 - it * 8) and 255) / 255f }
+            val d = FloatArray(3) { (now[i] shr (16 - it * 8) and 255) / 255f - b[it] }
+            val far = d.maxOf { kotlin.math.abs(it) }
+            val a = if (far > 0.012f) min((far - 0.012f) / (0.25f - 0.012f), 1f) else 0f
+            for (k in 0..2) {
+                val c = if (a > 0) (b[k] + d[k] / max(a, 0.05f)).coerceIn(0f, 1f) * a else 0f
+                sum[k] += c
+                out.put((c * 255 + 0.5f).toInt().toByte())
+            }
+            sum[3] += a
+            out.put((a * 255 + 0.5f).toInt().toByte())
+        }
+        out.flip()
+        mine = if (sum[3] > 0) floatArrayOf(sum[0] / sum[3], sum[1] / sum[3], sum[2] / sum[3], sum[3] / now.size) else FloatArray(4)
+        stain(out)
+    }
+    private var drops: ByteBuffer? = null
+
+    private fun stain(bytes: ByteBuffer?) {
+        if (bytes != null) drops = bytes
+        if (skies.isEmpty()) return
+        val new = texture((drops ?: room(SKY_WIDE * SKY_HIGH * 4)).duplicate(), SKY_WIDE, SKY_HIGH)
+        val smooth = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
+        skies.filter { it.id == "sky" || it.old.name.startsWith("paint_") }.forEach { it.look.setParameter("ink", new, smooth) }
+        ink?.let(engine::destroyTexture)
+        ink = new
+    }
+
+    private fun wear(skin: Skin, isOn: Boolean) {
+        if (isOn == skin.isOn) return
+        skin.isOn = isOn
+        engine.renderableManager.run { setMaterialInstanceAt(getInstance(skin.shape), skin.part, if (isOn) skin.look else skin.old) }
+    }
 
     /** 种下一块。paper 是它取颜色的那张画。 */
     fun plant(one: Sprig, paper: Texture?) {
@@ -211,7 +341,10 @@ class Lush(private val context: Context, private val world: String, private val 
         TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE))
 
     /** 她换了颜色。 */
-    fun dye(id: String, paper: Texture) = beds.filter { it.sprig.paper == id }.forEach { dye(it, paper) }
+    fun dye(id: String, paper: Texture) {
+        beds.filter { it.sprig.paper == id }.forEach { dye(it, paper) }
+        (waters + skies).filter { it.id == id }.forEach { dye(it, paper) }
+    }
 
     /** 点到草，就是点到它长在上面的那样东西。 */
     fun owner(entity: Int) = beds.firstOrNull { it.entity == entity }?.sprig?.paper
@@ -219,22 +352,23 @@ class Lush(private val context: Context, private val world: String, private val 
     // MARK: 每一帧
 
     /** 第 i 只小动物在哪、多宽、多高。 */
-    fun foot(i: Int, x: Float, y: Float, z: Float, wide: Float, tall: Float) {
+    fun foot(i: Int, x: Float, y: Float, z: Float, wide: Float, tall: Float, swims: Boolean) {
         if (i >= 8) return
         animals[i * 8] = x; animals[i * 8 + 1] = y; animals[i * 8 + 2] = z; animals[i * 8 + 3] = max(wide / 2, 0.06f)
         animals[i * 8 + 4] = tall
+        animals[i * 8 + 5] = if (swims) 1f else 0f
     }
 
     init { for (i in 0 until 8) { animals[i * 8 + 1] = -99f; animals[i * 8 + 3] = 0.06f } }
 
     /** awake 是涂好了的；tree 给出一样东西在布景里的实体，叶子跟着它晃。 */
-    fun step(dt: Float, awake: Set<String>, eye: FloatArray, isStill: Boolean, tree: (String) -> Int?) {
-        if (beds.isEmpty()) return
+    fun step(dt: Float, awake: Set<String>, still: List<String>, eye: FloatArray, isStill: Boolean, tree: (String) -> Int?) {
+        if (made.isEmpty()) return
         if (!isStill) clock += min(dt, 0.1f)
         val moves = engine.transformManager
-        for (id in beds.map { it.sprig.paper }.toSet()) alive[id] = ((alive[id] ?: 0f) + (if (id in awake) dt / 1.8f else -dt / 0.9f)).coerceIn(0f, 1f)
+        for (id in still) alive[id] = ((alive[id] ?: 0f) + (if (id in awake) dt / 1.8f else -dt / 0.9f)).coerceIn(0f, 1f)
         for (bed in beds) {
-            val t = alive[bed.sprig.paper]!!
+            val t = alive[bed.sprig.paper] ?: 0f
             val isOn = t > 0
             if (isOn != bed.isIn) {
                 bed.isIn = isOn
@@ -249,8 +383,25 @@ class Lush(private val context: Context, private val world: String, private val 
             val back = bed.back ?: FloatArray(16).also { Matrix.invertM(it, 0, now, 0); bed.back = it }
             moves.setTransform(moves.getInstance(bed.entity), FloatArray(16).also { Matrix.multiplyMM(it, 0, now, 0, back, 0) })
         }
+        for (one in waters) {
+            val t = smooth(alive[one.id] ?: 0f)
+            wear(one, t > 0 && one.hasPaper)
+            if (!one.isOn) continue
+            one.look.setParameter("look", t, if (plenty.isRich) 1f else 0f, one.grain, 0f)
+            one.look.setParameter("eye", eye[0], eye[1], eye[2], clock)
+            one.look.setParameter("animals", MaterialInstance.FloatElement.FLOAT4, animals, 0, 16)
+        }
+        life = min(1f, still.map { smooth(alive[it]!!) }.sum() / max(still.size, 1) / 0.6f)
+        for (one in skies) {
+            wear(one, life > 0 && one.hasPaper)
+            if (!one.isOn) continue
+            one.look.setParameter("mine", mine[0], mine[1], mine[2], mine[3])
+            one.look.setParameter("look", life, 1f, 0f, 0f)
+            one.look.setParameter("eye", eye[0], eye[1], eye[2], clock)
+        }
         pace(dt)
     }
+    private fun smooth(t: Float) = t * t * (3 - 2 * t)
 
     // 太卡了怎么办：平稳以后连着 8 秒每秒不到 20 帧，就少画一半；还卡就再少，最后不画
     private var time = 0f
@@ -284,11 +435,20 @@ class Lush(private val context: Context, private val world: String, private val 
             engine.destroyIndexBuffer(bed.corners)
         }
         beds.clear()
-        material?.let(engine::destroyMaterial)
-        listOfNotNull(ground, light).forEach(engine::destroyTexture)
+        for (one in waters + skies) {
+            wear(one, false)
+            engine.destroyMaterialInstance(one.look)
+        }
+        waters.clear()
+        skies.clear()
+        made.forEach(engine::destroyMaterial)
+        made.clear()
+        listOfNotNull(ground, light, clouds, ink).forEach(engine::destroyTexture)
         material = null
         ground = null
         light = null
+        clouds = null
+        ink = null
     }
 
     companion object {
@@ -297,6 +457,8 @@ class Lush(private val context: Context, private val world: String, private val 
         private const val PI = 3.1415927f
         private const val RECORD = 16
         private const val STRIDE = 36
+        private const val SKY_WIDE = 80
+        private const val SKY_HIGH = 60
         private const val WHOLE = 1.15f
         private const val GRASS = 0
         private const val BLOOM = 1

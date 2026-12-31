@@ -1,0 +1,38 @@
+// 岛底下的云海鼓成蓬松的云。同 Lush.metal 的 lushSeaGeometry、lushSeaSurface。
+material {
+    name : sea,
+    shadingModel : unlit,
+    vertexDomain : object,
+    requires : [ tangents ],
+    variables : [ facing ],
+    parameters : [
+        { type : sampler2d, name : clouds },
+        { type : float4, name : mine },
+        { type : float4, name : look },
+        { type : float4, name : eye }
+    ]
+}
+vertex {
+LUSH_MATH
+    void materialVertex(inout MaterialVertexInputs material) {
+        float3 n = normalize(material.worldNormal), at = mulMat4x4Float3(getUserWorldFromWorldMatrix(), material.worldPosition.xyz).xyz;
+        material.worldPosition.xyz += n * lushPuff(at) * materialParams.look.x;
+        material.facing = float4(n, 0.0);
+    }
+}
+fragment {
+    precision highp float;
+LUSH_MATH
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float4 mine = materialParams.mine, eye = materialParams.eye;
+        float3 at = getUserWorldPosition(), n = normalize(variable_facing.xyz), v = normalize(eye.xyz - at), d = lushBehind(at, v);
+        float4 high = textureLod(materialParams_clouds, lushCloudSpot(d, eye.w), 0.0);
+        float3 own = textureLod(materialParams_clouds, lushTintSpot(d), 0.0).rgb, tone = lushSeaTone(textureLod(materialParams_clouds, lushSeaSpot(), 0.0).rgb);
+        float3 back = mix(lushBlue(d, own), mine.rgb, mine.a) * (1.0 - high.a) + lushWarm(high.rgb, mine.rgb, mine.a);
+        float3 cloud = lushWarm(tone * lushSea(at, n, v, back / tone, eye.w, distance(eye.xyz, at)), mine.rgb, mine.a);
+        // 没活过来时是白白的云球
+        float3 plain = float3(0.97, 0.98, 1.0) * mix(0.84, 1.0, n.y * 0.5 + 0.5);
+        material.baseColor = float4(lushLinear(clamp(mix(plain, cloud, materialParams.look.x), 0.0, 1.0)), 1.0);
+    }
+}

@@ -152,6 +152,8 @@ class WorldLook(json: JSONObject) {
         val isHero = json.getBoolean("isHero")
         val isBackdrop = json.getBoolean("isBackdrop")
         val isSky = json.getBoolean("isSky")
+        /** 游在水里：身边有一圈圈水波。 */
+        val swims = json.optBoolean("swims")
         val sheet: String = json.getString("sheet")
         /** 没涂色时留着模型自带的样子（天空）。 */
         val keepsLook = json.getBoolean("keepsLook")

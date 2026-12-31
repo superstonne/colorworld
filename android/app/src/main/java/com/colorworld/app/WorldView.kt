@@ -99,7 +99,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         view.camera = camera
         view.colorGrading = ColorGrading.Builder().toneMapper(ToneMapper.Linear()).build(engine) // 颜色是孩子挑的，不替她调
         lights()
-        todo += { load("scene")?.let { note(it); calmSky(it); find(it) } }
+        todo += { load("scene")?.let { note(it); calmSky(it); find(it); scenery = it } }
         for (one in look.things) if (one.isActor) todo += { load(one.id)?.let { place(it, one) } }
         todo += {
             look.door?.let { at -> load("door")?.let { asset ->
@@ -115,12 +115,15 @@ class WorldView(context: Context, private val world: String, private val look: W
             main.post {
                 if (isClosed) return@post
                 todo.addLast { lush.open(kit) }
+                todo.addLast { scenery?.let { lush.dress(it, kit.plan) { id -> pages[id] } } }
                 for (one in kit.sprigs) todo.addLast { lush.plant(one, pages[one.paper]) }
                 todo.addLast { Log.i(TAG, "草种好了，${kit.sprigs.size} 块") }
             }
         }
     }
 
+    private var scenery: FilamentAsset? = null
+    private val still = look.things.filter { !it.isActor }.map { it.id }
     private val lush by lazy { Lush(context, world, engine, scene) }
 
     private fun lights() {
@@ -246,6 +249,9 @@ class WorldView(context: Context, private val world: String, private val look: W
         val spots = papers[id].orEmpty()
         spots.forEach { it.setParameter("baseColorMap", texture, SMOOTH) }
         lush.dye(id, texture)
+        look.things.firstOrNull { it.id == id && it.isSky }?.let { sky ->
+            try { context.assets.open("content/worlds/$world/${sky.sheet}/base.png").use(android.graphics.BitmapFactory::decodeStream) } catch (_: java.io.IOException) { null }?.let { lush.sky(page, it) }
+        }
         pages.put(id, texture)?.let(engine::destroyTexture)
         if (id in awake) Log.i(TAG, "涂好 $id，贴在 ${spots.size} 处，第 $frames 帧")
     }
@@ -319,7 +325,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         last = now
         life?.step(dt)?.let { all ->
             pose(all)
-            lush.step(dt, awake, floatArrayOf(all[0], all[1], all[2]), isGentle) { props[it]?.entity }
+            lush.step(dt, awake, still, floatArrayOf(all[0], all[1], all[2]), isGentle) { props[it]?.entity }
             if (isTold) tell(now)
         } ?: home()
         while (true) onShow(life?.next() ?: break)
@@ -344,7 +350,7 @@ class WorldView(context: Context, private val world: String, private val look: W
                     turned(all, k, all[k + 7] * scales.getOrPut(i) { look.things.first { it.id == life?.names?.get(i) }.scale })
                     for (axis in 0..2) spot[12 + axis] = all[k + axis]
                     moves.setTransform(moves.getInstance(one.root), spot)
-                    bodies[one.id]?.let { b -> lush.foot(feet++, all[k], all[k + 1], all[k + 2], (b[3] - b[0]) * scales[i]!!, (b[4] - b[1]) * scales[i]!!) }
+                    bodies[one.id]?.let { b -> lush.foot(feet++, all[k], all[k + 1], all[k + 2], (b[3] - b[0]) * scales[i]!!, (b[4] - b[1]) * scales[i]!!, look.things.any { it.id == one.id && it.swims }) }
                     if (one.animator.animationCount > 0) {
                         one.animator.applyAnimation(0, all[k + 8] + FRAME)
                         if (all[k + 10] < 1) one.animator.applyCrossFade(0, all[k + 9] + FRAME, all[k + 10])

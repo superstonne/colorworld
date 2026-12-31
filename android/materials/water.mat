@@ -1,0 +1,56 @@
+// 河和池塘：波纹、映着天、岸边白沫、小动物身边的水波圈。同 Lush.metal 的 lushWaterSurface。
+material {
+    name : water,
+    shadingModel : unlit,
+    flipUV : false,
+    requires : [ uv0, tangents ],
+    variables : [ facing ],
+    parameters : [
+        { type : sampler2d, name : paper },
+        { type : sampler2d, name : ground },
+        { type : sampler2d, name : light },
+        { type : sampler2d, name : clouds },
+        { type : float4[16], name : animals },
+        // 活过来几成、完整画法几成、颜色深浅变化有多明显
+        { type : float4, name : look },
+        { type : float4, name : eye }
+    ]
+}
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) { material.facing = float4(material.worldNormal, 0.0); }
+}
+fragment {
+TOON
+    float4 cloudIn(float3 d, float clock) { return textureLod(materialParams_clouds, lushCloudSpot(d, clock), 0.0); }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float4 look = materialParams.look;
+        float3 at = getUserWorldPosition(), up = normalize(variable_facing.xyz), v = normalize(materialParams.eye.xyz - at);
+        float alive = look.x, rich = look.y, clock = materialParams.eye.w;
+        float3 paint = lushGrain(lushCoded(texture(materialParams_paper, getUV0()).rgb), at, look.z * alive, rich);
+        float3 n = lushRipple(at.xz, clock), r = reflect(-v, n);
+        float3 own = textureLod(materialParams_clouds, lushTintSpot(r), 0.0).rgb;
+        float3 sky = rich > 0.0 ? lushHeaven(r, cloudIn(r, clock), own) : lushBlue(r, own);
+        float4 ground = textureLod(materialParams_ground, at.xz / 15.0 + 0.5, 0.0);
+        float deep = clamp(ground.x * 2.0 - 1.0, 0.0, 1.0);
+        float4 water = lushWater(paint, at, n, v, sky, deep, clock, lushFall(up.y) * alive);
+        float line = 0.0, dim = 0.0;
+        for (int i = 0; i < 8; i++) {
+            float4 foot = materialParams.animals[i * 2], more = materialParams.animals[i * 2 + 1];
+            if (more.y > 0.5) { line = max(line, lushRing(at, foot, clock)); }
+            if (rich > 0.0) { dim = max(dim, lushPush(at, foot, more.x).w); }
+        }
+        float3 seen = mix(paint, water.rgb, alive) * (1.0 - line * 0.5 * alive);
+        // 打光，同 groundLight 和 toonShade
+        float2 light = stored(at + up * 0.14);
+        float on = lushOnGround(ground, at.y, up.y) * alive;
+        seen *= mix(1.0, lushBank(ground.x, up.y), alive);
+        float lit = mix(smoothstep(0.08, 0.92, light.x), ground.z * (1.0 - dim * 0.85), on);
+        float3 hollow = mix(mix(float3(0.62, 0.56, 0.68), float3(1.0), smoothstep(0.05, 0.72, light.y)), lushHollow(ground.y), on);
+        float high = up.y * 0.5 + 0.5, sun = smoothstep(-0.15, 0.75, dot(up, normalize(float3(-0.62, 0.8, 0.42)))) * lit;
+        float3 shade = mix(mix(float3(0.74, 0.70, 0.78), float3(0.83, 0.835, 0.92), high), float3(1.045, 1.02, 0.98), sun);
+        shade += 0.12 * high * pow(1.0 - clamp(dot(up, v), 0.0, 1.0), 3.0) + water.w * alive;
+        material.baseColor = float4(lushLinear(clamp(seen * shade * hollow, 0.0, 1.0)), 1.0);
+    }
+}

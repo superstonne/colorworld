@@ -1,0 +1,33 @@
+// 天空：蓝天飘着云，她涂过的地方是她的颜色。同 Lush.metal 的 lushSkySurface。
+material {
+    name : sky,
+    shadingModel : unlit,
+    culling : none,
+    flipUV : false,
+    requires : [ uv0 ],
+    parameters : [
+        { type : sampler2d, name : paper },
+        // 她涂了哪里：颜色已乘涂了几成，a 是几成
+        { type : sampler2d, name : ink },
+        { type : sampler2d, name : clouds },
+        // 她涂的平均颜色，和涂了几成
+        { type : float4, name : mine },
+        { type : float4, name : look },
+        { type : float4, name : eye }
+    ]
+}
+fragment {
+    precision highp float;
+LUSH_MATH
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float2 uv = getUV0();
+        float3 d = normalize(getUserWorldPosition());
+        float4 ink = textureLod(materialParams_ink, uv, 0.0);
+        float3 old = lushCoded(texture(materialParams_paper, uv).rgb);
+        float4 her = float4(ink.rgb / max(ink.a, 0.004), ink.a);
+        float4 cloud = textureLod(materialParams_clouds, lushCloudSpot(d, materialParams.eye.w), 0.0);
+        float3 seen = lushSky(old, d, cloud, her, materialParams.mine, materialParams.look.x, textureLod(materialParams_clouds, lushTintSpot(d), 0.0).rgb);
+        material.baseColor = float4(lushLinear(clamp(seen, 0.0, 1.0)), 1.0);
+    }
+}

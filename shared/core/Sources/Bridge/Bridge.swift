@@ -10,7 +10,7 @@ import Android
 /// 安卓打开一个世界要知道的：从哪看、有哪些东西、小动物站哪。都由共用的规则读出来，Kotlin 不自己解析内容包。
 struct WorldLook: Encodable {
     struct Thing: Encodable {
-        let id: String, isActor: Bool, isHero: Bool, isBackdrop: Bool, isSky: Bool, sheet: String, keepsLook: Bool
+        let id: String, isActor: Bool, isHero: Bool, isBackdrop: Bool, isSky: Bool, sheet: String, keepsLook: Bool, swims: Bool
         let entity: String?, scale: Float?
     }
     let name: String, en: String
@@ -27,6 +27,7 @@ struct WorldLook: Encodable {
         things = pack.elements.map {
             Thing(id: $0.id, isActor: $0.kind == .actor, isHero: pack.isHero($0.id), isBackdrop: $0.isBackdrop, isSky: $0.place == .sky,
                   sheet: $0.sheet, keepsLook: $0.blank == "model",
+                  swims: $0.kind == .actor && ($0.behavior == "swim" || $0.behavior == "float"),
                   entity: $0.entity, scale: $0.scale)
         }
     }

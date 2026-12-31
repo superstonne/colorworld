@@ -13,7 +13,8 @@ shared = re.sub(r"\n\s*\n+", "\n", shared)
 out = root / "android/app/src/main/assets/materials"
 out.mkdir(parents=True, exist_ok=True)
 for one in sorted((root / "android/materials").glob("*.mat")):
-    text = re.sub(r"//[^\n]*", "", one.read_text(encoding="utf-8")).replace("LUSH_MATH", shared)
+    text = one.read_text(encoding="utf-8").replace("TOON\n", (root / "android/materials/toon.glsl").read_text(encoding="utf-8"))
+    text = re.sub(r"//[^\n]*", "", text).replace("LUSH_MATH", shared)
     with tempfile.TemporaryDirectory() as folder:
         made = pathlib.Path(folder) / one.name
         made.write_text(text, encoding="utf-8")
