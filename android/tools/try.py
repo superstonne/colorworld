@@ -160,10 +160,14 @@ def more():
     wait("答对了")
     shot("feed-right")
     wait("收起小任务")
-    start("--es", "world", "forest", "--ez", "painted", "true")  # 重新进来：过一会儿有谁许愿，点空地就不算了
+    start("--es", "world", "forest", "--ez", "painted", "true")  # 重新进来
     ready()
     high = Image.open(io.BytesIO(sh("exec-out", "screencap", "-p"))).height
-    for k in range(20):  # 哪里是草地：从下面中间往两边找
+    for k in range(60):  # 哪里是草地：从下面中间往两边找
+        if log().count("许愿 ") > log().count("收起小任务"):  # 正许着愿，等它自己走开
+            rest(3)
+            time.sleep(1)
+            continue
         px, py = width * (0.5 + 0.06 * (k % 7 - 3)), high * (0.62 + 0.04 * (k % 5))
         pen = spots().get("涂它")  # 点到石头这些会冒小画笔，别接着点到它
         if pen and max(abs(px - pen[0]), abs(py - pen[1])) < pen[2]:
