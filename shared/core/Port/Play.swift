@@ -73,6 +73,8 @@ final class Play {
     private var time: Double = 0
     private var offerAt = Double.random(in: 60...90)
     private var isBusy = false
+    /// 会不会来许愿；自动试玩别的玩法时先不来。
+    var wishesCome = true
     private var pace = TaskPace()
     private var variant = 0
 
@@ -158,7 +160,7 @@ final class Play {
                        mustStop: isOnStage || gifts?.isBusy == true || wearing.isBusy)
         // 小画笔亮着没关系，说着话要等（Wearing 自己等）
         wearing.update(min(max(dt, 0), 0.1), isFree: gifts?.isHolding != true && !talking.isActive && !isOnStage && !isWindingDown && !isRehearsing && life.acting.cast.isEmpty, mustStop: isOnStage || gifts?.isBusy == true)
-        life.wishes.update(min(max(dt, 0), 0.1), isFree: !isGifting && quest == nil && !isDoorMoment && !isPassing && !isBusy && !life.isInCeremony && life.acting.cast.isEmpty && !life.stories.isPlaying)
+        life.wishes.update(min(max(dt, 0), 0.1), isFree: wishesCome && !isGifting && quest == nil && !isDoorMoment && !isPassing && !isBusy && !life.isInCeremony && life.acting.cast.isEmpty && !life.stories.isPlaying)
         bedtime.update(dt: min(max(dt, 0), 0.1), isDue: life.hours.isBedtime && !isRehearsing, isFree: gifts?.isBusy != true && !talking.isActive && !wearing.isBusy && quest == nil && !isDoorMoment && !isPassing && !isBusy && !life.isInCeremony && !life.wishes.isActive && life.acting.cast.isEmpty, now: Hours.preview == .night)
         let due = later.filter { $0.at <= time }
         later.removeAll { $0.at <= time }

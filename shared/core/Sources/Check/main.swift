@@ -8,9 +8,11 @@ typealias Bundle = Core.Bundle
 // 在 Linux 和安卓上真的跑一遍：打开每个世界的内容包，走一条路，认一笔颜色。
 // 用法：Check <Resources 文件夹> [把要念的每一句写到这个文件]
 
+/// 错了几处。查完全部才报，一轮云端能看到所有的错。
+nonisolated(unsafe) var wrong = 0
 func need(_ ok: Bool, _ what: String) {
     print((ok ? "对  " : "错  ") + what)
-    if !ok { exit(1) }
+    if !ok { wrong += 1 }
 }
 
 let turn = simd_float4x4([0, 0, -2, 0], [0, 2, 0, 0], [2, 0, 0, 0], [3, 4, 5, 1])
@@ -488,6 +490,7 @@ MainActor.assumeIsolated { nightfall() }
         play = Play(pack, teacher: teacher, life: life)
         play.hidesDoor = true
         play.talking.isOn = false
+        play.wishesCome = false
         play.tellsStories(true)
         (said, kinds) = ([], [])
     }
@@ -567,6 +570,7 @@ MainActor.assumeIsolated { surprises() }
     for e in pack.elements { play.paint(e.id, main: "#ff3b30", used: ["#ff3b30"]) }
     play.hidesDoor = true
     play.gifts?.isOn = false
+    play.wishesCome = false
     play.tellsStories(false)
     var said: [String] = [], scenes: [Talking.Scene?] = [], kinds: [Play.Show.Kind] = []
     /// 走到 stop 为止，最多几秒。
@@ -661,6 +665,7 @@ MainActor.assumeIsolated { speaking() }
         play = Play(pack, teacher: teacher, life: life)
         play.hidesDoor = true
         play.gifts?.isOn = false
+        play.wishesCome = false
         play.talking.isOn = false
         play.tellsStories(false)
         shows = []
@@ -718,3 +723,6 @@ MainActor.assumeIsolated { speaking() }
     try? FileManager.default.removeItem(at: home)
 }
 MainActor.assumeIsolated { dressing() }
+
+print(wrong == 0 ? "都对" : "错了 \(wrong) 处")
+if wrong > 0 { exit(1) }

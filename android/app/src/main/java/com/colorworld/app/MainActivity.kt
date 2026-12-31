@@ -244,6 +244,7 @@ class MainActivity : Activity() {
         if (intent.getBooleanExtra("ask", false)) main.postDelayed({ if (place === now) now.view.play?.tell(Core.Life.Tell.TRY) }, 4000)
         // --ez wish true 马上许一个愿
         if (intent.getBooleanExtra("wish", false)) now.view.play?.tell(Core.Life.Tell.TRY_WISH)
+        else if (intent.getBooleanExtra("painted", false)) now.view.play?.tell(Core.Life.Tell.NO_WISH) // 试玩别的时不来打断
         // --ez feed true 马上喂一次，请不来就过两秒再请
         if (intent.getBooleanExtra("feed", false)) main.postDelayed(object : Runnable {
             override fun run() {

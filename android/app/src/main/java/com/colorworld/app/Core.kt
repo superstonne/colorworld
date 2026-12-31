@@ -188,7 +188,7 @@ object Core {
         fun paint(id: String, main: String?, used: Set<String>) = playPaint(id.toByteArray(), main.orEmpty().toByteArray(), used.joinToString(",").toByteArray())
 
         enum class Tell { FREE, BUSY, AGAIN, TRY, TRY_ACT, DOOR, NO_DOOR, ACCEPT, KEEP, DROP, TRY_WISH, TRY_FEED, HOLD, STORIES, NO_STORIES, TRY_STORY, GIFTS, NO_GIFTS, TRY_GIFT, CLOSE_CARD,
-            TALK, TEACH, SKIP, TALK_AGAIN, LEAVE, SPEAKING, SILENT, MIC, NO_MIC, NO_TALK }
+            TALK, TEACH, SKIP, TALK_AGAIN, LEAVE, SPEAKING, SILENT, MIC, NO_MIC, NO_TALK, NO_WISH }
 
         /** 一个愿：kind 是 food、color、surprise；color 是想要的颜色。惊喜和回忆里另有用法，见 Port/Gifts.swift 的 ticket。 */
         class Ticket(val id: String, val kind: String, val word: String?, val color: String?)
