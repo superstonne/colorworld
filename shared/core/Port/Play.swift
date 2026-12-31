@@ -9,6 +9,8 @@ final class Play {
         enum Kind: String, Encodable {
             /// 打断正在说的，说一句，气泡里放 symbols 和 picture。
             case say
+            /// 接在正在说的后面。
+            case add
             /// 慢慢再说一遍；接着补一句中文。
             case slowly, chinese
             /// 气泡里出小图、让 ids 发光、小手指着 ids。
@@ -26,8 +28,9 @@ final class Play {
     }
 
     private let pack: WorldPack
-    private let book: LanguageBook
-    private let help: ChineseHelp
+    private let teacher: Teacher
+    private var book: LanguageBook { teacher.book }
+    private var help: ChineseHelp { teacher.help }
     private unowned let life: Life
     private var painted: [String: Ladder.Painted] = [:]
     private var shows: [Show] = []
@@ -46,8 +49,8 @@ final class Play {
     private var later: [(at: Double, mark: Int, work: () -> Void)] = []
     private var mark = 0
 
-    init(_ pack: WorldPack, book: LanguageBook, help: ChineseHelp, life: Life) {
-        (self.pack, self.book, self.help, self.life) = (pack, book, help, life)
+    init(_ pack: WorldPack, teacher: Teacher, life: Life) {
+        (self.pack, self.teacher, self.life) = (pack, teacher, life)
     }
 
     func next() -> Show? { shows.isEmpty ? nil : shows.removeFirst() }
@@ -66,29 +69,85 @@ final class Play {
         later.removeAll { $0.at <= time }
         for one in due where one.mark == mark { one.work() }
         if quest != nil {
-            if Turns.isIgnored(isPlay: false, quiet: time - lastTouch) { close() } // 没人理就悄悄收起
+            if Turns.isIgnored(isPlay: quest?.current?.play != nil, quiet: time - lastTouch) { close() } // 没人理就悄悄收起
         } else if time >= offerAt, !isBusy, !life.isInCeremony {
             offerAt = time + .random(in: 60...90)
             guard pace.allows(Date()) else { return }
-            offer(from: book)
+            // 要演的那几只正忙着：过几秒再请，请了十次还不行就问别的
+            if offer(from: book, acts: tries < 10) == .busy {
+                tries += 1
+                offerAt = time + 3
+            } else { tries = 0 }
         }
     }
 
     /// 出一题。from 是记在哪本学习记录里；试玩用一本用完就扔的。
-    private func offer(from book: LanguageBook) {
-        guard let q = Quest.task(world: pack, book: book, painted: painted, variant: variant), q.current?.usesGems == false else { return }
+    @discardableResult
+    private func offer(from book: LanguageBook, acts: Bool = true) -> Offer {
+        // 喂食、店里的还没搬过来，先不报有什么吃的，轮到店里就换成找一找
+        let here = acts ? Ladder.Here(actors: life.acting.free, awake: life.awake) : .nobody
+        var next = Quest.task(world: pack, book: book, painted: painted, here: here, variant: variant)
+        switch next?.current?.play {
+        case .buy, .seek, .give: next = Quest.task(world: pack, book: book, painted: painted, variant: variant)
+        case .act, nil: break
+        }
+        guard let q = next, q.current?.usesGems == false else { return .nothing }
+        if case .act(let id, let who) = q.current?.play {
+            guard let command = Command.shown.first(where: { $0.id == id }), life.acting.begin(command, by: who, awake: life.awake) else { return .busy }
+            life.overview()
+        }
         variant += 1
         pace.ask(Date())
         quest = q
         mark += 1
         ask()
         startHelp()
+        return .asked
+    }
+
+    private enum Offer { case asked, nothing, busy }
+    private var tries = 0
+
+    // MARK: 点到了做个动作
+
+    private var taps = 0
+    private var lastAct: String?
+
+    /// 每点三次涂好的小动物，有一次它做个动作，说出在做什么："Jump!" 听熟了就说 "I'm jumping!"。
+    /// 动作词这样听熟了，之后才拿来问 "Who is jumping?"（Ladder.acts）。一次只带一个新的。
+    func acts(_ id: String) -> Bool {
+        guard quest == nil, !life.isInCeremony, let element = pack.element(id), element.kind == .actor, life.awake.contains(id) else { return false }
+        taps += 1
+        guard taps % 3 == 2, let command = nextAct(for: element), life.acting.show(command, by: id) else { return false }
+        lastAct = command.id
+        let line = command.telling(heard: book.words[command.key]?.heard ?? 0)
+        let said = teacher.say(line.en, line.told(by: element.chinese), word: command.key, again: false, waits: false)
+        shows.append(Show(kind: .add, en: said.en, zh: said.zh))
+        book.heard(command.key, in: "tap")
+        return true
+    }
+
+    private func nextAct(for element: WorldPack.Element) -> Command? {
+        let ways = pack.elements.filter { $0.kind == .actor && life.awake.contains($0.id) }.map(\.behavior)
+        let all = Command.all.filter { c in c.doing != nil && ways.contains { c.fits($0) } }
+        let heard = Dictionary(uniqueKeysWithValues: all.map { ($0.id, book.words[$0.key]?.heard ?? 0) })
+        return TalkPlan.next(for: element.behavior, open: TalkPlan.open(all, turns: heard, enough: Ladder.familiar), turns: heard, last: lastAct)
     }
 
     /// 自动试玩用：当作名字都听熟了，马上出一题。
     func tryNow() {
         guard quest == nil else { return }
         offer(from: Self.known(pack))
+    }
+
+    /// 检查用：一直换到出一道看动作的。
+    func tryAct() {
+        for _ in 0..<12 where quest == nil {
+            offer(from: Self.known(pack))
+            if case .act = quest?.current?.play { return }
+            close()
+            shows = []
+        }
     }
 
     static func known(_ pack: WorldPack, isSolid: Bool = false) -> LanguageBook {
@@ -138,7 +197,9 @@ final class Play {
 
     /// 让该找的那个动一动、亮一亮。
     private func nudge(_ q: Quest.Question) {
-        for id in q.lights.sorted() { life.tapped(id) }
+        for id in q.lights.sorted() {
+            if q.play != nil { life.praise(id) } else { life.tapped(id) }
+        }
         shows.append(Show(kind: .glow, ids: q.lights.sorted()))
     }
 
@@ -179,6 +240,7 @@ final class Play {
     func close() {
         guard quest != nil else { return }
         quest = nil
+        life.acting.end()
         isAsking = false
         mark += 1
         later = []
@@ -208,6 +270,19 @@ final class Play {
             en.insert(q.prompt)
             en.insert("Yes! " + q.cheer)
         }
+        var slow = Set(all.map(\.phrase)), zh = Set(all.compactMap(\.chinese))
+        let animals = pack.elements.filter { $0.kind == .actor }
+        for c in Command.all {
+            guard let doing = c.doing else { continue }
+            let able = animals.filter { c.fits($0.behavior) }
+            for heard in [0, Ladder.familiar] where !able.isEmpty { en.insert(c.telling(heard: heard).en) }
+            for one in able { zh.insert(c.telling(heard: 0).told(by: one.chinese)) }
+            guard c.isShown == true, pack.lesson.rungs.contains(.act), !able.isEmpty else { continue }
+            en.insert("Who is \(doing)?")
+            slow.insert(doing)
+            zh.insert("谁在\(c.during)？")
+            for one in able { if let noun = one.word { en.insert("Yes! The \(noun) is \(doing)!") } }
+        }
         for one in pack.elements {
             for rung in [Ladder.Rung.word, .size, .number] {
                 let q = Quest.Question(word: "", prompt: "", targets: [], rung: rung)
@@ -215,6 +290,6 @@ final class Play {
             }
             if pack.lesson.rungs.contains(.color), let word = one.word, !one.isMany { for c in colors { en.insert(Count.thats("\(c) \(word)")) } }
         }
-        return (en, Set(all.map(\.phrase)), Set(all.compactMap(\.chinese)))
+        return (en, slow, zh)
     }
 }

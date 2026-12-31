@@ -98,7 +98,7 @@ public func lifeOpen(_ world: UnsafePointer<CChar>, _ seen: UnsafePointer<CChar>
     return json(onMain { () -> [String]? in
         guard let teacher, let pack = teacher.pack(world), let seen = try? JSONDecoder().decode(Life.Measured.self, from: seen) else { return nil }
         let new = Life(pack, seen)
-        play = Play(pack, book: teacher.book, help: teacher.help, life: new)
+        play = Play(pack, teacher: teacher, life: new)
         life = new
         return new.names
     })
@@ -146,14 +146,22 @@ public func playTap(_ id: UnsafePointer<CChar>) -> Int32 {
     return onMain { play?.tapped(id) == true ? 1 : 0 }
 }
 
-/// what：0 忙完了，1 正忙着，2 再听一遍，3 马上出一题（自动试玩）。
+/// 没在问的时候点到涂好的小动物；返回 1 就是它自己做动作去了，不用再招呼她。
+@_cdecl("cw_play_acts")
+public func playActs(_ id: UnsafePointer<CChar>) -> Int32 {
+    let id = String(cString: id)
+    return onMain { play?.acts(id) == true ? 1 : 0 }
+}
+
+/// what：0 忙完了，1 正忙着，2 再听一遍，3 马上出一题、4 马上出一道看动作的（自动试玩）。
 @_cdecl("cw_play_tell")
 public func playTell(_ what: Int32) {
     onMain {
         switch what {
         case 0, 1: play?.busy(what == 1)
         case 2: play?.again()
-        default: play?.tryNow()
+        case 3: play?.tryNow()
+        default: play?.tryAct()
         }
     }
 }

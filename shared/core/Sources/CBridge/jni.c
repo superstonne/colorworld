@@ -113,3 +113,10 @@ CORE(void, playPaint)(JNIEnv *env, jobject self, jbyteArray id, jbyteArray color
     free(c);
     free(u);
 }
+
+CORE(jboolean, playActs)(JNIEnv *env, jobject self, jbyteArray id) {
+    char *i = take(env, id);
+    int is = cw_play_acts(i);
+    free(i);
+    return is != 0;
+}

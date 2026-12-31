@@ -121,6 +121,14 @@ class MainActivity : Activity() {
         watch.run()
         // 测试用：--ez ask true 马上出一题
         if (intent.getBooleanExtra("ask", false)) main.postDelayed({ if (place === now) now.view.play?.tell(Core.Life.Tell.TRY) }, 4000)
+        // --ez act true 出一道看动作的：请不来就过两秒再请
+        if (intent.getBooleanExtra("act", false)) main.postDelayed(object : Runnable {
+            override fun run() {
+                if (place !== now || now.bubble.visibility == View.VISIBLE) return
+                now.view.play?.tell(Core.Life.Tell.TRY_ACT)
+                main.postDelayed(this, 2000)
+            }
+        }, 4000)
         now.home.layoutParams = (now.home.layoutParams as FrameLayout.LayoutParams).apply { leftMargin = max(dp(16), hole() + dp(8)) } // 刚打开时还不知道刘海多宽
         now.home.post { IntArray(2).also(now.home::getLocationInWindow).let { Log.i(WorldView.TAG, "按钮 回到宇宙 ${it[0] + now.home.width / 2} ${it[1] + now.home.height / 2} 1 1") } }
         sound.startMusic(now.id + "-music")
@@ -182,7 +190,7 @@ class MainActivity : Activity() {
         lastNamed = one.id to time
         sound.say(Core.name(now.id, one.id, now.colors[one.id].takeIf { one.id in now.awake }, again = again))
         sound.tone(880.0, 0.1, 0.1f)
-        now.view.cheer(one.id)
+        if (now.view.play?.acts(one.id) != true) now.view.cheer(one.id)
         if (one.isHero && one.id !in now.awake) open(now, one) else showPen(now, one, x, y)
     }
 
@@ -210,6 +218,7 @@ class MainActivity : Activity() {
                 one.ids.firstOrNull()?.let { picture(it, now) }
                 if (one.isAsk) Log.i(WorldView.TAG, "出题 ${one.en}")
             }
+            "add" -> sound.add(one.en, one.zh)
             "slowly" -> one.en?.let(sound::saySlowly)
             "chinese" -> one.zh?.let(sound::addChinese)
             "picture" -> one.ids.firstOrNull()?.let { picture(it, now) }

@@ -17,3 +17,4 @@ char *cw_play_next(void);
 int cw_play_tap(const char *id);
 void cw_play_tell(int what);
 void cw_play_paint(const char *id, const char *color, const char *used);
+int cw_play_acts(const char *id);

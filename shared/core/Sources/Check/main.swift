@@ -94,7 +94,7 @@ MainActor.assumeIsolated { living() }
         let rests = Dictionary(uniqueKeysWithValues: pack.elements.filter { $0.kind == .scenery }.map { ($0.id, [Float](arrayLiteral: 1, 0, 1)) })
         let bodies = Dictionary(uniqueKeysWithValues: pack.elements.filter { $0.kind == .actor }.map { ($0.id, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
         let life = Life(pack, .init(bodies: bodies, rests: rests, awake: [], isGentle: false))
-        let play = Play(pack, book: LanguageBook(file: nil), help: .needed, life: life)
+        let play = Play(pack, teacher: teacher, life: life)
         func run(_ seconds: Int) -> [Play.Show] {
             for _ in 0..<(seconds * 30) { play.step(1.0 / 30) }
             var all: [Play.Show] = []
@@ -120,3 +120,44 @@ MainActor.assumeIsolated { living() }
     }
 }
 MainActor.assumeIsolated { asking() }
+
+// 看谁在做动作：只有要找的那只在动，别的都站着；点对了大家接着过日子。平时点三下，有一下它做动作
+@MainActor func acting() {
+    var asked = 0
+    for pack in packs where !pack.isDraft {
+        let animals = pack.elements.filter { $0.kind == .actor }.map(\.id)
+        let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
+        let life = Life(pack, .init(bodies: bodies, rests: [:], awake: animals, isGentle: false))
+        let play = Play(pack, teacher: teacher, life: life)
+        func pass(_ seconds: Double) { for _ in 0..<Int(seconds * 30) { _ = life.step(dt: 1.0 / 30) } }
+        for _ in 0..<40 where play.quest == nil {
+            play.tryAct()
+            if play.quest == nil { pass(1) }
+        }
+        if case .act(let command, let who) = play.quest?.current?.play {
+            asked += 1
+            pass(5)      // 都转过来站好
+            let others = animals.filter { $0 != who && life.acting.free[$0] == nil && pack.element($0)?.behavior != "fly" }
+            let before = others.compactMap { life.place(of: $0) }
+            var high: Float = 0
+            let low = life.place(of: who)!.y
+            for _ in 0..<120 { _ = life.step(dt: 1.0 / 30); high = max(high, life.place(of: who)!.y - low) }
+            let moved = zip(before, others.compactMap { life.place(of: $0) }).map { simd_distance($0, $1) }.max() ?? 0
+            need(moved < 0.05 && (command != "jump" || high > 0.2), "\(pack.name)：\(play.quest!.current!.prompt) \(who)，别的最多动了 \(moved)，它跳起 \(high)")
+            need1(play.tapped(who) && play.quest?.current == nil, "点了在做动作的那只，该算对")
+            for _ in 0..<90 { play.step(1.0 / 30) }
+            pass(1)
+            need1(!life.acting.free.isEmpty, "\(pack.name) 演完没放大家走")
+        } else { print("     \(pack.name) 没有看动作的题") }
+        while play.next() != nil {}
+        pass(20)
+        var told = false
+        for _ in 0..<30 where !told {
+            for id in animals where !told { told = play.acts(id) }
+            pass(1)
+        }
+        need1(told && play.next()?.kind == .add, "\(pack.name) 点了很多下，谁都没做动作")
+    }
+    need(asked >= 6, "\(asked) 个世界问得出「谁在做动作」")
+}
+MainActor.assumeIsolated { acting() }

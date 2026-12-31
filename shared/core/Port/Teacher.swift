@@ -70,7 +70,7 @@ final class Teacher {
         if let word = pack(world)?.element(id)?.word { book.heard(word, in: "paint") }
     }
 
-    private func say(_ en: String, _ zh: String, word: String, again: Bool, waits: Bool) -> Said {
+    func say(_ en: String, _ zh: String, word: String, again: Bool, waits: Bool) -> Said {
         switch WordRecord.chinese(for: book.words[word], help: help, again: again) {
         case .silent: return Said(en: en)
         case .now:

@@ -30,6 +30,7 @@ final class Life {
     private var actors: [String: Actor] = [:]
     private var models: [String: Entity] = [:]
     private var order: [Actor] = []
+    let acting: Acting
     private var props: [Prop] = []
     private(set) var awake: Set<String>
     var isInCeremony: Bool { ceremony != nil }
@@ -73,6 +74,7 @@ final class Life {
                 props.append(Prop(element: element, rest: rest.vec3))
             }
         }
+        acting = Acting(actors)
         names = order.map(\.element.id) + props.map(\.element.id)
         for actor in order { actor.wake(awake.contains(actor.element.id)) }
     }
@@ -85,6 +87,7 @@ final class Life {
         time += dt
         _ = driver.step(dt: dt, still: ceremony != nil, around: surroundings)
         updateHint()
+        acting.look(from: driver.pose.eye, at: driver.pose.target)
         if ceremony != nil { for actor in order { actor.giveWay() } }
         for actor in order {
             let mates = order.filter { $0 !== actor }
@@ -153,6 +156,12 @@ final class Life {
         actors[id]?.standStill()
         actors[id]?.cheer(lookingAt: driver.pose.eye)
     }
+
+    /// 只弹一下，不打断它正做着的动作。
+    func praise(_ id: String) { if !UIAccessibility.isReduceMotionEnabled, pops[id] == nil { pops[id] = time } }
+
+    /// 它现在站在哪，检查用。
+    func place(of id: String) -> SIMD3<Float>? { actors[id]?.entity.position }
 
     private func pop(_ id: String) -> Float { pops[id].map { tapBounce(time - $0) } ?? 1 }
 

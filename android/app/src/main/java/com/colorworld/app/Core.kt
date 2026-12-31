@@ -23,6 +23,7 @@ object Core {
     private external fun lifeSize(width: Float, height: Float)
     private external fun playNext(): ByteArray?
     private external fun playTap(id: ByteArray): Boolean
+    private external fun playActs(id: ByteArray): Boolean
     private external fun playTell(what: Int)
     private external fun playPaint(id: ByteArray, color: ByteArray, used: ByteArray)
     private external fun lifeTouch(kind: Int, finger: Int, x: Float, y: Float, time: Double): Int
@@ -91,11 +92,13 @@ object Core {
         fun next(): Show? = playNext()?.let { Show(JSONObject(String(it))) }
         /** 正问着的时候，点到的算回答，返回 true。 */
         fun answers(id: String) = playTap(id.toByteArray())
+        /** 点到涂好的小动物，轮到它做个动作了就返回 true。 */
+        fun acts(id: String) = playActs(id.toByteArray())
         fun tell(what: Tell) = playTell(what.ordinal)
         /** 她涂的颜色：main 是用得最多的，还没活过来就是 null。 */
         fun paint(id: String, main: String?, used: Set<String>) = playPaint(id.toByteArray(), main.orEmpty().toByteArray(), used.joinToString(",").toByteArray())
 
-        enum class Tell { FREE, BUSY, AGAIN, TRY }
+        enum class Tell { FREE, BUSY, AGAIN, TRY, TRY_ACT }
 
         class Show(json: JSONObject) {
             val kind: String = json.getString("kind")

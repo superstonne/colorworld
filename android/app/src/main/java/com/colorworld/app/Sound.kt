@@ -91,6 +91,9 @@ class Sound(context: Context) {
     /** 跟在后面补一句中文。 */
     fun addChinese(zh: String) { desk.post { waiting += "zh-CN|normal|$zh"; next() } }
 
+    /** 接在正在说的后面。 */
+    fun add(en: String?, zh: String?) { desk.post { en?.let { waiting += "en-US|normal|$it" }; zh?.let { waiting += "zh-CN|normal|$it" }; next() } }
+
     /** 不说了，也不说等着的那句。 */
     fun hush() { desk.post(::quiet) }
 
