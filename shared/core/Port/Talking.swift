@@ -539,7 +539,7 @@ final class Talking {
         var tries = 0, time: Float = 0, isListening = false, isStarted = false, quiet: Float = 0
         then { [weak self] dt in
             guard let self else { return true }
-            func close() {
+            @MainActor func close() {
                 isListening = false
                 self.closeEars()
                 self.scene?.isListening = false
