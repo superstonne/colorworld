@@ -189,6 +189,18 @@ public func playTell(_ what: Int32) {
     }
 }
 
+/// 天色：hour 现在几点（0 到 24），isDay 不是 0 就一直白天，bed 几点开始困（0 不睡，负数照内容里的），preview 0 现在、1 先看傍晚、2 先看晚上。
+@_cdecl("cw_hours")
+public func setHours(_ hour: Double, _ isDay: Int32, _ bed: Double, _ preview: Int32) {
+    onMain { (Hours.hour, Hours.isDay, Hours.bed, Hours.preview) = (hour, isDay != 0, bed, Hours.Preview(rawValue: preview) ?? .now) }
+}
+
+/// 没有月亮的世界，夜里在哪亮一轮（x y z）；自己有月亮的是 null。
+@_cdecl("cw_moon")
+public func moon(_ world: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
+    DayContent.bundled?.moon[String(cString: world)].flatMap { json($0) }
+}
+
 /// 许愿的画好了，color 是用得最多的颜色，没有就空着。
 @_cdecl("cw_play_serve")
 public func playServe(_ color: UnsafePointer<CChar>) {

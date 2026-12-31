@@ -9,6 +9,8 @@ material {
     requires : [ custom0, custom1, custom2, custom3 ],
     variables : [ tint ],
     parameters : [
+        // 夜里几成、晚霞几成、自己发光几成
+        { type : float4, name : hour },
         { type : sampler2d, name : paper },
         { type : sampler2d, name : ground },
         { type : sampler2d, name : light },
@@ -23,6 +25,7 @@ material {
 }
 vertex {
 LUSH_MATH
+HOUR_MATH
 
     /// 提前算好的光，和 ToonShared.h 的 stored 是同一段：x 晒不晒得到太阳，y 看得到多少天。
     float2 stored(float3 p) {
@@ -78,7 +81,7 @@ LUSH_MATH
                 seen = lushLeafColor(paint, n, seed, mark.y, smoothstep(0.08, 0.92, light.x), min(light.y / 0.72, 1.0), turn);
             }
         }
-        material.tint = float4(lushLinear(clamp(seen, 0.0, 1.0)), 1.0);
+        material.tint = float4(lushLinear(hourSeen(clamp(seen, 0.0, 1.0), root, materialParams.hour.x, materialParams.hour.y, materialParams.hour.z)), 1.0);
         material.worldPosition = mulMat4x4Float3(getWorldFromModelMatrix(), at);
     }
 }

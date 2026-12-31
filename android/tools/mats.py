@@ -1,5 +1,5 @@
 """把 android/materials/*.mat 编成 Filament 认的材质，放进 App 的资源里。
-用法：python3 mats.py <matc>。LUSH_MATH 那一行换成 iPad 的 LushMath.h（Metal 和 GLSL 都认得的写法，只去掉 static）。"""
+用法：python3 mats.py <matc>。LUSH_MATH、HOUR_MATH 那一行换成 iPad 的 LushMath.h、HourMath.h（Metal 和 GLSL 都认得的写法，只去掉 static）。"""
 import pathlib
 import re
 import subprocess
@@ -7,9 +7,15 @@ import sys
 import tempfile
 
 root = pathlib.Path(__file__).resolve().parents[2]
-shared = (root / "ios/ColorWorld/World/LushMath.h").read_text(encoding="utf-8")
-shared = re.sub(r"//[^\n]*", "", re.sub(r"^#.*$", "", shared, flags=re.M)).replace("static ", "").replace("atan2(", "atan(")
-shared = re.sub(r"\n\s*\n+", "\n", shared)
+
+
+def plain(name):
+    text = (root / "ios/ColorWorld/World" / name).read_text(encoding="utf-8")
+    text = re.sub(r"//[^\n]*", "", re.sub(r"^#.*$", "", text, flags=re.M)).replace("static ", "").replace("atan2(", "atan(")
+    return re.sub(r"\n\s*\n+", "\n", text)
+
+
+shared, hour = plain("LushMath.h"), plain("HourMath.h")
 
 
 def coat():
@@ -40,7 +46,7 @@ out = root / "android/app/src/main/assets/materials"
 out.mkdir(parents=True, exist_ok=True)
 for one in sorted((root / "android/materials").glob("*.mat")):
     text = one.read_text(encoding="utf-8").replace("TOON\n", (root / "android/materials/toon.glsl").read_text(encoding="utf-8"))
-    text = re.sub(r"//[^\n]*", "", text).replace("LUSH_MATH", shared).replace("COAT_MATH", coat())
+    text = re.sub(r"//[^\n]*", "", text).replace("LUSH_MATH", shared).replace("HOUR_MATH", hour).replace("COAT_MATH", coat())
     with tempfile.TemporaryDirectory() as folder:
         made = pathlib.Path(folder) / one.name
         made.write_text(text, encoding="utf-8")

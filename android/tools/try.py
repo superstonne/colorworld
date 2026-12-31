@@ -1,6 +1,6 @@
 """在模拟器里真的用手指玩一遍：没开的岛点不进去；进森林画兔子（填色、画笔、魔法笔、撤销、橡皮、画好了），涂天空，
-关掉重开看画还在不在，答两个小任务，走一遍守护者的门打开下一个世界，实现小动物的三个愿望，喂小动物、点空地叫它过来、进家长中心、休息一下，最后九个世界逐个涂满颜色截图。
-用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样"""
+关掉重开看画还在不在，答两个小任务，走一遍守护者的门打开下一个世界，实现小动物的三个愿望，喂小动物、点空地叫它过来、进家长中心、休息一下，看四个小故事，看傍晚和晚上、小动物睡觉，最后九个世界逐个涂满颜色截图。
+用法：python3 try.py <adb> <截图文件夹> <截图前缀>；ONLY=wish 只玩许愿，ONLY=more 只玩喂食到休息那几样，ONLY=story 只看小故事，ONLY=night 只看晚上"""
 import io
 import json
 import os
@@ -230,6 +230,29 @@ def stories():
     print("四个小故事都演完了")
 
 
+def night():
+    """白天黑夜：傍晚、夜里各看两个世界，再看小动物一只只睡着，点一下会醒。"""
+    for world in ("forest", "castle", "rainbow"):
+        for hour, what in ((12, "noon"), (18.2, "dusk"), (22, "night")):
+            start("--es", "world", world, "--ez", "painted", "true", "--ef", "dayHour", str(hour))
+            ready()
+            shot(f"{what}-{world}")
+    start("--es", "world", "forest", "--ef", "dayHour", "22")  # 没涂过的样子
+    ready()
+    shot("night-blank")
+    start("--es", "world", "forest", "--ez", "painted", "true", "--ei", "preview", "2")
+    ready()
+    wait("说 I'm sleepy!")
+    wait("说 Good night!", most=400)
+    shot("asleep")
+    tap_rabbit("点到 rabbit")
+    shot("woken")
+    print("傍晚、晚上、睡觉都看了一遍")
+
+
+if os.environ.get("ONLY") == "night":
+    night()
+    sys.exit()
 if os.environ.get("ONLY") == "story":
     stories()
     sys.exit()
@@ -439,6 +462,8 @@ lost |= set(re.findall("没有录音 (.*)", log()))
 
 wishing()
 more()
+stories()
+night()
 
 # 云端那台平板太慢，九个世界只在手机上截
 for world in "castle toyroom rainbow park ocean farm forest seaside stars".split() if FAST or name == "phone" else []:

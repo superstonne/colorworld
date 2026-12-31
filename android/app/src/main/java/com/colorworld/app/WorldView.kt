@@ -100,6 +100,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         view.colorGrading = ColorGrading.Builder().toneMapper(ToneMapper.Linear()).build(engine) // 颜色是孩子挑的，不替她调
         lights()
         todo += { load("scene")?.let { note(it); calmSky(it); find(it); scenery = it; lush.trace(it, null) } }
+        todo += { lush.openNight(moon()) }
         for (one in look.things) if (one.isActor) todo += { load(if (Lush.isFurry(context, world, one.id)) "fur/${one.id}" else one.id)?.let { place(it, one) } }
         todo += {
             look.door?.let { at -> load("door")?.let { asset ->
@@ -146,12 +147,64 @@ class WorldView(context: Context, private val world: String, private val look: W
         val bytes = context.assets.open("models/$world/$name.glb").use { it.readBytes() }
         val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).apply { flip() }
         val asset = loader.createAsset(buffer) ?: return null.also { Log.e(TAG, "$name 打不开") }
+        dyes(bytes, asset)
         fetcher.loadResources(asset)
         asset.instance.animator // 要在扔掉原始数据之前拿一次
         asset.releaseSourceData()
         scene.addEntities(asset.entities)
         assets += asset
         return asset
+    }
+
+    // MARK: 白天黑夜
+
+    /** 模型自带的一种材质：本来是什么颜色。夜里、晚霞时在这上面乘一层。 */
+    private class Stuff(val asset: FilamentAsset, val look: MaterialInstance, val color: FloatArray) { var now = Triple(0f, 0f, false) }
+    private val stuff = mutableListOf<Stuff>()
+
+    /** 记下每种材质本来的颜色：glTF 里写着，引擎不让读回来。 */
+    private fun dyes(bytes: ByteArray, asset: FilamentAsset) {
+        val size = ByteBuffer.wrap(bytes, 12, 4).order(ByteOrder.LITTLE_ENDIAN).int
+        val all = org.json.JSONObject(String(bytes, 20, size)).optJSONArray("materials") ?: return
+        val colors = (0 until all.length()).map(all::getJSONObject).associate { m ->
+            val c = m.optJSONObject("pbrMetallicRoughness")?.optJSONArray("baseColorFactor")
+            m.optString("name") to FloatArray(4) { c?.optDouble(it, 1.0)?.toFloat() ?: 1f }
+        }
+        asset.instance.materialInstances.forEach { m -> stuff += Stuff(asset, m, colors[m.name] ?: floatArrayOf(1f, 1f, 1f, 1f)) }
+    }
+
+    /** 模型自带的材质跟着天色变，数和 iPad 的 HourMath.h 一样；没涂的白纸夜里多暗一点，她涂过的更显眼。 */
+    private fun tint(night: Float, glow: Float) {
+        for (one in stuff) {
+            val id = one.look.name.takeIf { it.startsWith("paint_") }?.removePrefix("paint_")
+            if (id != null && Lush.glowsOwn(id)) continue
+            val isPlain = id != null && id !in awake
+            val now = Triple(night, glow, isPlain)
+            if (now == one.now) continue
+            one.now = now
+            val isSky = look.things.any { it.id == id && it.isSky }
+            val dusk = if (isSky) DUSK_SKY else DUSK
+            val dim = if (isSky) DIM_SKY else if (isPlain) DIM_PLAIN else DIM
+            val c = FloatArray(3) { one.color[it] * Math.pow(((1 + (dusk[it] - 1) * glow) * (1 + (dim[it] - 1) * night)).toDouble(), 2.2).toFloat() }
+            one.look.setParameter("baseColorFactor", c[0], c[1], c[2], one.color[3])
+        }
+    }
+
+    /** 月亮在哪、多大。画面里没有的，用内容里写的那一处，大小是 0。 */
+    private fun moon(): FloatArray? {
+        val asset = scenery ?: return null
+        val shapes = engine.renderableManager
+        val moves = engine.transformManager
+        for (e in asset.renderableEntities) {
+            val one = shapes.getInstance(e)
+            if ((0 until shapes.getPrimitiveCount(one)).none { shapes.getMaterialInstanceAt(one, it).name.startsWith("paint_moon") }) continue
+            val box = shapes.getAxisAlignedBoundingBox(one, null)
+            val m = moves.getWorldTransform(moves.getInstance(e), FloatArray(16))
+            val c = box.center
+            val wide = kotlin.math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2])
+            return floatArrayOf(m[0] * c[0] + m[4] * c[1] + m[8] * c[2] + m[12], m[1] * c[0] + m[5] * c[1] + m[9] * c[2] + m[13], m[2] * c[0] + m[6] * c[1] + m[10] * c[2] + m[14], box.halfExtent.max() * 2 * wide)
+        }
+        return Core.moon(world)?.let { floatArrayOf(it[0], it[1], it[2], 0f) }
     }
 
     /** 记下哪种材质是哪样东西的：材质名是 paint_<id>。 */
@@ -384,6 +437,9 @@ class WorldView(context: Context, private val world: String, private val look: W
         stand(all)
         val from = Core.Life.CAMERA + cast.size * Core.Life.WIDTH
         all.copyInto(bits, 0, from, from + Core.Life.BITS)
+        val sky = from + Core.Life.BITS
+        tint(all[sky], all[sky + 1])
+        lush.hour(all[sky], all[sky + 1], awake.size / look.things.size.toFloat())
         if (bits[0] > 0) {
             val far = maxOf(0.001f, kotlin.math.sqrt((0..2).map { all[it] - all[it + 3] }.fold(0f) { sum, d -> sum + d * d }))
             lean = abs(all[1] - all[4]) / far
@@ -422,6 +478,7 @@ class WorldView(context: Context, private val world: String, private val look: W
     private fun make(bytes: ByteArray): Made? {
         val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).apply { flip() }
         val asset = loader.createAsset(buffer) ?: return null.also { Log.e(TAG, "做好的模型打不开") }
+        dyes(bytes, asset)
         fetcher.loadResources(asset)
         asset.releaseSourceData()
         return Made(asset)
@@ -431,7 +488,11 @@ class WorldView(context: Context, private val world: String, private val look: W
     fun bring(bytes: ByteArray, page: Bitmap, done: () -> Unit) {
         todo.addLast {
             if (cloud == null) cloud = make(Glb.cloud())
-            toy?.let { scene.removeEntities(it.asset.entities); loader.destroyAsset(it.asset) }
+            toy?.let { old ->
+                scene.removeEntities(old.asset.entities)
+                stuff.removeAll { it.asset === old.asset }
+                loader.destroyAsset(old.asset)
+            }
             toy = make(bytes)
             val map = texture(page)
             toy?.asset?.instance?.materialInstances?.filter { it.name == Glb.PAINT }?.forEach { it.setParameter("baseColorMap", map, SMOOTH) }
@@ -641,6 +702,12 @@ class WorldView(context: Context, private val world: String, private val look: W
     companion object {
         private val SMOOTH by lazy { TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE) } // 画图的库装好了才能建
         const val TAG = "ColorWorld"
+        /** 晚霞、夜里乘的颜色：地上的、天空、没涂的白纸。 */
+        private val DUSK = floatArrayOf(1.05f, 0.93f, 0.85f)
+        private val DUSK_SKY = floatArrayOf(0.97f, 0.82f, 0.86f)
+        private val DIM = floatArrayOf(0.66f, 0.70f, 0.93f)
+        private val DIM_PLAIN = floatArrayOf(0.46f, 0.52f, 0.78f)
+        private val DIM_SKY = floatArrayOf(0.28f, 0.32f, 0.56f)
         /** 模型的时间轴从第 1 帧开始，第 1 帧在 1/24 秒。 */
         private const val FRAME = 1 / 24f
 

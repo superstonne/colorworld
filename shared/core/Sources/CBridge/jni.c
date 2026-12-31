@@ -106,6 +106,14 @@ CORE(jboolean, playTap)(JNIEnv *env, jobject self, jbyteArray id) {
 
 CORE(void, playTell)(JNIEnv *env, jobject self, jint what) { cw_play_tell(what); }
 
+CORE(void, setHours)(JNIEnv *env, jobject self, jdouble hour, jboolean isDay, jdouble bed, jint preview) { cw_hours(hour, isDay, bed, preview); }
+
+CORE(jbyteArray, moonAt)(JNIEnv *env, jobject self, jbyteArray world) {
+    char *w = take(env, world), *text = cw_moon(w);
+    free(w);
+    return text ? give(env, text) : NULL;
+}
+
 CORE(void, playPaint)(JNIEnv *env, jobject self, jbyteArray id, jbyteArray color, jbyteArray used) {
     char *i = take(env, id), *c = take(env, color), *u = take(env, used);
     cw_play_paint(i, c, u);

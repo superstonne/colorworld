@@ -39,6 +39,9 @@ final class Play {
     struct Ticket: Encodable, Equatable { let id: String, kind: String, word: String?, color: String? }
 
     private let pack: WorldPack
+    /// 晚上小动物一只只睡着（iPad 的 Days/DayBedtime.swift，原样共用）。
+    private let bedtime: DayBedtime
+    private var isWindingDown: Bool { bedtime.isOn }
     private let teacher: Teacher
     private var book: LanguageBook { teacher.book }
     private var help: ChineseHelp { teacher.help }
@@ -64,11 +67,14 @@ final class Play {
 
     init(_ pack: WorldPack, teacher: Teacher, life: Life) {
         (self.pack, self.teacher, self.life) = (pack, teacher, life)
+        bedtime = DayBedtime(world: life.acting.world, grace: DayContent.bundled?.bedtime.grace ?? 6)
+        bedtime.onSleepy = { [weak self] who in self?.tell(DayGift.sleepy, as: who, symbols: ["moon.fill"]) }
+        bedtime.onNight = { [weak self] in self?.tell(DayGift.night, as: "", symbols: ["moon.stars.fill"]) }
         life.wishes.onEvent = { [weak self] in self?.heard($0) }
         life.door?.onLit = { [weak self] in self?.shows.append(Show(kind: .lit)) }
         let stories = life.stories
         life.acting.world.relay.play = { [weak self] id, _, _ in self?.shows.append(Show(kind: .greet, ids: [id])) }
-        stories.mayStart = { [weak self] in self.map { $0.quest == nil && !$0.isDoorMoment && !$0.isPassing } ?? false }
+        stories.mayStart = { [weak self] in self.map { $0.quest == nil && !$0.isDoorMoment && !$0.isPassing && !$0.isWindingDown } ?? false }
         stories.isWishWaiting = { [weak self] in
             guard let self else { return false }
             return self.hasWishers && self.quest == nil && !self.isDoorMoment && !self.isPassing && !self.isBusy && !self.life.isInCeremony && self.life.acting.cast.isEmpty
@@ -114,6 +120,7 @@ final class Play {
             shows.append(Show(kind: .story, ids: story.map { [$0.rawValue] } ?? []))
         }
         life.wishes.update(min(max(dt, 0), 0.1), isFree: quest == nil && !isDoorMoment && !isPassing && !isBusy && !life.isInCeremony && life.acting.cast.isEmpty && !life.stories.isPlaying)
+        bedtime.update(dt: min(max(dt, 0), 0.1), isDue: life.hours.isBedtime && !isRehearsing, isFree: quest == nil && !isDoorMoment && !isPassing && !isBusy && !life.isInCeremony && !life.wishes.isActive && life.acting.cast.isEmpty, now: Hours.preview == .night)
         let due = later.filter { $0.at <= time }
         later.removeAll { $0.at <= time }
         for one in due where one.mark == mark { one.work() }
@@ -123,7 +130,7 @@ final class Play {
         } else if isDoorMoment || isPassing || (!life.wishes.isActive && checkDoor()) {
         } else if life.wishes.isActive {
             offerAt = max(offerAt, time + 15)
-        } else if time >= offerAt, !isBusy, !life.isInCeremony {
+        } else if time >= offerAt, !isBusy, !life.isInCeremony, !isWindingDown {
             offerAt = time + .random(in: 60...90)
             guard pace.allows(Date()) else { return }
             // 要演的那几只正忙着：过几秒再请，请了十次还不行就问别的
@@ -437,7 +444,7 @@ final class Play {
     private var wishColor: String?
 
     /// 有谁能许愿：主角涂好几个以后才开始，刚来时先涂色。
-    private var hasWishers: Bool { !isRehearsing && !life.walkers.isEmpty && pack.heroIDs.filter(life.awake.contains).count >= min(4, pack.heroIDs.count) }
+    private var hasWishers: Bool { !isRehearsing && !isWindingDown && !life.walkers.isEmpty && pack.heroIDs.filter(life.awake.contains).count >= min(4, pack.heroIDs.count) }
 
     private func offerWish() {
         guard hasWishers else { return }
@@ -652,7 +659,7 @@ final class Play {
                 }
             }
         }
-        var en: Set<String> = ["Hmm!", "Look! A magic door!", "Tap the door!", "Oh no, they are lost! Help them come home!", "You did it! The door is open!", "Wow!"]
+        var en: Set<String> = ["Hmm!", "Look! A magic door!", "Tap the door!", "Oh no, they are lost! Help them come home!", "You did it! The door is open!", "Wow!", DayGift.sleepy.en, DayGift.night.en]
         for k in 0..<max(1, pack.lesson.prompts.count) {
             for word in pack.coreWords {
                 let said = pack.asking(word, variant: k)
@@ -663,8 +670,9 @@ final class Play {
             en.insert(q.prompt)
             en.insert("Yes! " + q.cheer)
         }
-        var slow = Set(all.map(\.phrase)), zh = Set(all.compactMap(\.chinese)).union(["看！魔法门出现了！", "点一点这扇门", "大家迷路了，帮它们回家吧！", "你做到了！门打开了！"])
+        var slow = Set(all.map(\.phrase)), zh = Set(all.compactMap(\.chinese)).union(["看！魔法门出现了！", "点一点这扇门", "大家迷路了，帮它们回家吧！", "你做到了！门打开了！", DayGift.night.zh])
         let animals = pack.elements.filter { $0.kind == .actor }
+        for one in animals { zh.insert(DayGift.sleepy.told(by: one.chinese)) }
         var wishes = [Wish(world: pack.id, who: "", kind: .surprise, word: nil)]
         wishes += Food.all.map { Wish(world: pack.id, who: "", kind: .food, word: $0.word) }
         wishes += Wish.colors.map { Wish(world: pack.id, who: "", kind: .color, word: $0) }

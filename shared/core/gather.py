@@ -13,7 +13,7 @@ OUT = Path(__file__).resolve().parent / "Sources" / "Core"
 PORT = Path(__file__).resolve().parent / "Port"  # 安卓自己给的那几样，和 Core 编在一起
 SHARED = {"Foundation", "simd"}
 # 这几个管小动物怎么过日子，用到一点 RealityKit；安卓那边有替身（Sources/RealityKit），所以也能原样抄
-STAGE = {"World/Actor.swift", "World/Role.swift", "World/Stories.swift", "Talk/TalkMoves.swift"}
+STAGE = {"World/Actor.swift", "World/Role.swift", "World/Stories.swift", "Days/DayBedtime.swift", "Talk/TalkMoves.swift"}
 
 text = {f: f.read_text(encoding="utf-8") for f in IOS.rglob("*.swift")}
 

@@ -6,6 +6,8 @@ material {
     requires : [ tangents ],
     variables : [ facing ],
     parameters : [
+        // 夜里几成、晚霞几成、自己发光几成
+        { type : float4, name : hour },
         { type : sampler2d, name : clouds },
         { type : float4, name : mine },
         { type : float4, name : look },
@@ -23,6 +25,7 @@ LUSH_MATH
 fragment {
     precision highp float;
 LUSH_MATH
+HOUR_MATH
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         float4 mine = materialParams.mine, eye = materialParams.eye;
@@ -33,6 +36,7 @@ LUSH_MATH
         float3 cloud = lushWarm(tone * lushSea(at, n, v, back / tone, eye.w, distance(eye.xyz, at)), mine.rgb, mine.a);
         // 没活过来时是白白的云球
         float3 plain = float3(0.97, 0.98, 1.0) * mix(0.84, 1.0, n.y * 0.5 + 0.5);
-        material.baseColor = float4(lushLinear(clamp(mix(plain, cloud, materialParams.look.x), 0.0, 1.0)), 1.0);
+        float3 seen = mix(plain, cloud, materialParams.look.x);
+        material.baseColor = float4(lushLinear(hourSeen(clamp(seen, 0.0, 1.0), at, materialParams.hour.x, materialParams.hour.y, materialParams.hour.z)), 1.0);
     }
 }

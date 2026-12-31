@@ -29,6 +29,8 @@ object Core {
     private external fun playTap(id: ByteArray): Boolean
     private external fun playActs(id: ByteArray): Boolean
     private external fun playTell(what: Int)
+    private external fun setHours(hour: Double, isDay: Boolean, bed: Double, preview: Int)
+    private external fun moonAt(world: ByteArray): ByteArray?
     private external fun playFeed(food: ByteArray, who: ByteArray)
     private external fun playCall(x: Float, y: Float): Boolean
     private external fun report(awake: Int): ByteArray
@@ -94,6 +96,11 @@ object Core {
         }
     }
 
+    /** 天色：现在几点（0 到 24）、是不是一直白天、几点开始困（0 不睡）、preview 0 现在 1 先看傍晚 2 先看晚上。 */
+    fun hours(hour: Double, isDay: Boolean, bed: Double, preview: Int) = setHours(hour, isDay, bed, preview)
+    /** 没有月亮的世界，夜里在哪亮一轮。 */
+    fun moon(world: String): FloatArray? = moonAt(world.toByteArray())?.let { JSONArray(String(it)).floats() }
+
     /** 画板上的几盒颜色：名字和 #rrggbb。 */
     val boxes: List<Box> by lazy {
         JSONArray(String(colors())).items { box ->
@@ -114,11 +121,12 @@ object Core {
             val seen = JSONObject().put("bodies", json(bodies)).put("rests", json(rests)).put("awake", JSONArray(awake.toList())).put("isGentle", isGentle)
             val back = JSONArray(String(lifeOpen(world.toByteArray(), seen.toString().toByteArray())))
             names = List(back.length(), back::getString)
-            numbers = FloatArray(CAMERA + names.size * WIDTH + BITS + DOOR + WISH)
+            numbers = FloatArray(CAMERA + names.size * WIDTH + BITS + HOUR + DOOR + WISH)
         }
 
         /** 前 CAMERA 个是镜头站在哪、看着哪；后面每样东西 WIDTH 个：位置、旋转、大小、动作第几秒、上一段第几秒、换到新的几成。
          *  再后面 BITS 个是小故事的水花爱心，每个六个（哪一种、位置、多大、多实）。
+         *  再 HOUR 个是夜里几成、晚霞几成。
          *  最后 DOOR 个是门：多大、打开几成、几颗星星，每颗五个（位置、多大、0 没亮 1 亮了 2 正飞着）。 */
         fun step(dt: Float): FloatArray? = numbers.takeIf { lifeStep(dt, it) == it.size }
         fun tapped(id: String) = lifePoke(id.toByteArray(), false)
@@ -163,6 +171,7 @@ object Core {
         enum class Touch { DOWN, MOVE, UP, CANCEL, HOLD, DROP }
         companion object { const val CAMERA = 6; const val WIDTH = 11
             const val BITS = 222
+            const val HOUR = 2
             const val DOOR = 103
             /** 乌云的位置、大小，吃的位置、大小，朝哪边。 */
             const val WISH = 13

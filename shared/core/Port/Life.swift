@@ -31,6 +31,8 @@ final class Life {
     private var models: [String: Entity] = [:]
     private var order: [Actor] = []
     let acting: Acting
+    /// 天有多黑。
+    let hours = Hours()
     /// 守护者的门；内容包里没写在哪的世界没有。
     let door: Door?
     private(set) lazy var wishes = WishStage(self)
@@ -89,7 +91,7 @@ final class Life {
 
     // MARK: 每帧
 
-    /// 镜头 6 个数（站在哪、看着哪），后面每样东西 width 个，次序和 names 一样，再后面是小故事的水花爱心（StoryBits.width 个）、门（Door.width 个），最后是许愿的乌云和吃的（WishStage.width 个）。
+    /// 镜头 6 个数（站在哪、看着哪），后面每样东西 width 个，次序和 names 一样，再后面是小故事的水花爱心（StoryBits.width 个）、天色（Hours.width 个）、门（Door.width 个），最后是许愿的乌云和吃的（WishStage.width 个）。
     func step(dt: Float) -> [Float] {
         let dt = min(max(dt, 0), 0.1)
         time += dt
@@ -108,7 +110,7 @@ final class Life {
         for (id, start) in pops where time - start > 0.9 { pops[id] = nil }
 
         var out: [Float] = []
-        out.reserveCapacity(6 + names.count * Self.width + StoryBits.width + Door.width + WishStage.width)
+        out.reserveCapacity(6 + names.count * Self.width + StoryBits.width + Hours.width + Door.width + WishStage.width)
         let eye = driver.pose.eye, target = driver.pose.target
         out += [eye.x, eye.y, eye.z, target.x, target.y, target.z]
         for actor in order {
@@ -123,7 +125,7 @@ final class Life {
             out += [at.x, at.y, at.z, q.x, q.y, q.z, q.w, size, now, old?.player.moment ?? now, share]
         }
         for i in props.indices { out += pose(of: i, dt: dt) }
-        return out + stories.bits.numbers + (door?.step(dt) ?? Array(repeating: 0, count: Door.width)) + wishes.numbers
+        return out + stories.bits.numbers + hours.step(dt) + (door?.step(dt) ?? Array(repeating: 0, count: Door.width)) + wishes.numbers
     }
 
     /// 布景：挪开原来的位置多少、绕自己转多少、放大几倍。数字和 World3D.update 一样。

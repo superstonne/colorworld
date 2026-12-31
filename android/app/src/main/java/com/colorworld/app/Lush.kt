@@ -348,6 +348,7 @@ class Lush(private val context: Context, private val world: String, private val 
             val warm = smooth(one.warm)
             val wide = BOLD + (SOFT - BOLD) * one.soft
             one.look.setParameter("line", wide + (WARM - wide) * warm, one.soft * (1 - warm), warm, 0f)
+            one.look.hour(one.id)
         }
     }
 
@@ -421,10 +422,87 @@ class Lush(private val context: Context, private val world: String, private val 
 
     init { for (i in 0 until 8) { animals[i * 8 + 1] = -99f; animals[i * 8 + 3] = 0.06f } }
 
+    // MARK: 白天黑夜
+
+    /** 夜里几成、晚霞几成。 */
+    private var night = 0f
+    private var dusk = 0f
+    private var share = 0f
+    /** share 这个世界活过来几成：越多萤火虫越多。 */
+    fun hour(night: Float, glow: Float, share: Float) { this.night = night; dusk = glow; this.share = share }
+    /** id 是哪样东西：月亮、星星夜里不变暗。 */
+    private fun MaterialInstance.hour(id: String?) = setParameter("hour", night, dusk, if (id != null && glowsOwn(id)) 1f else 0f, 0f)
+
+    /** 星星、月亮的光晕、萤火虫：一整块，天黑了才放进画面。 */
+    private class Glow(val entity: Int, val look: MaterialInstance, val points: VertexBuffer, val corners: IndexBuffer) { var isIn = false }
+    private var glow: Glow? = null
+
+    /** moon 是月亮在哪、多大（米，0 是画面里没有月亮，自己亮一轮）。 */
+    fun openNight(moon: FloatArray?) {
+        val material = material("glow") ?: return
+        val spots = mutableListOf<FloatArray>() // 位置、多大、哪一种、第几个
+        fun part(x: Float) = x - kotlin.math.floor(x)
+        for (k in 0 until 3) for (i in 0 until 26) {
+            val n = (i * 3 + k).toFloat()
+            fun roll(by: Float) = part(sin(n * by + 4.1f) * 43758.547f)
+            val a = roll(12.9898f) * 2 * PI
+            val high = -0.5f + 1.45f * roll(78.233f)
+            spots += floatArrayOf(cos(a) * cos(high) * 50, sin(high) * 50, sin(a) * cos(high) * 50, 0.35f + 0.55f * roll(39.425f), 0f, k.toFloat())
+        }
+        moon?.let { m ->
+            val far = kotlin.math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2])
+            val back = if (m[3] > 0) 1 + 1 / far else 1f // 退到月亮后面一点，光从它身后透出来
+            spots += floatArrayOf(m[0] * back, m[1] * back, m[2] * back, if (m[3] > 0) m[3] * 2.6f else 5f, 1f, 0f)
+            if (m[3] == 0f) spots += floatArrayOf(m[0], m[1], m[2], 1.9f, 2f, 0f)
+        }
+        for (k in 0 until FLIES) {
+            val a = k * 2.39996f
+            val r = 1.2f + 3.6f * (k + 0.5f) / FLIES
+            spots += floatArrayOf(cos(a) * r, 0.45f + (k % 4) * 0.22f, sin(a) * r, 0.13f, 3f, k.toFloat())
+        }
+        val points = room(spots.size * 4 * 36)
+        val corners = room(spots.size * 6 * 4)
+        spots.forEachIndexed { i, s ->
+            for ((x, y) in listOf(-1f to -1f, 1f to -1f, 1f to 1f, -1f to 1f)) floatArrayOf(s[0], s[1], s[2], x, y, s[3], 0f, s[4], s[5]).forEach(points::putFloat)
+            for (c in intArrayOf(0, 1, 2, 0, 2, 3)) corners.putInt(i * 4 + c)
+        }
+        points.flip()
+        corners.flip()
+        val all = VertexBuffer.Builder().vertexCount(spots.size * 4).bufferCount(1)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 36)
+            .attribute(VertexBuffer.VertexAttribute.CUSTOM0, 0, VertexBuffer.AttributeType.FLOAT4, 12, 36)
+            .attribute(VertexBuffer.VertexAttribute.CUSTOM1, 0, VertexBuffer.AttributeType.FLOAT2, 28, 36).build(engine)
+        all.setBufferAt(engine, 0, points)
+        val links = IndexBuffer.Builder().indexCount(spots.size * 6).bufferType(IndexBuffer.Builder.IndexType.UINT).build(engine)
+        links.setBuffer(engine, corners)
+        val look = material.createInstance()
+        val entity = EntityManager.get().create()
+        RenderableManager.Builder(1).geometry(0, RenderableManager.PrimitiveType.TRIANGLES, all, links).material(0, look)
+            .boundingBox(Box(floatArrayOf(0f, 0f, 0f), floatArrayOf(60f, 60f, 60f))).culling(false).castShadows(false).receiveShadows(false).build(engine, entity)
+        engine.transformManager.create(entity)
+        glow = Glow(entity, look, all, links)
+    }
+
+    private var twinkle = 0f
+    private fun shine(dt: Float, isStill: Boolean) {
+        val one = glow ?: return
+        val dark = smooth(((night - 0.35f) / 0.65f).coerceIn(0f, 1f))
+        val isOn = dark > 0
+        if (isOn != one.isIn) {
+            one.isIn = isOn
+            if (isOn) scene.addEntity(one.entity) else scene.removeEntity(one.entity)
+            Log.i(WorldView.TAG, if (isOn) "天黑了" else "天亮了")
+        }
+        if (!isOn) return
+        twinkle += min(dt, 0.1f)
+        one.look.setParameter("look", dark, twinkle, 5 + (FLIES - 5) * share, if (isStill) 0f else 1f)
+    }
+
     /** awake 是涂好了的；tree 给出一样东西在布景里的实体，叶子跟着它晃。 */
     fun step(dt: Float, awake: Set<String>, still: List<String>, eye: FloatArray, isStill: Boolean, tree: (String) -> Int?) {
         draw(dt, awake)
-        coats.forEach { it.look.setParameter("eye", eye[0], eye[1], eye[2], 0f) }
+        shine(dt, isStill)
+        coats.forEach { it.look.setParameter("eye", eye[0], eye[1], eye[2], 0f); it.look.hour(null) }
         if (clouds == null) return
         if (!isStill) clock += min(dt, 0.1f)
         val moves = engine.transformManager
@@ -439,6 +517,7 @@ class Lush(private val context: Context, private val world: String, private val 
             if (!isOn) continue
             bed.look.setParameter("look", t * t * (3 - 2 * t), if (plenty.isRich) 1f else 0f, plenty.thick, keep)
             bed.look.setParameter("eye", eye[0], eye[1], eye[2], clock)
+            bed.look.hour(null)
             if (bed.sprig.kind != LEAF) bed.look.setParameter("animals", MaterialInstance.FloatElement.FLOAT4, animals, 0, 16)
             val follow = bed.sprig.follow?.let(tree) ?: continue
             val now = moves.getWorldTransform(moves.getInstance(follow), FloatArray(16))
@@ -450,6 +529,7 @@ class Lush(private val context: Context, private val world: String, private val 
             wear(one, t > 0 && one.hasPaper)
             if (!one.isOn) continue
             one.look.setParameter("look", t, if (plenty.isRich) 1f else 0f, one.grain, 0f)
+            one.look.hour(null)
             one.look.setParameter("eye", eye[0], eye[1], eye[2], clock)
             one.look.setParameter("animals", MaterialInstance.FloatElement.FLOAT4, animals, 0, 16)
         }
@@ -459,6 +539,7 @@ class Lush(private val context: Context, private val world: String, private val 
             if (!one.isOn) continue
             one.look.setParameter("mine", mine[0], mine[1], mine[2], mine[3])
             one.look.setParameter("look", life, 1f, 0f, 0f)
+            one.look.hour(null)
             one.look.setParameter("eye", eye[0], eye[1], eye[2], clock)
         }
         pace(dt)
@@ -497,6 +578,15 @@ class Lush(private val context: Context, private val world: String, private val 
             engine.destroyIndexBuffer(bed.corners)
         }
         beds.clear()
+        glow?.let {
+            scene.removeEntity(it.entity)
+            engine.destroyEntity(it.entity)
+            EntityManager.get().destroy(it.entity)
+            engine.destroyMaterialInstance(it.look)
+            engine.destroyVertexBuffer(it.points)
+            engine.destroyIndexBuffer(it.corners)
+        }
+        glow = null
         for (one in waters + skies) {
             wear(one, false)
             engine.destroyMaterialInstance(one.look)
@@ -540,6 +630,9 @@ class Lush(private val context: Context, private val world: String, private val 
         fun isFurry(context: Context, world: String, id: String) =
             !isLow(context) && furry.getOrPut(world) { context.assets.list("models/$world/fur").orEmpty().toSet() }.contains("$id.glb")
         private val furry = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+        /** 夜里自己亮着的：月亮、星星。 */
+        fun glowsOwn(id: String) = id.startsWith("moon") || id.startsWith("star")
+        private const val FLIES = 16
         private const val PI = 3.1415927f
         private const val RECORD = 16
         private const val STRIDE = 36

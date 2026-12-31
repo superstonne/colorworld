@@ -6,6 +6,8 @@ material {
     flipUV : false,
     requires : [ uv0 ],
     parameters : [
+        // 夜里几成、晚霞几成、自己发光几成
+        { type : float4, name : hour },
         { type : sampler2d, name : paper },
         // 她涂了哪里：颜色已乘涂了几成，a 是几成
         { type : sampler2d, name : ink },
@@ -19,6 +21,7 @@ material {
 fragment {
     precision highp float;
 LUSH_MATH
+HOUR_MATH
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         float2 uv = getUV0();
@@ -28,6 +31,6 @@ LUSH_MATH
         float4 her = float4(ink.rgb / max(ink.a, 0.004), ink.a);
         float4 cloud = textureLod(materialParams_clouds, lushCloudSpot(d, materialParams.eye.w), 0.0);
         float3 seen = lushSky(old, d, cloud, her, materialParams.mine, materialParams.look.x, textureLod(materialParams_clouds, lushTintSpot(d), 0.0).rgb);
-        material.baseColor = float4(lushLinear(clamp(seen, 0.0, 1.0)), 1.0);
+        material.baseColor = float4(lushLinear(hourSeen(clamp(seen, 0.0, 1.0), d * 60.0, materialParams.hour.x, materialParams.hour.y, materialParams.hour.z)), 1.0);
     }
 }

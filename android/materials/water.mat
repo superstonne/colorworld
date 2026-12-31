@@ -6,6 +6,8 @@ material {
     requires : [ uv0, tangents ],
     variables : [ facing ],
     parameters : [
+        // 夜里几成、晚霞几成、自己发光几成
+        { type : float4, name : hour },
         { type : sampler2d, name : paper },
         { type : sampler2d, name : ground },
         { type : sampler2d, name : light },
@@ -21,6 +23,7 @@ vertex {
 }
 fragment {
 TOON
+HOUR_MATH
     float4 cloudIn(float3 d, float clock) { return textureLod(materialParams_clouds, lushCloudSpot(d, clock), 0.0); }
 
     void material(inout MaterialInputs material) {
@@ -51,6 +54,7 @@ TOON
         float high = up.y * 0.5 + 0.5, sun = smoothstep(-0.15, 0.75, dot(up, normalize(float3(-0.62, 0.8, 0.42)))) * lit;
         float3 shade = mix(mix(float3(0.74, 0.70, 0.78), float3(0.83, 0.835, 0.92), high), float3(1.045, 1.02, 0.98), sun);
         shade += 0.12 * high * pow(1.0 - clamp(dot(up, v), 0.0, 1.0), 3.0) + water.w * alive;
-        material.baseColor = float4(lushLinear(clamp(seen * shade * hollow, 0.0, 1.0)), 1.0);
+        seen *= shade * hollow;
+        material.baseColor = float4(lushLinear(hourSeen(clamp(seen, 0.0, 1.0), at, materialParams.hour.x, materialParams.hour.y, materialParams.hour.z)), 1.0);
     }
 }

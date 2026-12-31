@@ -37,6 +37,16 @@ class Settings(private val memory: SharedPreferences) {
     var chinese: String
         get() = memory.getString("chinese", "needed")!!
         set(new) = memory.edit().putString("chinese", new).apply()
+    /** 一直是白天，不跟着真实时间。 */
+    var isDay: Boolean
+        get() = memory.getBoolean("isDay", false)
+        set(new) = memory.edit().putBoolean("isDay", new).apply()
+    /** 几点以后小动物开始困，0 是不睡。 */
+    var bed: Float
+        get() = memory.getFloat("bed", 20f)
+        set(new) = memory.edit().putFloat("bed", new).apply()
+    /** 先看看：0 现在，1 傍晚，2 晚上。不存，关掉就回到现在。 */
+    var preview = 0
     /** 玩几分钟提醒休息，0 是不提醒。 */
     var rest: Int
         get() = memory.getInt("rest", 0)
@@ -145,6 +155,11 @@ class ParentView(context: Context, private val awake: Int, private val settings:
             toggle("动物小故事", settings.hasStories) { settings.hasStories = it; on.changed() }
             choice("中文帮助", listOf("off" to "不说中文", "needed" to "需要时说", "always" to "每次都说"), settings.chinese) { settings.chinese = it; on.changed() }
             choice("休息提醒", listOf(0 to "关", 10 to "10 分钟", 20 to "20 分钟", 30 to "30 分钟"), settings.rest) { settings.rest = it; on.changed() }
+        }
+        card("晚上", "到了困的时间，孩子再玩几分钟，小动物就一只只打哈欠睡着，画笔照样能用。「先看看」要先进一个世界，看完记得选回「现在」，关掉 App 也会自己恢复。") {
+            choice("白天黑夜", listOf(false to "跟着真实时间", true to "一直是白天"), settings.isDay) { settings.isDay = it; on.changed() }
+            choice("小动物几点困", listOf(0f to "不睡", 19.5f to "19:30", 20f to "20:00", 20.5f to "20:30", 21f to "21:00"), settings.bed) { settings.bed = it; on.changed() }
+            choice("先看看", listOf(0 to "现在", 1 to "傍晚", 2 to "晚上"), settings.preview) { settings.preview = it; on.changed(); if (it != 0) on.done() }
         }
         card("世界和重置", "作品和学习记录只存在这台设备里，不上传。") {
             row("解锁所有世界", "") { on.unlock(); replace() }

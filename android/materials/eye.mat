@@ -7,6 +7,8 @@ material {
     requires : [ uv0, tangents ],
     variables : [ facing, tip ],
     parameters : [
+        // 夜里几成、晚霞几成、自己发光几成
+        { type : float4, name : hour },
         { type : sampler2d, name : paper },
         { type : sampler2d, name : light },
         { type : float4, name : eye }
@@ -24,11 +26,12 @@ vertex {
 }
 fragment {
 TOON
+HOUR_MATH
 COAT_MATH
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         float2 paper = getUV0();
         float3 seen = eyeSeen(variable_tip, paper, lushCoded(textureLod(materialParams_paper, paper, 0.0).rgb));
-        material.baseColor = float4(lushLinear(clamp(seen, 0.0, 1.0)), 1.0);
+        material.baseColor = float4(lushLinear(hourSeen(clamp(seen, 0.0, 1.0), float3(0.0, 0.0, 1.0), materialParams.hour.x, materialParams.hour.y, materialParams.hour.z)), 1.0);
     }
 }

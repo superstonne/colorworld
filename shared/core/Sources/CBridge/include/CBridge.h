@@ -16,6 +16,8 @@ int cw_life_touch(int kind, int finger, float x, float y, double time);
 char *cw_play_next(void);
 int cw_play_tap(const char *id);
 void cw_play_tell(int what);
+void cw_hours(double hour, int is_day, double bed, int preview);
+char *cw_moon(const char *world);
 void cw_play_paint(const char *id, const char *color, const char *used);
 int cw_play_acts(const char *id);
 char *cw_unlocked(void);

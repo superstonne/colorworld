@@ -6,6 +6,8 @@ material {
     requires : [ uv0, tangents ],
     variables : [ facing, tip ],
     parameters : [
+        // 夜里几成、晚霞几成、自己发光几成
+        { type : float4, name : hour },
         { type : sampler2d, name : paper },
         { type : sampler2d, name : light },
         { type : float4, name : eye }
@@ -19,6 +21,7 @@ vertex {
 }
 fragment {
 TOON
+HOUR_MATH
 COAT_MATH
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
@@ -28,6 +31,6 @@ COAT_MATH
         coatView = normalize(materialParams.eye.xyz - at);
         float3 own = furSeen(lushCoded(texture(materialParams_paper, getUV0()).rgb), tip, -0.1);
         float3 seen = furLit(toonLight(own, at, coatNormal, coatView), own, tip);
-        material.baseColor = float4(lushLinear(clamp(seen, 0.0, 1.0)), 1.0);
+        material.baseColor = float4(lushLinear(hourSeen(clamp(seen, 0.0, 1.0), at, materialParams.hour.x, materialParams.hour.y, materialParams.hour.z)), 1.0);
     }
 }

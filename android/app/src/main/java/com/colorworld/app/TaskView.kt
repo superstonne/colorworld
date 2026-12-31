@@ -103,6 +103,7 @@ class BubbleView(context: Context, onAgain: () -> Unit) : View(context) {
             "fork.knife" to (R.drawable.ic_fork to ORANGE),
             "heart.fill" to (R.drawable.ic_heart to Color.parseColor("#ff6fae")), "gift.fill" to (R.drawable.ic_gift to Color.parseColor("#ff6fae")),
             "paintbrush.pointed.fill" to (R.drawable.ic_pen to VIOLET),
+            "moon.fill" to (R.drawable.ic_moon to Color.parseColor("#7a6cf0")), "moon.stars.fill" to (R.drawable.ic_moon to Color.parseColor("#7a6cf0")),
             "star.fill" to (R.drawable.ic_star to Color.parseColor("#ffc83d")),
         )
     }

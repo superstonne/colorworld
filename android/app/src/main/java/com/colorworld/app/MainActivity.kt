@@ -83,6 +83,7 @@ class MainActivity : Activity() {
         Core.begin(folder, File(filesDir, "language.json"))
         store = ArtStore(File(filesDir, "worlds"))
         sound = Sound(this)
+        settings.preview = intent.getIntExtra("preview", 0) // 测试用：--ei preview 1 傍晚，2 晚上
         obey()
         undoFolder.deleteRecursively() // 上次运行留下的撤销记录没用了
         frame = FrameLayout(this)
@@ -293,6 +294,7 @@ class MainActivity : Activity() {
         override fun run() {
             main.removeCallbacks(this)
             val now = place ?: return
+            tellHour()
             now.view.play?.tell(if (board != null || isOpening || pen != null || sound.isTalking) Core.Life.Tell.BUSY else Core.Life.Tell.FREE)
             main.postDelayed(this, 500)
         }
@@ -567,11 +569,21 @@ class MainActivity : Activity() {
         now.view.play?.tell(if (isOn) Core.Life.Tell.STORIES else Core.Life.Tell.NO_STORIES)
     }
 
+    /** 现在几点。自动试玩一直是白天；--ef dayHour 20.5 当成那个钟点。 */
+    private fun tellHour() {
+        val fixed = intent.getFloatExtra("dayHour", -1f)
+        val now = java.util.Calendar.getInstance()
+        val hour = if (fixed >= 0) fixed.toDouble() else now[java.util.Calendar.HOUR_OF_DAY] + now[java.util.Calendar.MINUTE] / 60.0
+        val isTest = fixed < 0 && (intent.getBooleanExtra("tell", false) || intent.getBooleanExtra("painted", false))
+        Core.hours(hour, settings.isDay || isTest, settings.bed.toDouble(), settings.preview)
+    }
+
     /** 家长定的几样用上。 */
     private fun obey() {
         sound.hasSound = settings.hasSound
         sound.hasVoice = settings.hasVoice
         Core.choose(settings.chinese, !settings.hasVoice)
+        tellHour()
         place?.let(::tellStories)
         played = 0
     }

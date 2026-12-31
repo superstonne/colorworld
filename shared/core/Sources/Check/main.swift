@@ -413,3 +413,46 @@ MainActor.assumeIsolated { feeding() }
     need(told >= 15, "小故事演完了 \(told) 个")
 }
 MainActor.assumeIsolated { storytelling() }
+
+// 晚上：到点先让她玩完 6 分钟，再一只只睡着，说晚安；睡着时不许愿、不出题、不演故事；点一下会醒；天亮都起来
+@MainActor func nightfall() {
+    defer { (Hours.hour, Hours.isDay, Hours.bed, Hours.preview) = (12, false, -1, .now) }
+    for (hour, night, glow) in [(12.0, 0.0, 0.0), (18.2, 0.3, 0.9), (22, 1, 0), (3, 1, 0)] {
+        Hours.hour = hour
+        let look = Hours().look
+        need(abs(look.night - night) < 0.15 && abs(look.glow - glow) < 0.15, "\(hour) 点：夜 \(look.night)，霞 \(look.glow)")
+    }
+    for pack in Teacher(content: Bundle.main.root, book: nil).all() {
+        Hours.hour = 20.5
+        let animals = pack.elements.filter { $0.kind == .actor }.map(\.id)
+        let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
+        let life = Life(pack, .init(bodies: bodies, rests: [:], awake: pack.elements.map(\.id), isGentle: false))
+        life.resize(width: 850, height: 390)
+        let play = Play(pack, teacher: Teacher(content: Bundle.main.root, book: nil), life: life)
+        play.hidesDoor = true
+        play.tellsStories(true)
+        var says: [String] = [], late = 0
+        func pass(_ seconds: Int, _ body: (Play.Show) -> Void) {
+            for _ in 0..<(seconds * 30) {
+                _ = life.step(dt: 1.0 / 30)
+                play.step(1.0 / 30)
+                while let one = play.next() { body(one) }
+            }
+        }
+        pass(340) { if $0.en == "I'm sleepy!" { late += 1 } }
+        need1(late == 0, "\(pack.name) 还没玩够就困了")
+        pass(300) { one in
+            if let en = one.en { says.append(en) }
+            if !says.isEmpty, says.contains("I'm sleepy!"), one.kind == .wish || one.isAsk || one.kind == .story && !one.ids.isEmpty { late += 1 }
+        }
+        let count = says.filter { $0 == "I'm sleepy!" }.count, nights = says.filter { $0 == "Good night!" }.count
+        need1((1...2).contains(count) && nights == 1, "\(pack.name) 说困 \(count) 次，晚安 \(nights) 次")
+        need1(late == 0, "\(pack.name) 睡着了还来打扰 \(late) 次")
+        let still = life.acting.free.count
+        Hours.hour = 9
+        pass(20) { _ in }
+        need1(life.acting.free.count > still || life.stories.isPlaying, "\(pack.name) 天亮了没起来")
+        print("     \(pack.name)：说困 \(count) 次，睡着时还闲着 \(still) 只，天亮后 \(life.acting.free.count) 只")
+    }
+}
+MainActor.assumeIsolated { nightfall() }

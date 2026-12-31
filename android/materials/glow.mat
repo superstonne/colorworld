@@ -1,0 +1,48 @@
+// 夜里才有的光：星星、月亮和它的光晕、萤火虫。都是朝着镜头的小方块，光一层层加上去。照着 iPad 的 Days/DayNight.swift。
+material {
+    name : glow,
+    shadingModel : unlit,
+    vertexDomain : object,
+    blending : add,
+    depthWrite : false,
+    culling : none,
+    requires : [ custom0, custom1 ],
+    variables : [ spot, tint ],
+    parameters : [
+        // 有多黑、过了多久、萤火虫飞几只、动不动
+        { type : float4, name : look }
+    ]
+}
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        float4 one = getCustom0(), more = getCustom1(), look = materialParams.look;
+        float3 at = getPosition().xyz;
+        float kind = more.x, seed = more.y, time = look.y * look.w, on = look.x;
+        float3 color = float3(1.0, 0.94, 0.75);
+        if (kind < 0.5) {
+            on *= mix(0.85, 0.75 + 0.25 * sin(time * (0.7 + seed * 0.23) + seed * 2.1), look.w);
+        } else if (kind < 1.5) {
+            color = float3(1.0, 0.86, 0.48);
+            on *= 0.5;
+        } else if (kind < 2.5) {
+            color = float3(1.0, 0.91, 0.62);
+        } else {
+            float turn = seed * 1.7, t = time * 0.35 + turn;
+            at += float3(sin(t) * 0.7 + sin(t * 2.3) * 0.2, sin(t * 1.7) * 0.18, cos(t * 0.8) * 0.7);
+            color = float3(0.92, 1.0, 0.32);
+            on *= look.w * clamp(look.z - seed, 0.0, 1.0) * (0.35 + 0.65 * max(0.0, sin(time * 1.3 + turn * 2.0)));
+        }
+        float4x4 view = getWorldFromViewMatrix();
+        material.worldPosition.xyz = mulMat4x4Float3(getWorldFromModelMatrix(), at).xyz + (view[0].xyz * one.x + view[1].xyz * one.y) * one.z * 0.5;
+        material.spot = float4(one.xy, kind, 0.0);
+        material.tint = float4(color, on);
+    }
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float r = length(variable_spot.xy), soft = max(1.0 - r, 0.0);
+        float light = variable_spot.z > 1.5 && variable_spot.z < 2.5 ? smoothstep(1.0, 0.92, r) : soft * soft;
+        material.baseColor = float4(variable_tint.rgb, 1.0) * light * variable_tint.a;
+    }
+}
