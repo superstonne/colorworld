@@ -165,6 +165,19 @@ CORE(void, giftPainted)(JNIEnv *env, jobject self, jbyteArray id) {
     free(c);
 }
 
+CORE(void, farmChoose)(JNIEnv *env, jobject self, jbyteArray word) {
+    char *w = take(env, word);
+    cw_farm_choose(w);
+    free(w);
+}
+CORE(void, farmPainted)(JNIEnv *env, jobject self, jbyteArray id, jbyteArray color) {
+    char *i = take(env, id), *c = take(env, color);
+    cw_farm_painted(i, c);
+    free(i);
+    free(c);
+}
+CORE(jint, farmDemo)(JNIEnv *env, jobject self, jboolean wrong) { return cw_farm_demo(wrong); }
+
 CORE(jbyteArray, works)(JNIEnv *env, jobject self, jbyteArray world) {
     char *w = take(env, world), *text = cw_works(w);
     free(w);

@@ -4,15 +4,14 @@ import simd
 // 每天的惊喜搬到安卓的那一半：规则（DayGift、DayMemory、DaySpots）和 iPad 是同一份，
 // 这里照着 iPad 的 Days/Days.swift、DayScene.swift、World/Thing.swift 把它们串起来。模型和画在 Kotlin 那边。
 
-/// 门口的惊喜、种下的花、住下来的新朋友：位置、大小都是慢慢过去的，不会突然冒出来。数字照着 iPad 的 Thing。
+/// 世界里的一件小东西：门口的惊喜、她种的花、住下来的新朋友、地里长出来的菜。
+/// 位置、大小都是慢慢过去的，不会突然冒出来。数字照着 iPad 的 Thing。
 @MainActor
-final class GiftThing {
+class StageThing {
     private static let growTime: Float = 0.7, hopTime: Float = 0.5, hopHigh: Float = 0.16
 
-    var gift: DayGift
+    let id: String
     let size: Float
-    /// 画的是蛋里的小家伙，不是那颗蛋。
-    let isHatched: Bool
     private(set) var at: SIMD3<Float>
     /// Kotlin 把模型做好了；没好之前先不动，长出来的那一下才看得见。
     var isReady = false
@@ -20,24 +19,24 @@ final class GiftThing {
     private(set) var isLeaving = false
 
     private var place: SIMD3<Float>
-    private var scale: Float, from: Float, wanted: Float, grown = GiftThing.growTime
+    private var scale: Float, from: Float, wanted: Float, grown = StageThing.growTime
     private var leap: (from: SIMD3<Float>, to: SIMD3<Float>, high: Float, seconds: Float, time: Float)?
     private var hops = 0, hop: Float = 0, shaking: Float = 0, shook: Float = 0
     private var yaw: Float?, sleep: Float = 0
     private let phase: Float
     private var up: Float = 0, press: Float = 0, lean: Float = 0
 
-    init(_ gift: DayGift, size: Float, at: SIMD3<Float>, scale: Float, isHatched: Bool) {
-        (self.gift, self.size, self.at, place, self.isHatched) = (gift, size, at, at, isHatched)
+    init(id: String, size: Float, at: SIMD3<Float>, scale: Float) {
+        (self.id, self.size, self.at, place) = (id, size, at, at)
         (self.scale, from, wanted) = (scale, scale, scale)
-        phase = Actor.trait(.tempo, of: gift.id) * 40
+        phase = Actor.trait(.tempo, of: id) * 40
     }
 
     var center: SIMD3<Float> { place + SIMD3<Float>(0, size * scale * 0.5, 0) }
     var isBusy: Bool { leap != nil || hops > 0 || shaking > 0 || grown < Self.growTime }
     var isGone: Bool { isLeaving && (grown >= Self.growTime || !isReady) }
     var presence: Presence {
-        Presence(id: gift.id, at: SIMD2(at.x, at.z), reach: size * max(wanted, 0.3) * 0.38, low: at.y, high: at.y + size, isAir: false)
+        Presence(id: id, at: SIMD2(at.x, at.z), reach: size * max(wanted, 0.3) * 0.38, low: at.y, high: at.y + size, isAir: false)
     }
 
     func grow(to scale: Float) {
@@ -67,6 +66,15 @@ final class GiftThing {
         leap = (place, there, 0.5 + far * 0.18, 0.55 + far * 0.13, 0)
         at = there
     }
+
+    /// 放在会转的东西上，跟着它走。正往那儿跳的，落点也跟着改。
+    func follow(_ there: SIMD3<Float>) {
+        at = there
+        if leap == nil { place = there } else { leap?.to = there }
+    }
+
+    /// 正朝着哪边。
+    var facing: Float { yaw ?? 0 }
 
     func update(_ dt: Float, time: Float, eye: SIMD3<Float>) {
         guard isReady else { return }
@@ -107,6 +115,19 @@ final class GiftThing {
 
     /// 位置、朝哪边、多大、跳起来多高、歪多少、压扁多少。
     var numbers: [Float] { [place.x, place.y, place.z, yaw ?? 0, isReady ? max(scale, 0) : 0, up, lean, press] }
+}
+
+/// 每天的惊喜里的一件。
+@MainActor
+final class GiftThing: StageThing {
+    var gift: DayGift
+    /// 画的是蛋里的小家伙，不是那颗蛋。
+    let isHatched: Bool
+
+    init(_ gift: DayGift, size: Float, at: SIMD3<Float>, scale: Float, isHatched: Bool) {
+        (self.gift, self.isHatched) = (gift, isHatched)
+        super.init(id: gift.id, size: size, at: at, scale: scale)
+    }
 }
 
 /// 惊喜们摆在世界里的哪儿。照着 iPad 的 DayScene。

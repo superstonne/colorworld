@@ -102,6 +102,9 @@ class FoodPaper(private val parts: List<Path>) : Sheet.Source {
             return FoodPaper(one.getJSONArray("parts").let { p -> List(p.length()) { path(p.getString(it)) } })
         }
 
+        /** 内容包里写好线稿的小东西：小芽、篮子。 */
+        fun of(parts: List<String>) = FoodPaper(parts.map(::path))
+
         /** 每天的惊喜的画纸；id 是 daily.json 里的一张线稿。 */
         fun gift(context: Context, id: String) = FoodPaper(gift(shape(context, id)))
         private fun gift(one: JSONObject) = one.getJSONArray("parts").let { p -> List(p.length()) { path(p.getString(it)) } }
@@ -235,6 +238,32 @@ class Glb {
             val uvs = all.copyOfRange(3 + n * 6, 3 + n * 8).also { for (i in 1 until it.size step 2) it[i] = 1 - it[i] } // glTF 的 v 从上往下
             val faces = IntArray(all[1].toInt()) { all[3 + n * 8 + it].toInt() }
             return Glb().apply { add(points, normals, faces, uvs = uvs); outline(points, normals, faces, size * 0.02f) }.bytes()
+        }
+
+        /** 一垄土：几个压扁的圆球挨在一起，只做上半个。每个六个数：位置、三个方向多大。 */
+        fun mound(balls: FloatArray, color: Int): ByteArray {
+            val rows = 6
+            val turns = 28
+            val points = mutableListOf<Float>()
+            val normals = mutableListOf<Float>()
+            val faces = mutableListOf<Int>()
+            for (b in balls.indices step 6) {
+                val first = points.size / 3
+                for (i in 0..rows) for (j in 0 until turns) {
+                    val up = Math.PI / 2 * i / rows
+                    val around = 2 * Math.PI * j / turns
+                    val on = floatArrayOf((kotlin.math.cos(up) * kotlin.math.cos(around)).toFloat(), kotlin.math.sin(up).toFloat(), (kotlin.math.cos(up) * kotlin.math.sin(around)).toFloat())
+                    val n = FloatArray(3) { on[it] / balls[b + 3 + it] }
+                    val long = kotlin.math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])
+                    for (a in 0..2) { points += balls[b + a] + on[a] * balls[b + 3 + a]; normals += n[a] / long }
+                }
+                for (i in 0 until rows) for (j in 0 until turns) {
+                    val a = first + i * turns + j
+                    val c = first + i * turns + (j + 1) % turns
+                    faces += listOf(a, a + turns, c, c, a + turns, c + turns)
+                }
+            }
+            return Glb().apply { add(points.toFloatArray(), normals.toFloatArray(), faces.toIntArray(), color) }.bytes()
         }
 
         /** 平放在地上的一团光，边上慢慢淡掉；多亮由外面每帧说。 */

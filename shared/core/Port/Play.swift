@@ -34,6 +34,8 @@ final class Play {
             /// 穿衣服（Wearing.swift）：先读好 ids（谁、"衣服:哪一版"）；ids 第一个是谁，身上就穿后面这几件，symbols 是占着哪几类；
             /// 衣柜打开，ids 是哪件、身上那一版、摆着的几版，空着是收起来。
             case load, wear, rack
+            /// 种菜（Farm.swift）：翻好的土，ids 是几个压扁的圆球，每个六个数（位置、三个方向多大）；摆出 ids 这几样种子，空着是收起来。
+            case till, seeds
         }
         let kind: Kind
         var en: String?
@@ -56,11 +58,14 @@ final class Play {
     private var isNight = false
     /// 每天的惊喜；它正演着、就要来了，别的先等等。
     private(set) var gifts: Gifts?
-    private var isGifting: Bool { gifts?.isHolding ?? false || talking.isActive || wearing.isBusy }
+    private var isGifting: Bool { gifts?.isHolding ?? false || talking.isActive || wearing.isBusy || isFarming }
     /// 开口说、教小熊。
     let talking: Talking
     /// 穿衣服。
     let wearing: Wearing
+    /// 种菜；没有菜地的世界没有。
+    private(set) var farm: Farm?
+    private var isFarming: Bool { farm?.isBusy ?? false }
     private let teacher: Teacher
     private var book: LanguageBook { teacher.book }
     private var help: ChineseHelp { teacher.help }
@@ -104,6 +109,7 @@ final class Play {
             return (hex, en, one.used)
         }
         gifts = DayContent.bundled.map { Gifts(pack, teacher: teacher, life: life, content: $0) { [weak self] in self?.shows.append($0) } }
+        farm = Farm(pack, teacher: teacher, life: life) { [weak self] in self?.shows.append($0) }
         life.wishes.onEvent = { [weak self] in self?.heard($0) }
         life.door?.onLit = { [weak self] in self?.shows.append(Show(kind: .lit)) }
         let stories = life.stories
@@ -155,13 +161,14 @@ final class Play {
         }
         let isOnStage = quest != nil || isDoorMoment || isPassing || life.isInCeremony || life.wishes.isActive
         if !life.hours.isBedtime { isNight = false }
-        gifts?.update(min(max(dt, 0), 0.1), isFree: !talking.isActive && !wearing.isBusy && !isBusy && !life.stories.isPlaying && life.acting.cast.isEmpty && !isRehearsing, mustStop: isOnStage, isWindingDown: isWindingDown, isNight: isNight)
-        talking.update(min(max(dt, 0), 0.1), isFree: gifts?.isHolding != true && !wearing.isBusy && !isOnStage && !isBusy && !isWindingDown && !isRehearsing && !life.stories.isPlaying && life.acting.cast.isEmpty,
-                       mustStop: isOnStage || gifts?.isBusy == true || wearing.isBusy)
+        gifts?.update(min(max(dt, 0), 0.1), isFree: !talking.isActive && !wearing.isBusy && !isFarming && !isBusy && !life.stories.isPlaying && life.acting.cast.isEmpty && !isRehearsing, mustStop: isOnStage, isWindingDown: isWindingDown, isNight: isNight)
+        talking.update(min(max(dt, 0), 0.1), isFree: gifts?.isHolding != true && !wearing.isBusy && !isFarming && !isOnStage && !isBusy && !isWindingDown && !isRehearsing && !life.stories.isPlaying && life.acting.cast.isEmpty,
+                       mustStop: isOnStage || gifts?.isBusy == true || wearing.isBusy || isFarming)
         // 小画笔亮着没关系，说着话要等（Wearing 自己等）
-        wearing.update(min(max(dt, 0), 0.1), isFree: gifts?.isHolding != true && !talking.isActive && !isOnStage && !isWindingDown && !isRehearsing && life.acting.cast.isEmpty, mustStop: isOnStage || gifts?.isBusy == true)
+        wearing.update(min(max(dt, 0), 0.1), isFree: gifts?.isHolding != true && !talking.isActive && !isFarming && !isOnStage && !isWindingDown && !isRehearsing && life.acting.cast.isEmpty, mustStop: isOnStage || gifts?.isBusy == true)
+        farm?.update(min(max(dt, 0), 0.1), mustStop: isOnStage || gifts?.isBusy == true || talking.isActive || wearing.isBusy)
         life.wishes.update(min(max(dt, 0), 0.1), isFree: wishesCome && !isGifting && quest == nil && !isDoorMoment && !isPassing && !isBusy && !life.isInCeremony && life.acting.cast.isEmpty && !life.stories.isPlaying)
-        bedtime.update(dt: min(max(dt, 0), 0.1), isDue: life.hours.isBedtime && !isRehearsing, isFree: gifts?.isBusy != true && !talking.isActive && !wearing.isBusy && quest == nil && !isDoorMoment && !isPassing && !isBusy && !life.isInCeremony && !life.wishes.isActive && life.acting.cast.isEmpty, now: Hours.preview == .night)
+        bedtime.update(dt: min(max(dt, 0), 0.1), isDue: life.hours.isBedtime && !isRehearsing, isFree: gifts?.isBusy != true && !talking.isActive && !wearing.isBusy && !isFarming && quest == nil && !isDoorMoment && !isPassing && !isBusy && !life.isInCeremony && !life.wishes.isActive && life.acting.cast.isEmpty, now: Hours.preview == .night)
         let due = later.filter { $0.at <= time }
         later.removeAll { $0.at <= time }
         for one in due where one.mark == mark { one.work() }
@@ -229,7 +236,7 @@ final class Play {
     /// 每点三次涂好的小动物，有一次它做个动作，说出在做什么："Jump!" 听熟了就说 "I'm jumping!"。
     /// 动作词这样听熟了，之后才拿来问 "Who is jumping?"（Ladder.acts）。一次只带一个新的。
     func acts(_ id: String) -> Bool {
-        guard quest == nil, gifts?.isBusy != true, !talking.isActive, !wearing.isBusy, !life.isInCeremony, !life.wishes.isActive, let element = pack.element(id), element.kind == .actor, life.awake.contains(id) else { return false }
+        guard quest == nil, gifts?.isBusy != true, !talking.isActive, !wearing.isBusy, !isFarming, !life.isInCeremony, !life.wishes.isActive, let element = pack.element(id), element.kind == .actor, life.awake.contains(id) else { return false }
         taps += 1
         guard taps % 3 == 2, let command = nextAct(for: element), life.acting.show(command, by: id) else { return false }
         lastAct = command.id
@@ -344,6 +351,12 @@ final class Play {
     /// 点到一样东西。正问着的时候返回 true：这一下算回答，不进画板。
     func tapped(_ id: String) -> Bool {
         guard let q = quest else {
+            farm?.tapped(id)
+            // 菜地里正忙着：点到别的只弹一下、念名字，不会跑去画别的
+            if isFarming {
+                if farm?.isGuest(id) != true, let element = pack.element(id) { greet(element) }
+                return true
+            }
             if talking.isActive { return talking.tapped(id) }
             if isWishing, life.wishes.who == id {
                 acceptWish()
@@ -414,6 +427,11 @@ final class Play {
     /// 喂食时点了世界里的东西：拿着吃的点小动物就是喂它；没拿就只念名字。
     private func tapped(_ element: WorldPack.Element, _ give: Give) {
         if element.kind == .actor, life.awake.contains(element.id), let food = picked ?? (give.tray.count == 1 ? give.tray.first : nil) { return feed(food, to: element.id) }
+        greet(element)
+    }
+
+    /// 动一下，念名字。
+    private func greet(_ element: WorldPack.Element) {
         life.tapped(element.id)
         guard let said = teacher.name(element.id, in: pack.id, color: mains[element.id], waking: false, again: false) else { return }
         shows.append(Show(kind: .add, en: said.en, zh: said.isLater ? nil : said.zh))
@@ -457,7 +475,7 @@ final class Play {
 
     /// 叫最近的小动物过来。台上有别的事、没有谁过得去就返回 false。
     func call(to finger: SIMD2<Float>) -> Bool {
-        guard quest == nil, gifts?.isBusy != true, !talking.isActive, !wearing.isBusy, !isPassing, !isDoorMoment, !life.isInCeremony, !life.wishes.isActive else { return false }
+        guard quest == nil, gifts?.isBusy != true, !talking.isActive, !wearing.isBusy, !isFarming, !isPassing, !isDoorMoment, !life.isInCeremony, !life.wishes.isActive else { return false }
         return life.call(to: finger) { [weak self] who in
             guard let self, self.quest == nil, !self.life.wishes.isActive, let zh = self.pack.element(who)?.chinese, let here = TalkContent.bundled?.here.filled(["zh": zh]) else { return }
             let said = self.teacher.say(here.en, here.told ?? here.zh, word: here.en, again: false, waits: false)
@@ -581,6 +599,7 @@ final class Play {
         talking.cancel()
         wearing.stop()
         wearing.closeRack()
+        farm?.stop()
         guard wish != nil, !life.wishes.isDelivering else { return }
         life.wishes.end(rest: WishStage.ignoredGap)
         clearWish()
@@ -596,20 +615,26 @@ final class Play {
     /// 点到了惊喜里第 slot 格的那件；返回 true 就是这里办了。
     func tappedGift(_ slot: Int) -> Bool {
         guard let gifts else { return false }
-        let can = quest == nil && !isPassing && !life.isInCeremony && !life.wishes.isDelivering
+        let can = quest == nil && !isPassing && !life.isInCeremony && !life.wishes.isDelivering && !isFarming
         if can, life.wishes.isActive || talking.isActive || wearing.isBusy { dropWish() }
         return gifts.tapped(slot, canPlay: can)
     }
 
+    /// 点到了菜地里第 slot 格的那件。台上是别人的事就只动一下。
+    func tappedFarm(_ slot: Int) -> Bool {
+        guard let farm, quest == nil, !isPassing, !life.isInCeremony, !life.wishes.isDelivering else { return false }
+        return farm.tapped(slot, isFree: gifts?.isBusy != true && !talking.isActive && !wearing.isBusy && !isDoorMoment && !life.wishes.isActive)
+    }
+
     /// 她自己点了右下角的按钮：对小动物说话、教小熊。正演着的小故事先散场。
     func startTalk(teaching: Bool) {
-        guard quest == nil, !isDoorMoment, !isPassing, !life.isInCeremony, !life.wishes.isActive, gifts?.isBusy != true else { return }
+        guard quest == nil, !isDoorMoment, !isPassing, !life.isInCeremony, !life.wishes.isActive, gifts?.isBusy != true, !isFarming else { return }
         if teaching { talking.teach() } else { talking.talk(isHers: true) }
     }
 
     /// 点了一件挂着的衣服：打开衣柜（Wearing.tapped）。
     func tappedGarment(_ id: String, print: String) -> Bool {
-        wearing.tapped(id, print: print, isFree: quest == nil && !isDoorMoment && !isPassing && !life.isInCeremony && !life.wishes.isActive && gifts?.isHolding != true && !talking.isActive && !isWindingDown)
+        wearing.tapped(id, print: print, isFree: quest == nil && !isDoorMoment && !isPassing && !life.isInCeremony && !life.wishes.isActive && gifts?.isHolding != true && !talking.isActive && !isFarming && !isWindingDown)
     }
 
     /// 自动试玩用：当作名字和颜色都听熟了，演 what：jump、call、choose、guess、teach。
@@ -806,7 +831,7 @@ final class Play {
             }
             if pack.lesson.rungs.contains(.color), let word = one.word, !one.isMany { for c in colors { en.insert(Count.thats("\(c) \(word)")) } }
         }
-        let gifts = Gifts.everyLine(pack), talks = Talking.everyLine(pack), wears = Wearing.everyLine(pack)
-        return (en.union(gifts.en).union(talks.en).union(wears.en), slow, zh.union(gifts.zh).union(talks.zh).union(wears.zh))
+        let gifts = Gifts.everyLine(pack), talks = Talking.everyLine(pack), wears = Wearing.everyLine(pack), farms = Farm.everyLine(pack)
+        return (en.union(gifts.en).union(talks.en).union(wears.en).union(farms.en), slow, zh.union(gifts.zh).union(talks.zh).union(wears.zh).union(farms.zh))
     }
 }

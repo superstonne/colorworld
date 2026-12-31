@@ -2,7 +2,7 @@ import Foundation
 
 /// 安卓家长中心要的数字和设置。算法照着 iPad 的 ParentView，全从存档里的真实记录算，不编数据。
 extension Teacher {
-    /// 「我的创作」里一件不在世界上的画：kind 是 food、surprise、keepsake（在 _wishes/<世界>/<id>）或者 gift（在 _days/gifts/<id>）。
+    /// 「我的创作」里一件不在世界上的画：kind 是 food、surprise、keepsake（在 _wishes/<世界>/<id>）、gift（在 _days/gifts/<id>）或者 crop（在 _garden/<世界>/<id>）。
     /// word 是照着涂的那张线稿，form 是蛋里出来的小家伙，who 是旧样子的主人；name 是点它时念的。
     struct Work: Encodable { let kind: String, id: String, name: String, word: String?, form: String?, who: String? }
 
@@ -13,6 +13,8 @@ extension Teacher {
             Work(kind: $0.kind.rawValue, id: $0.id, name: $0.word ?? ($0.kind == .keepsake ? pack.element($0.who)?.spoken : nil) ?? "surprise", word: $0.word, form: nil, who: $0.who)
         } + gifts.gallery(in: pack.id).map {
             Work(kind: "gift", id: $0.id, name: content?.shape($0.form)?.word ?? "surprise", word: $0.shape, form: $0.form == $0.shape ? nil : $0.form, who: nil)
+        } + crops.planted(in: pack.id).map {
+            Work(kind: "crop", id: $0.id, name: $0.word, word: $0.word, form: nil, who: nil)
         }
     }
     struct Report: Encodable {
@@ -104,6 +106,7 @@ extension Teacher {
         progress.reset(first: all().first?.id)
         wishes.forget()
         gifts.forget()
+        crops.forget()
         talk.reset()
     }
 }

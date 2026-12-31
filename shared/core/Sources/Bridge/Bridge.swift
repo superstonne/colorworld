@@ -20,12 +20,15 @@ struct WorldLook: Encodable {
     let door: [Float]?
     /// 镂空的栏杆是哪样：点到它时，后面看得见的小动物也算。
     let rail: String?
+    /// 翻好的菜地，[左, 后, 右, 前]，里面不长草；没有菜地是 null。
+    let plot: [Float]?
 
     init(_ pack: WorldPack) {
         name = pack.name
         en = pack.en
         (target, distance, pitch, yaw) = (pack.camera.target, pack.camera.distance, pack.camera.pitch, pack.camera.yaw)
         door = pack.door
+        plot = pack.garden?.plot
         rail = StoryPlan.load(folder: pack.folder)?.bridge?.rail
         things = pack.elements.map {
             Thing(id: $0.id, label: $0.label, isActor: $0.kind == .actor, isHero: pack.isHero($0.id), isBackdrop: $0.isBackdrop, isSky: $0.place == .sky,
@@ -194,6 +197,7 @@ public func playTell(_ what: Int32) {
         case 25, 26:
             play?.talking.isVoiceBusy = what == 25
             play?.wearing.isVoiceBusy = what == 25
+            play?.farm?.isVoiceBusy = what == 25
         case 27, 28: play?.talking.canListen = what == 27
         case 29: play?.talking.isOn = false
         case 30: play?.wishesCome = false
@@ -256,13 +260,19 @@ public func playFeed(_ food: UnsafePointer<CChar>, _ who: UnsafePointer<CChar>) 
 @_cdecl("cw_play_call")
 public func playCall(_ x: Float, _ y: Float) -> Int32 { onMain { play?.call(to: SIMD2(x, y)) == true ? 1 : 0 } }
 
-/// 点到了惊喜里第 slot 格的那件：返回 1 就是办了，不用再管。
+/// 点到了第 slot 格的那件，先是惊喜的 GiftStage.room 格，后面是菜地的：返回 1 就是办了，不用再管。
 @_cdecl("cw_gift_tap")
-public func giftTap(_ slot: Int32) -> Int32 { onMain { play?.tappedGift(Int(slot)) == true ? 1 : 0 } }
+public func giftTap(_ slot: Int32) -> Int32 {
+    let slot = Int(slot)
+    return onMain { (slot < GiftStage.room ? play?.tappedGift(slot) : play?.tappedFarm(slot - GiftStage.room)) == true ? 1 : 0 }
+}
 
 /// 第 slot 格的模型做好了，可以动了。
 @_cdecl("cw_gift_made")
-public func giftMade(_ slot: Int32) { onMain { play?.gifts?.isMade(Int(slot)) } }
+public func giftMade(_ slot: Int32) {
+    let slot = Int(slot)
+    onMain { slot < GiftStage.room ? play?.gifts?.isMade(slot) : play?.farm?.isMade(slot - GiftStage.room) }
+}
 
 /// 惊喜画好了，也存好了、贴上了：打开它。
 @_cdecl("cw_gift_painted")
@@ -270,6 +280,26 @@ public func giftPainted(_ id: UnsafePointer<CChar>) {
     let id = String(cString: id)
     onMain { play?.gifts?.painted(id) }
 }
+
+// MARK: 种菜（Port/Farm.swift）
+
+/// 种子盘子里点了 word。
+@_cdecl("cw_farm_choose")
+public func farmChoose(_ word: UnsafePointer<CChar>) {
+    let word = String(cString: word)
+    onMain { play?.farm?.choose(word) }
+}
+
+/// 种的画好了，也存好了；color 是用得最多的颜色，没有就空着。
+@_cdecl("cw_farm_painted")
+public func farmPainted(_ id: UnsafePointer<CChar>, _ color: UnsafePointer<CChar>) {
+    let id = String(cString: id), color = String(cString: color)
+    onMain { play?.farm?.painted(id, color: color.isEmpty ? nil : color) }
+}
+
+/// 自动试玩用：地里能摘的、正被要的在第几格；wrong 不是 0 就故意拿别的。没有是 -1。
+@_cdecl("cw_farm_demo")
+public func farmDemo(_ wrong: Int32) -> Int32 { onMain { Int32(play?.farm?.demoSlot(wrong: wrong != 0).map { $0 + GiftStage.room } ?? -1) } }
 
 // MARK: 开口说、教小熊（Port/Talking.swift）
 

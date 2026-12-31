@@ -17,6 +17,8 @@ final class Teacher {
     let wishes: WishBook
     /// 每天的惊喜。
     let gifts: GiftBook
+    /// 种过的菜。
+    let crops: CropBook
     /// 开口和教小熊的记录。
     let talk: TalkStore
     /// 衣柜存在哪（worlds/_wardrobe）。
@@ -38,6 +40,7 @@ final class Teacher {
         let works = book?.deletingLastPathComponent().appendingPathComponent("worlds", isDirectory: true)
         wishes = WishBook(works: works)
         gifts = GiftBook(works: works)
+        crops = CropBook(works: works)
         closets = works?.appendingPathComponent("_wardrobe", isDirectory: true)
         talk = TalkStore(file: book?.deletingLastPathComponent().appendingPathComponent("talk.json"))
         let order = all().map(\.id)

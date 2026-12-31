@@ -134,7 +134,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         try { context.assets.open("content/worlds/$world/${sky.sheet}/base.png").use(android.graphics.BitmapFactory::decodeStream) } catch (_: java.io.IOException) { null }
     }?.let { texture(it) }?.also { pages[id] = it }
     private val still = look.things.filter { !it.isActor }.map { it.id }
-    private val lush by lazy { Lush(context, world, engine, scene) }
+    private val lush by lazy { Lush(context, world, engine, scene, look.plot) }
 
     private fun lights() {
         val sun = EntityManager.get().create()
@@ -469,22 +469,23 @@ class WorldView(context: Context, private val world: String, private val look: W
     // MARK: 每天的惊喜
 
     /** 每一格里的模型：form 是哪张线稿，换了样子就重做，只换了颜色就重贴。 */
-    private class Gift(val form: String, val made: Made) { var spot = FloatArray(4); var size = 0f; var grown = 0f }
-    private val gifts = arrayOfNulls<Gift>(Core.Life.GIFTS)
+    private class Gift(val form: String, val art: String, val made: Made) { var spot = FloatArray(4); var size = 0f; var grown = 0f; var hasShade = true }
+    private val gifts = arrayOfNulls<Gift>(Core.Life.GIFTS + Core.Life.CROPS)
     private var halo: Made? = null
     private var haloLook: MaterialInstance? = null
 
-    /** 第 slot 格摆上她画的那件，最长一边 size 米。模型在外面做好了交进来。 */
-    fun put(slot: Int, form: String, bytes: ByteArray, page: Bitmap, size: Float) {
+    /** 第 slot 格摆上她画的那件，最长一边 size 米。模型在外面做好了交进来。art 是哪张画：一次种出来的几个用同一张。 */
+    fun put(slot: Int, form: String, bytes: ByteArray, page: Bitmap, size: Float, art: String = "gift:$slot") {
         todo.addLast {
-            val old = gifts[slot]?.takeIf { it.form == form }
+            val old = gifts[slot]?.takeIf { it.form == form && it.art == art }
+            val shared = pages[art]?.takeIf { gifts.withIndex().any { (i, it) -> i != slot && it?.art == art } }
             if (old == null) clear(slot)
-            val one = old ?: make(bytes)?.let { Gift(form, it) } ?: return@addLast
+            val one = old ?: make(bytes)?.let { Gift(form, art, it) } ?: return@addLast
             one.size = size
             gifts[slot] = one
-            val map = texture(page)
+            val map = shared ?: texture(page)
             one.made.asset.instance.materialInstances.filter { it.name == Glb.PAINT }.forEach { it.setParameter("baseColorMap", map, SMOOTH) }
-            pages.put("gift:$slot", map)?.let(engine::destroyTexture)
+            if (shared == null) pages.put(art, map)?.let(engine::destroyTexture)
             life?.made(slot)
             Log.i(TAG, "摆好惊喜 $slot $form")
         }
@@ -509,14 +510,26 @@ class WorldView(context: Context, private val world: String, private val look: W
         scene.removeEntities(old.made.asset.entities)
         stuff.removeAll { it.asset === old.made.asset }
         loader.destroyAsset(old.made.asset)
-        pages.remove("gift:$slot")?.let(engine::destroyTexture)
+        if (gifts.none { it?.art == old.art }) pages.remove(old.art)?.let(engine::destroyTexture)
     }
+
+    /** 翻好的土：几个压扁的圆球，每个六个数（位置、三个方向多大）。 */
+    fun till(balls: FloatArray) {
+        todo.addLast {
+            soil = soil ?: make(Glb.mound(balls, android.graphics.Color.parseColor("#a9774f")))?.also {
+                it.isIn = true
+                scene.addEntities(it.asset.entities)
+            }
+        }
+    }
+    private var soil: Made? = null
 
     private fun stage(all: FloatArray, from: Int, feet: Int) {
         var foot = feet
         for ((slot, one) in gifts.withIndex()) {
             one ?: continue
-            val k = from + slot * 8
+            val isCrop = slot >= Core.Life.GIFTS
+            val k = if (isCrop) from + Core.Life.GIFT + (slot - Core.Life.GIFTS) * 9 else from + slot * 8
             val grown = all[k + 4]
             one.grown = grown
             val isOn = grown > 0.001f
@@ -536,7 +549,12 @@ class WorldView(context: Context, private val world: String, private val look: W
             Matrix.scaleM(m, 0, 1 + all[k + 7] * 0.6f, 1 - all[k + 7], 1 + all[k + 7] * 0.6f)
             engine.transformManager.run { setTransform(getInstance(one.made.asset.root), m) }
             one.spot = floatArrayOf(all[k], all[k + 1] + one.size * grown / 2, all[k + 2], 1f)
-            lush.foot(foot++, all[k], all[k + 1], all[k + 2], one.size * grown * 0.8f, one.size * grown, false)
+            val hasShade = !isCrop || all[k + 8] > 0 // 篮子里的不落影子在半空
+            if (hasShade != one.hasShade) {
+                one.hasShade = hasShade
+                engine.renderableManager.run { for (e in one.made.asset.renderableEntities) setCastShadows(getInstance(e), hasShade) }
+            }
+            if (hasShade) lush.foot(foot++, all[k], all[k + 1], all[k + 2], one.size * grown * 0.8f, one.size * grown, false)
         }
         lush.bare(foot)
         glow(all, from + Core.Life.GIFTS * 8)
@@ -569,7 +587,7 @@ class WorldView(context: Context, private val world: String, private val look: W
     /** 手指点的是哪一件；旁边有只小动物离手指更近，就算它的。 */
     private fun gift(x: Float, y: Float): Int? {
         val best = gifts.indices.mapNotNull { i -> spot("gift:$i")?.let { Triple(i, kotlin.math.hypot(x - it[0], y - it[1]), it[2]) } }
-            .filter { it.second < maxOf(it.third * 1.1f, 40 * density) }.minByOrNull { it.second } ?: return null
+            .filter { it.second < maxOf(it.third * 1.1f, 40 * density) }.minWithOrNull(compareBy({ gifts[it.first]?.form == "crate" }, { it.second })) ?: return null // 篮子里的先于篮子
         val animal = near(x, y)?.let(::spot)?.let { kotlin.math.hypot(x - it[0], y - it[1]) } ?: Float.MAX_VALUE
         return best.first.takeIf { best.second <= animal }
     }
@@ -868,7 +886,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         lush.close()
         assets.forEach(loader::destroyAsset)
         suits.forEach { loader.destroyAsset(it.asset) }
-        (listOfNotNull(cloud, toy, halo) + gifts.mapNotNull { it?.made }).forEach { loader.destroyAsset(it.asset) }
+        (listOfNotNull(cloud, toy, halo, soil) + gifts.mapNotNull { it?.made }).forEach { loader.destroyAsset(it.asset) }
         materials.destroyMaterials()
         materials.destroy()
         loader.destroy()

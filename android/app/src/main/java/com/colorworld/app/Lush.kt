@@ -27,7 +27,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /** 会长的草、小花、树叶。长在哪由内容包的 lush.json、lush.bin 给，颜色从孩子的画上取；怎么伸、怎么晃在 android/materials/plant.mat，和 iPad 是同一套算法。 */
-class Lush(private val context: Context, private val world: String, private val engine: Engine, private val scene: Scene) {
+class Lush(private val context: Context, private val world: String, private val engine: Engine, private val scene: Scene, private val plot: FloatArray?) {
     /** 画多少：iPad 的「中」和「低」两档。grass、bloom 是种几成。 */
     private class Plenty(val grass: Float, val bloom: Float, val thick: Float, val isFolded: Boolean, val isRich: Boolean)
 
@@ -150,6 +150,7 @@ class Lush(private val context: Context, private val world: String, private val 
                 val o = start + (patch.getInt("first") + i) * RECORD
                 fun word(j: Int) = (from.getShort(o + j * 2).toInt() and 0xffff) / 65535f
                 val root = FloatArray(3) { (word(it) - 0.5f) * 16 }
+                if (plot != null && kind != LEAF && root[0] > plot[0] && root[0] < plot[2] && root[2] > plot[1] && root[2] < plot[3]) continue // 翻好的土里不长草
                 for (a in 0..2) { low[a] = min(low[a], root[a]); high[a] = max(high[a], root[a]) }
                 val extra = bin[o + 10].toInt() and 255
                 val more = if (extra == 0 || kind == BLOOM) 0f else if (kind == GRASS) 10f else 10f * (extra + 1)

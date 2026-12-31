@@ -205,7 +205,7 @@ class GalleryView(context: Context, private val shelves: List<Shelf>, private va
             }
             g.save()
             g.translate(width / 2f, 136 * s)
-            Key.icon(context, g, when (work.kind) { "food" -> R.drawable.ic_heart; "surprise" -> R.drawable.ic_gift; "keepsake" -> R.drawable.ic_undo; else -> R.drawable.ic_star }, 20 * s, Color.parseColor("#ff6fae"))
+            Key.icon(context, g, when (work.kind) { "food" -> R.drawable.ic_heart; "surprise" -> R.drawable.ic_gift; "keepsake" -> R.drawable.ic_undo; "crop" -> R.drawable.ic_leaf; else -> R.drawable.ic_star }, 20 * s, Color.parseColor("#ff6fae"))
             g.restore()
         }
     }

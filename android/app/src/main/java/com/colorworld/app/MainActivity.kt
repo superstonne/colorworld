@@ -66,7 +66,9 @@ class MainActivity : Activity() {
         var leave: Key? = null
         /** 开着的衣柜。 */
         var rack: RackView? = null
-        val extras get() = listOfNotNull(hints, home, stars, lock, book, bubble, wish, tray, thought, card, talk, leave, rack) + offers
+        /** 种什么的那一排。 */
+        var seeds: View? = null
+        val extras get() = listOfNotNull(seeds, hints, home, stars, lock, book, bubble, wish, tray, thought, card, talk, leave, rack) + offers
         /** 画好过的。 */
         val awake = mutableSetOf<String>()
         /** 每样用得最多的颜色，点到时念。 */
@@ -388,6 +390,7 @@ class MainActivity : Activity() {
                 sound.say(Core.Said(one.en, one.zh))
                 now.bubble.show(one.symbols)
                 one.ids.firstOrNull()?.let { picture(it, now) }
+                one.ticket?.word?.let { word -> now.bubble.put(drawing(word)) } // 菜的线稿
                 if (one.isAsk) Log.i(WorldView.TAG, "出题 ${one.en}")
             }
             "add" -> sound.add(one.en, one.zh)
@@ -411,11 +414,11 @@ class MainActivity : Activity() {
                 sound.hush()
                 now.bubble.hide()
                 val thing = now.look.things.firstOrNull { it.id == served }
-                if (ticket.kind in GIFTS) paintGift(now, ticket) else if (ticket.kind != "color") paintWish(now, ticket) else if (thing != null) open(now, thing, ticket)
+                if (ticket.kind in GIFTS) paintGift(now, ticket) else if (ticket.kind == "crop") paintCrop(now, ticket) else if (ticket.kind != "color") paintWish(now, ticket) else if (thing != null) open(now, thing, ticket)
             }
             "story" -> Log.i(WorldView.TAG, if (one.ids.isEmpty()) "小故事散场" else "小故事 ${one.ids.first()}")
             "speak" -> sound.say(Core.Said(one.en, one.zh))
-            "toy" -> one.ticket?.let { setGift(now, one.ids[0].toInt(), one.ids[1].toFloat(), it) }
+            "toy" -> one.ticket?.let { if (it.kind == "crop" || it.kind == "prop") setCrop(now, one.ids[0].toInt(), one.ids[1].toFloat(), it, one.symbols) else setGift(now, one.ids[0].toInt(), one.ids[1].toFloat(), it) }
             "untoy" -> now.view.clear(one.ids.first().toInt())
             "chime" -> when (one.ids.first()) {
                 "arrive" -> sound.tone(784.0, 0.4, 0.14f, 1046.0)
@@ -424,7 +427,10 @@ class MainActivity : Activity() {
                 "letter" -> sound.tone(660.0, 0.3, 0.12f, 990.0)
                 "fanfare" -> fanfare()
                 "wear" -> sound.play("awaken", 0.5f)
+                "note" -> sound.tone(523 * Math.pow(2.0, listOf(0, 2, 4, 7, 9)[one.ids[1].toInt().coerceIn(0, 4)] / 12.0), 0.3, 0.16f) // 一个比一个高
             }
+            "till" -> now.view.till(FloatArray(one.ids.size) { one.ids[it].toFloat() })
+            "seeds" -> seeds(one.ids, now)
             "sparkle" -> now.hints.burst(now.crumbs, one.ids.first())
             "think" -> one.ticket?.let { think(now, one.ids.first(), it) }
             "unthink" -> { now.thought?.let(frame::removeView); now.thought = null }
@@ -743,6 +749,95 @@ class MainActivity : Activity() {
         }
     }
 
+    // MARK: 种菜（规则在 Port/Farm.swift）
+
+    /** 一样菜的线稿，画过一次就留着。 */
+    private fun drawing(word: String) = drawings.getOrPut(word) { android.graphics.Bitmap.createScaledBitmap(FoodPaper.of(this, word).lines, 400, 300, true) }
+    private val drawings = mutableMapOf<String, android.graphics.Bitmap>()
+
+    /** 小芽、篮子，和她种出来的：一次种的几个是同一张画，只做一次。只在 store.line 上用。 */
+    private val crops = object : LinkedHashMap<String, Pair<ByteArray, android.graphics.Bitmap>>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<ByteArray, android.graphics.Bitmap>>?) = size > 6
+    }
+
+    private fun setCrop(now: Place, slot: Int, size: Float, one: Core.Life.Ticket, parts: List<String>) = store.line.execute {
+        if (place !== now) return@execute
+        val made = crops.getOrPut(one.id) {
+            val paper = if (one.kind == "prop") FoodPaper.of(parts) else FoodPaper.of(this, one.word)
+            val saved = if (one.kind == "crop") store.read("$CROP_SHELF/${now.id}", one.id) else null
+            val fills = one.color?.split(",")?.withIndex()?.associate { "${it.index + 2}" to it.value } ?: saved?.first?.fills.orEmpty()
+            val page = Sheet(paper).page(fills, saved?.second)
+            val toy = Glb.toy(paper, null, size) ?: return@execute
+            toy to android.graphics.Bitmap.createScaledBitmap(page, page.width / 2, page.height / 2, true) // 小东西上的画不用整张那么大
+        }
+        main.post { if (place === now) now.view.put(slot, one.word!!, made.first, made.second, size, "${one.kind}:${one.id}") }
+    }
+
+    /** 种什么：下面一排线稿，点一样就去画它。 */
+    private fun seeds(words: List<String>, now: Place) {
+        now.seeds?.let { old -> old.animate().alpha(0f).setDuration(200).withEndAction { frame.removeView(old) }.start() }
+        now.seeds = null
+        if (words.isEmpty()) return
+        val side = min(dp(if (resources.configuration.smallestScreenWidthDp < 600) 76 else 104), (frame.width - dp(40)) / words.size - dp(10))
+        val row = android.widget.LinearLayout(this).apply {
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(60).toFloat(); setColor(Color.argb(150, 255, 255, 255)) }
+        }
+        val clear = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+        for (word in words) {
+            val picture = drawing(word)
+            val key = Key(this, word) { g, s ->
+                clear.color = Color.WHITE
+                g.drawCircle(0f, 0f, s / 2, clear)
+                val w = s * 0.43f
+                g.drawBitmap(picture, null, android.graphics.RectF(-w, -w * 0.75f, w, w * 0.75f), clear)
+            }.act {
+                if (board != null || isOpening) return@act
+                sound.tone(660.0, 0.14, 0.1f, 990.0)
+                now.view.play?.sow(word)
+            }
+            row.addView(key, android.widget.LinearLayout.LayoutParams(side, side).apply { setMargins(dp(4), 0, dp(4), 0) })
+            key.post { IntArray(2).also(key::getLocationInWindow).let { Log.i(WorldView.TAG, "按钮 种子:$word ${it[0] + key.width / 2} ${it[1] + key.height / 2} 1 1") } }
+        }
+        now.bubble.hide()
+        now.seeds = row
+        frame.addView(row, frame.indexOfChild(now.bubble) + 1, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(14) })
+        row.alpha = 0f
+        row.translationY = dp(40).toFloat()
+        row.animate().alpha(1f).translationY(0f).setDuration(260).start()
+        Log.i(WorldView.TAG, "种子盘子 ${words.size} 样")
+    }
+
+    private fun paintCrop(now: Place, one: Core.Life.Ticket) {
+        if (board != null || isOpening) return
+        isOpening = true
+        store.line.execute {
+            val world = "$CROP_SHELF/${now.id}"
+            val saved = store.read(world, one.id)
+            val engine = PaintEngine(Sheet(FoodPaper.of(this, one.word)), saved?.first, saved?.second, undoFolder)
+            engine.sheet.outside
+            engine.sheet.lines
+            main.post { if (!isDestroyed) present(now, world, one.id, null, one, engine, false) }
+        }
+    }
+
+    /** 画好了，种下去。 */
+    private fun plant(now: Place, board: Board) {
+        val engine = board.engine
+        store.line.execute {
+            val color = engine.mainColor()
+            val used = engine.art(true).used.map(Color::parseColor)
+            store.note(board.world, board.id, color)
+            engine.close()
+            main.post {
+                if (isDestroyed || place !== now) return@post
+                now.crumbs = used
+                now.view.play?.plants(board.id, color)
+                Log.i(WorldView.TAG, "种下 ${board.ticket?.word}")
+            }
+        }
+    }
+
     private fun paintGift(now: Place, one: Core.Life.Ticket) {
         if (board != null || isOpening) return
         isOpening = true
@@ -901,7 +996,7 @@ class MainActivity : Activity() {
         board.view.animate().alpha(0f).setDuration(220).withEndAction { frame.removeView(board.view) }.start()
         val engine = board.engine
         if (thing == null) {
-            if (board.ticket?.kind in GIFTS) unwrap(now, board, isDone) else if (isDone) serve(now, board) else store.line.execute(engine::close)
+            if (board.ticket?.kind in GIFTS) unwrap(now, board, isDone) else if (isDone && board.ticket?.kind == "crop") plant(now, board) else if (isDone) serve(now, board) else store.line.execute(engine::close)
             return
         }
         store.line.execute {
@@ -988,6 +1083,7 @@ class MainActivity : Activity() {
         val whole = when (work.kind) {
             "art" -> portrait(work.world, work.id)
             "gift" -> giftPage(Core.Life.Ticket(work.id, "gift", work.word, work.form))
+            "crop" -> store.read("$CROP_SHELF/${work.world}", work.id).let { saved -> Sheet(FoodPaper.of(this, work.word)).page(saved?.first?.fills.orEmpty(), saved?.second) }
             "keepsake" -> Core.open(work.world).things.firstOrNull { it.id == work.who }?.let { thing ->
                 val saved = store.read("_wishes/${work.world}", work.id)
                 Sheet(assets, "content/worlds/${work.world}/${thing.sheet}", null).page(saved?.first?.fills.orEmpty(), saved?.second)
@@ -1209,6 +1305,8 @@ class MainActivity : Activity() {
     private companion object {
         /** 惊喜画在 worlds/_days/gifts/<编号> 里，和 iPad 一样。 */
         const val GIFT_SHELF = "_days/gifts"
+        /** 种的菜画在 worlds/_garden/<世界>/<编号> 里，和 iPad 一样。 */
+        const val CROP_SHELF = "_garden"
         /** 衣服穿在哪，次序同 Wear.Slot。 */
         val SLOTS = listOf("top", "bottom", "whole", "head", "socks", "shoes")
         val GIFTS = setOf("egg", "flower", "guest", "letter")

@@ -35,6 +35,9 @@ object Core {
     private external fun giftTap(slot: Int): Boolean
     private external fun giftMade(slot: Int)
     private external fun giftPainted(id: ByteArray)
+    private external fun farmChoose(word: ByteArray)
+    private external fun farmPainted(id: ByteArray, color: ByteArray)
+    private external fun farmDemo(wrong: Boolean): Int
     private external fun wearEnter(have: ByteArray)
     private external fun wearEdit(garment: ByteArray)
     private external fun wearPainted(garment: ByteArray, print: ByteArray, color: ByteArray, isNew: Boolean): Boolean
@@ -140,13 +143,14 @@ object Core {
             val seen = JSONObject().put("bodies", json(bodies)).put("rests", json(rests)).put("awake", JSONArray(awake.toList())).put("isGentle", isGentle)
             val back = JSONArray(String(lifeOpen(world.toByteArray(), seen.toString().toByteArray())))
             names = List(back.length(), back::getString)
-            numbers = FloatArray(CAMERA + names.size * WIDTH + BITS + HOUR + GIFT + DOOR + WISH)
+            numbers = FloatArray(CAMERA + names.size * WIDTH + BITS + HOUR + GIFT + FARM + DOOR + WISH)
         }
 
         /** 前 CAMERA 个是镜头站在哪、看着哪；后面每样东西 WIDTH 个：位置、旋转、大小、动作第几秒、上一段第几秒、换到新的几成。
          *  再后面 BITS 个是小故事的水花爱心，每个六个（哪一种、位置、多大、多实）。
          *  再 HOUR 个是夜里几成、晚霞几成。
          *  再 GIFT 个是每天的惊喜：GIFTS 件，每件八个（位置、朝哪边、多大、跳多高、歪多少、压扁多少），最后四个是门口那圈光（位置、多亮）。
+         *  再 FARM 个是菜地里的，每件九个。
          *  最后 DOOR 个是门：多大、打开几成、几颗星星，每颗五个（位置、多大、0 没亮 1 亮了 2 正飞着）。 */
         fun step(dt: Float): FloatArray? = numbers.takeIf { lifeStep(dt, it) == it.size }
         fun tapped(id: String) = lifePoke(id.toByteArray(), false)
@@ -173,6 +177,10 @@ object Core {
         fun taps(slot: Int) = giftTap(slot)
         fun made(slot: Int) = giftMade(slot)
         fun opens(gift: String) = giftPainted(gift.toByteArray())
+        /** 种菜：种子盘子里点了 word；画好也存好了；自动试玩问该点第几格（没有是 -1）。 */
+        fun sow(word: String) = farmChoose(word.toByteArray())
+        fun plants(crop: String, color: String?) = farmPainted(crop.toByteArray(), color.orEmpty().toByteArray())
+        fun wants(wrong: Boolean) = farmDemo(wrong)
         fun tell(what: Tell) = playTell(what.ordinal)
         /** 开口说、教小熊：点了哪样；麦克风听到的几种写法、多大声、多长；自动试玩马上演 what。 */
         /** 穿衣服：有哪些模型；正在改一件；画好了一件、点了挂着的一件，返回 true 就把画存成 print 这一版；衣柜里挑了一版，空的是脱下来。 */
@@ -230,6 +238,9 @@ object Core {
             const val HOUR = 2
             const val GIFTS = 20
             const val GIFT = GIFTS * 8 + 4
+            /** 菜地里最多几件，每件比惊喜多一个数：脚下有没有影子。格子接在惊喜的后面数。 */
+            const val CROPS = 36
+            const val FARM = CROPS * 9
             const val DOOR = 103
             /** 乌云的位置、大小，吃的位置、大小，朝哪边。 */
             const val WISH = 13
@@ -250,6 +261,8 @@ class WorldLook(json: JSONObject) {
     val door = json.optJSONArray("door")?.floats()
     /** 镂空的栏杆是哪样，没有就是 null。 */
     val rail: String? = json.optString("rail").ifEmpty { null }
+    /** 翻好的菜地，[左, 后, 右, 前]，里面不长草；没有就是 null。 */
+    val plot = json.optJSONArray("plot")?.floats()
     val things = json.getJSONArray("things").items(::Thing)
 
     class Thing(json: JSONObject) {

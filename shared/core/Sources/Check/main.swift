@@ -724,5 +724,107 @@ MainActor.assumeIsolated { speaking() }
 }
 MainActor.assumeIsolated { dressing() }
 
+/// 种菜：点小芽，挑胡萝卜，画好长出一排，一个个摘、数对；动物走过来要，给错的只说出那是什么，给够了吃掉；关掉重开，篮子里的还在。
+@MainActor func farming() {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("farm-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    let file = home.appendingPathComponent("language.json")
+    var teacher = Teacher(content: Bundle.main.root, book: file)
+    let pack = teacher.pack("farm")!, animals = pack.elements.filter { $0.kind == .actor }.map(\.id)
+    let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0, [Float](arrayLiteral: -0.3, 0, -0.2, 0.3, 0.6, 0.2)) })
+    var life: Life!, play: Play!, shows: [Play.Show] = [], toys: [Int: Play.Ticket] = [:]
+    func open() {
+        life = Life(pack, .init(bodies: bodies, rests: [:], awake: pack.elements.map(\.id), isGentle: false))
+        life.resize(width: 850, height: 390)
+        play = Play(pack, teacher: teacher, life: life)
+        play.hidesDoor = true
+        play.gifts?.isOn = false
+        play.wishesCome = false
+        play.talking.isOn = false
+        play.tellsStories(false)
+        (shows, toys) = ([], [:])
+    }
+    func pass(_ seconds: Float, until stop: () -> Bool = { false }) {
+        var t: Float = 0
+        while t < seconds, !stop() {
+            t += 1 / 30
+            _ = life.step(dt: 1 / 30)
+            play.step(1 / 30)
+            while let one = play.next() {
+                shows.append(one)
+                if one.kind == .toy, let slot = Int(one.ids[0]) {
+                    toys[slot] = one.ticket
+                    play.farm?.isMade(slot - GiftStage.room)
+                }
+                if one.kind == .untoy { toys[Int(one.ids[0])!] = nil }
+            }
+        }
+    }
+    func slot(_ id: String) -> Int { toys.first { $0.value.id == id }.map { $0.key - GiftStage.room } ?? -1 }
+    func said(_ en: String) -> Bool { shows.contains { $0.en == en } }
+    /// 种一样；返回长出几个。
+    func plant(_ word: String, _ color: String) -> Int {
+        need(play.tappedFarm(slot("sprout")), "种菜：点到小芽")
+        pass(0.1)
+        need(shows.last { $0.kind == .seeds }?.ids == pack.garden?.crops, "种菜：盘子里有 \(shows.last { $0.kind == .seeds }?.ids ?? [])")
+        play.farm?.choose(word)
+        pass(0.1)
+        guard let ticket = shows.last(where: { $0.kind == .paint })?.ticket, ticket.kind == "crop", ticket.word == word else {
+            need(false, "种菜：打开 \(word) 的画纸")
+            return 0
+        }
+        shows = []
+        play.farm?.painted(ticket.id, color: color)
+        pass(20) { shows.contains { $0.en?.hasPrefix("How many") ?? false } }
+        need(said("They are \(Count.plural(word))!") && said("How many \(Count.plural(word)) are there?"), "种菜：长出来了，问有几个")
+        return play.farm?.stage.ripe.count ?? 0
+    }
+    /// 一个个摘完。
+    func pick() -> Int {
+        var n = 0
+        while !(play.farm?.stage.ripe.isEmpty ?? true), let one = play.farm?.demoSlot(), n < 9 {
+            _ = play.tappedFarm(one)
+            n += 1
+            pass(1)
+        }
+        return n
+    }
+    open()
+    pass(1.5)
+    need(shows.first { $0.kind == .till }?.ids.count == 6 * (1 + (pack.garden?.beds.count ?? 0)) && Set(toys.values.map(\.id)) == ["crate", "sprout"], "种菜：有土、篮子、小芽")
+    let first = plant("carrot", "#ff9500")
+    need(first == 3 && pick() == 3 && said("Three!"), "种菜：长出 \(first) 个，摘完了")
+    pass(90) { play.farm?.isAsked ?? false }
+    pass(0.2)
+    need(shows.contains { $0.en?.hasSuffix(", please!") ?? false } && said("There are three carrots!"), "种菜：小动物来要 \(shows.last { $0.en?.hasSuffix(", please!") ?? false }?.en ?? "没有来")")
+    while let one = play.farm?.demoSlot(), play.farm?.isAsked == true {
+        _ = play.tappedFarm(one)
+        pass(1)
+    }
+    pass(30) { !(play.farm?.isBusy ?? true) }
+    need(said("It's eating!") && shows.contains { $0.kind == .over }, "种菜：吃完散场，说了 \(shows.compactMap(\.en))")
+    pass(3)
+    let second = plant("onion", "#af52de")
+    need(second == 2 && pick() == 2, "种菜：第二次长出 \(second) 个")
+    pass(90) { play.farm?.isAsked ?? false }
+    shows = []
+    if let one = play.farm?.demoSlot(wrong: true) {
+        _ = play.tappedFarm(one)
+        pass(0.2)
+        need(shows.contains { $0.en?.hasPrefix("That's") ?? false }, "种菜：拿了别的，只说 \(shows.compactMap(\.en))")
+    }
+    play.dropWish()
+    pass(1)
+    need(play.farm?.isBusy == false, "种菜：她去做别的，马上让开")
+    let left = play.farm?.stage.stored.count ?? 0
+    teacher = Teacher(content: Bundle.main.root, book: file)
+    open()
+    pass(1)
+    need(left > 0 && play.farm?.stage.stored.count == left, "种菜：关掉重开，篮子里还有 \(left) 个")
+    need(teacher.works(in: pack).filter { $0.kind == "crop" }.count == 2, "种菜：「我的创作」里有两张")
+    try? FileManager.default.removeItem(at: home)
+}
+MainActor.assumeIsolated { farming() }
+
 print(wrong == 0 ? "都对" : "错了 \(wrong) 处")
 if wrong > 0 { exit(1) }

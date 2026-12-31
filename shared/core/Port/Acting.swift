@@ -11,6 +11,14 @@ final class World3D {
     let camera = Entity(), root = Entity()
     let relay = Sounds()
     var lush: AnyObject? { nil }
+    /// 正演着，别的动物安静一点。
+    var isHushed = false { didSet { if isHushed != oldValue { actors.values.forEach { $0.hush(isHushed) } } } }
+    /// 她点了空地，正走过去的那只。
+    weak var called: Role?
+    /// 给台上让出来的一条道（iPad 的 World/Aisle.swift，原样共用）。
+    private(set) lazy var aisle = Aisle(world: self)
+    /// 镜头正往哪飞。
+    var destination: CameraPose { life!.driver.destination }
     /// Life 建好自己以后填上。
     weak var life: Life?
     private(set) lazy var stories = Stories(world: self)
@@ -141,6 +149,7 @@ final class Acting {
         let role = enter(one.actor, haste: 1.8)
         send(role, to: one.spot, isShort: isShort)
         called = role
+        world.called = role
         return true
     }
 
