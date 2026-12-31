@@ -64,6 +64,13 @@ class WorldView(context: Context, private val world: String, private val look: W
     private val props = mutableMapOf<String, Prop>()
     private val bodies = mutableMapOf<String, FloatArray>()
     private var life: Core.Life? = null
+    /** 守护者的门：装好先不放进画面，该出现了才放。 */
+    private var door: Prop? = null
+    private var gate: FilamentAsset? = null
+    private var hasDoor = false
+    var onDoor: () -> Unit = {}
+    /** 这一帧门的那些数，见 Core.Life.step。 */
+    private val doorNow = FloatArray(Core.Life.DOOR)
     /** 和 life.names 一样的次序，每帧不用再查名字。 */
     private var cast: List<Any?> = emptyList()
     /** 小任务要给她看的一件件交出去。 */
@@ -94,6 +101,13 @@ class WorldView(context: Context, private val world: String, private val look: W
         lights()
         todo += { load("scene")?.let { note(it); calmSky(it); find(it) } }
         for (one in look.things) if (one.isActor) todo += { load(one.id)?.let { place(it, one) } }
+        todo += {
+            look.door?.let { at -> load("door")?.let { asset ->
+                scene.removeEntities(asset.entities)
+                gate = asset
+                door = Prop(Core.Life.DOOR_ID, asset.root, FloatArray(16).also { Matrix.setIdentityM(it, 0); for (a in 0..2) it[12 + a] = at[a] })
+            } }
+        }
         surface()
     }
 
@@ -261,6 +275,10 @@ class WorldView(context: Context, private val world: String, private val look: W
             val shapes = engine.renderableManager
             if (!shapes.hasComponent(hit.renderable)) return@pick
             val one = shapes.getInstance(hit.renderable)
+            if (gate?.entities?.contains(hit.renderable) == true) {
+                Log.i(TAG, "点到门")
+                return@pick onDoor()
+            }
             val names = (0 until shapes.getPrimitiveCount(one)).map { shapes.getMaterialInstanceAt(one, it).name }
             val id = names.firstOrNull { it.startsWith("paint_") }?.removePrefix("paint_") ?: return@pick
             Log.i(TAG, "点到 $id")
@@ -315,6 +333,32 @@ class WorldView(context: Context, private val world: String, private val look: W
             }
         }
         moves.commitLocalTransformTransaction()
+        stand(all)
+    }
+
+    /** 门多大：长出来的时候从小变大。 */
+    private fun stand(all: FloatArray) {
+        all.copyInto(doorNow, 0, all.size - Core.Life.DOOR)
+        val one = door ?: return
+        val size = doorNow[0]
+        if (size <= 0) return
+        if (!hasDoor) { hasDoor = true; gate?.let { scene.addEntities(it.entities) }; Log.i(TAG, "门出现了") }
+        val m = FloatArray(16).also { it[0] = size; it[5] = size; it[10] = size; it[15] = 1f }
+        for (a in 0..2) m[12 + a] = one.rest[12 + a]
+        engine.transformManager.run { setTransform(getInstance(one.entity), m) }
+    }
+
+    /** 门打开了几成。 */
+    val doorOpen get() = if (hasDoor) doorNow[1] else 0f
+
+    /** 门上和正飞着的星星，在屏幕上哪里、多大、哪一种。 */
+    fun doorStars(body: (Float, Float, Float, Int) -> Unit) {
+        if (!hasDoor) return
+        for (i in 0 until doorNow[2].toInt()) {
+            val k = 3 + i * 5
+            val p = project(floatArrayOf(doorNow[k], doorNow[k + 1], doorNow[k + 2], 1f), doorNow[k + 3]) ?: continue
+            body(p[0], p[1], p[2], doorNow[k + 4].toInt())
+        }
     }
 
     private val spot = FloatArray(16).also { it[15] = 1f }
@@ -334,7 +378,7 @@ class WorldView(context: Context, private val world: String, private val look: W
 
     /** 一样东西在屏幕上哪里、大概多大：x、y、半径。看不见就是 null。 */
     fun spot(id: String): FloatArray? {
-        val one = cast.firstOrNull { it is Performer && it.id == id || it is Prop && it.id == id }
+        val one = if (id == Core.Life.DOOR_ID) door.takeIf { hasDoor } else cast.firstOrNull { it is Performer && it.id == id || it is Prop && it.id == id }
         val moves = engine.transformManager
         val at = FloatArray(4)
         val size: Float
@@ -366,6 +410,10 @@ class WorldView(context: Context, private val world: String, private val look: W
             }
             else -> return null
         }
+        return project(at, size)
+    }
+
+    private fun project(at: FloatArray, size: Float): FloatArray? {
         camera.getViewMatrix(see)
         camera.getProjectionMatrix(flat)
         val p = FloatArray(4)
@@ -388,7 +436,7 @@ class WorldView(context: Context, private val world: String, private val look: W
     private fun tell(now: Long) {
         if (now - told < 500_000_000) return
         told = now
-        for (one in look.things) spot(one.id)?.let { Log.i(TAG, "在 ${one.id} ${it[0].toInt()} ${it[1].toInt()}") }
+        for (id in look.things.map { it.id } + Core.Life.DOOR_ID) spot(id)?.let { Log.i(TAG, "在 $id ${it[0].toInt()} ${it[1].toInt()}") }
     }
 
     /** 还没装完时镜头先放好，那时宇宙那一页还盖着。 */

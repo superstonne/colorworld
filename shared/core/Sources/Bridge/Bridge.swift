@@ -16,11 +16,14 @@ struct WorldLook: Encodable {
     let name: String, en: String
     let target: [Float], distance: Float, pitch: Float, yaw: Float
     let things: [Thing]
+    /// 守护者的门在哪。
+    let door: [Float]?
 
     init(_ pack: WorldPack) {
         name = pack.name
         en = pack.en
         (target, distance, pitch, yaw) = (pack.camera.target, pack.camera.distance, pack.camera.pitch, pack.camera.yaw)
+        door = pack.door
         things = pack.elements.map {
             Thing(id: $0.id, isActor: $0.kind == .actor, isHero: pack.isHero($0.id), isBackdrop: $0.isBackdrop, isSky: $0.place == .sky,
                   sheet: $0.sheet, keepsLook: $0.blank == "model",

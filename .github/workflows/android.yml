@@ -98,7 +98,7 @@ jobs:
     name: 在模拟器里打开（${{ matrix.name }}）
     needs: app
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:

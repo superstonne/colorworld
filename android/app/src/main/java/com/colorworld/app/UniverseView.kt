@@ -9,6 +9,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
@@ -25,10 +27,10 @@ import kotlin.math.min
 
 /**
  * 我的宇宙：星空下一圈小岛，最近去过的在正中间最大。摆法、图片和 iPad 是同一份（universe.json）。
- * 安卓还没有守护者的门，所以每座都开着。
+ * 没开的岛是灰的，挂一把小锁；fresh 是刚穿过门打开的那座，当着她的面开锁。
  */
 @SuppressLint("ViewConstructor")
-class UniverseView(context: Context, private val current: String, private val onPick: (Core.Planet) -> Unit) : ViewGroup(context) {
+class UniverseView(context: Context, private val current: String, private val opened: Set<String>, private val fresh: String?, private val onLocked: () -> Unit, private val onFresh: (Core.Planet) -> Unit, private val onPick: (Core.Planet) -> Unit) : ViewGroup(context) {
     private class Spot(val world: Core.Planet, val art: String, val x: Float, val y: Float)
 
     private val isPhone = resources.configuration.smallestScreenWidthDp < 600
@@ -40,6 +42,8 @@ class UniverseView(context: Context, private val current: String, private val on
     private val spots: List<Spot>
     private val islands: List<Key>
     private var isLeaving = false
+    /** 没开的岛：去掉颜色，暗一点。 */
+    private val grey = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.15f); postConcat(ColorMatrix().apply { setScale(0.72f, 0.72f, 0.85f, 1f) }) })
 
     init {
         setWillNotDraw(false)
@@ -57,9 +61,32 @@ class UniverseView(context: Context, private val current: String, private val on
         islands = spots.map { spot ->
             val isBig = spot.world.id == now.world.id
             val image = picture(spot.art + if (isBig) "-big.png" else ".png")
-            Key(context, spot.world.en) { g, _ -> island(g, width / 1.4f, image, spot.world, isBig) }.act { leave(spot.world) }.apply { reach = 1 / 1.4f }
+            Key(context, spot.world.en) { g, _ -> island(g, width / 1.4f, image, spot.world, isBig) }.act { if (isOpen(spot.world)) leave(spot.world) else { shake(spot.world, 5); onLocked() } }.apply { reach = 1 / 1.4f }
         }
         islands.forEach(::addView)
+    }
+
+    private var isWaiting = fresh != null
+    private fun isOpen(world: Core.Planet) = world.id in opened && !(isWaiting && world.id == fresh)
+
+    /** 晃几下。 */
+    private fun shake(world: Core.Planet, times: Int) {
+        val one = islands[spots.indexOfFirst { it.world.id == world.id }]
+        ObjectAnimator.ofFloat(one, View.ROTATION, 0f, 7f, 0f, -7f, 0f).apply { duration = 180; repeatCount = times; start() }
+    }
+
+    /** 刚打开的那座：晃一晃，锁没了，颜色回来，弹一下。 */
+    private fun unlock() {
+        val i = spots.indexOfFirst { it.world.id == fresh }
+        if (!isWaiting || i < 0) return
+        postDelayed({ shake(spots[i].world, 4) }, 1300)
+        postDelayed({
+            if (!isAttachedToWindow || isLeaving) return@postDelayed
+            isWaiting = false
+            islands[i].invalidate()
+            islands[i].animate().scaleX(1.35f).scaleY(1.35f).setDuration(300).withEndAction { islands[i].animate().scaleX(1f).scaleY(1f).setDuration(500).start() }.start()
+            onFresh(spots[i].world)
+        }, 2200)
     }
 
     private fun picture(name: String): Bitmap = context.assets.open("content/ui/$name").use { BitmapFactory.decodeStream(it) }
@@ -81,6 +108,7 @@ class UniverseView(context: Context, private val current: String, private val on
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        unlock()
         // 一座座轻轻地浮着，快慢不一样
         islands.forEachIndexed { i, one ->
             ObjectAnimator.ofPropertyValuesHolder(one, PropertyValuesHolder.ofFloat(View.TRANSLATION_Y, 0f, -10f * resources.displayMetrics.density)).apply {
@@ -157,11 +185,14 @@ class UniverseView(context: Context, private val current: String, private val on
     }
 
     private fun island(g: Canvas, wide: Float, image: Bitmap, world: Core.Planet, isBig: Boolean) {
+        val open = isOpen(world)
         paint.shader = RadialGradient(0f, 0f, wide * 0.68f, intArrayOf(Color.parseColor("#e6fff3b0"), Color.parseColor("#60ffe08a"), Color.parseColor("#00ffe08a")), floatArrayOf(0.18f, 0.55f, 1f), Shader.TileMode.CLAMP)
-        g.drawCircle(0f, -wide * 0.05f, wide * 0.68f, paint)
+        if (open) g.drawCircle(0f, -wide * 0.05f, wide * 0.68f, paint)
         paint.shader = null
         val high = wide * image.height / image.width
+        if (!open) paint.colorFilter = grey
         g.drawBitmap(image, null, RectF(-wide / 2, -high / 2 - wide * 0.05f, wide / 2, high / 2 - wide * 0.05f), paint)
+        paint.colorFilter = null
         if (isLeaving) return
         // 名字牌：英文名和第几级，最近去过的是金色
         paint.typeface = medium
@@ -183,5 +214,12 @@ class UniverseView(context: Context, private val current: String, private val on
         g.drawText(world.en, 0f, top + size * 1.2f, paint)
         paint.textSize = size * 0.7f
         g.drawText("Lv.${world.level}", 0f, top + size * 2.05f, paint)
+        if (open) return
+        paint.color = Color.parseColor("#3b2f7a")
+        g.drawCircle(0f, top - 6 * u, 19 * u, paint)
+        g.save()
+        g.translate(0f, top - 6 * u)
+        Key.icon(context, g, R.drawable.ic_lock, 22 * u, Color.WHITE)
+        g.restore()
     }
 }

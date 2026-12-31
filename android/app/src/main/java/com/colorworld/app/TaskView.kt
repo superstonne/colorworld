@@ -97,6 +97,8 @@ class BubbleView(context: Context, onAgain: () -> Unit) : View(context) {
         val VIOLET = Color.parseColor("#7b5cf0")
         val SYMBOLS = mapOf(
             "magnifyingglass" to (R.drawable.ic_find to VIOLET), "questionmark" to (R.drawable.ic_ask to VIOLET),
+            "pawprint.fill" to (R.drawable.ic_paw to ORANGE), "arrow.right" to (R.drawable.ic_right to VIOLET),
+            "door.left.hand.open" to (R.drawable.ic_door to VIOLET), "hand.tap.fill" to (R.drawable.ic_finger to ORANGE),
             "star.fill" to (R.drawable.ic_star to Color.parseColor("#ffc83d")),
         )
     }
@@ -104,7 +106,8 @@ class BubbleView(context: Context, onAgain: () -> Unit) : View(context) {
 
 /** 盖在世界上的提示：该找的那个发光、小手指着它。它会走，所以每帧问一次在哪。不挡手指。 */
 @SuppressLint("ViewConstructor")
-class HintView(context: Context, private val where: (String) -> FloatArray?) : View(context) {
+class HintView(context: Context, private val world: WorldView) : View(context) {
+    private val where = world::spot
     var glows = emptyList<String>()
         set(new) { field = new; began = SystemClock.uptimeMillis(); invalidate() }
     var finger: String? = null
@@ -130,7 +133,38 @@ class HintView(context: Context, private val where: (String) -> FloatArray?) : V
             Key.icon(context, g, R.drawable.ic_finger, size, SKIN)
             g.restore()
         }
-        if (finger != null || time < GLOW && glows.isNotEmpty()) postInvalidateOnAnimation()
+        val isBusy = gate(g)
+        if (isBusy || finger != null || time < GLOW && glows.isNotEmpty()) postInvalidateOnAnimation()
+    }
+
+    /** 门框上的星星、飞过去的星星；门打开时从门里涌出来的光。还有东西要画就返回 true。 */
+    private fun gate(g: Canvas): Boolean {
+        val open = world.doorOpen
+        if (open > 0) where(Core.Life.DOOR_ID)?.let { (x, y, r) ->
+            val big = r * 2.4f * open
+            light.shader = RadialGradient(x, y, big, intArrayOf(Color.argb(235, 255, 251, 232), Color.argb(150, 255, 240, 180), 0x00fff0b4), floatArrayOf(0.12f, 0.4f, 1f), Shader.TileMode.CLAMP)
+            g.drawCircle(x, y, big, light)
+            // 十二道光芒慢慢转，一长一短
+            g.save()
+            g.rotate(SystemClock.uptimeMillis() / 50f % 360, x, y)
+            light.shader = RadialGradient(x, y, big * 1.2f, Color.argb(150, 255, 248, 214), 0x00fff8d6, Shader.TileMode.CLAMP)
+            for (k in 0 until 12) {
+                val long = big * if (k % 2 == 0) 1.2f else 0.9f
+                g.drawPath(Path().apply { moveTo(x, y); lineTo(x - long * 0.1f, y - long); lineTo(x + long * 0.1f, y - long); close() }, light)
+                g.rotate(30f, x, y)
+            }
+            g.restore()
+        }
+        var count = 0
+        world.doorStars { x, y, r, kind ->
+            count++
+            g.save()
+            g.translate(x, y)
+            Key.icon(context, g, R.drawable.ic_star, r * 2.9f, Color.parseColor(if (kind == 0) "#8a7f9c" else "#d98a00"))
+            Key.icon(context, g, R.drawable.ic_star, r * 2.3f, Color.parseColor(if (kind == 0) "#fffaf0" else "#ffc93c"))
+            g.restore()
+        }
+        return open > 0 || count > 0
     }
 
     private companion object { const val GLOW = 2.6f; val SKIN = Color.parseColor("#ffb27a") }

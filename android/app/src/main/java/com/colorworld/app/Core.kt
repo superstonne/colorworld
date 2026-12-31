@@ -21,6 +21,7 @@ object Core {
     private external fun lifeStep(dt: Float, out: FloatArray): Int
     private external fun lifePoke(id: ByteArray, waking: Boolean)
     private external fun lifeSize(width: Float, height: Float)
+    private external fun unlocked(): ByteArray
     private external fun playNext(): ByteArray?
     private external fun playTap(id: ByteArray): Boolean
     private external fun playActs(id: ByteArray): Boolean
@@ -37,6 +38,9 @@ object Core {
     val all: List<Planet> by lazy {
         JSONArray(String(worlds())).items { Planet(it.getString("id"), it.getInt("level"), it.getString("name"), it.getString("en")) }
     }
+
+    /** 已经打开的世界。 */
+    fun open(): Set<String> = JSONArray(String(unlocked())).let { a -> List(a.length(), a::getString).toSet() }
 
     class Planet(val id: String, val level: Int, val name: String, val en: String)
 
@@ -75,10 +79,11 @@ object Core {
             val seen = JSONObject().put("bodies", json(bodies)).put("rests", json(rests)).put("awake", JSONArray(awake.toList())).put("isGentle", isGentle)
             val back = JSONArray(String(lifeOpen(world.toByteArray(), seen.toString().toByteArray())))
             names = List(back.length(), back::getString)
-            numbers = FloatArray(CAMERA + names.size * WIDTH)
+            numbers = FloatArray(CAMERA + names.size * WIDTH + DOOR)
         }
 
-        /** 前 CAMERA 个是镜头站在哪、看着哪；后面每样东西 WIDTH 个：位置、旋转、大小、动作第几秒、上一段第几秒、换到新的几成。 */
+        /** 前 CAMERA 个是镜头站在哪、看着哪；后面每样东西 WIDTH 个：位置、旋转、大小、动作第几秒、上一段第几秒、换到新的几成。
+         *  最后 DOOR 个是门：多大、打开几成、几颗星星，每颗五个（位置、多大、0 没亮 1 亮了 2 正飞着）。 */
         fun step(dt: Float): FloatArray? = numbers.takeIf { lifeStep(dt, it) == it.size }
         fun tapped(id: String) = lifePoke(id.toByteArray(), false)
         fun awaken(id: String) = lifePoke(id.toByteArray(), true)
@@ -98,7 +103,7 @@ object Core {
         /** 她涂的颜色：main 是用得最多的，还没活过来就是 null。 */
         fun paint(id: String, main: String?, used: Set<String>) = playPaint(id.toByteArray(), main.orEmpty().toByteArray(), used.joinToString(",").toByteArray())
 
-        enum class Tell { FREE, BUSY, AGAIN, TRY, TRY_ACT }
+        enum class Tell { FREE, BUSY, AGAIN, TRY, TRY_ACT, DOOR, NO_DOOR }
 
         class Show(json: JSONObject) {
             val kind: String = json.getString("kind")
@@ -110,7 +115,9 @@ object Core {
         }
 
         enum class Touch { DOWN, MOVE, UP, CANCEL, HOLD, DROP }
-        companion object { const val CAMERA = 6; const val WIDTH = 11; const val TAP = 1; const val LONG = 2 }
+        companion object { const val CAMERA = 6; const val WIDTH = 11
+            const val DOOR = 103
+            const val DOOR_ID = "door:guardian"; const val TAP = 1; const val LONG = 2 }
     }
 
     class Box(val name: String, val colors: List<Pair<String, String>>)
@@ -123,6 +130,8 @@ class WorldLook(json: JSONObject) {
     val distance = json.getDouble("distance").toFloat()
     val pitch = json.getDouble("pitch").toFloat()
     val yaw = json.getDouble("yaw").toFloat()
+    /** 守护者的门在哪，没有就是 null。 */
+    val door = json.optJSONArray("door")?.floats()
     val things = json.getJSONArray("things").items(::Thing)
 
     class Thing(json: JSONObject) {

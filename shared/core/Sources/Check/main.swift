@@ -73,7 +73,7 @@ try MainActor.assumeIsolated { try speech() }
                 _ = life.touch(.up, finger: 1, at: [640, 200], time: 0.35)
             }
             let all = life.step(dt: 1.0 / 30)
-            need1(all.count == 6 + life.names.count * Life.width && all.allSatisfy(\.isFinite), "\(pack.id) 第 \(frame) 帧的数不对")
+            need1(all.count == 6 + life.names.count * Life.width + Door.width && all.allSatisfy(\.isFinite), "\(pack.id) 第 \(frame) 帧的数不对")
             for i in animals.indices {
                 let k = 6 + i * Life.width, home = animals[i].home?.vec3 ?? .zero, at = SIMD3(all[k], all[k + 1], all[k + 2])
                 far[i] = max(far[i], simd_distance(at, home))

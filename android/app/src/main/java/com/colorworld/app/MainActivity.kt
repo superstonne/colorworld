@@ -1,6 +1,7 @@
 package com.colorworld.app
 
 import android.app.Activity
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -75,8 +76,14 @@ class MainActivity : Activity() {
 
     // MARK: 宇宙
 
-    private fun showUniverse() {
-        val view = UniverseView(this, memory.getString("world", null) ?: Core.all.first().id) { world ->
+    private fun showUniverse(fresh: String? = null) {
+        val opened = Core.open()
+        val current = memory.getString("world", null)?.takeIf { it in opened } ?: Core.all.first().id
+        val view = UniverseView(this, current, opened, fresh, onLocked = { sound.tone(300.0, 0.12, 0.1f) }, onFresh = {
+            fanfare()
+            sound.say(Core.Said("A new world! ${it.en}!", "新的世界，${it.name}！"))
+            Log.i(WorldView.TAG, "新世界 ${it.id}")
+        }) { world ->
             sound.tone(660.0, 0.14, 0.1f, 990.0)
             sound.say(Core.Said(world.en + "!", world.name))
             main.postDelayed({ enter(world) }, 400) // 先让她看到岛动起来，再去忙着装
@@ -95,9 +102,10 @@ class MainActivity : Activity() {
         now.view = WorldView(this, now.id, now.look, ::tapped, { ready(now) }, intent.getBooleanExtra("vulkan", false))
         now.view.isTold = intent.getBooleanExtra("tell", false)
         frame.addView(now.view, 0)
-        now.home = Key.round(this, "回到宇宙", R.drawable.ic_home, VIOLET).act(::leaveWorld)
+        now.home = Key.round(this, "回到宇宙", R.drawable.ic_home, VIOLET).act { leaveWorld() }
         now.home.visibility = View.INVISIBLE
-        now.hints = HintView(this, now.view::spot)
+        now.view.onDoor = { knock(now) }
+        now.hints = HintView(this, now.view)
         frame.addView(now.hints, 1)
         frame.addView(now.home, 2, FrameLayout.LayoutParams(dp(68), dp(68)).apply { setMargins(max(dp(16), hole() + dp(8)), dp(14), 0, 0) })
         now.stars = StarsView(this).apply { visibility = View.INVISIBLE }
@@ -119,6 +127,8 @@ class MainActivity : Activity() {
         now.stars.visibility = View.VISIBLE
         for (one in now.look.things) tellPaint(now, one.id)
         watch.run()
+        // 测试用：全涂好的那种，门先不冒出来；--ez door true 才要
+        if (intent.getBooleanExtra("painted", false) && !intent.getBooleanExtra("door", false)) now.view.play?.tell(Core.Life.Tell.NO_DOOR)
         // 测试用：--ez ask true 马上出一题
         if (intent.getBooleanExtra("ask", false)) main.postDelayed({ if (place === now) now.view.play?.tell(Core.Life.Tell.TRY) }, 4000)
         // --ez act true 出一道看动作的：请不来就过两秒再请
@@ -137,14 +147,14 @@ class MainActivity : Activity() {
         page.animate().alpha(0f).setDuration(450).withEndAction { frame.removeView(page) }.start()
     }
 
-    private fun leaveWorld() {
+    private fun leaveWorld(fresh: String? = null) {
         val now = place ?: return
         if (!now.isReady || board != null || isOpening) return
-        sound.hush()
+        if (fresh == null) sound.hush()
         sound.tone(660.0, 0.14, 0.1f, 440.0)
         hidePen()
         place = null
-        showUniverse()
+        showUniverse(fresh)
         now.extras.forEach(frame::removeView)
         now.view.pause()
         // 宇宙盖上来以后再拆，不闪一下
@@ -194,6 +204,31 @@ class MainActivity : Activity() {
         if (one.isHero && one.id !in now.awake) open(now, one) else showPen(now, one, x, y)
     }
 
+    // MARK: 守护者的门
+
+    private fun fanfare() = listOf(523.0, 659.0, 784.0, 1047.0).forEachIndexed { i, f -> main.postDelayed({ sound.tone(f, 0.22, 0.18f) }, i * 120L) }
+
+    /** 点了门。 */
+    private fun knock(now: Place) {
+        if (place !== now || !now.isReady || board != null || isOpening) return
+        hidePen()
+        sound.tone(660.0, 0.14, 0.1f, 990.0)
+        now.view.play?.tell(Core.Life.Tell.DOOR)
+        now.hints.invalidate()
+    }
+
+    /** 光铺满画面，散开以后是宇宙。 */
+    private fun pass(now: Place, fresh: String?) {
+        val light = View(this).apply { setBackgroundColor(Color.parseColor("#fffbe8")); alpha = 0f; isClickable = true }
+        frame.addView(light)
+        sound.play("spread", 0.6f)
+        light.animate().alpha(1f).setDuration(600).withEndAction {
+            if (place === now) leaveWorld(fresh)
+            light.bringToFront()
+            light.animate().alpha(0f).setStartDelay(150).setDuration(900).withEndAction { frame.removeView(light) }.start()
+        }.start()
+    }
+
     // MARK: 小任务
 
     /** 她在忙的时候不出题。 */
@@ -230,6 +265,10 @@ class MainActivity : Activity() {
                 now.hints.finger = null
                 Log.i(WorldView.TAG, "答对了")
             }
+            "door" -> { sound.play("awaken", 0.7f); fanfare() }
+            "lit" -> sound.tone(1319.0, 0.2, 0.12f)
+            "open" -> { fanfare(); now.hints.invalidate(); Log.i(WorldView.TAG, "门打开了") }
+            "pass" -> pass(now, one.ids.firstOrNull().takeIf { "new" in one.symbols })
             "over" -> {
                 now.bubble.hide()
                 now.hints.finger = null
@@ -263,7 +302,8 @@ class MainActivity : Activity() {
         key.alpha = 0f
         key.animate().alpha(1f).setDuration(160).start()
         pen = key
-        main.postDelayed(penTimer, if (one.id in now.awake) 8000 else 4000)
+        // 自动试玩的机器慢，多留一会儿
+        main.postDelayed(penTimer, (if (one.id in now.awake) 8000L else 4000L) * if (now.view.isTold) 8 else 1)
         Log.i(WorldView.TAG, "按钮 涂它 ${left + side / 2} ${top + side / 2} $side $side")
     }
 

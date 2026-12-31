@@ -1,5 +1,5 @@
-"""在模拟器里真的用手指玩一遍：从宇宙进森林，画兔子（填色、画笔、魔法笔、撤销、橡皮、画好了），涂天空，
-关掉重开看画还在不在，答一个小任务，再从宇宙去别的世界，最后九个世界逐个涂满颜色截图。
+"""在模拟器里真的用手指玩一遍：没开的岛点不进去；进森林画兔子（填色、画笔、魔法笔、撤销、橡皮、画好了），涂天空，
+关掉重开看画还在不在，答两个小任务，走一遍守护者的门打开下一个世界，最后九个世界逐个涂满颜色截图。
 用法：python3 try.py <adb> <截图文件夹> <截图前缀>"""
 import io
 import json
@@ -94,8 +94,13 @@ start()
 width = Image.open(io.BytesIO(sh("exec-out", "screencap", "-p"))).width
 wait("按钮 岛:forest")
 shot("universe")
-tap(*spots()["岛:forest"][:2])
+tap(*spots()["岛:forest"][:2])  # 新装的只开第一座，这座还锁着
+rest(3)
+assert "装好了" not in log(), "锁着的岛点进去了"
+tap(*spots()["岛:castle"][:2])
 shot("going")
+ready()
+start("--es", "world", "forest")
 ready()
 shot("forest-blank")
 tap_rabbit("打开画板 rabbit")
@@ -232,17 +237,47 @@ for _ in range(10):
 wait("答对了")
 wait("收起小任务")
 
-# 回宇宙，再去一座别的岛
-tap(*spots()["回到宇宙"][:2])
-wait("按钮 岛:ocean")
-rest(8)
-shot("universe-again")
-tap(*spots()["岛:ocean"][:2])
-ready(2)
-shot("ocean-blank")
+# 守护者的门：主角都涂好了就长出来；点门，十个一个个找回来，门打开，下一座岛开锁
 lost = set(re.findall("没有录音 (.*)", log()))
+start("--es", "world", "castle", "--ez", "painted", "true", "--ez", "door", "true")
+ready()
+wait("门出现了")
+rest(3)
+shot("door")
+wait("小手 door:guardian")
+for _ in range(20):
+    tap(*map(int, re.findall(r"在 door:guardian (-?\d+) (-?\d+)", log())[-1]))
+    if "点到门" in log():
+        break
+    rest(1)
+wait("点到门")
+for k in range(1, 11):
+    wait("出题 ", k)
+    for _ in range(60):  # 等小手指出来，指着谁点谁
+        now = log().split("出题 ")[-1]
+        found = re.findall(r"小手 (\S+)", now)
+        if "答对了" in now or "门打开了" in now or log().count("答对了") >= k:
+            break
+        if found:
+            tap(*map(int, re.findall(rf"在 {found[-1]} (-?\d+) (-?\d+)", log())[-1]))
+        rest(1)
+    wait("答对了", k)
+    if k == 6:
+        shot("door-stars")
+wait("门打开了")
+if FAST:
+    time.sleep(1.5)
+(out / f"{name}-door-open.png").write_bytes(sh("exec-out", "screencap", "-p"))
+wait("新世界 toyroom")
+rest(5)
+shot("universe-unlocked")
+tap(*spots()["岛:toyroom"][:2])
+ready(2)
+shot("toyroom-blank")
+lost |= set(re.findall("没有录音 (.*)", log()))
 
-for world in "castle toyroom rainbow park ocean farm forest seaside stars".split():
+# 云端那台平板太慢，九个世界只在手机上截
+for world in "castle toyroom rainbow park ocean farm forest seaside stars".split() if FAST or name == "phone" else []:
     start("--es", "world", world, "--ez", "painted", "true")
     ready()
     shot(f"world-{world}")

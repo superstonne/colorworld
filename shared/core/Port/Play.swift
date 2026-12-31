@@ -74,7 +74,7 @@ final class Play {
         if quest != nil {
             // 没人理就悄悄收起；帮大家回家的多等一会儿，门还在，再点就重新来
             if quest?.kind == .challenge ? time - lastTouch > 90 : Turns.isIgnored(isPlay: quest?.current?.play != nil, quiet: time - lastTouch) { close() }
-        } else if isDoorMoment || checkDoor() {
+        } else if isDoorMoment || isPassing || checkDoor() {
         } else if time >= offerAt, !isBusy, !life.isInCeremony {
             offerAt = time + .random(in: 60...90)
             guard pace.allows(Date()) else { return }
