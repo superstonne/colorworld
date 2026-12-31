@@ -6,7 +6,7 @@ material {
     vertexDomain : object,
     culling : none,
     flipUV : false,
-    requires : [ color, uv0, custom0, custom1 ],
+    requires : [ custom0, custom1, custom2, custom3 ],
     variables : [ tint ],
     parameters : [
         { type : sampler2d, name : paper },
@@ -45,7 +45,7 @@ LUSH_MATH
             extra = floor((mark.x - 5.0) / 10.0);
             mark.x -= 10.0 * (extra + 1.0);
         }
-        float4 data = getColor(), look = materialParams.look, eye = materialParams.eye;
+        float4 data = getCustom2(), look = materialParams.look, eye = materialParams.eye;
         float seed = data.x, part = floor(data.y * 4.0 + 0.5), clock = eye.w, rich = look.y, shade = 0.0, way = 1.0;
         float stay = smoothstep(0.0, 1.0, clamp((look.w - data.w) / 0.15, 0.0, 1.0));
         float3 wind = lushWind(root, clock, rich), push = float3(0.0);
@@ -60,7 +60,7 @@ LUSH_MATH
         }
         float4 ground = textureLod(materialParams_ground, root.xz / 15.0 + 0.5, 0.0);
         float lit = ground.z * (1.0 - shade * 0.85);
-        float3 paint = lushCoded(textureLod(materialParams_paper, getUV0(), materialParams.kind == 0 ? 2.0 : 1.0).rgb);
+        float3 paint = lushCoded(textureLod(materialParams_paper, getCustom3().xy, materialParams.kind == 0 ? 2.0 : 1.0).rgb);
         if (materialParams.kind == 0) {
             float2 hang = extra < -0.5 ? float2(0.0) : n.xz;
             at = lushBlade(root, data.z * 0.3, seed, part, mark, lushGrassUp(root, seed, look.x) * stay, wind, push, look.z * lushBladeWidth(root, eye.xyz), hang);
