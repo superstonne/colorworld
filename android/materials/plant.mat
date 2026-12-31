@@ -6,7 +6,7 @@ material {
     vertexDomain : object,
     culling : none,
     flipUV : false,
-    requires : [ color, uv0, uv1, custom0 ],
+    requires : [ color, uv0, custom0, custom1 ],
     variables : [ tint ],
     parameters : [
         { type : sampler2d, name : paper },
@@ -39,7 +39,7 @@ LUSH_MATH
 
     void materialVertex(inout MaterialVertexInputs material) {
         float3 root = getPosition().xyz, n = getCustom0().xyz, at = root, seen = float3(0.0);
-        float2 mark = getUV1();
+        float2 mark = getCustom1().xy;
         float extra = -1.0;
         if (mark.x > 5.0) { // 多带的那个数，见 Lush.metal 的 extraIn
             extra = floor((mark.x - 5.0) / 10.0);

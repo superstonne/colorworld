@@ -194,7 +194,7 @@ class Lush(private val context: Context, private val world: String, private val 
             .attribute(VertexBuffer.VertexAttribute.CUSTOM0, 0, VertexBuffer.AttributeType.BYTE4, 12, STRIDE).normalized(VertexBuffer.VertexAttribute.CUSTOM0)
             .attribute(VertexBuffer.VertexAttribute.COLOR, 0, VertexBuffer.AttributeType.UBYTE4, 16, STRIDE).normalized(VertexBuffer.VertexAttribute.COLOR)
             .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 20, STRIDE)
-            .attribute(VertexBuffer.VertexAttribute.UV1, 0, VertexBuffer.AttributeType.FLOAT2, 28, STRIDE).build(engine)
+            .attribute(VertexBuffer.VertexAttribute.CUSTOM1, 0, VertexBuffer.AttributeType.FLOAT2, 28, STRIDE).build(engine)
         points.setBufferAt(engine, 0, one.points)
         val corners = IndexBuffer.Builder().indexCount(one.corners.remaining() / 4).bufferType(IndexBuffer.Builder.IndexType.UINT).build(engine)
         corners.setBuffer(engine, one.corners)
