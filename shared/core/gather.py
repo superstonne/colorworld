@@ -29,6 +29,7 @@ def ported(body):
     body = body.replace("import SwiftUI\n", "import Foundation\n").replace("import UIKit\n", "import Foundation\n")
     if "import Foundation\n" not in body:
         body = "import Foundation\n" + body
+    body = re.sub(r"^(    )((?:private )?final class \w+)", r"\1@MainActor \2", body, flags=re.M)      # 苹果那边 Entity 的规矩松一点
     return body.replace("Task.sleep(", "Beat.sleep(").replace("Date()", "Beat.now()")
 
 

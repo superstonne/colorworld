@@ -411,3 +411,19 @@ struct PretendEars {
     let lines: [String], after: Double
     init(_ lines: [String], after: Double) { (self.lines, self.after) = (lines, after) }
 }
+
+/// 和 iPad 的 PlayScene.swift 一样。
+extension Command.Move {
+    /// 站在原地一遍遍地做，够她慢慢找。
+    @MainActor
+    func over(for actor: Actor) -> [Step] {
+        let once: [Step]
+        switch self {
+        case .sleep: once = [.sleep { _ in false }]
+        case .spin: once = [.whirl(2, seconds: 1.8), .wait(0.5, always: true)]
+        case .dance: once = [.sway(2.7), .wait(0.4, always: true)]
+        default: once = [.bounce(2, high: max(0.35, actor.height * 0.55)), .wait(0.6, always: true)]
+        }
+        return Array(repeating: once, count: 60).flatMap { $0 }
+    }
+}
