@@ -47,7 +47,7 @@ def ported(body):
     }.items():
         assert "struct BuddyWire" in body or "func setOn(_ on: Bool)" not in body or old in body, old
         body = body.replace(old, new)
-    return body.replace("Task.sleep(", "Beat.sleep(").replace("Date()", "Beat.now()")
+    return body.replace("Task.sleep(", "Beat.sleep(").replace(": Date = Date()", ": Date = Beat.clock()").replace("Date()", "Beat.now()")
 
 
 text = {f: f.read_text(encoding="utf-8") for f in IOS.rglob("*.swift")}

@@ -124,6 +124,8 @@ enum Beat {
     /// 刚有事做完：多跑两遍，让接着的那几步马上走。
     private static var isFresh = true
 
+    /// 写在默认参数里的「现在」：Swift 不认得那里也在主线程上。
+    nonisolated static func clock() -> Date { MainActor.assumeIsolated { now() } }
     static func now() -> Date { Date(timeIntervalSinceReferenceDate: time) }
 
     static func sleep(nanoseconds: UInt64) async throws {
