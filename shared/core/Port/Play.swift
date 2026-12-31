@@ -19,6 +19,8 @@ final class Play {
             case right, over
             /// 门长出来、一颗星星亮了、门打开了；穿过门去 ids 那个世界。
             case door, lit, open, pass
+            /// 小动物许愿：ids 那只头上冒出泡泡；去画（ticket 里写着画什么）；收起来；吃的落地弹一下；咬一口；叫一声。
+            case wish, paint, unwish, bounce, bite, call
         }
         let kind: Kind
         var en: String?
@@ -27,7 +29,10 @@ final class Play {
         var ids: [String] = []
         /// 这一句是题目：点气泡能再听一遍。
         var isAsk = false
+        var ticket: Ticket?
     }
+    /// 一个愿：画在 worlds/_wishes/<世界>/<id>。kind 是 food、color、surprise；color 是想要的颜色。
+    struct Ticket: Encodable, Equatable { let id: String, kind: String, word: String?, color: String? }
 
     private let pack: WorldPack
     private let teacher: Teacher
@@ -53,6 +58,7 @@ final class Play {
 
     init(_ pack: WorldPack, teacher: Teacher, life: Life) {
         (self.pack, self.teacher, self.life) = (pack, teacher, life)
+        life.wishes.onEvent = { [weak self] in self?.heard($0) }
         life.door?.onLit = { [weak self] in self?.shows.append(Show(kind: .lit)) }
     }
 
@@ -68,13 +74,16 @@ final class Play {
 
     func step(_ dt: Float) {
         time += Double(dt)
+        life.wishes.update(min(max(dt, 0), 0.1), isFree: quest == nil && !isDoorMoment && !isPassing && !isBusy && !life.isInCeremony && life.acting.cast.isEmpty)
         let due = later.filter { $0.at <= time }
         later.removeAll { $0.at <= time }
         for one in due where one.mark == mark { one.work() }
         if quest != nil {
             // 没人理就悄悄收起；帮大家回家的多等一会儿，门还在，再点就重新来
             if quest?.kind == .challenge ? time - lastTouch > 90 : Turns.isIgnored(isPlay: quest?.current?.play != nil, quiet: time - lastTouch) { close() }
-        } else if isDoorMoment || isPassing || checkDoor() {
+        } else if isDoorMoment || isPassing || (!life.wishes.isActive && checkDoor()) {
+        } else if life.wishes.isActive {
+            offerAt = max(offerAt, time + 15)
         } else if time >= offerAt, !isBusy, !life.isInCeremony {
             offerAt = time + .random(in: 60...90)
             guard pace.allows(Date()) else { return }
@@ -121,7 +130,7 @@ final class Play {
     /// 每点三次涂好的小动物，有一次它做个动作，说出在做什么："Jump!" 听熟了就说 "I'm jumping!"。
     /// 动作词这样听熟了，之后才拿来问 "Who is jumping?"（Ladder.acts）。一次只带一个新的。
     func acts(_ id: String) -> Bool {
-        guard quest == nil, !life.isInCeremony, let element = pack.element(id), element.kind == .actor, life.awake.contains(id) else { return false }
+        guard quest == nil, !life.isInCeremony, !life.wishes.isActive, let element = pack.element(id), element.kind == .actor, life.awake.contains(id) else { return false }
         taps += 1
         guard taps % 3 == 2, let command = nextAct(for: element), life.acting.show(command, by: id) else { return false }
         lastAct = command.id
@@ -141,7 +150,7 @@ final class Play {
 
     /// 自动试玩用：当作名字都听熟了，马上出一题。
     func tryNow() {
-        guard quest == nil else { return }
+        guard quest == nil, !life.wishes.isActive else { return }
         offer(from: Self.known(pack))
     }
 
@@ -216,7 +225,14 @@ final class Play {
 
     /// 点到一样东西。正问着的时候返回 true：这一下算回答，不进画板。
     func tapped(_ id: String) -> Bool {
-        guard let q = quest else { return isPassing }
+        guard let q = quest else {
+            if isWishing, life.wishes.who == id {
+                acceptWish()
+                return true
+            }
+            if life.wishes.isDelivering { life.praise(id) } // 乌云来了到吃完：这时不进画板
+            return isPassing || life.wishes.isDelivering
+        }
         lastTouch = time
         guard let element = pack.element(id) else { return true }
         life.tapped(id)
@@ -260,6 +276,116 @@ final class Play {
         shows.append(Show(kind: .over))
     }
 
+    // MARK: 许愿（照着 AppModel 的「小动物许愿」一段）
+
+    private(set) var wish: Wish?
+    /// 泡泡冒出来了，等她点。
+    private var isWishing = false
+    private var wishColor: String?
+
+    private func offerWish() {
+        let walkers = life.walkers
+        guard !walkers.isEmpty, pack.heroIDs.filter(life.awake.contains).count >= min(4, pack.heroIDs.count) else { return }
+        var next = teacher.wishes.pending(in: pack.id).flatMap { walkers.contains($0.who) ? $0 : nil }
+        if next == nil {
+            next = Wish.next(in: pack.id, words: pack.coreWords, walkers: walkers, past: teacher.wishes.all(in: pack.id), rested: { book.rested($0) }) { painted[$0]?.main }
+            if let next { teacher.wishes.add(next) }
+        }
+        guard let next else { return }
+        wish = next
+        life.wishes.begin(next.who)
+    }
+
+    private func ticket(_ wish: Wish) -> Ticket { Ticket(id: wish.id, kind: wish.kind.rawValue, word: wish.word, color: wish.tint?.hex) }
+
+    private func tell(_ line: Wish.Line, as who: String, symbols: [String]) {
+        let said = teacher.say(line.en, line.told(by: pack.element(who)?.chinese ?? ""), word: line.key, again: false, waits: false)
+        shows.append(Show(kind: .say, en: said.en, zh: said.zh, symbols: symbols))
+    }
+
+    private func heard(_ event: WishStage.Event) {
+        switch event {
+        case .ready: offerWish()
+        case .asks:
+            guard let wish else { return }
+            shows.append(Show(kind: .call, ids: [wish.who]))
+            let whole = wish.frame.map { Ladder.canHearSentence(with: wish.key.map { [$0] } ?? [], frame: $0, in: pack, book: book) } ?? true
+            let isNew = wish.frame.map { !Ladder.knowsFrame($0, book: book) } ?? false
+            tell(wish.asking(knows: whole, newFrame: isNew), as: wish.who, symbols: wish.symbols)
+            if whole, let frame = wish.frame { book.heard(frame, in: "wish") }
+            if let key = wish.key { book.heard(key, in: "wish") }
+            isWishing = true
+            shows.append(Show(kind: .wish, ids: [wish.who], ticket: ticket(wish)))
+        case .ignored, .over: clearWish()
+        case .bounce: shows.append(Show(kind: .bounce))
+        case .bite: shows.append(Show(kind: .bite))
+        case .landed:
+            guard let wish else { return }
+            if let word = wish.word {
+                let said = teacher.say(Voice.describe(word: word, color: wishColor), Voice.describeChinese(name: Food.find(word)?.zh ?? word, color: wishColor),
+                                       word: word, again: false, waits: false)
+                shows.append(Show(kind: .say, en: said.en, zh: said.zh))
+                book.heard(word, in: "paint")
+            } else { shows.append(Show(kind: .say, en: "Wow!", symbols: ["star.fill"])) }
+        case .thanks:
+            guard let wish else { return }
+            shows.append(Show(kind: .call, ids: [wish.who]))
+            tell(wish.thanks, as: wish.who, symbols: ["heart.fill"])
+        }
+    }
+
+    /// 点了泡泡，或者点了它自己：去画。
+    func acceptWish() {
+        guard isWishing, let wish else { return }
+        isWishing = false
+        if wish.kind == .color { teacher.wishes.keep(for: wish) }
+        life.wishes.startPainting()
+        shows.append(Show(kind: .unwish))
+        shows.append(Show(kind: .paint, ids: [wish.who], ticket: ticket(wish)))
+    }
+
+    /// 没画完就回来：泡泡还在，接着等。
+    func keepWish() {
+        guard let wish, life.wishes.phase == .painting else { return }
+        life.wishes.keepWaiting()
+        isWishing = true
+        shows.append(Show(kind: .wish, ids: [wish.who], ticket: ticket(wish)))
+    }
+
+    /// 画好了。color 是用得最多的颜色。吃的交给乌云；换颜色的道谢。
+    func serve(color: String?) {
+        guard let wish, life.wishes.phase == .painting else { return }
+        teacher.wishes.grant(wish)
+        wishColor = color
+        guard wish.kind == .color else { return life.wishes.deliver() }
+        after(3.2) { [weak self] in
+            guard let self, self.wish?.id == wish.id else { return }
+            self.tell(wish.thanks, as: wish.who, symbols: ["heart.fill"])
+            self.life.tapped(wish.who)
+        }
+        after(6.7) { [weak self] in
+            guard let self, self.wish?.id == wish.id else { return }
+            self.life.wishes.end()
+            self.clearWish()
+        }
+    }
+
+    /// 去涂别的、去推门了：愿望先放下，下次还是它。
+    func dropWish() {
+        guard wish != nil, !life.wishes.isDelivering else { return }
+        life.wishes.end(rest: WishStage.ignoredGap)
+        clearWish()
+    }
+
+    /// 自动试玩用：马上许一个。
+    func tryWish() { life.wishes.hurry() }
+
+    private func clearWish() {
+        (wish, wishColor, isWishing) = (nil, nil, false)
+        shows.append(Show(kind: .unwish))
+        shows.append(Show(kind: .over))
+    }
+
     // MARK: 守护者的门
 
     /// 门正长出来、正请她点门。
@@ -300,7 +426,8 @@ final class Play {
 
     /// 点了门：帮迷路的大家回家。
     func enterDoor() {
-        guard quest == nil, !isPassing, life.door?.isShown == true else { return }
+        guard quest == nil, !isPassing, !life.wishes.isDelivering, life.door?.isShown == true else { return }
+        dropWish()
         let q = Quest.challenge(world: pack, book: book)
         guard !q.isOver else { return }
         isDoorMoment = false
@@ -369,7 +496,7 @@ final class Play {
                 }
             }
         }
-        var en: Set<String> = ["Hmm!", "Look! A magic door!", "Tap the door!", "Oh no, they are lost! Help them come home!", "You did it! The door is open!"]
+        var en: Set<String> = ["Hmm!", "Look! A magic door!", "Tap the door!", "Oh no, they are lost! Help them come home!", "You did it! The door is open!", "Wow!"]
         for k in 0..<max(1, pack.lesson.prompts.count) {
             for word in pack.coreWords {
                 let said = pack.asking(word, variant: k)
@@ -382,6 +509,22 @@ final class Play {
         }
         var slow = Set(all.map(\.phrase)), zh = Set(all.compactMap(\.chinese)).union(["看！魔法门出现了！", "点一点这扇门", "大家迷路了，帮它们回家吧！", "你做到了！门打开了！"])
         let animals = pack.elements.filter { $0.kind == .actor }
+        var wishes = [Wish(world: pack.id, who: "", kind: .surprise, word: nil)]
+        wishes += Food.all.map { Wish(world: pack.id, who: "", kind: .food, word: $0.word) }
+        wishes += Wish.colors.map { Wish(world: pack.id, who: "", kind: .color, word: $0) }
+        for wish in wishes {
+            for line in [wish.asking(knows: true), wish.asking(knows: false), wish.thanks] {
+                en.insert(line.en)
+                for one in animals { zh.insert(line.told(by: one.chinese)) }
+            }
+        }
+        let paints = [nil] + ColorBox.all.flatMap(\.colors).filter { $0.en != nil }.map { Optional($0.hex) }
+        for food in Food.all {
+            for hex in paints {
+                en.insert(Voice.describe(word: food.word, color: hex))
+                zh.insert(Voice.describeChinese(name: food.zh, color: hex))
+            }
+        }
         for c in Command.all {
             guard let doing = c.doing else { continue }
             let able = animals.filter { c.fits($0.behavior) }

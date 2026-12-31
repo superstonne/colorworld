@@ -19,3 +19,5 @@ void cw_play_tell(int what);
 void cw_play_paint(const char *id, const char *color, const char *used);
 int cw_play_acts(const char *id);
 char *cw_unlocked(void);
+void cw_play_serve(const char *color);
+float *cw_puff(const float *mask, float size, float skip, int *count);

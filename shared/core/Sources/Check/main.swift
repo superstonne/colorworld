@@ -73,7 +73,7 @@ try MainActor.assumeIsolated { try speech() }
                 _ = life.touch(.up, finger: 1, at: [640, 200], time: 0.35)
             }
             let all = life.step(dt: 1.0 / 30)
-            need1(all.count == 6 + life.names.count * Life.width + Door.width && all.allSatisfy(\.isFinite), "\(pack.id) 第 \(frame) 帧的数不对")
+            need1(all.count == 6 + life.names.count * Life.width + Door.width + WishStage.width && all.allSatisfy(\.isFinite), "\(pack.id) 第 \(frame) 帧的数不对")
             for i in animals.indices {
                 let k = 6 + i * Life.width, home = animals[i].home?.vec3 ?? .zero, at = SIMD3(all[k], all[k + 1], all[k + 2])
                 far[i] = max(far[i], simd_distance(at, home))
@@ -179,7 +179,7 @@ MainActor.assumeIsolated { acting() }
         var kinds: [Play.Show.Kind] = [], said: [String] = [], passed: [String] = []
         func pass(_ seconds: Double) {
             for _ in 0..<Int(seconds * 30) {
-                need1(life.step(dt: 1.0 / 30).count == 6 + life.names.count * Life.width + Door.width, "\(pack.name) 每帧的数不对")
+                need1(life.step(dt: 1.0 / 30).count == 6 + life.names.count * Life.width + Door.width + WishStage.width, "\(pack.name) 每帧的数不对")
                 play.step(1.0 / 30)
                 while let one = play.next() {
                     kinds.append(one.kind)
@@ -217,3 +217,65 @@ MainActor.assumeIsolated { acting() }
     try? FileManager.default.removeItem(at: folder)
 }
 MainActor.assumeIsolated { doors() }
+
+// 许愿：开口、去画、没画完回来接着等、画好了送来、跑过去吃掉、道谢；换颜色的也道谢；许过的记得住
+@MainActor func wishing() {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cw-\(UUID().uuidString)", isDirectory: true)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let teacher = Teacher(content: Bundle.main.root, book: folder.appendingPathComponent("language.json"))
+    for pack in teacher.all() {
+        let animals = pack.elements.filter { $0.kind == .actor }.map(\.id)
+        let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
+        let life = Life(pack, .init(bodies: bodies, rests: [:], awake: pack.elements.map(\.id), isGentle: false))
+        let play = Play(pack, teacher: teacher, life: life)
+        play.hidesDoor = true
+        var shows: [Play.Show] = [], isServed = false, least: Float = .infinity
+        func pass(_ seconds: Double, until kind: Play.Show.Kind? = nil) -> Bool {
+            for _ in 0..<Int(seconds * 30) {
+                let all = life.step(dt: 1.0 / 30)
+                need1(all.allSatisfy(\.isFinite), "\(pack.name) 许愿时的数不对")
+                if life.wishes.phase == .eat, let who = life.wishes.who, let at = life.place(of: who) {
+                    let toy = all.suffix(WishStage.width).dropFirst(6).prefix(3).map { $0 }
+                    least = min(least, simd_distance(SIMD2(at.x, at.z), SIMD2(toy[0], toy[2])))
+                }
+                play.step(1.0 / 30)
+                var isDone = false
+                while let one = play.next() {
+                    shows.append(one)
+                    if one.kind == kind { isDone = true }
+                }
+                if isDone { return true }
+            }
+            return kind == nil
+        }
+        guard pass(60, until: .wish) else {
+            need(false, "\(pack.name) 一分钟里没有谁许愿，走得到的有 \(life.walkers)")
+            continue
+        }
+        var kinds: [String] = [], words: [String] = []
+        for round in 0..<3 { // 想吃的、换颜色、惊喜
+            if round > 0 { need1(pass(90, until: .wish), "\(pack.name) 第 \(round + 1) 个愿没来") }
+            guard let ticket = shows.last(where: { $0.kind == .wish })?.ticket, let who = life.wishes.who else { continue }
+            kinds.append(ticket.kind)
+            words.append(ticket.word ?? "-")
+            need1(play.tapped(who), "点它自己不算数")
+            _ = pass(0.2)
+            need1(shows.last?.kind == .paint, "点了没去画")
+            play.keepWish()
+            need1(pass(1, until: .wish), "没画完回来，泡泡没了")
+            play.acceptWish()
+            isServed = true
+            play.serve(color: "#ff3b30")
+            let from = shows.count
+            need1(pass(60, until: .over), "\(pack.name) 送来以后没收尾")
+            let bites = shows[from...].filter { $0.kind == .bite }.count
+            need1(ticket.kind == "color" ? bites == 0 : bites == 4, "\(pack.name) 咬了 \(bites) 口")
+            need1(shows[from...].contains { $0.en == (ticket.kind == "color" ? "I love it! Thank you!" : "Yummy! Thank you!") }, "没道谢")
+        }
+        need1(isServed && least < 1.5, "\(pack.name) 吃的时候离吃的 \(least) 米")
+        need(kinds == ["food", "color", "surprise"], "\(pack.name) 许了 \(zip(kinds, words).map { $0 + " " + $1 }.joined(separator: "、"))，都实现了，吃的时候离 \((least * 100).rounded() / 100) 米")
+        need1(WishBook(works: folder.appendingPathComponent("worlds")).all(in: pack.id).filter { $0.granted != nil }.count == 3, "愿望没存下来")
+    }
+    try? FileManager.default.removeItem(at: folder)
+}
+MainActor.assumeIsolated { wishing() }

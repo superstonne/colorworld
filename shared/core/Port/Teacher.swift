@@ -14,6 +14,7 @@ final class Teacher {
     let book: LanguageBook
     /// 哪些世界开了、哪些门走完了。
     let progress: ProgressStore
+    let wishes: WishBook
     private let root: URL
     private var packs: [String: WorldPack] = [:]
     /// 安卓还没有家长页，先按 iPad 的默认：新词和卡住时才说中文。
@@ -27,6 +28,7 @@ final class Teacher {
         let isOld = book.map { FileManager.default.fileExists(atPath: $0.path) } ?? false && !(file.map { FileManager.default.fileExists(atPath: $0.path) } ?? true)
         self.book = LanguageBook(file: book)
         progress = ProgressStore(file: file, first: nil)
+        wishes = WishBook(works: book?.deletingLastPathComponent().appendingPathComponent("worlds", isDirectory: true))
         let order = all().map(\.id)
         for id in isOld ? order : Array(order.prefix(1)) { progress.unlock(id) }
     }

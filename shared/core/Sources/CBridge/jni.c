@@ -122,3 +122,21 @@ CORE(jboolean, playActs)(JNIEnv *env, jobject self, jbyteArray id) {
 }
 
 CORE(jbyteArray, unlocked)(JNIEnv *env, jobject self) { return give(env, cw_unlocked()); }
+
+CORE(void, playServe)(JNIEnv *env, jobject self, jbyteArray color) {
+    char *c = take(env, color);
+    cw_play_serve(c);
+    free(c);
+}
+
+CORE(jfloatArray, puff)(JNIEnv *env, jobject self, jfloatArray mask, jfloat size, jfloat skip) {
+    jfloat *m = (*env)->GetFloatArrayElements(env, mask, 0);
+    int count = 0;
+    float *all = cw_puff(m, size, skip, &count);
+    (*env)->ReleaseFloatArrayElements(env, mask, m, JNI_ABORT);
+    if (!all) return 0;
+    jfloatArray back = (*env)->NewFloatArray(env, count);
+    (*env)->SetFloatArrayRegion(env, back, 0, count, all);
+    free(all);
+    return back;
+}

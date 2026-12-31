@@ -162,7 +162,7 @@ public func playActs(_ id: UnsafePointer<CChar>) -> Int32 {
     return onMain { play?.acts(id) == true ? 1 : 0 }
 }
 
-/// what：0 忙完了，1 正忙着，2 再听一遍，3 马上出一题、4 马上出一道看动作的（自动试玩）、5 点了门、6 门别自己冒出来（自动试玩）。
+/// what：0 忙完了，1 正忙着，2 再听一遍，3 马上出一题、4 马上出一道看动作的（自动试玩）、5 点了门、6 门别自己冒出来（自动试玩）、7 点了许愿的泡泡、8 没画完就回来了、9 去涂别的，愿望先放下、10 马上许一个愿（自动试玩）。
 @_cdecl("cw_play_tell")
 public func playTell(_ what: Int32) {
     onMain {
@@ -172,9 +172,37 @@ public func playTell(_ what: Int32) {
         case 3: play?.tryNow()
         case 4: play?.tryAct()
         case 5: play?.enterDoor()
-        default: play?.hidesDoor = true
+        case 6: play?.hidesDoor = true
+        case 7: play?.acceptWish()
+        case 8: play?.keepWish()
+        case 9: play?.dropWish()
+        default: play?.tryWish()
         }
     }
+}
+
+/// 许愿的画好了，color 是用得最多的颜色，没有就空着。
+@_cdecl("cw_play_serve")
+public func playServe(_ color: UnsafePointer<CChar>) {
+    let color = String(cString: color)
+    onMain { play?.serve(color: color.isEmpty ? nil : color) }
+}
+
+/// 把一张画的剪影鼓成立体的。mask 是 200×150 格；还回 点数、角数、高、每个点的位置、朝向、贴图，再是三角形，用完要 free。什么都没画是 null。
+/// 在后台线上叫也可以。
+@_cdecl("cw_puff")
+public func puff(_ mask: UnsafePointer<Float>, _ size: Float, _ skip: Float, _ count: UnsafeMutablePointer<Int32>) -> UnsafeMutablePointer<Float>? {
+    let mask = Array(UnsafeBufferPointer(start: mask, count: Puff.columns * Puff.rows))
+    guard let p = Puff.make(mask: mask, size: size, skip: skip) else { return nil }
+    var all: [Float] = [Float(p.positions.count), Float(p.indices.count), p.height]
+    for v in p.positions { all += [v.x, v.y, v.z] }
+    for v in p.normals { all += [v.x, v.y, v.z] }
+    for v in p.uvs { all += [v.x, v.y] }
+    all += p.indices.map(Float.init)
+    count.pointee = Int32(all.count)
+    let out = UnsafeMutableRawPointer(malloc(all.count * 4)!).bindMemory(to: Float.self, capacity: all.count)
+    out.update(from: all, count: all.count)
+    return out
 }
 
 /// 她给一样东西涂的颜色：用得最多的（还没活过来就空着），和用到的每一种，逗号隔开。

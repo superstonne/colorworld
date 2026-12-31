@@ -33,6 +33,7 @@ final class Life {
     let acting: Acting
     /// 守护者的门；内容包里没写在哪的世界没有。
     let door: Door?
+    private(set) lazy var wishes = WishStage(self)
     private var props: [Prop] = []
     private(set) var awake: Set<String>
     var isInCeremony: Bool { ceremony != nil }
@@ -84,7 +85,7 @@ final class Life {
 
     // MARK: 每帧
 
-    /// 镜头 6 个数（站在哪、看着哪），后面每样东西 width 个，次序和 names 一样，最后是门（Door.width 个）。
+    /// 镜头 6 个数（站在哪、看着哪），后面每样东西 width 个，次序和 names 一样，再后面是门（Door.width 个），最后是许愿的乌云和吃的（WishStage.width 个）。
     func step(dt: Float) -> [Float] {
         let dt = min(max(dt, 0), 0.1)
         time += dt
@@ -102,7 +103,7 @@ final class Life {
         for (id, start) in pops where time - start > 0.9 { pops[id] = nil }
 
         var out: [Float] = []
-        out.reserveCapacity(6 + names.count * Self.width + Door.width)
+        out.reserveCapacity(6 + names.count * Self.width + Door.width + WishStage.width)
         let eye = driver.pose.eye, target = driver.pose.target
         out += [eye.x, eye.y, eye.z, target.x, target.y, target.z]
         for actor in order {
@@ -117,7 +118,7 @@ final class Life {
             out += [at.x, at.y, at.z, q.x, q.y, q.z, q.w, size, now, old?.player.moment ?? now, share]
         }
         for i in props.indices { out += pose(of: i, dt: dt) }
-        return out + (door?.step(dt) ?? Array(repeating: 0, count: Door.width))
+        return out + (door?.step(dt) ?? Array(repeating: 0, count: Door.width)) + wishes.numbers
     }
 
     /// 布景：挪开原来的位置多少、绕自己转多少、放大几倍。数字和 World3D.update 一样。
@@ -184,6 +185,72 @@ final class Life {
         let prop = props.first { $0.element.id == id }
         door.collect(index, from: actors[id]?.center ?? prop.map { $0.rest + [0, 0.4, 0] } ?? door.place)
         actors[id]?.walk(to: door.waiting(index, of: count))
+    }
+
+    // MARK: 许愿（Wishing.swift）
+
+    func actor(_ id: String) -> Actor? { actors[id] }
+    /// 涂好了、在陆地上走、跑得到东西跟前的。
+    var walkers: [String] { actors.filter { $0.value.canFetch }.map(\.key).sorted() }
+    func clearWay(for star: Actor) { for other in order where other !== star { other.giveWay() } }
+
+    /// 从 base 开始左右轮着找一个角度：seen 里的每一处都没有别的动物挡着，也合 fits 的意。
+    private func clearView(_ star: Actor, _ seen: [SIMD3<Float>], target: SIMD3<Float>, distance: Float, pitches: [Float], from base: Float,
+                           fits: (CameraPose) -> Bool = { _ in true }) -> CameraPose? {
+        for pitch in pitches {
+            for k in 0..<13 {
+                let off = Float((k + 1) / 2) * 0.35 * (k % 2 == 1 ? 1 : -1)
+                let pose = CameraPose(target: target, distance: distance, pitch: pitch, yaw: base + off)
+                if fits(pose), order.allSatisfy({ other in other === star || !seen.contains { covers(other, from: pose.eye, to: $0) } }) { return pose }
+            }
+        }
+        return nil
+    }
+
+    func lookAtWisher(_ actor: Actor) {
+        let c = actor.center, up = SIMD3<Float>(0, actor.height * 0.3, 0), base = driver.rules.home.yaw
+        let far = 1.1 + actor.size * 2.4, seen = [c, c + up]
+        let pose = clearView(actor, seen, target: c + up, distance: far, pitches: [-0.32, -0.5, -0.7], from: base)
+            ?? CameraPose(target: c + up, distance: far, pitch: -0.5, yaw: base)
+        driver.fly(to: pose, duration: 1.1, slack: actor.size * 0.6, around: surroundings)
+    }
+
+    private static let deliveryDistance: Float = 5.4
+    private static func gapAcross(_ p: SIMD3<Float>, _ q: SIMD3<Float>, yaw: Float) -> Float { abs((p.x - q.x) * cos(yaw) - (p.z - q.z) * sin(yaw)) }
+    /// 从 a 走向 b 时，镜头看得到它的脸。
+    private static func showsFace(from a: SIMD3<Float>, to b: SIMD3<Float>, in pose: CameraPose) -> Bool {
+        let way = simd_normalize(SIMD2<Float>(b.x - a.x + 1e-4, b.z - a.z)), ahead = pose.target - pose.eye
+        return simd_dot(way, simd_normalize(SIMD2<Float>(ahead.x, ahead.z))) < 0.15
+    }
+
+    /// 东西掉在它旁边哪一处：挑一处镜头能把它、落点和上面的乌云都看清楚的。返回落点和镜头的水平角。
+    func watchDelivery(to actor: Actor) -> (spot: SIMD3<Float>, yaw: Float) {
+        let base = driver.destination.yaw, a = actor.center, near = WishStage.scale(for: actor), far = Self.deliveryDistance * near
+        let spots = actor.landings(right: [cos(base), 0, -sin(base)])
+        func target(_ spot: SIMD3<Float>) -> SIMD3<Float> { SIMD3((a.x + spot.x) / 2, spot.y + 0.35 + 0.6 * near, (a.z + spot.z) / 2) }
+        for faces in [true, false] {
+            for spot in spots {
+                let seen = [a, actor.centerEating(at: spot), spot + SIMD3<Float>(0, 0.3, 0)]
+                guard let pose = clearView(actor, seen, target: target(spot), distance: far, pitches: [-0.2, -0.35], from: base, fits: {
+                    Self.gapAcross(spot, a, yaw: $0.yaw) > actor.wide / 2 + 0.3 && (!faces || Self.showsFace(from: a, to: spot, in: $0))
+                }) else { continue }
+                driver.fly(to: pose, duration: 1.1, slack: 0.8, around: surroundings)
+                return (spot, driver.destination.yaw)
+            }
+        }
+        let first = spots.first ?? actor.entity.position
+        driver.fly(to: CameraPose(target: target(first), distance: far, pitch: -0.2, yaw: base), duration: 1.1, slack: 0.8, around: surroundings)
+        return (first, driver.destination.yaw)
+    }
+
+    /// 它跑过去吃：镜头跟着凑近。哪儿都不合适就不动。
+    func watchEating(_ actor: Actor, at spot: SIMD3<Float>) {
+        let seat = actor.centerEating(at: spot), far = min(Self.deliveryDistance, 1.6 + actor.size * 2.2)
+        let target = SIMD3<Float>((seat.x + spot.x) / 2, spot.y + max(actor.height * 0.5, 0.35), (seat.z + spot.z) / 2)
+        let gap = simd_distance(SIMD2<Float>(spot.x, spot.z), SIMD2<Float>(seat.x, seat.z)) * 0.6
+        guard let pose = clearView(actor, [seat, spot + SIMD3<Float>(0, 0.25, 0)], target: target, distance: far, pitches: [-0.24, -0.4], from: driver.destination.yaw,
+                                   fits: { Self.gapAcross(spot, seat, yaw: $0.yaw) > gap && Self.showsFace(from: seat, to: spot, in: $0) }) else { return }
+        driver.fly(to: pose, duration: 1.4, slack: max(actor.size * 0.6, 0.5), around: surroundings)
     }
 
     func cheerAll() { for actor in order where awake.contains(actor.element.id) { tapped(actor.element.id) } }
