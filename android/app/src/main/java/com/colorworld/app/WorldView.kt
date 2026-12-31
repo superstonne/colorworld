@@ -178,7 +178,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         for (one in stuff) {
             val id = one.look.name.takeIf { it.startsWith("paint_") }?.removePrefix("paint_")
             if (id != null && Lush.glowsOwn(id)) continue
-            val isPlain = id != null && id !in awake
+            val isPlain = if (id != null) id !in awake else one.color.min() > 0.8f // 白纸，和没活过来的白云海
             val now = Triple(night, glow, isPlain)
             if (now == one.now) continue
             one.now = now

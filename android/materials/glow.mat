@@ -1,9 +1,9 @@
-// 夜里才有的光：星星、月亮和它的光晕、萤火虫。都是朝着镜头的小方块，光一层层加上去。照着 iPad 的 Days/DayNight.swift。
+// 夜里才有的光：星星、月亮和它的光晕、萤火虫。都是朝着镜头的小方块，越往外越淡，浓淡和 iPad 的 Mood.light 一样。照着 iPad 的 Days/DayNight.swift。
 material {
     name : glow,
     shadingModel : unlit,
     vertexDomain : object,
-    blending : add,
+    blending : transparent,
     depthWrite : false,
     culling : none,
     requires : [ custom0, custom1 ],
@@ -41,8 +41,8 @@ vertex {
 fragment {
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
-        float r = length(variable_spot.xy), soft = max(1.0 - r, 0.0);
-        float light = variable_spot.z > 1.5 && variable_spot.z < 2.5 ? smoothstep(1.0, 0.92, r) : soft * soft;
+        float r = length(variable_spot.xy), soft = r < 0.45 ? mix(1.0, 0.75, r / 0.45) : r < 0.7 ? mix(0.75, 0.3, (r - 0.45) / 0.25) : mix(0.3, 0.0, min((r - 0.7) / 0.3, 1.0));
+        float light = variable_spot.z > 1.5 && variable_spot.z < 2.5 ? 1.0 - smoothstep(0.92, 1.0, r) : pow(soft, 1.4);
         material.baseColor = float4(variable_tint.rgb, 1.0) * light * variable_tint.a;
     }
 }
