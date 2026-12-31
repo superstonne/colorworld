@@ -94,7 +94,7 @@ MainActor.assumeIsolated { living() }
         let rests = Dictionary(uniqueKeysWithValues: pack.elements.filter { $0.kind == .scenery }.map { ($0.id, [Float](arrayLiteral: 1, 0, 1)) })
         let bodies = Dictionary(uniqueKeysWithValues: pack.elements.filter { $0.kind == .actor }.map { ($0.id, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
         let life = Life(pack, .init(bodies: bodies, rests: rests, awake: [], isGentle: false))
-        let play = Play(pack, teacher: teacher, life: life)
+        let play = Play(pack, teacher: Teacher(content: Bundle.main.root, book: nil), life: life)
         func run(_ seconds: Int) -> [Play.Show] {
             for _ in 0..<(seconds * 30) { play.step(1.0 / 30) }
             var all: [Play.Show] = []
@@ -128,7 +128,7 @@ MainActor.assumeIsolated { asking() }
         let animals = pack.elements.filter { $0.kind == .actor }.map(\.id)
         let bodies = Dictionary(uniqueKeysWithValues: animals.map { ($0, [Float](arrayLiteral: -0.2, 0, -0.15, 0.2, 0.5, 0.15)) })
         let life = Life(pack, .init(bodies: bodies, rests: [:], awake: animals, isGentle: false))
-        let play = Play(pack, teacher: teacher, life: life)
+        let play = Play(pack, teacher: Teacher(content: Bundle.main.root, book: nil), life: life)
         func pass(_ seconds: Double) { for _ in 0..<Int(seconds * 30) { _ = life.step(dt: 1.0 / 30) } }
         for _ in 0..<40 where play.quest == nil {
             play.tryAct()
