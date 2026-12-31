@@ -12,7 +12,8 @@ struct IslandView: View {
             LinearGradient(colors: [.hex("#8fd3ff"), .hex("#cdeeff"), .hex("#fff3dc")], startPoint: .top, endPoint: .bottom)
             IslandStage(play: play, scene: play.scene)
             if let c = play.ring { IslandRing(play: play, scene: play.scene, cell: c).id(c).transition(.scale.combined(with: .opacity)) }
-            if let wish = play.wish { IslandBubble(play: play, scene: play.scene).id(wish.id).transition(.opacity) }
+            // 正在挑花纹、上面浮着按钮时先让开
+            if let wish = play.wish, play.ring == nil, !play.isPicking { IslandBubble(play: play, scene: play.scene).id(wish.id).transition(.opacity) }
             if !Demo.isShot { IslandControls(play: play) }
             IslandHintHand(hint: play.hint)
         }
@@ -20,6 +21,7 @@ struct IslandView: View {
         .ignoresSafeArea()
         .animation(Ease.fade, value: play.wish)
         .animation(Ease.pop, value: play.ring)
+        .animation(Ease.fade, value: play.isPicking)
     }
 }
 
@@ -89,7 +91,10 @@ private struct IslandRing: View {
         // 不出画面，也不压到四边的按钮
         let half = (count * size + (count - 1) * gap) / 2, side = Style.margin * u + screen.side
         TimelineView(.animation) { _ in
-            if let p = scene.screen(scene.grid.floor(cell) + SIMD3(0, 1.1, 0)) {
+            if let p = scene.screen(scene.grid.floor(cell) + SIMD3(0, 1.1, 0)), let foot = scene.screen(scene.grid.floor(cell)) {
+                // 上面放不下就浮在它下面，不盖住它自己
+                let above = CGFloat(p.y) - size * 0.6, top = size * 0.5 + Style.margin * u + 76 * u
+                let y = above >= top ? above : CGFloat(foot.y) + size * 0.9
                 HStack(spacing: gap) {
                     if play.canTurn(cell) {
                         button("转个方向", "arrow.clockwise", "#2fb5a0", size, spin: spins * 90) {
@@ -106,7 +111,7 @@ private struct IslandRing: View {
                         .demoFrame("island-smash")
                 }
                 .position(x: min(max(CGFloat(p.x), side + half), max(side + half, scene.viewSize.width - side - half)),
-                          y: min(max(CGFloat(p.y) - size * 0.6, size * 0.5 + side + 80 * u), max(size, scene.viewSize.height - 150 * u - size * 0.5)))
+                          y: min(max(y, top), max(size, scene.viewSize.height - 150 * u - size * 0.5)))
             }
         }
     }
@@ -135,7 +140,8 @@ private struct IslandBubble: View {
     @State private var isShown = false
 
     var body: some View {
-        let side = max(116 * u, 96)
+        // 手机上小一些，少挡着搭东西的地方
+        let side = screen.isPhone ? max(92 * u, 68) : max(116 * u, 96)
         TimelineView(.animation) { _ in
             if let who = play.asker, let p = scene.screen(who.holder.position + SIMD3(0, who.height + 0.15, 0)) {
                 // 出了画面就停在边上

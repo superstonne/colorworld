@@ -91,6 +91,10 @@ extension Demo {
                 play.tapped(at: p)
                 await wait(0.7)
             }
+            log("小手示范拖一排")
+            await play.hint.show(play)
+            log("示范完了，没有真的放：\(play.scene.grid.pieces.isEmpty)")
+            play.choose(.window)
             play.choose(.block)
             await wait(1.5)
             for c in [cell(2, 0, 6), cell(3, 0, 6), cell(4, 0, 6)] { await tap(c) }
