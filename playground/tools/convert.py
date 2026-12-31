@@ -6,11 +6,28 @@ import sys
 
 import bpy
 
+
+def broken():
+    """Blender 读骨架时偶尔会读坏一根骨头，画出来就是一根通天的长条。好的骨头静止时只有转动，行列式是 1。"""
+    return [(b.name, b.length, tuple(b.head_local), tuple(b.tail_local)) for a in bpy.data.armatures for b in a.bones
+            if abs(b.matrix_local.to_3x3().determinant() - 1) > 0.01 or b.length < 1e-5]
+
+
+def load(path):
+    for turn in range(20):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.context.scene.render.fps = 24
+        bpy.ops.wm.usd_import(filepath=path, import_materials=True, set_frame_range=True)
+        bad = broken()
+        if not bad:
+            return
+        print('骨头读坏了，再读一次', path, turn, bad, file=sys.stderr, flush=True)
+    sys.exit(f'{path} 读了二十次骨头都是坏的')
+
+
 for job in json.load(open(sys.argv[sys.argv.index('--') + 1], encoding='utf-8'))['jobs']:
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+    load(job['in'])
     S = bpy.context.scene
-    S.render.fps = 24
-    bpy.ops.wm.usd_import(filepath=job['in'], import_materials=True, set_frame_range=True)
     S.render.fps = 24
     last = 1
     for a in bpy.data.actions:
