@@ -63,6 +63,8 @@ public final class MeshResource {
         case toy(String, Float)
         /// 照着世界里的一样东西复制一个：哪样、最长一边多少米。
         case copy(String, Float)
+        /// 贴着她一张画的形状：哪张画，点、朝向、贴图坐标、面。
+        case skin(String, [SIMD3<Float>], [SIMD3<Float>], [SIMD2<Float>], [UInt32])
     }
     private static var count = 0
     public let id: Int
@@ -87,7 +89,7 @@ public final class MeshResource {
         case .sphere(let r): return BoundingBox(min: SIMD3(repeating: -r), max: SIMD3(repeating: r))
         case .box(let size): return BoundingBox(min: size / -2, max: size / 2)
         case .plane(let w, let d): return BoundingBox(min: [-w / 2, 0, -d / 2], max: [w / 2, 0, d / 2])
-        case .mesh(let points, _, _): return points.reduce(BoundingBox.empty) { $0.union(BoundingBox(min: $1, max: $1)) }
+        case .mesh(let points, _, _), .skin(_, let points, _, _, _): return points.reduce(BoundingBox.empty) { $0.union(BoundingBox(min: $1, max: $1)) }
         case .toy, .copy: return .empty      // 谁做的谁量，见 ownBounds
         }
     }

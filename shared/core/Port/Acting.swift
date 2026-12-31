@@ -47,6 +47,11 @@ final class World3D {
     /// 小玩法的画面（Port/Stage.swift 说它们怎么交给 Kotlin）；这个世界没有的是空的。
     var spring: SpringScene?, parade: ParadeScene?, doing: DoingScene?, welcome: WelcomeScene?, patrol: PatrolScene?
     var feast: FeastScene?, tidy: TidyScene?, toys: ToysScene?, tale: TaleScene?, movie: MovieScene?
+    var mirror: MirrorScene?, draws: DrawScene?
+    /// 上次停在这儿的那几样，Kotlin 都读好了没有。
+    var hasRendered = false
+    var target: SIMD3<Float> { life?.driver.pose.target ?? .zero }
+    var doorPosition: SIMD3<Float>? { pack.door.flatMap { $0.count == 3 ? $0.vec3 : nil } }
     /// 潜水艇正巡游：哪样东西挪开原来的地方多少。
     var cruise: (entity: Entity, offset: SIMD3<Float>)?
     /// 撒一把亮点：哪样东西，或者 "at:x,y,z,多大"。
@@ -82,6 +87,8 @@ final class World3D {
         toys?.update(dt: dt)
         tale?.update(dt: dt)
         movie?.update(dt: dt)
+        mirror?.update(dt: dt)
+        draws?.update(dt: dt)
     }
 
     // MARK: 小玩法要问的（iPad 在 World3D.swift）

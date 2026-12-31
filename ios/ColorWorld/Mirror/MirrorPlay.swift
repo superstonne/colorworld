@@ -178,26 +178,27 @@ final class MirrorPlay: ObservableObject {
         guard let sheet = world.pack.sheet(for: guest), let image = model.store.texture(world: world.pack.id, element: guest.id) else { return false }
         self.sheet = sheet
         parts = Looks.parts(of: guest)
-        tints = Self.tints(of: parts, in: image, on: sheet)
+        tints = Self.dots(in: image, on: sheet).map { Self.tints(of: parts, dots: $0) } ?? [:]
         look = Look(who: guest.id, picture: UIImage(cgImage: image))
         return true
     }
 
-    private static func tints(of parts: [Looks.Part], in image: CGImage, on sheet: Sheet) -> [String: PaintChat.Tint] {
+    /// 每一块里都是些什么颜色的点。
+    private static func dots(in image: CGImage, on sheet: Sheet) -> [Int: [SIMD3<Int>]]? {
         let scale: CGFloat = 0.25
-        guard let context = Paper.makeContext(scale: scale) else { return [:] }
+        guard let context = Paper.makeContext(scale: scale) else { return nil }
         context.draw(image, in: Paper.bounds(context))
         // 换成一定是红绿蓝的顺序再读
         let wide = context.width, high = context.height
         var bytes = [UInt8](repeating: 0, count: wide * high * 4)
-        guard let small = context.makeImage() else { return [:] }
+        guard let small = context.makeImage() else { return nil }
         let isRead = bytes.withUnsafeMutableBytes { raw -> Bool in
             guard let flat = CGContext(data: raw.baseAddress, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: wide * 4, space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
                                        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
             flat.draw(small, in: CGRect(x: 0, y: 0, width: wide, height: high))
             return true
         }
-        guard isRead else { return [:] }
+        guard isRead else { return nil }
         var dots: [Int: [SIMD3<Int>]] = [:]
         for y in 0..<high {
             for x in 0..<wide {
@@ -206,6 +207,10 @@ final class MirrorPlay: ObservableObject {
                 dots[region, default: []].append(SIMD3(Int(bytes[i]), Int(bytes[i + 1]), Int(bytes[i + 2])))
             }
         }
+        return dots
+    }
+
+    private static func tints(of parts: [Looks.Part], dots: [Int: [SIMD3<Int>]]) -> [String: PaintChat.Tint] {
         let palette = ColorBox.all.flatMap(\.colors).compactMap { c in c.en.map { (hex: c.hex, en: $0) } }
         var tints: [String: PaintChat.Tint] = [:]
         for part in parts where !part.regions.isEmpty {

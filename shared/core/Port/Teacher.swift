@@ -23,6 +23,8 @@ final class Teacher {
     let talk: TalkStore
     /// 衣柜存在哪（worlds/_wardrobe）。
     let closets: URL?
+    /// 随便画的存在哪（worlds/_drawn）。不存的时候写在临时文件夹里。
+    let drawings: URL
     /// 各个世界里她涂好的："世界/元素" 和用得最多的颜色（没有就是空的）。Kotlin 打开世界时告诉它，放电影要用。
     var painted: [String: String] = [:]
     private let root: URL
@@ -43,6 +45,7 @@ final class Teacher {
         wishes = WishBook(works: works)
         gifts = GiftBook(works: works)
         crops = CropBook(works: works)
+        drawings = (works ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)).appendingPathComponent("_drawn", isDirectory: true)
         closets = works?.appendingPathComponent("_wardrobe", isDirectory: true)
         talk = TalkStore(file: book?.deletingLastPathComponent().appendingPathComponent("talk.json"))
         let order = all().map(\.id)

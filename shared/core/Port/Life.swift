@@ -118,11 +118,12 @@ final class Life {
         if ceremony != nil { for actor in order { actor.giveWay() } }
         let world = acting.world
         let gifted: [Presence] = (gifts?.presences ?? []) + (farm?.presences ?? []) + (world.parade.map { [$0.presence] } ?? [])
+        let stood: [Presence] = (world.mirror.map { [$0.presence] } ?? []) + (world.draws?.presences ?? []) + gifted
         acting.world.aisle.update(dt: dt)
         for actor in order {
             let mates = order.filter { $0 !== actor }
             actor.eye = driver.pose.eye
-            actor.update(dt: dt, among: mates.map(\.presence) + mates.compactMap(\.landing) + gifted)
+            actor.update(dt: dt, among: mates.map(\.presence) + mates.compactMap(\.landing) + stood)
             models[actor.element.id]?.stepAnimation(dt)
         }
         stories.update(dt: dt)

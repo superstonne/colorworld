@@ -23,6 +23,8 @@ final class Play {
             case wish, paint, unwish, bounce, bite, call
             /// 喂食：摆出盘子（ids 是吃的，symbols 是她画过的那张在哪个愿望里，没画过是空的）；拿起 ids；ids 那样发亮；吃了一口。
             case tray, pick, light, chew
+            /// 随便画的白纸按钮：ids 不空是摆出来，空着是收起来。
+            case blank
             /// 小故事：开始演 ids 那个，空着是散场了；ids 那只小声叫一下。
             case story, greet
             /// 每天的惊喜（Gifts.swift）：只说一句，不出气泡；ids[0] 那一格摆上 ticket 那张画、最长一边 ids[1] 米；那一格空了；一声响；ids 那里撒一把彩点。

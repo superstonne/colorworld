@@ -19,13 +19,16 @@ STAGE = {"World/Actor.swift", "World/Aisle.swift", "World/Role.swift", "World/St
 GAMES = {"World/StageShow.swift", "World/Thing.swift"} | {f"{d}/{n}.swift" for d, names in {
     "Doing": "DoingPlay DoingScene Outing", "Feast": "FeastPlay FeastScene", "Movie": "MoviePlay MovieScene", "Parade": "ParadePlay ParadeScene",
     "Patrol": "PatrolPlay PatrolScene", "Spring": "SpringPlay SpringScene", "Tale": "PlotShow SkillShow TalePlay TaleScene", "Tent": "Hiding TentPlay",
-    "Tidy": "TidyPlay TidyScene", "Toys": "ToysPlay ToysScene", "Welcome": "WelcomePlay WelcomeScene"}.items() for n in names.split()}
+    "Tidy": "TidyPlay TidyScene", "Toys": "ToysPlay ToysScene", "Welcome": "WelcomePlay WelcomeScene",
+    "Mirror": "MirrorPlay MirrorScene", "Draw": "DrawPlay DrawScene DrawnToy Riding"}.items() for n in names.split()}
 STAGE |= GAMES
 
 
 def ported(body):
     """小玩法那几个文件：界面留在苹果那边；等几秒、现在几点都问世界自己的钟（Port/Stage.swift 的 Beat）。"""
     body = re.sub(r"^(?:private )?struct \w+: View \{\n.*?^\}\n", "", body, flags=re.S | re.M)
+    body = re.sub(r"^struct DrawnInk \{\n.*?^\}\n", "", body, flags=re.S | re.M)      # 读画布的两处，Port/Drawing.swift 里另有一份
+    body = re.sub(r"^    /// 每一块里都是些什么颜色的点。\n    private static func dots\(.*?^    \}\n", "", body, flags=re.S | re.M)
     body = body.replace("import SwiftUI\n", "import Foundation\n").replace("import UIKit\n", "import Foundation\n")
     if "import Foundation\n" not in body:
         body = "import Foundation\n" + body

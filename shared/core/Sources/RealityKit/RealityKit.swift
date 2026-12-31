@@ -148,7 +148,11 @@ public struct Look: Equatable {
     public var color = SIMD3<Float>(repeating: 1), alpha: Float = 1, isFlat = false
     public init(color: SIMD3<Float> = SIMD3(repeating: 1), alpha: Float = 1, isFlat: Bool = false) { (self.color, self.alpha, self.isFlat) = (color, alpha, isFlat) }
 }
-public final class TextureResource: Sendable {}
+/// 一张贴图，只有名字，画在 Kotlin 那边。
+public final class TextureResource: Sendable {
+    public let name: String
+    public init(name: String) { self.name = name }
+}
 
 public struct ModelComponent {
     public var materials: [any Material] = []

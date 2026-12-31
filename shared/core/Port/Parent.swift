@@ -15,6 +15,8 @@ extension Teacher {
             Work(kind: "gift", id: $0.id, name: content?.shape($0.form)?.word ?? "surprise", word: $0.shape, form: $0.form == $0.shape ? nil : $0.form, who: nil)
         } + crops.planted(in: pack.id).map {
             Work(kind: "crop", id: $0.id, name: $0.word, word: $0.word, form: nil, who: nil)
+        } + DrawStore(root: drawings).gallery(in: pack.id).map {
+            Work(kind: "drawn", id: $0.id, name: "drawing", word: nil, form: nil, who: nil)
         }
     }
     struct Report: Encodable {

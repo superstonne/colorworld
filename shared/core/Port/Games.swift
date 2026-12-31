@@ -13,6 +13,8 @@ final class AppModel {
     final class Shelf {
         fileprivate unowned let model: AppModel
         fileprivate init(_ model: AppModel) { self.model = model }
+        var root: URL { model.teacher.drawings }
+        func texture(world: String, element: String) -> CGImage? { thumbnail(world: world, element: element, most: 0) }
         func art(world: String, element: String) -> Art? {
             if world == model.pack.id {
                 let color = model.play.mainColor(of: element), isAwake = model.awakeIDs.contains(element)
@@ -82,6 +84,10 @@ final class AppModel {
     /// 苹果那边数据变了要报一声，界面才重画；这边每帧自己看。
     struct Bell { func send() {} }
 
+    /// 陪聊的小伙伴还没搬过来，先记不住她画过什么。
+    struct Buddy { func happened(_ what: String) {} }
+
+    let buddy = Buddy()
     let objectWillChange = Bell()
     let sound = Tones(), voice = Mouth()
     private(set) lazy var store = Shelf(self)
@@ -97,6 +103,8 @@ final class AppModel {
     private(set) lazy var tidy = TidyPlay(model: self)
     private(set) lazy var toys = ToysPlay(model: self)
     private(set) lazy var movie = MoviePlay(model: self)
+    private(set) lazy var mirror = MirrorPlay(model: self)
+    private(set) lazy var draws = DrawPlay(model: self)
 
     private let pack: WorldPack
     private let teacher: Teacher
@@ -119,6 +127,8 @@ final class AppModel {
         tidy.enter(world)
         toys.enter(world)
         movie.enter(world)
+        mirror.enter(world)
+        draws.enter(world)
     }
 
     /// 世界要拆了。
@@ -134,6 +144,8 @@ final class AppModel {
         tidy.leave()
         toys.leave()
         movie.leave()
+        mirror.leave()
+        draws.leave()
         Toy.forget()
         Beat.settle()
     }
@@ -166,12 +178,14 @@ final class AppModel {
         add(.tidy, tidy.isBusy)
         add(.toys, toys.isBusy)
         add(.movie, movie.isBusy)
+        add(.mirror, mirror.isBusy)
+        add(.draw, draws.isBusy)
         return now
     }
     /// 正玩着哪一样。
     var isPlaying: Bool { spring.isBusy || parade.isBusy || doing.isBusy || tent.isBusy || isShowing }
     /// 这几样演的时候，点到别的只弹一下。
-    private var isShowing: Bool { tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy || toys.isBusy || movie.isBusy }
+    private var isShowing: Bool { tent.isBusy || welcome.isBusy || patrol.isBusy || feast.isBusy || tale.isBusy || tidy.isBusy || toys.isBusy || movie.isBusy || mirror.isBusy || draws.isBusy }
 
     func mustStop(_ mine: Turns.Busy) -> Bool { Turns.mustStop(mine, busy) }
     func stopAskingCan() {}
@@ -235,7 +249,8 @@ final class AppModel {
 
     /// 手指点在画面上的哪一处（dp），底下是哪样东西；先问台上不是元素的那几样：气球摊、飘着的气球。
     func touched(at point: CGPoint, over id: String?) -> Bool {
-        if parade.tapped(at: point, over: id.flatMap { world?.actors[$0]?.entity }) || tale.tapped(at: point) { return true }
+        let under = id.flatMap { world?.entities[$0] }
+        if parade.tapped(at: point, over: under) || tale.tapped(at: point) || mirror.tapped(at: point, over: under) || draws.tapped(at: point, over: under) { return true }
         // 点了空的地方：喷泉喷天空的颜色；别的正演着，就当没点中
         guard id == nil else { return false }
         if spring.isBusy, let sky = pack.elements.first(where: { $0.place == .sky && $0.isBackdrop }) { return spring.tapped(sky) }
@@ -256,7 +271,28 @@ final class AppModel {
         tidy.stop()
         toys.stop()
         movie.stop()
+        mirror.stop()
+        draws.stop()
     }
+
+    // MARK: 随便画
+
+    /// 拿一张白纸（上次没画完的接着画），还回它的编号；现在不能画是 nil。
+    func draft() -> String? {
+        guard quest == nil, !awakening, !isDelivering, passage == nil, draws.canDraw else { return nil }
+        stop()
+        let one = draws.store.draft(in: pack.id)
+        draws.store.keep(one)
+        return one.id
+    }
+    /// 画好了。墨迹先放进 DrawnInk.known。
+    func drawn(_ id: String) {
+        guard let one = draws.store.all(in: pack.id).first(where: { $0.id == id }), let engine = draws.paper(for: one) else { return }
+        draws.painted(one, engine: engine)
+    }
+    /// 停在这个世界里的，要 Kotlin 先读好。
+    var parked: [String] { draws.store.parked(in: pack.id).map(\.id) }
+    private var couldDraw = false
 
     // MARK: 下面那一排
 
@@ -268,12 +304,14 @@ final class AppModel {
             /// 选上了；等久了，该点的跳一下。
             var isOn = false, isHinted = false
         }
-        /// fruit、faces、gifts、balloons、skills、movie、yesno、jigsaw。
+        /// fruit、faces、gifts、balloons、skills、movie、yesno、jigsaw、draw、mirror。
         let kind: String
         var cards: [Card] = []
         var isHearing = false
         /// 拼图：那张画；每块从哪开始、家在哪（板子边长算 1）。
         var picture: String?, starts: [[Double]]?, homes: [[Double]]?
+        /// 镜子：第几次动、动的是哪几处，数过的在哪几处（都是 [x, y, 多大一圈]，纸是 800 × 600）。
+        var turn: Int?, wiggles: [[Double]]?, stars: [[Double]]?
     }
     private var tray: Tray?
 
@@ -282,6 +320,13 @@ final class AppModel {
     }
 
     private var wantedTray: Tray? {
+        if let look = mirror.look {
+            func spot(_ p: WorldPack.BodyPart.Place) -> [Double] { [Double(p.at.x), Double(p.at.y), Double(p.reach)] }
+            return Tray(kind: "mirror", picture: look.picture.key, turn: mirror.wiggle?.id, wiggles: mirror.wiggle?.places.map { spot($0) }, stars: mirror.counted.map { spot($0) })
+        }
+        if !draws.choices.isEmpty {
+            return Tray(kind: "draw", cards: draws.choices.map { Tray.Card(id: $0 == .eat ? "eat" : "ride", symbol: $0 == .eat ? "fork.knife" : "car.fill", isHinted: draws.hinted == $0) })
+        }
         if let one = fruit(feast.choices, feast.hinted) ?? fruit(tale.choices, tale.hinted) ?? fruit(toys.choices, nil) { return one }
         if let jigsaw = toys.jigsaw, let picture = toys.picture {
             let cards = (0..<Jigsaw.pieces).map { Tray.Card(id: "\($0)", isOn: jigsaw.placed.contains($0), isHinted: toys.hinted == $0) }
@@ -320,6 +365,11 @@ final class AppModel {
 
     /// 每帧看一眼摆着的变了没有。
     func update() {
+        let canDraw = draws.canDraw && !isPlaying
+        if canDraw != couldDraw {
+            couldDraw = canDraw
+            show(Play.Show(kind: .blank, ids: canDraw ? ["on"] : []))
+        }
         let now = isPlaying ? wantedTray : nil
         guard now != tray else { return }
         tray = now
@@ -339,11 +389,19 @@ final class AppModel {
         case "balloons": parade.pick(id)
         case "movie": if let one = movie.cards.first(where: { $0.id == id }) { movie.pick(one) }
         case "yesno": movie.reply(id == "yes")
+        case "draw": draws.pick(id == "eat" ? .eat : .ride)
+        case "mirror": mirror.stop()
         default: break
         }
     }
     /// 一块拼图放在 spot（板子边长算 1），放对了返回 true。
-    func drop(_ piece: Int, at spot: SIMD2<Double>) -> Bool { toys.drop(piece, at: spot) }
+    /// 照着镜子时是点了画的哪里（纸面坐标），piece 是哪一块，没有是负的。
+    func drop(_ piece: Int, at spot: SIMD2<Double>) -> Bool {
+        guard tray?.kind == "mirror" else { return toys.drop(piece, at: spot) }
+        Sheet.touched = piece < 0 ? nil : piece
+        mirror.touched(CGPoint(x: spot.x, y: spot.y))
+        return true
+    }
 
     // MARK: 自动试玩、检查用
 
@@ -366,6 +424,8 @@ final class AppModel {
         add("toys-cup", pack.toys?.cup?.by)
         add("toys-gift", pack.toys?.gift?.by)
         add("toys-puzzle", pack.toys?.puzzle?.by)
+        if pack.mirror != nil { all.append((what: "mirror", id: "")) }
+        if let world, DrawScene.canDraw(in: world, awake: Set(pack.elements.map(\.id))) { all.append((what: "draw", id: "")) }
         add("movie", pack.movie?.by)
         add("recall", pack.movie?.forget)
         return all
@@ -374,10 +434,24 @@ final class AppModel {
     func demoStart(_ what: String) -> Bool {
         guard let one = doors.first(where: { $0.what == what }) else { return false }
         demoSpot = 0
-        if one.id.isEmpty { parade.demoStart() } else if let element = pack.element(one.id) { _ = tapped(element) }
+        if what == "draw" { return demoDraw() }
+        if what == "mirror" { mirror.demoStart() } else if one.id.isEmpty { parade.demoStart() } else if let element = pack.element(one.id) { _ = tapped(element) }
         return isPlaying
     }
     private var demoSpot = 0
+    /// 替她画一个歪歪的圈，圈里一笔，再选。
+    private func demoDraw() -> Bool {
+        guard let id = draft() else { return false }
+        let wide = Puff.columns, high = Puff.rows
+        let ink: [Float] = (0..<wide * high).map { i in
+            let x = Float(i % wide - wide / 2), y = Float(i / wide - high / 2) * 1.3, far = (x * x + y * y).squareRoot()
+            return abs(far - 50) < 4 || abs(x - y) < 3 && far < 30 ? 1 : 0
+        }
+        if DrawnInk.known[id] == nil { DrawnInk.known[id] = DrawnInk(id: id, ink: ink, colors: [[1, 0.3, 0.3], [0.2, 0.6, 1]]) }
+        drawn(id)
+        return draws.isBusy
+    }
+    private var demoUses = 0
 
     /// 替她做一步。wrong：故意做错。
     func demoStep(wrong: Bool) {
@@ -388,6 +462,15 @@ final class AppModel {
         if feast.isBusy { feast.demoPick(wrong: wrong) }
         if toys.isBusy { toys.demoStep(wrong: wrong) }
         if movie.isBusy { movie.demoStep(wrong: wrong) }
+        if mirror.isBusy {
+            demoSpot += 1
+            mirror.demoTouch(demoSpot, wrong: wrong)
+        }
+        if !draws.choices.isEmpty {
+            // 先坐一圈，再吃掉
+            demoUses += 1
+            draws.pick(demoUses % 2 == 1 ? .ride : .eat)
+        }
         if patrol.isBusy, let one = patrol.demoTarget(wrong: wrong) { _ = patrol.tapped(one) }
         if tidy.isBusy, let one = tidy.demoTarget(wrong: wrong) { _ = tidy.tapped(one) }
         if tale.isBusy {

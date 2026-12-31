@@ -424,6 +424,41 @@ public func gameDrop(_ piece: Int32, _ x: Double, _ y: Double) -> Int32 {
     onMain { play?.games.drop(Int(piece), at: SIMD2(x, y)) == true ? 1 : 0 }
 }
 
+/// 随便画的：take 0 拿一张白纸，还回编号；1 是 id 那张画好了；2 是停在这儿的有哪些；3 是那些的墨迹都给了。
+@_cdecl("cw_draw")
+public func draw(_ what: Int32, _ id: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
+    let id = String(cString: id)
+    return json(onMain { () -> [String]? in
+        guard let games = play?.games else { return nil }
+        switch what {
+        case 0: return games.draft().map { [$0] }
+        case 1: games.drawn(id)
+        case 2: return games.parked
+        default: games.world?.hasRendered = true
+        }
+        return []
+    })
+}
+
+/// 她随便画的一张的墨迹：Puff 那么多格，每格 0 到 1；colors 是用得最多的几种颜色，三个数一种。
+@_cdecl("cw_ink")
+public func setInk(_ id: UnsafePointer<CChar>, _ ink: UnsafePointer<Float>, _ count: Int32, _ colors: UnsafePointer<Float>, _ many: Int32) {
+    let id = String(cString: id), ink = Array(UnsafeBufferPointer(start: ink, count: Int(count)))
+    let numbers = Array(UnsafeBufferPointer(start: colors, count: Int(many)))
+    let all = stride(from: 0, to: numbers.count - 2, by: 3).map { SIMD3<Float>(numbers[$0], numbers[$0 + 1], numbers[$0 + 2]) }
+    onMain { DrawnInk.known[id] = DrawnInk(id: id, ink: ink, colors: all) }
+}
+
+/// 她涂的一样东西（"art:世界/元素"）抽的点：四个数一个，第几块、红、绿、蓝（0 到 255）。照镜子时说颜色用。
+@_cdecl("cw_dots")
+public func setDots(_ key: UnsafePointer<CChar>, _ dots: UnsafePointer<Int32>, _ count: Int32) {
+    let key = String(cString: key)
+    var all: [Int: [SIMD3<Int>]] = [:]
+    for i in stride(from: 0, to: Int(count) - 3, by: 4) { all[Int(dots[i]), default: []].append(SIMD3(Int(dots[i + 1]), Int(dots[i + 2]), Int(dots[i + 3]))) }
+    let made = all
+    onMain { MirrorPlay.known[key] = made }
+}
+
 /// 自动试玩用：what 空着是替她做一步（wrong 不是 0 就故意做错），不空是开始玩这一样；返回 1 是正玩着。
 @_cdecl("cw_game_demo")
 public func gameDemo(_ what: UnsafePointer<CChar>, _ wrong: Int32) -> Int32 {

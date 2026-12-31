@@ -267,6 +267,26 @@ CORE(void, gamePick)(JNIEnv *env, jobject self, jbyteArray id) {
     free(i);
 }
 CORE(jboolean, gameDrop)(JNIEnv *env, jobject self, jint piece, jdouble x, jdouble y) { return cw_game_drop(piece, x, y) != 0; }
+CORE(jbyteArray, draw)(JNIEnv *env, jobject self, jint what, jbyteArray id) {
+    char *i = take(env, id), *text = cw_draw(what, i);
+    free(i);
+    return give(env, text);
+}
+CORE(void, setInk)(JNIEnv *env, jobject self, jbyteArray id, jfloatArray ink, jfloatArray colors) {
+    char *i = take(env, id);
+    jfloat *k = (*env)->GetFloatArrayElements(env, ink, NULL), *c = (*env)->GetFloatArrayElements(env, colors, NULL);
+    cw_ink(i, k, (*env)->GetArrayLength(env, ink), c, (*env)->GetArrayLength(env, colors));
+    (*env)->ReleaseFloatArrayElements(env, ink, k, JNI_ABORT);
+    (*env)->ReleaseFloatArrayElements(env, colors, c, JNI_ABORT);
+    free(i);
+}
+CORE(void, setDots)(JNIEnv *env, jobject self, jbyteArray key, jintArray dots) {
+    char *k = take(env, key);
+    jint *d = (*env)->GetIntArrayElements(env, dots, NULL);
+    cw_dots(k, (const int *)d, (*env)->GetArrayLength(env, dots));
+    (*env)->ReleaseIntArrayElements(env, dots, d, JNI_ABORT);
+    free(k);
+}
 CORE(jboolean, gameDemo)(JNIEnv *env, jobject self, jbyteArray what, jboolean wrong) {
     char *w = take(env, what);
     int isOn = cw_game_demo(w, wrong);

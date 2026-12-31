@@ -31,8 +31,8 @@ extension WorldPack {
 
 /// 只用来照着形状上色。
 struct PaperEngine {
-    let sheet: Sheet, fills: [String: String]
-    init(artID: String, sheet: Sheet, fills: [String: String] = [:]) { (self.sheet, self.fills) = (sheet, fills) }
+    let artID: String, sheet: Sheet, fills: [String: String]
+    init(artID: String, sheet: Sheet, fills: [String: String] = [:]) { (self.artID, self.sheet, self.fills) = (artID, sheet, fills) }
 
     func textureImage(scale: CGFloat = 1) -> CGImage? {
         struct Page: Encodable { let parts: [String], colors: [String] }
@@ -194,7 +194,7 @@ final class Stage {
         let kind: String
         var size: [Float] = []
         var name: String?
-        var points: [Float]?, normals: [Float]?, faces: [UInt32]?
+        var points: [Float]?, normals: [Float]?, faces: [UInt32]?, uvs: [Float]?
     }
 
     /// Kotlin 第一次见到的形状是什么样。
@@ -206,6 +206,8 @@ final class Stage {
         case .plane(let w, let d): return Shape(kind: "plane", size: [w, d])
         case .mesh(let points, let normals, let faces):
             return Shape(kind: "mesh", points: points.flatMap { [$0.x, $0.y, $0.z] }, normals: normals.flatMap { [$0.x, $0.y, $0.z] }, faces: faces)
+        case .skin(let picture, let points, let normals, let uvs, let faces):
+            return Shape(kind: "skin", name: picture, points: points.flatMap { [$0.x, $0.y, $0.z] }, normals: normals.flatMap { [$0.x, $0.y, $0.z] }, faces: faces, uvs: uvs.flatMap { [$0.x, $0.y] })
         case .toy(let picture, let size): return Shape(kind: "toy", size: [size], name: picture)
         case .copy(let id, let size): return Shape(kind: "copy", size: [size], name: id)
         }
