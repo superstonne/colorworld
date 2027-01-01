@@ -89,6 +89,7 @@ class ChatEar(private val context: Context, private val onLoud: (Float, Double) 
         val now = Take(isWaiting)
         take = now
         if (!Listener.isAllowed(context)) { now.isBroken = true; return }
+        if (stand.isNotEmpty()) return act(now, stand.removeFirst())
         thread(name = "ear") {
             val room = maxOf(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), PIECE * 4)
             val mic = try { AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, room) } catch (_: Exception) { null }
@@ -118,6 +119,24 @@ class ChatEar(private val context: Context, private val onLoud: (Float, Double) 
             mic.release()
         }
     }
+
+    /** 试玩时代替麦克风的录音，轮到她说一次就用掉一段。模拟器没有麦克风，只有调试版会放。 */
+    val stand = ArrayDeque<ShortArray>()
+
+    private fun act(now: Take, words: ShortArray) = thread(name = "ear") {
+        val all = ShortArray(RATE / 2) + words + ShortArray(RATE * 10)
+        for (at in 0 until all.size - PIECE step PIECE) {
+            if (!now.isOpen) break
+            val part = all.copyOfRange(at, at + PIECE)
+            synchronized(now.pieces) {
+                now.pieces += part
+                if (!now.isBegun) while (now.pieces.size > LEAD) now.pieces.removeFirst()
+            }
+            val loud = (sqrt(part.sumOf { it.toDouble() * it } / PIECE) / 32768).toFloat()
+            main.post { if (take === now && now.isOpen) onLoud(loud, 0.1) }
+            Thread.sleep(100)
+        }
+    }.let {}
 
     /** 她开口了：从刚才留着的那几段起都要。 */
     fun begin() { take?.isBegun = true }

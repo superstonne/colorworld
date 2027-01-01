@@ -20,9 +20,9 @@ abstract class ContentTask @Inject constructor(private val files: FileSystemOper
             if (!from.file(path).get().asFile.exists()) logger.lifecycle("没有录音：$line")
             path
         }
-        // 中转的地址可以带，配对码是一家一个，绝不装进安装包
+        // 这里编的包大家都一样，只带中转的地址。哪一家的配对码由本机的装包工具最后放进去，免得跟着编译产物传到网上
         val relay = from.file("relay.json").get().asFile
-        if (relay.exists() && "\"code\"" in relay.readText()) throw GradleException("relay.json 里有配对码，不能装进安卓包")
+        if (relay.exists() && "\"code\"" in relay.readText()) throw GradleException("relay.json 里有配对码，不能在这里编进去")
         files.sync {
             into(out)
             from(this@ContentTask.from) {
@@ -53,8 +53,8 @@ android {
         applicationId = "com.colorworld.app"
         minSdk = 28 // 安卓 9
         targetSdk = 36
-        versionCode = 2 // 每发一包给别人家就加一；签名要一直用同一把
-        versionName = "0.2"
+        versionCode = 3 // 每发一包给别人家就加一；签名要一直用同一把
+        versionName = "0.3"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") } // x86_64 只给模拟器用，上架时去掉
     }
     compileOptions {

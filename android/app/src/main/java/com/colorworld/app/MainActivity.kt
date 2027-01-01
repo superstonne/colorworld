@@ -32,6 +32,9 @@ class MainActivity : Activity() {
 
     private val settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE)) }
 
+    /** 装包时放进来的：中转地址，给哪一家做的包还有那一家的配对码。 */
+    private val gift by lazy { runCatching { org.json.JSONObject(assets.open("content/relay.json").use { it.reader().readText() }) }.getOrNull() }
+
     private var universe: UniverseView? = null
     /** 宇宙右上角的小锁，家长长按两秒进家长中心。世界里的那把在 Place 里。 */
     private var lock: LockKey? = null
@@ -112,6 +115,17 @@ class MainActivity : Activity() {
         sound = Sound(this)
         chat = Chat(this, sound, ::askMic)
         chat.check()
+        // 专门给哪一家做的包：那家家长已经跟发包的人说好了，包里带着配对码和 isAgreed，第一次打开就把聊天开好，只剩系统问麦克风。
+        // 通用的包没有这两项，聊天照旧默认关着，要家长自己看说明、打开
+        if (gift?.optBoolean("isAgreed") == true && !memory.getBoolean("chatGiven", false)) {
+            memory.edit().putBoolean("chatGiven", true).apply()
+            chat.tell("agree")
+        }
+        // 试真的聊天：--ez speak true 用 files/hear 里的录音代替麦克风，一次一段。只有调试版认
+        if (isDebug && intent.getBooleanExtra("speak", false)) java.io.File(getExternalFilesDir(null), "hear").listFiles().orEmpty().sorted().forEach { one ->
+            val raw = java.nio.ByteBuffer.wrap(one.readBytes(), 44, (one.length() - 44).toInt()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            chat.ear.stand += ShortArray(raw.remaining()).also { raw.get(it) }
+        }
         // 试听写：把录好的几段（16 kHz 单声道 wav）推到 files/hear 里，挨个认出来写进日志。只有调试版认
         if (isDebug && intent.getBooleanExtra("hear", false)) java.io.File(getExternalFilesDir(null), "hear").listFiles().orEmpty().sorted().let { all ->
             fun next(i: Int) {
@@ -1857,6 +1871,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         sound.resume()
+        if (gift?.has("code") == true) chat.tell("join") // 上次没连上网的，再配一次；配好了、家长关掉了就什么都不做
         if (board == null && parent == null && resting == null) live()
         main.postDelayed(clock, 1000)
     }
