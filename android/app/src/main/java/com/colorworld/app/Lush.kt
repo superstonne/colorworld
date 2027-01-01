@@ -50,8 +50,9 @@ class Lush(private val context: Context, private val world: String, private val 
     private var ground: Texture? = null
     private var light: Texture? = null
     private var clock = 0f
-    /** 还留前几成，太卡就少画一些。 */
-    private var keep = WHOLE
+    /** 还留前几成，太卡就少画一些，见 Ease.kt。 */
+    var keep = WHOLE
+    val isSparse get() = !plenty.isRich
     private val animals = FloatArray(64)
 
     // MARK: 种（在后台做）
@@ -209,9 +210,18 @@ class Lush(private val context: Context, private val world: String, private val 
 
     private fun material(name: String): Material? {
         val bytes = read("materials/$name.filamat") ?: return null.also { Log.e(WorldView.TAG, "没有材质 $name") }
-        return Material.Builder().payload(room(bytes.size).put(bytes).apply { flip() }, bytes.size).build(engine).also { made += it }
+        return Material.Builder().payload(room(bytes.size).put(bytes).apply { flip() }, bytes.size).build(engine).also {
+            made += it
+            // 先让显卡把画法备好：不然第一次用到（她涂好第一样、草长出来）的那一下，画面会停住
+            brewing++
+            it.compile(Material.CompilerPriorityQueue.HIGH, KINDS_OF_USE, hand) { brewing-- }
+        }
     }
     private val made = mutableListOf<Material>()
+    private val hand = android.os.Handler(android.os.Looper.getMainLooper())
+    private var brewing = 0
+    /** 画法都备好了。 */
+    val isBrewed get() = brewing == 0
     private var clouds: Texture? = null
 
     /** 换了画法的一处：河、池塘、天空、云海。没活过来的时候用原来的。 */
@@ -559,30 +569,8 @@ class Lush(private val context: Context, private val world: String, private val 
             one.look.hour(null)
             one.look.setParameter("eye", eye[0], eye[1], eye[2], clock)
         }
-        pace(dt)
     }
     private fun smooth(t: Float) = t * t * (3 - 2 * t)
-
-    // 太卡了怎么办：平稳以后连着 8 秒每秒不到 20 帧，就少画一半；还卡就再少，最后不画
-    private var time = 0f
-    private var count = 0
-    private var bad = 0f
-    private var settle = 10f
-    private fun pace(dt: Float) {
-        if (dt > 2 || keep <= 0) { time = 0f; count = 0; return }
-        if (settle > 0) { settle -= dt; return }
-        time += dt
-        count++
-        if (time < 1) return
-        bad = if (count / time < 20) bad + time else 0f
-        time = 0f
-        count = 0
-        if (bad < 8) return
-        bad = 0f
-        settle = 10f
-        keep = if (keep > 0.6f) 0.5f else if (keep > 0.3f) 0.25f else 0f
-        Log.i(WorldView.TAG, "有点卡，草留 $keep")
-    }
 
     /** 离开世界：先收草，再收材质，不然关引擎时会闪退。 */
     fun close() {
@@ -634,11 +622,14 @@ class Lush(private val context: Context, private val world: String, private val 
     companion object {
         /** 测试用：--es lush low 或 middle，不看机器。 */
         var tested = ""
+        /** 上次在这台设备上太卡（Ease.POOR）：按内存小的那样来。只在进世界时换，一个世界里不变。 */
+        var isPoor = false
         private val NEAR by lazy { TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE) }
 
         /** 内存不到 3.5 GB 的机器：草少种一点，小动物用光滑的。和 iPad 同一条线。 */
         fun isLow(context: Context): Boolean {
             if (tested.isNotEmpty()) return tested == "low"
+            if (isPoor) return true
             val all = ActivityManager.MemoryInfo().also { (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) }
             return all.totalMem / 1e9 < 3.5
         }
@@ -649,6 +640,7 @@ class Lush(private val context: Context, private val world: String, private val 
         private val furry = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
         /** 夜里自己亮着的：月亮、星星。 */
         fun glowsOwn(id: String) = id.startsWith("moon") || id.startsWith("star")
+        private val KINDS_OF_USE = Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or Material.UserVariantFilterBit.SHADOW_RECEIVER or Material.UserVariantFilterBit.SKINNING
         private const val FLIES = 16
         private const val PI = 3.1415927f
         private const val RECORD = 16

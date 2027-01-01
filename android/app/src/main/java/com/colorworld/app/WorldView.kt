@@ -25,6 +25,7 @@ import com.google.android.filament.SwapChain
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
 import com.google.android.filament.ToneMapper
+import com.google.android.filament.View as FilamentView
 import com.google.android.filament.Viewport
 import com.google.android.filament.android.DisplayHelper
 import com.google.android.filament.android.TextureHelper
@@ -43,7 +44,7 @@ import kotlin.math.sin
 
 /** 一个世界的 3D 画面：岛、小动物、她涂的颜色。拖一下转镜头，点一下告诉外面点到了什么。 */
 @SuppressLint("ViewConstructor")
-class WorldView(context: Context, private val world: String, private val look: WorldLook, private val onTap: (WorldLook.Thing, Float, Float, Boolean) -> Unit, private val onReady: () -> Unit, usesVulkan: Boolean = false) : SurfaceView(context), Choreographer.FrameCallback {
+class WorldView(context: Context, private val world: String, private val look: WorldLook, private val onTap: (WorldLook.Thing, Float, Float, Boolean) -> Unit, private val onReady: () -> Unit, private val ease: Ease, usesVulkan: Boolean = false) : SurfaceView(context), Choreographer.FrameCallback {
     private val engine: Engine
     private val renderer by lazy { engine.createRenderer() }
     private val scene by lazy { engine.createScene() }
@@ -102,6 +103,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         view.camera = camera
         view.colorGrading = ColorGrading.Builder().toneMapper(ToneMapper.Linear()).build(engine) // 颜色是孩子挑的，不替她调
         lights()
+        todo += { relax() }
         todo += { load("scene")?.let { note(it); calmSky(it); find(it); scenery = it; lush.trace(it, null) } }
         todo += { lush.openNight(moon()) }
         for (one in look.things) if (one.isActor) todo += { load(if (Lush.isFurry(context, world, one.id)) "fur/${one.id}" else one.id)?.let { place(it, one) } }
@@ -116,13 +118,13 @@ class WorldView(context: Context, private val world: String, private val look: W
         // 草和叶子在后台种，种好一块放一块，不耽误进世界
         main.post { // 等这个世界建好了再开始，不然线程抢跑会闪退
             kotlin.concurrent.thread(name = "lush") {
-                val kit = lush.grow() ?: return@thread
+                val kit = lush.grow() ?: run { main.post { isPlanted = true }; return@thread }
                 main.post {
                     if (isClosed) return@post
                     todo.addLast { lush.open(kit) }
                     todo.addLast { scenery?.let { lush.dress(it, kit.plan) { id -> pages[id] ?: blankSky(id) } } }
                     for (one in kit.sprigs) todo.addLast { lush.plant(one, pages[one.paper]) }
-                    todo.addLast { Log.i(TAG, "草种好了，${kit.sprigs.size} 块") }
+                    todo.addLast { isPlanted = true; Log.i(TAG, "草种好了，${kit.sprigs.size} 块") }
                 }
             }
         }
@@ -324,7 +326,32 @@ class WorldView(context: Context, private val world: String, private val look: W
     fun cheer(id: String) { life?.tapped(id) }
 
     /** 每样东西的第一张画都交过来了：贴完这些就能给她看。 */
-    fun dressed() { todo.addLast { begin(); Log.i(TAG, "装好了：${look.name}"); onReady() } }
+    fun dressed() { todo.addLast { isDressed = true } }
+    private var isDressed = false
+    private var isPlanted = false
+    private var isShown = false
+    private var waited = 0f
+    private var steady = 0
+    /** 东西装好、画法备好、画面连着动了几帧，再把宇宙那一页拿走：她看到的第一眼就是顺的。最多等 WAIT 秒。 */
+    private fun open(dt: Float, isDrawn: Boolean) {
+        if (!isDressed || isShown) return
+        waited += minOf(dt, 0.1f)
+        steady = if (isDrawn) steady + 1 else 0
+        // 先盖着活过来：草、水第一次画出来的那一下也藏在后面
+        if (life == null && (waited > WAIT || isPlanted && lush.isBrewed && todo.isEmpty() && steady >= 3)) { begin(); steady = -3 }
+        if (life == null || (steady < 5 && waited < WAIT + 1)) return
+        isShown = true
+        Log.i(TAG, "装好了：${look.name}，多等了 ${(waited * 1000).toInt()} 毫秒")
+        onReady()
+    }
+
+    /** 照现在这一档画，见 Ease.kt。 */
+    fun relax() {
+        view.dynamicResolutionOptions = FilamentView.DynamicResolutionOptions().apply { enabled = ease.scale < 1; minScale = ease.scale; maxScale = ease.scale; homogeneousScaling = true; quality = FilamentView.QualityLevel.MEDIUM }
+        view.setShadowingEnabled(ease.hasShadow)
+        lush.keep = ease.grass(lush.isSparse)
+        Log.i(TAG, "省到第 ${ease.level} 档")
+    }
 
     private fun paste(page: Bitmap, id: String) {
         // 每次换一张新的：正在画的那张上改内容，有的显卡不认
@@ -416,25 +443,40 @@ class WorldView(context: Context, private val world: String, private val look: W
 
     // MARK: 每一帧
 
+    private val pulse = if (Pulse.isOn) Pulse() else null
     override fun doFrame(now: Long) {
         Choreographer.getInstance().postFrameCallback(this)
+        pulse?.begin()
         todo.removeFirstOrNull()?.invoke()
-        val dt = if (last == 0L) 0f else (now - last) / 1e9f
+        pulse?.mark("装")
+        val gap = if (last == 0L) 0L else now - last
+        val dt = gap / 1e9f
         last = now
         life?.step(dt)?.let { all ->
+            pulse?.mark("算")
             pose(all)
+            pulse?.mark("摆")
             val sky = Core.Life.CAMERA + cast.size * Core.Life.WIDTH + Core.Life.BITS
             life?.stage { props, n -> game.show(props, n, shade(all[sky], all[sky + 1])) }
+            pulse?.mark("台")
             lush.step(dt, awake, still, floatArrayOf(all[0], all[1], all[2]), isGentle) { props[it]?.entity }
+            pulse?.mark("草")
             if (isTold) tell(now)
         } ?: home()
         while (true) onShow(life?.next() ?: break)
+        pulse?.mark("说")
         val swap = swap ?: return
-        if (screen.isReadyToRender && renderer.beginFrame(swap, now)) {
+        val isDrawn = screen.isReadyToRender && renderer.beginFrame(swap, now)
+        if (isDrawn) {
             renderer.render(view)
             renderer.endFrame()
+            pulse?.drew()
             if (++frames == 1) Log.i(TAG, "第一帧：${look.name}")
-        }
+        } else pulse?.skip()
+        open(dt, isDrawn)
+        if (isShown) ease.step(dt, isDrawn)
+        pulse?.mark("画")
+        pulse?.end(gap)
     }
 
     /** 照 Life 给的数摆好镜头、每只动物、每样会动的布景。 */
@@ -967,6 +1009,8 @@ class WorldView(context: Context, private val world: String, private val look: W
     companion object {
         private val SMOOTH by lazy { TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE) } // 画图的库装好了才能建
         const val TAG = "ColorWorld"
+        /** 都装好以后最多再等几秒。 */
+        private const val WAIT = 6f
         /** 晚霞、夜里乘的颜色：地上的、天空、没涂的白纸。 */
         private val DUSK = floatArrayOf(1.05f, 0.93f, 0.85f)
         private val DUSK_SKY = floatArrayOf(0.97f, 0.82f, 0.86f)

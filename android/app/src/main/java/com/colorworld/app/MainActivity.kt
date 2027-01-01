@@ -101,6 +101,7 @@ class MainActivity : Activity() {
         // 电脑上看用：指定过画得多细就记住，从桌面点开也一样
         intent.getStringExtra("lush")?.let { memory.edit().putString("lush", it).apply() }
         Lush.tested = memory.getString("lush", null).orEmpty()
+        Pulse.isOn = intent.getBooleanExtra("pulse", false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 30) { // 刘海那边也画满
             window.setDecorFitsSystemWindows(false)
@@ -216,7 +217,9 @@ class MainActivity : Activity() {
         val now = Place(world.id, Core.open(world.id))
         place = now
         memory.edit().putString("world", world.id).apply()
-        now.view = WorldView(this, now.id, now.look, ::tapped, { ready(now) }, intent.getBooleanExtra("vulkan", false))
+        val ease = ease(now)
+        Lush.isPoor = ease.level >= Ease.POOR
+        now.view = WorldView(this, now.id, now.look, ::tapped, { ready(now) }, ease, intent.getBooleanExtra("vulkan", false))
         now.view.isTold = intent.getBooleanExtra("tell", false)
         frame.addView(now.view, 0)
         now.home = Key.round(this, "回到宇宙", R.drawable.ic_home, VIOLET).act { leaveWorld() }
@@ -248,6 +251,17 @@ class MainActivity : Activity() {
         dress(now, isDemo = intent.getBooleanExtra("painted", false))
         now.view.resume()
         listenBack()
+    }
+
+    /** 这台设备上次省到哪一档，接着用。--ei ease 2 从那一档开始，不记。 */
+    private fun ease(now: Place): Ease {
+        val today = System.currentTimeMillis() / 86_400_000
+        val asked = intent.getIntExtra("ease", -1)
+        val level = if (asked >= 0) asked else Ease.start(memory.getInt("ease", 0), memory.getLong("easeDay", today), today)
+        return Ease(level) { new ->
+            if (asked < 0) memory.edit().putInt("ease", new).putLong("easeDay", today).apply()
+            now.view.relax()
+        }
     }
 
     /** 都装好了：把宇宙那一页拿走。 */
