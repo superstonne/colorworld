@@ -41,5 +41,17 @@ class Pulse {
         frames = 0; skips = 0; late = 0; all = 0; work = 0; longest = 0; shown = 0
     }
 
-    companion object { var isOn = false }
+    companion object {
+        var isOn = false
+        /** 试省着画：--ei slow 60 装成一张画面要画 60 毫秒的慢显卡；省下来的草和画面大小会让它快一点。0 是不装。 */
+        var slow = 0
+        private var free = 0L
+        fun allows(now: Long, ease: Ease): Boolean {
+            if (slow == 0) return true
+            if (now < free) return false
+            val cost = slow * ease.scale * ease.scale * (0.5f + 0.5f * ease.grass(false).coerceAtMost(1f)) * (if (ease.hasShadow) 1f else 0.85f)
+            free = now + (cost * 1_000_000).toLong()
+            return true
+        }
+    }
 }

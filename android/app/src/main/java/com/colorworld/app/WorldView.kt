@@ -466,7 +466,7 @@ class WorldView(context: Context, private val world: String, private val look: W
         while (true) onShow(life?.next() ?: break)
         pulse?.mark("说")
         val swap = swap ?: return
-        val isDrawn = screen.isReadyToRender && renderer.beginFrame(swap, now)
+        val isDrawn = (!isShown || Pulse.allows(now, ease)) && screen.isReadyToRender && renderer.beginFrame(swap, now)
         if (isDrawn) {
             renderer.render(view)
             renderer.endFrame()

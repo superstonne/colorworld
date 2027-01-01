@@ -102,6 +102,7 @@ class MainActivity : Activity() {
         intent.getStringExtra("lush")?.let { memory.edit().putString("lush", it).apply() }
         Lush.tested = memory.getString("lush", null).orEmpty()
         Pulse.isOn = intent.getBooleanExtra("pulse", false)
+        Pulse.slow = intent.getIntExtra("slow", 0)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 30) { // 刘海那边也画满
             window.setDecorFitsSystemWindows(false)
